@@ -92,8 +92,7 @@ export function ScreenScan({ scale }: { scale?: number }) {
               <span className="absolute inset-x-4 top-1/2 h-px bg-paper/50" />
               {!caught && (
                 <motion.span
-                  className="absolute inset-x-0 h-[2px] bg-[#f83a23]"
-                  style={{ boxShadow: "0 0 14px 2px rgba(248,58,35,0.55)" }}
+                  className="absolute inset-x-0 h-[2px] bg-accent shadow-scan"
                   initial={{ top: "8%" }}
                   animate={{ top: ["8%", "92%", "8%"] }}
                   transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
@@ -114,15 +113,8 @@ export function ScreenScan({ scale }: { scale?: number }) {
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ type: "spring", damping: 30, stiffness: 420 }}
-                  className="flex items-center gap-3 rounded-lg bg-white/[0.16] px-3 py-2.5 backdrop-blur-2xl"
                 >
-                  <RetryImg src={src(COVERS.vandalist)} alt="" className="h-11 w-11 rounded-md object-cover" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium text-paper">The Vandalist</span>
-                    <span className="mt-0.5 block truncate text-[12px] text-paper/55">
-                      2024 · IL · LP · +4 ediciones
-                    </span>
-                  </span>
+                  <TrayCard />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -207,11 +199,7 @@ export function ScreenWishlist({ scale }: { scale?: number }) {
                 transition={{ duration: 0.35 }}
                 className="absolute inset-x-0 top-[58px] flex justify-center px-4"
               >
-                <span className="flex items-center gap-2.5 rounded-full bg-[#1b1b1b] py-1.5 pl-1.5 pr-3 shadow-[0_10px_30px_rgba(0,0,0,0.6)]">
-                  <RetryImg src={src(COVERS.dune)} alt="" className="h-8 w-8 rounded-full object-cover" />
-                  <span className="text-[13px] text-paper">Dune → Mi Colección</span>
-                  <span className="ml-1 text-[12px] text-paper/50">Deshacer</span>
-                </span>
+                <GotItToast />
               </motion.div>
             )}
           </AnimatePresence>
@@ -239,8 +227,7 @@ export function ScreenClub({ scale }: { scale?: number }) {
             <Label>Amigos <span className="text-paper/50">2</span></Label>
             <div className="mt-4 space-y-3">
               <Row live={live} i={0}>
-                <Face initials="BS" />
-                <Text title="Bruno Sáez" detail="Lo tiene en Rarezas de mercadillo" />
+                <PersonRow {...BRUNO} />
               </Row>
             </div>
 
@@ -249,12 +236,10 @@ export function ScreenClub({ scale }: { scale?: number }) {
             </div>
             <div className="mt-4 space-y-3">
               <Row live={live} i={1}>
-                <Strip ids={[COVERS.rumours, COVERS.etta, COVERS.zeppelin, COVERS.arms]} />
-                <Text title="Cara B" detail="Luci Arroyo · 17 discos" />
+                <RackRow {...CARA_B} />
               </Row>
               <Row live={live} i={2}>
-                <Strip ids={[COVERS.pulp, COVERS.sunday, COVERS.demon, COVERS.estopa]} />
-                <Text title="Sonido de sótano" detail="Inés Camarena · 13 discos" />
+                <RackRow {...SOTANO} />
               </Row>
             </div>
           </div>
@@ -319,5 +304,148 @@ function Text({ title, detail }: { title: string; detail: string }) {
       <span className="block truncate text-[13px] font-medium text-paper">{title}</span>
       <span className="mt-0.5 block truncate text-[12px] text-content-muted">{detail}</span>
     </span>
+  );
+}
+
+/* ═══════════════════════════════════════ shared pieces: one drawing per thing
+ *
+ * The tray card of the scanner, the «Ya lo tengo» pill and the rows of «Quién
+ * lo tiene» are drawn once, here, and used both by the three screens above and
+ * by the fragments the landing floats over its photographs (F9). The landing
+ * and the product cannot drift apart because there is nothing to drift: a
+ * fragment only adds the glass around a piece and its own loop.
+ */
+
+/** the scanner's tray: a scan is a proposal, not a save. `overlay` sits over the sleeve. */
+export function TrayCard({ overlay }: { overlay?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-fill-strong px-3 py-2.5 backdrop-blur-2xl">
+      <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-md">
+        <RetryImg src={src(COVERS.vandalist)} alt="" className="h-full w-full object-cover" />
+        {overlay}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium text-paper">The Vandalist</span>
+        <span className="mt-0.5 block truncate text-[12px] text-paper/55">2024 · IL · LP · +4 ediciones</span>
+      </span>
+    </div>
+  );
+}
+
+/** the acknowledgement «Ya lo tengo» leaves, with its undo. `tick` badges the sleeve. */
+export function GotItToast({ tick }: { tick?: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-2.5 rounded-full bg-surface-pill py-1.5 pl-1.5 pr-3 shadow-pill">
+      <span className="relative h-8 w-8 shrink-0">
+        <RetryImg src={src(COVERS.dune)} alt="" className="h-8 w-8 rounded-full object-cover" />
+        {tick && (
+          <span className="absolute -bottom-1 -right-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-surface-pill text-accent">
+            {tick}
+          </span>
+        )}
+      </span>
+      <span className="whitespace-nowrap text-[13px] text-paper">Dune → Mi Colección</span>
+      {/* quiet: in a picture it must not look like something to press */}
+      <span className="ml-1 text-[12px] text-paper/40">Deshacer</span>
+    </span>
+  );
+}
+
+const BRUNO = { initials: "BS", title: "Bruno Sáez", detail: "Lo tiene en Rarezas de mercadillo" };
+const CARA_B = { ids: [COVERS.rumours, COVERS.etta, COVERS.zeppelin, COVERS.arms], title: "Cara B", detail: "Luci Arroyo · 17 discos" };
+const SOTANO = { ids: [COVERS.pulp, COVERS.sunday, COVERS.demon, COVERS.estopa], title: "Sonido de sótano", detail: "Inés Camarena · 13 discos" };
+
+/** a person who has the record */
+export function PersonRow({ initials, title, detail }: { initials: string; title: string; detail: string }) {
+  return (
+    <>
+      <Face initials={initials} />
+      <Text title={title} detail={detail} />
+    </>
+  );
+}
+
+/** a rack it lives in. `covers` shows only the first few, where room is short. */
+export function RackRow({ ids, title, detail, covers }: { ids: string[]; title: string; detail: string; covers?: number }) {
+  return (
+    <>
+      <Strip ids={covers ? ids.slice(0, covers) : ids} />
+      <Text title={title} detail={detail} />
+    </>
+  );
+}
+
+/* ── the fragments: a shared piece, the glass, and the loop ── */
+
+function Glass({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      aria-hidden
+      className={`rounded-lg bg-paper/12 shadow-popover ring-1 ring-paper/[0.08] backdrop-blur-xl ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** the tray card, with the red line still reading the sleeve */
+export function FragmentScanResult() {
+  const { ref, live } = useOnScreen<HTMLDivElement>();
+  return (
+    <div ref={ref} aria-hidden className="w-[var(--land-frag-w)] rounded-lg shadow-popover">
+      <TrayCard
+        overlay={
+          <motion.span
+            className="absolute inset-x-0 top-0 h-[2px] bg-accent shadow-scan"
+            initial={{ y: 21 }}
+            animate={live ? { y: [3, 39, 3] } : { y: 21 }}
+            transition={live ? { duration: 2.2, repeat: Infinity, ease: "easeInOut" } : { duration: 0 }}
+          />
+        }
+      />
+    </div>
+  );
+}
+
+/** the «Ya lo tengo» pill, with the tick in the accent */
+export function FragmentGotIt() {
+  const { ref, live } = useOnScreen<HTMLDivElement>();
+  return (
+    <div ref={ref} aria-hidden>
+      <GotItToast
+        tick={
+          <motion.svg
+            width="12" height="12" viewBox="0 0 14 14" fill="none"
+            animate={live ? { scale: [1, 1.35, 1] } : { scale: 1 }}
+            transition={live ? { duration: 0.45, ease: EASE, repeat: Infinity, repeatDelay: 2.4 } : { duration: 0 }}
+          >
+            <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </motion.svg>
+        }
+      />
+    </div>
+  );
+}
+
+/** «Quién lo tiene»: a friend first, then a rack, as the community screen orders them */
+export function FragmentWhoHasIt({ className = "" }: { className?: string }) {
+  return (
+    <Glass className={`space-y-1 p-2 ${className}`}>
+      <div className="flex items-center gap-3 p-1.5">
+        <PersonRow {...BRUNO} />
+      </div>
+      <div className="flex items-center gap-3 p-1.5">
+        <RackRow {...CARA_B} covers={2} />
+      </div>
+    </Glass>
+  );
+}
+
+/** a rack, as a chip */
+export function FragmentRackChip() {
+  return (
+    <Glass className="inline-flex items-center gap-3 py-2 pl-2 pr-4">
+      <RackRow {...SOTANO} covers={3} />
+    </Glass>
   );
 }

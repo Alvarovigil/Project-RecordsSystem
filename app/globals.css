@@ -26,6 +26,7 @@
   /* The one saturated colour in the system. Used for what is live or unread,
      never for decoration — its scarcity is what makes it legible. */
   --accent: #f83a23;
+  --accent-rgb: 248 58 35;
   /**
    * What went wrong. A warmer, lighter red than --accent, because it has to
    * be read as text on ink, and because "live" and "failed" are not the same
@@ -43,6 +44,8 @@
   --surface-raised: #101010;
   --surface-overlay: #141414;
   --surface-sunken: #060606;
+  /* the floating pill the app uses for an acknowledgement (toast with undo) */
+  --surface-pill: #1b1b1b;
 
   /* --- content -------------------------------------------------------- */
   /* Four steps, and four is enough. More greys means every screen invents its
@@ -74,6 +77,11 @@
   --shadow-overlay: 0 32px 90px rgb(var(--ink-rgb) / 0.66);
   --shadow-popover: 0 18px 50px rgb(var(--ink-rgb) / 0.55);
   --shadow-toast: 0 14px 40px rgb(var(--ink-rgb) / 0.45);
+  /* the «Ya lo tengo» pill over a cover, and the scanner's live line */
+  --shadow-pill: 0 10px 30px rgb(0 0 0 / 0.6);
+  --glow-accent: 0 0 14px 2px rgb(var(--accent-rgb) / 0.55);
+  /* the phone standing in a lit room (M4): a wider, softer fall-off */
+  --shadow-device-stage: 0 40px 120px rgb(0 0 0 / 0.55);
 
   /* --- fills ---------------------------------------------------------- */
   --fill-subtle: rgb(var(--paper-rgb) / 0.05);
@@ -836,6 +844,180 @@ body[data-sheet-open] {
   :root { --mark-max: 104px; --mark-min: 34px; }
 }
 
+/* ------------------------------------------------- the landing, below (F9)
+   «La tienda de discos a medianoche»: from El club down, every chapter is a
+   real photograph, warm and turned down, with a piece of the real app
+   floating over it. These are the decisions that make that one look rather
+   than nine slightly different ones — see docs/equipo/F9-direccion-de-arte.md. */
+:root {
+  /* a full-bleed panel: on a phone the photo reaches the edge, so no radius */
+  --r-panel: 0px;
+  /* the treatment: a night, not a filter */
+  --photo-filter: saturate(0.72) contrast(1.06) brightness(0.78);
+  /* a photo with text on top of it */
+  --photo-filter-deep: saturate(0.6) contrast(1.04) brightness(0.5);
+  /* Behind the pillar cards (M3) and behind the phone (M4): blurred, but
+     still a room — colour and mid-tones kept, so the light reads as light and
+     not as a grey placeholder. Static: a blur is never animated. */
+  --photo-filter-card: saturate(0.85) contrast(1.05) brightness(0.7);
+  --photo-filter-stage: saturate(0.85) contrast(1.05) brightness(0.82);
+  --photo-blur: 10px;
+  --photo-blur-stage: 28px;
+  /* from the foot up: ink, ink at 72 % a third of the way, nothing by 68 % */
+  --scrim: linear-gradient(
+    to top,
+    rgb(var(--ink-rgb)) 0%,
+    rgb(var(--ink-rgb) / 0.72) 32%,
+    rgb(var(--ink-rgb) / 0) 68%
+  );
+  /* only under the words of a card (the bottom 55 %): the top keeps its room */
+  --scrim-low: linear-gradient(
+    to top,
+    rgb(var(--ink-rgb)) 0%,
+    rgb(var(--ink-rgb) / 0.72) 26%,
+    rgb(var(--ink-rgb) / 0) 55%
+  );
+  /* the same, from the top, under the fixed wordmark */
+  --scrim-top: linear-gradient(
+    to bottom,
+    rgb(var(--ink-rgb) / 0.72) 0%,
+    rgb(var(--ink-rgb) / 0) 30%
+  );
+  /* the phone in the room: light behind it, the room falling off at the edges */
+  --stage-vignette: radial-gradient(
+    ellipse 70% 60% at 50% 45%,
+    rgb(var(--ink-rgb) / 0) 0%,
+    rgb(var(--ink-rgb) / 0) 35%,
+    rgb(var(--ink-rgb) / 0.7) 100%
+  );
+  /* a full-bleed stage on a phone enters and leaves the black without an edge */
+  --stage-fade: linear-gradient(to bottom, transparent, #000 12%, #000 88%, transparent);
+  /* the closing photo, on a desktop, also dissolves at its sides */
+  --photo-dissolve-x: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  /* where the closing photo dissolves into the page instead of ending */
+  --photo-dissolve: linear-gradient(to bottom, #000 30%, transparent 100%);
+  /* where the covers' marquee fades out at both ends */
+  --marquee-fade: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  /* Grain over a photo is stronger than over ink (0.035) */
+  --grain-photo: 0.06;
+  --grain-ink: 0.035;
+  /* type */
+  --t-land-xl: clamp(2.5rem, 1.6rem + 4.2vw, 5.5rem); /* 40 → 88 */
+  --t-land-lg: clamp(1.625rem, 1.3rem + 1.4vw, 2.5rem); /* 26 → 40 */
+  --t-land-md: clamp(1.0625rem, 1rem + 0.3vw, 1.1875rem); /* 17 → 19 */
+  /* the large line inside a card (M6): the same voice, held to 32 at most */
+  --t-land-card: min(var(--t-land-lg), 2rem); /* 26 → 32 */
+  /* the grid: 1280 of content, 12 columns, 24 of gutter; 20 a side on a phone */
+  --land-max: 1280px;
+  --land-pad: 20px;
+  /* the covers' marquee: one lap (half the track, at least 2560px of covers) */
+  --marquee-d: 180s;
+  --marquee-cover: 112px;
+  /* the sizes of the landing's panels, in one place */
+  --land-club-min: 640px; /* M1 on a phone: the screen, never less */
+  --land-stage-h: 560px; /* M4, the phone's stage */
+  --land-store-h: 720px; /* M5 */
+  --land-store-stack: 420px; /* M5 on a phone: where the pieces of the app float */
+  --land-close-h: 620px; /* M7 */
+  --land-cell-min: 148px; /* M2 cells, M4 point cards */
+  --land-frag-w: 264px; /* the scanner card floating in M3 */
+  --land-frag-who-w: 300px; /* «Quién lo tiene» floating in M3 */
+  /* how far things drift against the scroll. 0 under reduced motion. */
+  --parallax: 1;
+}
+@media (min-width: 768px) {
+  :root {
+    --r-panel: 28px;
+    --land-pad: 40px;
+    --land-stage-h: 620px;
+    --land-store-h: 820px;
+    --land-close-h: 900px;
+    --land-cell-min: 180px;
+    --marquee-cover: 168px;
+  }
+}
+@media (min-width: 1024px) {
+  :root { --land-stage-h: 760px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --parallax: 0; }
+}
+
+.land-container {
+  width: 100%;
+  max-width: calc(var(--land-max) + 2 * var(--land-pad));
+  margin-inline: auto;
+  padding-inline: var(--land-pad);
+}
+
+/* A photo of the night. Variants for the two kinds of use. */
+.photo-night { filter: var(--photo-filter); }
+.photo-deep { filter: var(--photo-filter-deep); }
+.photo-card { filter: var(--photo-filter-card) blur(var(--photo-blur)); }
+.photo-stage { filter: var(--photo-filter-stage) blur(var(--photo-blur-stage)); }
+.scrim { background-image: var(--scrim); }
+.scrim-low { background-image: var(--scrim-low); }
+@media (max-width: 767px) {
+  .stage-fade {
+    -webkit-mask-image: var(--stage-fade);
+    mask-image: var(--stage-fade);
+  }
+}
+.scrim-top { background-image: var(--scrim-top); }
+.stage-vignette { background-image: var(--stage-vignette); }
+.photo-dissolve {
+  -webkit-mask-image: var(--photo-dissolve);
+  mask-image: var(--photo-dissolve);
+}
+@media (min-width: 768px) {
+  .photo-dissolve {
+    -webkit-mask-image: var(--photo-dissolve), var(--photo-dissolve-x);
+    -webkit-mask-composite: source-in;
+    mask-image: var(--photo-dissolve), var(--photo-dissolve-x);
+    mask-composite: intersect;
+  }
+}
+
+/* The landing's voices wrap like type set by hand: no word left alone. */
+.text-land-xl,
+.text-land-lg,
+.text-land-card { text-wrap: balance; }
+.text-land-md { text-wrap: pretty; }
+
+/* A row you swipe on a phone: native snap, no bar, the next card showing. */
+.land-rail {
+  scroll-padding-inline: var(--land-pad);
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.land-rail::-webkit-scrollbar { display: none; }
+
+/* The covers that never stop (M2). Two copies of the row, half a lap each. */
+.cover-marquee {
+  overflow: hidden;
+  opacity: 0.88; /* at full strength the covers were the brightest thing on the page */
+  -webkit-mask-image: var(--marquee-fade);
+  mask-image: var(--marquee-fade);
+}
+.cover-marquee-track {
+  animation: shelf-drift var(--marquee-d) linear infinite;
+  will-change: transform;
+}
+.cover-marquee-track.is-reverse { animation-direction: reverse; }
+.cover-marquee:hover .cover-marquee-track,
+.cover-marquee.is-paused .cover-marquee-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cover-marquee {
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .cover-marquee-track { animation: none; will-change: auto; }
+}
+
 /* The page's own furniture while the door is up: still there, out of the way.
    Hiding it entirely made the arrival feel like two different sites; at a
    third of its weight it reads as the room behind the person talking. */
@@ -1062,4 +1244,28 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
     animation: none;
     opacity: 1;
   }
+}
+
+/* The pillar cards (M3) and the people cards (M6): on a pointer that hovers,
+   the room leans in and the piece of app lifts. Transform only, one duration. */
+.land-card-photo {
+  transform: scale(1.15);
+  transition: transform var(--d-slow) var(--ease-out);
+}
+.land-card-photo.is-flat { transform: scale(1); }
+.land-card-lift { transition: transform var(--d-slow) var(--ease-out); }
+@media (hover: hover) {
+  .group:hover .land-card-photo { transform: scale(1.2); }
+  .group:hover .land-card-photo.is-flat { transform: scale(1.04); }
+  .group:hover .land-card-lift { transform: translateY(-6px); }
+}
+/* the keyboard gets the same reward as the pointer */
+.group:focus-visible .land-card-lift { transform: translateY(-6px); }
+.group:focus-visible .land-card-photo { transform: scale(1.2); }
+
+/* already on screen when it mounted (a scroll restored on Back): no wait */
+.reveal.is-instant { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .land-card-photo,
+  .land-card-lift { transition: none; }
 }

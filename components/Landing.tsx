@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useState, type JSX } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import SignInButton from "./SignInButton";
 import EntryDoor from "./landing/EntryDoor";
 import ShelfBackdrop from "./ShelfBackdrop";
 import SoundGate from "./landing/SoundGate";
 import AboutProject from "./landing/AboutProject";
-import Reveal from "./landing/Reveal";
 import AppDoor from "./landing/AppDoor";
-import { ScreenClub, ScreenScan, ScreenWishlist } from "./landing/Screens";
+import Grain from "./landing/Grain";
+import ClubRoom from "./landing/ClubRoom";
+import WhatItIsNot from "./landing/WhatItIsNot";
+import ThreeThings from "./landing/ThreeThings";
+import PillarChapter from "./landing/PillarChapter";
+import StorePanel from "./landing/StorePanel";
+import ForWhom from "./landing/ForWhom";
+import Closing from "./landing/Closing";
+import { PILLARS } from "./landing/pillars";
 import { useInstall } from "@/hooks/useInstall";
 
 /**
@@ -138,195 +145,20 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
         </div>
       </section>
 
-      {/* ---------------------------------------------------------- the pillars */}
+      {/* ------------------------------------------------- from El club down
+          «La tienda de discos a medianoche» (F9): every chapter is a real
+          photograph, warm and turned down, with a piece of the real app
+          floating over it. One component per module, in reading order. */}
       <div className="landing-hides relative z-10 bg-ink">
-        {/* what this is, before what it does: three verbs mean nothing until
-            somebody says out loud what they are three verbs of */}
-        <section
-          id="el-club"
-          className="scroll-mt-8 border-t border-paper/[0.07] px-5 py-24 sm:px-8 md:py-36"
-        >
-          <div className="mx-auto max-w-[1100px]">
-            <Reveal>
-              <p className="mono text-micro uppercase tracking-[0.14em] text-paper/50">
-                El club
-              </p>
-              {/* the mark signs the section instead of naming it twice */}
-              <h2 className="mt-6">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/logo.svg"
-                  alt="Rackr Club"
-                  className="h-[58px] w-auto sm:h-[76px] md:h-[92px]"
-                />
-              </h2>
-              <p className="mt-7 max-w-[24ch] text-[26px] leading-[1.15] tracking-[-0.01em] text-paper sm:text-[34px] md:max-w-[26ch] md:text-[40px]">
-                El sitio donde vive tu colección de vinilos.
-              </p>
-            </Reveal>
-
-            <div className="mt-14 grid gap-10 md:grid-cols-2 md:gap-16">
-              <Reveal delay={100}>
-                <p className="max-w-[46ch] text-[17px] leading-relaxed text-paper/75 md:text-[19px]">
-                  Un catálogo que no hay que teclear, una lista de deseos con
-                  enlace y un club de gente con el mismo problema que tú. Eso es
-                  todo, y da para bastante.
-                </p>
-                <p className="mt-5 max-w-[46ch] text-body leading-relaxed text-paper/50">
-                  Todo lo de aquí dentro sale de la misma idea: que una
-                  colección es un objeto y no una biblioteca de streaming. Se
-                  ordena a mano, se recorre funda a funda y se enseña entera.
-                </p>
-              </Reveal>
-
-              <Reveal delay={180}>
-                <p className="mono text-micro uppercase tracking-[0.14em] text-paper/50">
-                  Lo que no es
-                </p>
-                <ul className="mt-5 max-w-[42ch] divide-y divide-paper/[0.08] border-y border-paper/[0.08]">
-                  {NOT.map((n) => (
-                    <li key={n} className="py-3 text-[14px] leading-relaxed text-paper/60">
-                      {n}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-6 max-w-[42ch] text-body leading-relaxed text-paper/50">
-                  Tu colección no es un muro que se mueve solo: si pasas dos
-                  meses sin entrar, te espera exactamente igual de ordenada.
-                </p>
-              </Reveal>
-            </div>
-
-            <Reveal delay={240}>
-              <p className="mono mt-16 text-micro uppercase tracking-[0.14em] text-paper/50">
-                Y se resume en tres cosas
-              </p>
-            </Reveal>
-          </div>
-        </section>
-
-        {/**
-         * Each pillar: the claim across the full width, then the app beside
-         * the detail.
-         *
-         * It used to be two columns of type and, sometimes, a row of small
-         * covers at the end — five screens of argument about a product that
-         * never appeared. A landing that only writes about a thing is asking
-         * to be believed instead of looked at, which is the one thing a
-         * landing cannot afford.
-         *
-         * The device is sticky on a desktop, so it holds while the specifics
-         * scroll past it: the claim, the proof and the detail stay in the same
-         * glance. On a phone it sits between the big line and the detail,
-         * which is where the doubt appears.
-         */}
-        {PILLARS.map((p, i) => {
-          const Screen = SCREENS[p.id];
-          const flip = i % 2 === 1;
-          return (
-            <section
-              key={p.id}
-              id={p.id}
-              className="scroll-mt-8 border-t border-paper/[0.07] px-5 py-24 sm:px-8 md:py-32"
-            >
-              <div className="mx-auto max-w-[1180px]">
-                <Reveal>
-                  <div className="flex items-baseline gap-4">
-                    <span className="mono text-micro tracking-[0.24em] text-accent">
-                      {String(i + 1).padStart(2, "0")}
-                    </span>
-                    <span className="mono text-micro uppercase tracking-[0.1em] text-paper/50">
-                      {p.kicker}
-                    </span>
-                  </div>
-                  <h2 className="mt-6 max-w-[15ch] text-[40px] uppercase leading-[0.92] tracking-[-0.015em] sm:text-[56px] md:text-[68px]">
-                    {p.word}
-                  </h2>
-                  <p className="mt-7 max-w-[22ch] text-[26px] leading-[1.2] tracking-[-0.01em] text-paper sm:text-[32px] md:max-w-[24ch] md:text-[38px]">
-                    {p.lead}
-                  </p>
-                </Reveal>
-
-                <div
-                  className={`mt-14 grid gap-12 md:mt-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:items-start md:gap-20 ${
-                    flip ? "" : ""
-                  }`}
-                >
-                  {/* The sticky element carries no transform of its own: the
-                      reveal lives inside it. A translated ancestor is the
-                      classic way a sticky column quietly stops sticking. */}
-                  <div
-                    className={`flex justify-center md:sticky md:top-[13vh] ${
-                      flip ? "md:order-2" : ""
-                    }`}
-                  >
-                    <Reveal delay={80}>
-                      <Screen />
-                    </Reveal>
-                  </div>
-
-                  <Reveal delay={140} className={flip ? "md:order-1" : ""}>
-                    <p className="max-w-[46ch] text-[16px] leading-relaxed text-paper/70 md:text-[18px]">
-                      {p.body}
-                    </p>
-
-                    {/* the specifics, so the big line above has something to
-                        stand on. Three, never more: a fourth turns an argument
-                        into a spec sheet. */}
-                    <ul className="mt-10 max-w-[46ch] divide-y divide-paper/[0.08] border-y border-paper/[0.08]">
-                      {p.points.map((pt) => (
-                        <li key={pt.label} className="py-4">
-                          <span className="mono block text-micro uppercase tracking-[0.1em] text-paper/50">
-                            {pt.label}
-                          </span>
-                          <span className="mt-2 block text-body leading-relaxed text-paper/80">
-                            {pt.text}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* the aside you would actually say out loud */}
-                    <p className="mt-9 max-w-[42ch] border-l border-[#f83a23]/60 pl-5 text-[17px] leading-relaxed text-paper/90 md:text-[19px]">
-                      {p.aside}
-                    </p>
-                  </Reveal>
-                </div>
-              </div>
-            </section>
-          );
-        })}
-
-        {/* ------------------------------------------------------- who it is for */}
-        <section className="border-t border-paper/[0.07] px-5 py-28 sm:px-8 md:py-40">
-          <Reveal className="mx-auto max-w-[900px] text-center">
-            <p className="text-[26px] leading-[1.25] text-paper md:text-[38px]">
-              Para quien ordena por sello, para quien ordena por lo que le
-              apetece un martes y para quien lleva doce años sin prestar un
-              disco.
-            </p>
-            <div className="mt-12">
-              <EntryDoor variant="closing" />
-            </div>
-            <p className="mono mt-6 text-micro uppercase tracking-[0.12em] text-paper/50">
-              Gratis · Sin anuncios · Cancela cuando quieras (no hay nada que cancelar)
-            </p>
-          </Reveal>
-        </section>
-
-        {/* On a phone the music pill is fixed to the foot of the screen, and it
-            sat on top of the last lines here: the bottom padding is the pill's
-            height and its gap, so the footer ends above it. */}
-        <footer className="border-t border-paper/[0.07] px-5 pb-[calc(var(--safe-bottom)+88px)] pt-8 sm:px-8 sm:pb-8">
-          <div className="mx-auto flex max-w-[1100px] flex-col items-center justify-between gap-3 text-center sm:flex-row">
-            <span className="mono text-micro uppercase tracking-[0.12em] text-paper/50">
-              Rackr Club
-            </span>
-            <span className="mono text-micro uppercase tracking-[0.12em] text-paper/50">
-              Hecho por gente con demasiados discos
-            </span>
-          </div>
-        </footer>
+        <ClubRoom />
+        <WhatItIsNot />
+        <ThreeThings />
+        {PILLARS.map((p, i) => (
+          <PillarChapter key={p.id} index={i} />
+        ))}
+        <StorePanel />
+        <ForWhom />
+        <Closing />
       </div>
     </main>
   );
@@ -355,7 +187,6 @@ function Backdrop() {
   );
 }
 
-/** Paper grain: the difference between "dark theme" and a room at night. */
 /**
  * The wordmark, pinned to the window and shrinking as you go.
  *
@@ -463,121 +294,12 @@ function StickyMark() {
   );
 }
 
-function Grain() {
-  return (
-    <div
-      className="absolute inset-0 opacity-[0.035] mix-blend-overlay"
-      style={{
-        backgroundImage:
-          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-      }}
-    />
-  );
-}
-
 /** the first screen doubles as the table of contents */
 const INDEX = [
   { id: "el-club", word: "El club" },
   { id: "colecciona", word: "Colecciona" },
   { id: "proyecta", word: "Proyecta" },
   { id: "comparte", word: "Comparte" },
-];
-
-const NOT = [
-  "No es una tienda: aquí no se compra ni se vende nada.",
-  "No es una app de notas con portadas bonitas.",
-  "No hay anuncios ni recomendaciones automáticas.",
-  "No hay que puntuar los discos del uno al diez.",
-];
-
-/**
- * Three pillars, and each one is an argument rather than a feature list.
- *
- * The order is the order somebody actually meets the product: the question
- * that stops you in a shop, the thing you are still looking for, and the
- * people who have it. Every pillar carries one line you would say out loud,
- * three specifics under it so the big line has something to stand on, and a
- * screen of the real app beside it — because a landing that only writes about
- * a product is asking to be believed rather than looked at.
- */
-/** which moment of the app argues for which pillar */
-const SCREENS: Record<string, (p: { scale?: number }) => JSX.Element> = {
-  colecciona: ScreenScan,
-  proyecta: ScreenWishlist,
-  comparte: ScreenClub,
-};
-
-const PILLARS = [
-  {
-    id: "colecciona",
-    word: "Colecciona",
-    kicker: "Del código a tu estantería",
-    lead: "«¿Este ya lo tengo?», respondido en dos segundos.",
-    body:
-      "Es la pregunta que te para de pie en una tienda, y hasta ahora se contestaba de memoria o no se contestaba. Apuntas al código de la contraportada y aparece el disco que tienes en la mano: su año, su país, su sello y su número de catálogo. No el álbum en abstracto — esa prensa.",
-    points: [
-      {
-        label: "Escanear",
-        text: "Uno, o la estantería entera de una sentada. Nada se guarda hasta que tú lo dices.",
-      },
-      {
-        label: "La prensa",
-        text: "Formato, sello, catálogo y lo que hay grabado en el surco de salida.",
-      },
-      {
-        label: "Tu orden",
-        text: "Por sello, por año o a mano. Nadie te reordena la colección por detrás.",
-      },
-    ],
-    aside:
-      "Escanear para mirar vale tanto como escanear para quedárselo. Por eso leer un disco y guardarlo son dos botones distintos.",
-  },
-  {
-    id: "proyecta",
-    word: "Proyecta",
-    kicker: "Lo que persigues, encima",
-    lead: "Una lista de deseos que se puede enseñar.",
-    body:
-      "Lo que buscas vive aparte de lo que ya tienes: un disco está en una o en la otra, nunca en las dos. Lo llevas encima cuando sales de caza, y el día que cae uno, un toque y cambia de sitio.",
-    points: [
-      {
-        label: "Ya lo tengo",
-        text: "Un tic sobre la portada y pasa a tu colección. Con deshacer, por si el tic fue el dedo.",
-      },
-      {
-        label: "Con enlace",
-        text: "Se manda entera, en vez de una captura de pantalla la semana de tu cumpleaños.",
-      },
-      {
-        label: "Sin repetir",
-        text: "La app sabe lo que tienes, así que sabe lo que te falta.",
-      },
-    ],
-    aside: "Nadie ha comprado nunca dos veces el mismo disco a propósito.",
-  },
-  {
-    id: "comparte",
-    word: "Comparte",
-    kicker: "Los discos llevan a la gente",
-    lead: "Tu colección es la puerta a las demás.",
-    body:
-      "Desde cualquier disco ves quién más lo tiene y en qué racks vive. Sigues a alguien porque tiene buen oído, ves lo que va metiendo y te llevas cosas a tu estantería. Lo que pasa en una tienda cuando miras qué lleva en la mano el de al lado.",
-    points: [
-      {
-        label: "Racks",
-        text: "Agrupa por sello, por género o por un viaje. Cada uno con su propio enlace.",
-      },
-      {
-        label: "Quién lo tiene",
-        text: "Primero los que sigues, después el resto del club.",
-      },
-      {
-        label: "Sin algoritmo",
-        text: "Lo que añaden aparece tal cual, por orden de llegada. Nadie decide por ti qué merece verse.",
-      },
-    ],
-    aside: "Aquí no se compite por tener más. Se cotillea, que es otra cosa.",
-  },
 ];
 
 /**

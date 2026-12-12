@@ -33,6 +33,7 @@ export default {
           raised: "var(--surface-raised)",
           overlay: "var(--surface-overlay)",
           sunken: "var(--surface-sunken)",
+          pill: "var(--surface-pill)",
         },
         content: {
           DEFAULT: "var(--text)",
@@ -56,6 +57,9 @@ export default {
         overlay: "var(--shadow-overlay)",
         popover: "var(--shadow-popover)",
         toast: "var(--shadow-toast)",
+        pill: "var(--shadow-pill)",
+        scan: "var(--glow-accent)",
+        "device-stage": "var(--shadow-device-stage)",
       },
       borderRadius: {
         none: "var(--r-none)",
@@ -66,6 +70,7 @@ export default {
         sheet: "var(--r-sheet)",
         capsule: "var(--r-capsule)",
         full: "var(--r-full)",
+        panel: "var(--r-panel)",
       },
       fontSize: {
         display: ["var(--t-display)", { lineHeight: "1.08", letterSpacing: "-0.02em" }],
@@ -77,6 +82,11 @@ export default {
         micro: ["var(--t-micro)", { lineHeight: "1.3" }],
         tab: ["var(--t-tab)", { lineHeight: "1.3" }],
         chrome: ["var(--t-chrome)", { lineHeight: "1" }],
+        // the landing from El club down (F9)
+        "land-xl": ["var(--t-land-xl)", { lineHeight: "0.95", letterSpacing: "-0.025em" }],
+        "land-lg": ["var(--t-land-lg)", { lineHeight: "1.18", letterSpacing: "-0.01em" }],
+        "land-md": ["var(--t-land-md)", { lineHeight: "1.6", letterSpacing: "0" }],
+        "land-card": ["var(--t-land-card)", { lineHeight: "1.18", letterSpacing: "-0.01em" }],
       },
       letterSpacing: {
         label: "var(--track-label)",

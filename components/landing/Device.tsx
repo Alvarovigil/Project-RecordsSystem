@@ -160,7 +160,7 @@ export function TabBar({ active = 0 }: { active?: number }) {
                 {t.label}
               </span>
               {i === 1 && (
-                <span className="absolute right-[calc(50%-18px)] top-[9px] h-[7px] w-[7px] rounded-full bg-[#f83a23]" />
+                <span className="absolute right-[calc(50%-18px)] top-[9px] h-[7px] w-[7px] rounded-full bg-accent" />
               )}
             </div>
           </div>
