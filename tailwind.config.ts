@@ -60,6 +60,7 @@ export default {
         pill: "var(--shadow-pill)",
         scan: "var(--glow-accent)",
         "device-stage": "var(--shadow-device-stage)",
+        shot: "var(--shadow-shot)",
       },
       borderRadius: {
         none: "var(--r-none)",
@@ -70,7 +71,8 @@ export default {
         sheet: "var(--r-sheet)",
         capsule: "var(--r-capsule)",
         full: "var(--r-full)",
-        panel: "var(--r-panel)",
+        section: "var(--r-section)",
+        sleeve: "var(--r-sleeve)",
       },
       fontSize: {
         display: ["var(--t-display)", { lineHeight: "1.08", letterSpacing: "-0.02em" }],
@@ -82,11 +84,11 @@ export default {
         micro: ["var(--t-micro)", { lineHeight: "1.3" }],
         tab: ["var(--t-tab)", { lineHeight: "1.3" }],
         chrome: ["var(--t-chrome)", { lineHeight: "1" }],
-        // the landing from El club down (F9)
-        "land-xl": ["var(--t-land-xl)", { lineHeight: "0.95", letterSpacing: "-0.025em" }],
-        "land-lg": ["var(--t-land-lg)", { lineHeight: "1.18", letterSpacing: "-0.01em" }],
-        "land-md": ["var(--t-land-md)", { lineHeight: "1.6", letterSpacing: "0" }],
-        "land-card": ["var(--t-land-card)", { lineHeight: "1.18", letterSpacing: "-0.01em" }],
+        // the landing below the hero (F11)
+        "land-h2": ["var(--t-land-h2)", { lineHeight: "1", letterSpacing: "-0.04em" }],
+        "land-h3": ["var(--t-land-h3)", { lineHeight: "1.08", letterSpacing: "-0.032em" }],
+        "land-display": ["var(--t-land-display)", { lineHeight: "0.88", letterSpacing: "-0.045em" }],
+        "land-quote": ["var(--t-land-quote)", { lineHeight: "1.375", letterSpacing: "-0.01em" }],
       },
       letterSpacing: {
         label: "var(--track-label)",

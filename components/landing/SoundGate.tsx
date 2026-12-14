@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { previewSrc } from "@/lib/audio";
+import useOverLight from "./useOverLight";
 
 type Track = {
   title: string;
@@ -346,6 +347,8 @@ export default function SoundGate() {
 
   const next = useCallback(() => dropNeedle(cursor.current + 1), [dropNeedle]);
 
+  const overSheet = useOverLight("calc(100% - var(--safe-bottom) - 46px)");
+
   const label =
     status === "none" ? "Sin música ahora" : waiting ? "Un momento…" : "Poner música";
 
@@ -370,12 +373,15 @@ export default function SoundGate() {
            * outline, because there is nothing on the other side of it to be
            * separated from. Sitting directly on the shelf it needed a ground:
            * over a pale sleeve the controls disappeared, and the fix is the
-           * one the rest of the product already uses. At 0.8 rather than 0.55:
-           * over the bright end of the shelf the label was still fighting it.
+           * one the rest of the product already uses. At 0.85, with the blur: over
+           * the bright end of the shelf the label was still fighting it at 0.8.
            */
-          // centred at the foot of a phone, back in its corner from sm up
+          // centred at the foot of a phone, back in its corner from sm up. Over
+          // a light sheet it steps aside and folds to its controls, solid ink,
+          // in the corner: still there to stop the music, off the cards, their
+          // numbers and their buttons
           style={{ bottom: "calc(var(--safe-bottom) + 24px)" }}
-          className="fixed left-1/2 z-[70] flex min-h-[44px] max-w-[calc(100vw-2.5rem)] -translate-x-1/2 items-center rounded-full bg-[rgb(var(--ink-rgb)/0.8)] text-[12px] uppercase tracking-[0.05em] text-paper/80 backdrop-blur-xl sm:bottom-5 sm:left-auto sm:right-5 sm:translate-x-0 sm:text-[13px]"
+          className={`fixed z-[70] flex min-h-[44px] max-w-[calc(100vw-2.5rem)] items-center rounded-full transition-[left,transform,background-color] duration-base ease-out motion-reduce:transition-none ${overSheet ? "left-[calc(100%-0.75rem)] -translate-x-full bg-ink" : "left-1/2 -translate-x-1/2 bg-ink/85"} text-[12px] uppercase tracking-[0.05em] text-paper/80 backdrop-blur-xl sm:bottom-5 sm:left-auto sm:right-5 sm:translate-x-0 sm:text-[13px]`}
         >
           {current ? (
             <span className="flex min-h-[44px] items-center gap-2 px-4">
@@ -385,7 +391,7 @@ export default function SoundGate() {
               <span aria-hidden className="mono shrink-0 text-paper/70">
                 <Bars animate={playing} />
               </span>
-              <TrackName open={open}>{`${current.artist} — ${current.title}`}</TrackName>
+              <TrackName open={open && !overSheet}>{`${current.artist} — ${current.title}`}</TrackName>
               <span className="-mr-2 flex shrink-0 items-center">
                 <button
                   onClick={toggle}
@@ -421,7 +427,7 @@ export default function SoundGate() {
               <span aria-hidden className="mono shrink-0 text-paper/70">
                 <Bars animate={waiting} />
               </span>
-              <TrackName open={open || status === "none" || waiting}>{label}</TrackName>
+              <TrackName open={!overSheet && (open || status === "none" || waiting)}>{label}</TrackName>
               {status !== "none" && (
                 <span className="shrink-0">
                   <PlayIcon />

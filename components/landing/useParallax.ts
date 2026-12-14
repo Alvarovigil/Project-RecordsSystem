@@ -3,70 +3,83 @@
 import { useCallback, useEffect, useRef } from "react";
 
 /**
- * A layer that drifts against the scroll, for depth.
+ * A layer that drifts against the scroll, for depth: 108's `data-parallax`.
+ *
+ * While the element crosses the window — from its top meeting the bottom
+ * edge to its bottom leaving the top — it travels from `+innerHeight·k/2` to
+ * `−innerHeight·k/2`, linearly, and follows that target with a lag of about
+ * 0.4s (their `scrub: .4`). `phone: "off"` keeps it still under 768px, as
+ * `data-parallax-phone="off"` does; "half" halves it there. Nothing moves
+ * under prefers-reduced-motion.
  *
  * One scroll listener and one requestAnimationFrame for every layer on the
- * page (the same pattern as StickyMark): each frame reads where its panel is
- * and writes a transform — nothing else, never a layout property.
- *
- * `amount` is a percentage of the PANEL's height (the nearest ancestor with
- * `data-parallax`), not of the layer's own: a 60px chip moving 12 % of itself
- * is invisible, 12 % of the room it floats in is depth. `p` runs from -1 (the
- * panel's centre at the top of the window) to 1 (at the bottom), so the layer
- * sits at rest when the panel is centred.
- *
- * Scaled by `--parallax` (0 under prefers-reduced-motion: nothing registers
- * and nothing moves) and halved on touch, where the hand is already moving
- * the page and the drift reads as lag.
+ * page; each frame reads every layer first, then writes only transforms.
  */
 
-type Layer = { el: HTMLElement; root: HTMLElement; amount: number };
+type Layer = { el: HTMLElement; k: number; phone: "off" | "half"; y: number };
 
 const layers = new Set<Layer>();
 let frame = 0;
-let factor = 1;
+let last = 0;
+let phone = false;
 
-function paint() {
+function tick(now: number) {
   frame = 0;
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+  last = now;
   const vh = window.innerHeight;
-  // every read first, then every write: no layout forced between layers
-  const moves: [HTMLElement, string][] = [];
-  layers.forEach(({ el, root, amount }) => {
-    const r = root.getBoundingClientRect();
-    // off screen by more than a screen: leave it where it was
-    if (r.bottom < -vh || r.top > vh * 2) return;
-    const p = Math.max(-1, Math.min(1, (r.top + r.height / 2 - vh / 2) / ((vh + r.height) / 2)));
-    const px = (factor * amount * p * r.height) / 100;
-    moves.push([el, `translate3d(0, ${px.toFixed(1)}px, 0)`]);
+  // 0.4s of scrub: most of the way there in that time
+  const follow = 1 - Math.exp(-dt / 0.13);
+  let moving = false;
+  const moves: [Layer, number][] = [];
+  layers.forEach((l) => {
+    const k = phone ? (l.phone === "off" ? 0 : l.k / 2) : l.k;
+    const r = l.el.getBoundingClientRect();
+    // where it would be without the drift
+    const top = r.top - l.y;
+    const p = Math.min(1, Math.max(0, (vh - top) / (vh + r.height)));
+    const target = vh * k * 0.5 * (1 - 2 * p);
+    const y = Math.abs(target - l.y) < 0.1 ? target : l.y + (target - l.y) * follow;
+    if (y !== target) moving = true;
+    moves.push([l, y]);
   });
-  for (const [el, t] of moves) el.style.transform = t;
+  for (const [l, y] of moves) {
+    l.y = y;
+    l.el.style.transform = y ? `translate3d(0, ${y.toFixed(2)}px, 0)` : "";
+  }
+  if (moving) schedule();
+  else last = 0;
 }
 function schedule() {
-  if (!frame) frame = requestAnimationFrame(paint);
+  if (!frame) frame = requestAnimationFrame(tick);
+}
+function resize() {
+  phone = window.innerWidth < 768;
+  schedule();
 }
 
 function add(layer: Layer) {
   if (layers.size === 0) {
-    const css = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--parallax"));
-    const touch = window.matchMedia("(pointer: coarse)").matches;
-    factor = (Number.isFinite(css) ? css : 1) * (touch ? 0.5 : 1);
+    phone = window.innerWidth < 768;
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
+    window.addEventListener("resize", resize);
   }
   layers.add(layer);
   schedule();
 }
 function remove(layer: Layer) {
   layers.delete(layer);
+  layer.el.style.transform = "";
   if (layers.size === 0) {
     window.removeEventListener("scroll", schedule);
-    window.removeEventListener("resize", schedule);
+    window.removeEventListener("resize", resize);
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    last = 0;
   }
 }
 
-export default function useParallax<T extends HTMLElement>(amount: number) {
+export default function useParallax<T extends HTMLElement>(k: number, { phone = "half" }: { phone?: "off" | "half" } = {}) {
   const layer = useRef<Layer | null>(null);
 
   const ref = useCallback(
@@ -75,12 +88,10 @@ export default function useParallax<T extends HTMLElement>(amount: number) {
       layer.current = null;
       if (!el) return;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-      const root = (el.parentElement?.closest("[data-parallax]") as HTMLElement | null) ?? el.parentElement;
-      if (!root) return;
-      layer.current = { el, root, amount };
+      layer.current = { el, k, phone, y: 0 };
       add(layer.current);
     },
-    [amount],
+    [k, phone],
   );
 
   useEffect(

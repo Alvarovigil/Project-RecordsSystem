@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import SignInButton from "./SignInButton";
 import EntryDoor from "./landing/EntryDoor";
 import ShelfBackdrop from "./ShelfBackdrop";
@@ -9,14 +8,15 @@ import SoundGate from "./landing/SoundGate";
 import AboutProject from "./landing/AboutProject";
 import AppDoor from "./landing/AppDoor";
 import Grain from "./landing/Grain";
-import ClubRoom from "./landing/ClubRoom";
-import WhatItIsNot from "./landing/WhatItIsNot";
-import ThreeThings from "./landing/ThreeThings";
-import PillarChapter from "./landing/PillarChapter";
-import StorePanel from "./landing/StorePanel";
-import ForWhom from "./landing/ForWhom";
+import { MotionConfig } from "framer-motion";
+import Manifesto from "./landing/Manifesto";
+import CoverMarquee from "./landing/CoverMarquee";
+import CollectSheet from "./landing/CollectSheet";
+import WishDrift from "./landing/WishDrift";
+import PeopleSheet from "./landing/PeopleSheet";
+import ClubActivity from "./landing/ClubActivity";
 import Closing from "./landing/Closing";
-import { PILLARS } from "./landing/pillars";
+import useOverLight from "./landing/useOverLight";
 import { useInstall } from "@/hooks/useInstall";
 
 /**
@@ -52,7 +52,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
     <main className="relative bg-ink text-paper">
       <Backdrop />
       <StickyMark />
-        {/**
+      {/**
        * The header is fixed with the mark it sits beside.
        *
        * Half a header that scrolls and half that does not is two headers.
@@ -73,10 +73,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
        * is on the door, in the tab and on every shared card, and the way in is
        * the button in the middle of the screen that says Entrar gratis.
        */}
-      <header
-        className="landing-dims pointer-events-none fixed inset-x-0 top-0 z-[60] hidden items-start justify-between px-5 sm:flex sm:px-8"
-        style={{ paddingTop: "calc(var(--safe-top) + 24px)" }}
-      >
+      <Corner>
         {/* Not a link — the claim of the whole thing, held in the corner.
             Two sentences, and the full stop between them is doing the work:
             it makes the second half land as a separate promise rather than
@@ -89,7 +86,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
         <div className="hide-in-app pointer-events-auto">
           <SignInButton variant="quiet" />
         </div>
-      </header>
+      </Corner>
 
       {authFailed && <AuthFailed />}
       <SoundGate />
@@ -145,21 +142,21 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
         </div>
       </section>
 
-      {/* ------------------------------------------------- from El club down
-          «La tienda de discos a medianoche» (F9): every chapter is a real
-          photograph, warm and turned down, with a piece of the real app
-          floating over it. One component per module, in reading order. */}
-      <div className="landing-hides relative z-10 bg-ink">
-        <ClubRoom />
-        <WhatItIsNot />
-        <ThreeThings />
-        {PILLARS.map((p, i) => (
-          <PillarChapter key={p.id} index={i} />
-        ))}
-        <StorePanel />
-        <ForWhom />
-        <Closing />
-      </div>
+      {/* ------------------------------------------------- below the hero
+          F11: 108.supply's structure under our own cover — the manifesto, a
+          strip of sleeves, two light sheets with the galaxy of wishes between
+          them, the club, the close and the foot. */}
+      <MotionConfig reducedMotion="user">
+        <div className="landing-hides relative z-10 bg-ink">
+          <Manifesto />
+          <CoverMarquee />
+          <CollectSheet />
+          <WishDrift />
+          <PeopleSheet />
+          <ClubActivity />
+          <Closing />
+        </div>
+      </MotionConfig>
     </main>
   );
 }
@@ -204,6 +201,7 @@ function Backdrop() {
  */
 function StickyMark() {
   const [t, setT] = useState(0);
+  const band = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let frame = 0;
@@ -213,14 +211,30 @@ function StickyMark() {
       // mark has finished shrinking and stops competing with the text
       const span = window.innerHeight * 0.4;
       setT(Math.min(1, Math.max(0, window.scrollY / span)));
+      // the black band stops at a light sheet's edge: the sheet brings its own
+      // pale veil (LightSheet), so the line between the two is the sheet's edge
+      const el = band.current;
+      if (!el) return;
+      const h = el.offsetHeight;
+      let top = 0;
+      let bottom = 0;
+      document.querySelectorAll("[data-land-light]").forEach((sheet) => {
+        const r = sheet.getBoundingClientRect();
+        if (r.bottom <= 0 || r.top >= h) return;
+        if (r.top <= 0) top = Math.max(top, Math.min(h, r.bottom));
+        else bottom = Math.max(bottom, h - r.top);
+      });
+      el.style.clipPath = top || bottom ? `inset(${top}px 0 ${bottom}px 0)` : "";
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(read);
     };
     read();
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
       window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
@@ -240,12 +254,10 @@ function StickyMark() {
      * keeps the shelf clear up to the top edge.
      */}
     <div
+      ref={band}
       aria-hidden
       className="pointer-events-none fixed inset-x-0 top-0 z-[55] bg-gradient-to-b from-ink via-ink/85 to-transparent"
-      style={{
-        height: "calc(var(--safe-top) + 16px + var(--mark-min) + 28px)",
-        opacity: t,
-      }}
+      style={{ height: "calc(var(--safe-top) + 16px + var(--mark-min) + 28px)", opacity: t }}
     />
     <div
       aria-hidden
@@ -259,7 +271,7 @@ function StickyMark() {
        * Dimming for the gate is done on this same class in CSS, where it is a
        * deliberate, temporary state rather than a permanent tax.
        */
-      className="landing-dims pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2"
+      className="landing-dims pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2 mix-blend-difference"
       /**
        * Below the notch, not under it.
        *
@@ -272,7 +284,9 @@ function StickyMark() {
       style={{ top: "calc(var(--safe-top) + 16px)" }}
     >
       {/**
-       * Inverted against whatever it is over.
+       * Inverted against whatever it is over — the blend is on the fixed
+       * wrapper, not the image: a fixed element is its own stacking context,
+       * and an image blending inside it only ever met the empty wrapper.
        *
        * `difference` subtracts what is underneath, so the mark is white on the
        * black of the page and turns into the negative of a sleeve as one
@@ -286,11 +300,28 @@ function StickyMark() {
       <img
         src="/logo.svg"
         alt="Rackr Club"
-        className="w-auto mix-blend-difference transition-[height] duration-slow ease-out"
+        className="w-auto transition-[height] duration-slow ease-out"
         style={{ height: `calc(var(--mark-max) - (var(--mark-max) - var(--mark-min)) * ${e})` }}
       />
     </div>
     </>
+  );
+}
+
+/**
+ * The desktop corners: the claim and the way in. Over a light sheet they turn
+ * to ink, as the wordmark does by itself.
+ */
+function Corner({ children }: { children: React.ReactNode }) {
+  const light = useOverLight("calc(var(--safe-top) + 32px)");
+  return (
+    <header
+      data-light={light || undefined}
+      className="land-corner landing-dims pointer-events-none fixed inset-x-0 top-0 z-[60] hidden items-start justify-between px-5 sm:flex sm:px-8"
+      style={{ paddingTop: "calc(var(--safe-top) + 24px)" }}
+    >
+      {children}
+    </header>
   );
 }
 

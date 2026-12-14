@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import useOverLight from "./useOverLight";
 
 /**
  * The small print, in the corner where small print goes.
@@ -28,6 +29,25 @@ export default function AboutProject() {
     return () => window.removeEventListener("rackr:about", onAsk);
   }, []);
 
+  /**
+   * Out of the way at the foot of the page.
+   *
+   * The corner link is fixed, and the footer prints its own small print in
+   * the same corner: the two read through each other. While the footer is on
+   * screen the link steps aside — the footer says who made this anyway.
+   */
+  const [atFoot, setAtFoot] = useState(false);
+  // over a light sheet it would print on the cards: it steps aside there too
+  const light = useOverLight("calc(100% - 32px)");
+  const away = atFoot || light;
+  useEffect(() => {
+    const foot = document.querySelector("[data-land-foot]");
+    if (!foot) return;
+    const io = new IntersectionObserver(([e]) => setAtFoot(e.isIntersecting));
+    io.observe(foot);
+    return () => io.disconnect();
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -46,7 +66,11 @@ export default function AboutProject() {
           fighting the player for the bottom of the screen. */}
       <button
         onClick={() => setOpen(true)}
-        className="hit landing-hides fixed bottom-5 left-5 z-[70] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper sm:block"
+        aria-hidden={away || undefined}
+        tabIndex={away ? -1 : undefined}
+        className={`hit landing-hides fixed bottom-5 left-5 z-[70] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper sm:block ${
+          away ? "pointer-events-none !opacity-0" : ""
+        }`}
       >
         Sobre el proyecto
       </button>

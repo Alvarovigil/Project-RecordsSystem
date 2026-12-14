@@ -1,33 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { motion, useInView } from "framer-motion";
+import { useEffect, useRef } from "react";
 
 /**
- * The app, running, inside a phone — on the page that is selling it.
+ * The app, running, on the page that is selling it.
  *
- * The landing below the hero was five screens of type: a headline, a lead, a
- * list of label/value rows and an aside, three times over. Every word of it
- * was true and none of it showed the product, which on a landing page is the
- * one job the copy cannot do for itself. Nobody has ever been persuaded to
- * install a thing they have not seen.
- *
- * **Built at real size and then scaled.** Everything inside is laid out at
- * 390×844 in the app's own classes and numbers — the 54px tab bar with its
- * four labelled destinations, the 48px glass pucks, the grid's real
+ * **Built at real size and then scaled.** Everything inside a `Screen` is laid
+ * out at 390×844 in the app's own classes and numbers — the 54px tab bar with
+ * its four labelled destinations, the 48px glass pucks, the grid's real
  * `gap-x-4 gap-y-7`, the scanner's viewfinder and tray card. One transform
- * shrinks it to fit the column. Inventing smaller values that "look about
- * right" is how a landing ends up showing an app nobody wrote: the
- * proportions drift, the type goes relatively huge, and the promise breaks on
- * first use.
- *
- * Each screen animates only while it is on screen, and holds still under
- * `prefers-reduced-motion`.
+ * fits it to whatever frame it is shown in. Inventing smaller values that
+ * "look about right" is how a landing ends up showing an app nobody wrote.
  */
 
-const W = 390;
-const H = 844;
-const BEZEL = 7;
+const SCREEN_W = 390;
+const SCREEN_H = 844;
 
 export const COVERS = {
   lux: "rosalia-lux-35578378",
@@ -47,56 +34,44 @@ export const COVERS = {
 };
 export const src = (slug: string) => `/covers/${slug}.jpg`;
 
-/** the shell: bezel is padding, so the frame measures screen + bezel on both axes */
-export default function Device({
-  scale = 0.62,
-  children,
-}: {
-  scale?: number;
-  children: React.ReactNode;
-}) {
-  const w = W * scale;
-  const h = H * scale;
+/**
+ * A screen of the app without the phone around it, fitted to the width of
+ * its frame. The frame keeps the screen's proportion (`aspect-ratio`), so its
+ * size is known before anything loads; the scale is the only thing measured,
+ * and it is a transform — nothing around it moves.
+ */
+export function Screen({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    const content = inner.current;
+    if (!el || !content) return;
+    const fit = () => {
+      content.style.transform = `scale(${el.clientWidth / SCREEN_W})`;
+      content.style.opacity = "1";
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
     <div
+      ref={box}
       aria-hidden
-      className="relative select-none"
-      style={{ width: w + BEZEL * 2 }}
+      className={`relative select-none overflow-hidden bg-surface ${className}`}
+      style={{ aspectRatio: `${SCREEN_W} / ${SCREEN_H}` }}
     >
-      <span className="absolute inset-x-8 bottom-2 h-20 rounded-full bg-black/70 blur-3xl" />
       <div
-        className="relative rounded-[46px] border border-paper/[0.16] bg-ink shadow-[0_40px_100px_rgba(0,0,0,0.75)]"
-        style={{ width: w + BEZEL * 2, height: h + BEZEL * 2, padding: BEZEL }}
+        ref={inner}
+        className="absolute left-0 top-0 origin-top-left opacity-0"
+        style={{ width: SCREEN_W, height: SCREEN_H }}
       >
-        <div
-          className="relative overflow-hidden rounded-[40px] bg-surface"
-          style={{ width: w, height: h }}
-        >
-          <div
-            style={{ width: W, height: H, transform: `scale(${scale})`, transformOrigin: "top left" }}
-          >
-            {children}
-          </div>
-          {/* the island, over everything, the way the hardware is */}
-          <span
-            className="absolute left-1/2 z-40 -translate-x-1/2 rounded-full bg-ink"
-            style={{ top: 11 * scale, height: 34 * scale, width: 122 * scale }}
-          />
-        </div>
+        {children}
       </div>
     </div>
   );
-}
-
-/** runs its children's animation only while the device is actually being looked at */
-export function useOnScreen<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const inView = useInView(ref, { amount: 0.35 });
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, []);
-  return { ref, live: inView && !reduced };
 }
 
 /* ─────────────────────────────────────────────────────────── shared furniture */
@@ -205,4 +180,3 @@ function Person() {
 }
 
 export const EASE = [0.16, 1, 0.3, 1] as const;
-export { motion };
