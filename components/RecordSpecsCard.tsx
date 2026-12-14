@@ -1,6 +1,8 @@
 "use client";
 
+import { countryLabel } from "@/lib/doors";
 import { useEffect, useRef, useState } from "react";
+import { loadSpecs } from "@/lib/specs-client";
 import { AnimatePresence, motion } from "framer-motion";
 import Card from "@/components/ui/Card";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
@@ -149,21 +151,18 @@ export function RecordSpecsContent({
     asked.current = discogsId;
     let alive = true;
     setState("loading");
-    fetch(`/api/discogs/specs?id=${discogsId}`)
-      .then(async (r) => {
-        if (!alive) return;
-        if (r.status === 429) return setState("limit");
-        if (!r.ok) return setState("error");
-        const { specs: s } = await r.json();
-        setSpecs(s);
+    // la misma respuesta que ya pidió la chapa del aniversario (lib/specs-client)
+    void loadSpecs(discogsId).then((answer) => {
+      if (!alive) return;
+      if ("specs" in answer) {
+        setSpecs(answer.specs);
         setState("idle");
-      })
-      .catch(() => {
-        if (!alive) return;
-        // let a failure be retried by closing and opening again
-        asked.current = null;
-        setState("error");
-      });
+        return;
+      }
+      // let a failure be retried by closing and opening again
+      asked.current = null;
+      setState(answer.error);
+    });
     return () => {
       alive = false;
     };
@@ -320,7 +319,7 @@ function Specs({ specs: s }: { specs: RecordSpecs }) {
       <dl>
         {formats.length > 0 && <Row label="Formato" value={formats.join(" · ")} />}
         {s.released && <Row label="Publicada" value={releaseDate(String(s.released))} />}
-        {s.country && <Row label="País" value={s.country} />}
+        {s.country && <Row label="País" value={countryLabel(s.country) ?? s.country} />}
         {s.label && <Row label="Sello" value={s.label} />}
         {/* The one specialist field that stays: it is the only thing here that
             identifies one pressing out of forty, which is what you read out to

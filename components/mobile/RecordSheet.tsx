@@ -1,12 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { countryLabel, genreLabel } from "@/lib/doors";
+import { useEffect, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import Avatar from "@/components/ui/Avatar";
 import Confirm from "@/components/ui/Confirm";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
+import CopyCard from "@/components/record/CopyCard";
+import Coachmark from "@/components/ui/Coachmark";
+import EditionsSheet from "@/components/record/EditionsSheet";
 import {
   CrateIcon,
   IconButton,
@@ -24,7 +28,7 @@ import Card from "@/components/ui/Card";
 import RackRow from "@/components/community/RackRow";
 import { rackOfList } from "@/lib/rack";
 import ShareSheet from "@/components/ShareSheet";
-import { SITE_URL } from "@/lib/site";
+import { publicUrl } from "@/lib/platform";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { coverFor } from "@/lib/cover";
@@ -71,7 +75,10 @@ export default function RecordSheet({
   onPlayTrack,
   canEdit = true,
   pickOnOpen = false,
+  onSwapEdition,
 }: {
+  /** quedarse con otra edición del mismo álbum (la que tienes en las manos) */
+  onSwapEdition?: (old: Vinyl, next: Vinyl) => Promise<boolean>;
   vinyl: Vinyl | null;
   onClose: () => void;
   collections: Collection[];
@@ -118,6 +125,17 @@ export default function RecordSheet({
   /** llega desde el catálogo recién guardado: la hoja de racks se despliega */
   pickOnOpen?: boolean;
 }) {
+  /* El golpe de «guardado» solo cuando se guarda aquí delante, no al abrir un
+     disco que ya estaba: se compara con cómo estaba este mismo disco antes. */
+  const savedNow = Boolean(vinyl && collections.some((c) => c.vinylIds.includes(vinyl.id)));
+  const before = useRef<{ id: string | null; saved: boolean }>({ id: null, saved: false });
+  const [settle, setSettle] = useState(0);
+  useEffect(() => {
+    const id = vinyl?.id ?? null;
+    const was = before.current;
+    before.current = { id, saved: savedNow };
+    if (was.id === id && !was.saved && savedNow) setSettle((n) => n + 1);
+  }, [vinyl?.id, savedNow]);
   const repo = useRepository();
   const toast = useToast();
   const [elsewhere, setElsewhere] = useState<ListWithRecord[]>([]);
@@ -143,6 +161,7 @@ export default function RecordSheet({
   const [deleting, setDeleting] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pickingCover, setPickingCover] = useState(false);
+  const [editions, setEditions] = useState(false);
   const [toWishlist, setToWishlist] = useState(false);
   const { sentinel, scrolled } = useScrolledPast(Boolean(vinyl));
   /** the picker is doing double duty: "guardar en" and "lo tengo, ¿en qué rack?" */
@@ -461,7 +480,7 @@ export default function RecordSheet({
               title={vinyl.title}
               artist={cleanArtist(vinyl.artist)}
               artistHref={`/artista/${artistSlug(vinyl.artist)}`}
-              facts={[vinyl.year, vinyl.genre, vinyl.label, vinyl.country]}
+              facts={[vinyl.year, genreLabel(vinyl.genre), vinyl.label, countryLabel(vinyl.country)]}
               onNavigate={onClose}
               sentinel={sentinel}
             />
@@ -546,7 +565,11 @@ export default function RecordSheet({
               >
                 {/* Una caja, no un marcador: es el objeto que dibuja el
                     resto de la aplicación para decir «guardado». */}
-                <CrateIcon />
+                {/* la llave cambia al guardarse aquí: el icono vuelve a
+                    montarse y da su golpe (globals.css, saved-settle) */}
+                <span key={settle} className={`flex ${settle > 0 ? "animate-saved" : ""}`}>
+                  <CrateIcon />
+                </span>
                 <span className="truncate">
                   {visitor ? "Entra para guardarlo" : (savedLabel ?? "Guardar")}
                 </span>
@@ -651,6 +674,15 @@ export default function RecordSheet({
                   which pressing this is. */}
               <RecordSpecsCard discogsId={vinyl.discogsId} />
 
+              {/* lo tuyo, debajo de lo del catálogo: la edición es de todos,
+                  tu ejemplar es solo tuyo (y privado) */}
+              {savedNow && !wished && canEdit && !visitor && (
+                <CopyCard
+                  releaseSlug={vinyl.id}
+                  onChangeEdition={onSwapEdition && vinyl.discogsId ? () => setEditions(true) : undefined}
+                />
+              )}
+
             </div>
           </div>
         </div>
@@ -745,6 +777,22 @@ export default function RecordSheet({
         </div>
       </Sheet>
 
+      {/* la primera vez que se abre un disco tuyo: qué hay detrás del «…» */}
+      <Coachmark
+        id="record-menu"
+        text="Aquí cambias la portada, lo mueves a deseos o lo borras."
+        enabled={Boolean(canEdit && onChangeCover && !menuOpen)}
+      />
+
+      {onSwapEdition && (
+        <EditionsSheet
+          open={editions}
+          onClose={() => setEditions(false)}
+          vinyl={vinyl}
+          onChoose={(next) => onSwapEdition(vinyl, next)}
+        />
+      )}
+
       <CoverPicker
         open={pickingCover}
         onClose={() => setPickingCover(false)}
@@ -785,9 +833,9 @@ export default function RecordSheet({
         open={sharing}
         onClose={() => setSharing(false)}
         image={`/api/share/record?slug=${encodeURIComponent(vinyl.id)}`}
-        /* There is no page for a single record yet, so the link is the app
-           itself — which is what somebody who liked the card wants anyway. */
-        link={SITE_URL}
+        /* the record's own page: opens without an account, and in the
+           installed app once there is one (docs/app-nativa.md) */
+        link={publicUrl(`/disco/${vinyl.id}`)}
         title={`${vinyl.title} — ${vinyl.artist}`}
         filename={`${vinyl.id}.png`}
       />

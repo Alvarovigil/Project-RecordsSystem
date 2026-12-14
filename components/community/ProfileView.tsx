@@ -29,6 +29,8 @@ import Loading from "@/components/ui/Loading";
 import Verified from "@/components/ui/Verified";
 
 import RetryImg from "@/components/ui/RetryImg";
+import BackButton from "@/components/ui/BackButton";
+import Rail from "@/components/ui/Rail";
 /**
  * One profile screen, for you and for everyone else.
  *
@@ -226,7 +228,7 @@ export default function ProfileView({
   const backdrop = standouts[0] ? coverFor(standouts[0]) : null;
 
   return (
-    <Page width={900}>
+    <Page width="content">
       {/**
        * La misma cabecera que un disco o un artista, con una persona dentro.
        *
@@ -237,7 +239,7 @@ export default function ProfileView({
        * aquello de lo que habla.
        */}
       <header
-        className="relative -mx-5 mb-8 pb-2 sm:-mx-6"
+        className="bleed-screen relative mb-8 pb-2"
         style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
       >
         {/* La vuelta atrás, como en la ficha de un disco y en la de un
@@ -245,22 +247,10 @@ export default function ProfileView({
             y tiene que haber salida. En el tuyo no — es una pestaña, no un
             destino al que se llega. */}
         {!isYou && (
-          <button
-            onClick={() => router.back()}
-            aria-label="Atrás"
-            className="pressable hit absolute left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
+          <BackButton
+            className="absolute left-gutter z-10"
             style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
-          >
-            <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
-              <path
-                d="M11.5 3.5 L5.5 9 L11.5 14.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+          />
         )}
 
         <div className="relative h-[26svh] max-h-[230px] w-full overflow-hidden">
@@ -394,7 +384,7 @@ export default function ProfileView({
        * tenéis en común, porque es lo que convierte a un desconocido en
        * alguien a quien seguir.
        */}
-      <div className="rail -mx-5 -mt-1.5 mb-5 flex gap-2 px-5 py-1.5 sm:mx-0 sm:mb-7 sm:mt-0 sm:px-0 sm:py-0">
+      <div className="rail bleed-pad -mt-1.5 mb-5 flex gap-2 py-1.5 sm:mx-0 sm:mb-7 sm:mt-0 sm:px-0 sm:py-0">
         {(
           [
             ["perfil", "Perfil"],
@@ -440,9 +430,9 @@ export default function ProfileView({
               <h2 className="text-heading font-medium leading-tight text-paper">
                 {isYou ? "Últimas adquisiciones" : "Lo último que ha entrado"}
               </h2>
-              <ul className="rail rail-page mt-4 flex gap-3 pb-2">
+              <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-4 flex gap-3 pb-2">
                 {latest.map((v) => (
-                  <li key={v.id} className="w-[112px] shrink-0 snap-start">
+                  <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
                     <button
                       onClick={() => setOpenRecord(v)}
                       className="pressable block w-full text-left"
@@ -459,7 +449,7 @@ export default function ProfileView({
                     </button>
                   </li>
                 ))}
-              </ul>
+              </Rail>
             </section>
           )}
         </>

@@ -4,6 +4,7 @@ import { Cover } from "@/components/ui/Avatar";
 import { coverFor } from "@/lib/cover";
 import { cleanArtist } from "@/lib/artist";
 import type { Vinyl } from "@/lib/types";
+import Rail from "@/components/ui/Rail";
 
 import RetryImg from "@/components/ui/RetryImg";
 /**
@@ -126,9 +127,9 @@ export function InCommon({
       <h2 className="label text-content-muted">
         {records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
       </h2>
-      <ul className="rail rail-page mt-3.5 flex gap-3 pb-2">
+      <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-3.5 flex gap-3 pb-2">
         {records.slice(0, 20).map((v) => (
-          <li key={v.id} className="w-[96px] shrink-0 snap-start">
+          <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
             <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
               <RetryImg
                 src={coverFor(v)}
@@ -142,7 +143,7 @@ export function InCommon({
             </button>
           </li>
         ))}
-      </ul>
+      </Rail>
     </section>
   );
 }

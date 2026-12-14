@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Cover } from "@/components/ui/Avatar";
 import Skeleton, { Hold, SkeletonLine } from "@/components/ui/Skeleton";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
+import Rail from "@/components/ui/Rail";
 import type { Vinyl } from "@/lib/types";
 
 /**
@@ -90,10 +91,10 @@ export default function WantedRail({
 
         {/* The same rail as the racks above it: this is something to skim past,
             and it bleeds off the right edge so the row says there is more. */}
-        <ul className="rail rail-page mt-4 flex gap-4 pb-2">
+        <Rail label="Discos" arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-2">
           {rows === null
             ? Array.from({ length: 6 }).map((_, i) => (
-                <li key={i} className="w-[38vw] shrink-0 sm:w-[168px]">
+                <li key={i} className="w-rail-cover shrink-0">
                   <Skeleton className="aspect-square w-full" />
                   {/* las dos líneas de abajo, con su letra y su interlineado */}
                   <SkeletonLine className="mt-2.5 text-sub" w={i % 2 ? "62%" : "82%"} />
@@ -101,7 +102,7 @@ export default function WantedRail({
                 </li>
               ))
             : rows.map((r) => (
-                <li key={r.id} className="w-[38vw] shrink-0 snap-start sm:w-[168px]">
+                <li key={r.id} className="w-rail-cover shrink-0 snap-start">
                   <button
                     onClick={() => setLooking(r)}
                     className="pressable block w-full text-left"
@@ -129,7 +130,7 @@ export default function WantedRail({
                   </button>
                 </li>
               ))}
-        </ul>
+        </Rail>
 
         <CatalogueSheet
           item={looking}

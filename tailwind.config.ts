@@ -117,7 +117,16 @@ export default {
         out: "var(--ease-out)",
         "in-out": "var(--ease-in-out)",
       },
+      maxWidth: {
+        narrow: "var(--measure-narrow)",
+        content: "var(--measure-content)",
+      },
       spacing: {
+        /** el margen lateral de toda la app (ver «layout» en globals.css) */
+        gutter: "var(--gutter)",
+        /** una portada en un carril (y la de un carril secundario) */
+        "rail-cover": "var(--rail-cover)",
+        "rail-cover-sm": "var(--rail-cover-sm)",
         tap: "var(--tap)",
         "tap-lg": "var(--tap-lg)",
         badge: "var(--badge)",

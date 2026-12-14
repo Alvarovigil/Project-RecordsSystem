@@ -9,6 +9,7 @@ import { repositoryKey } from "@/lib/data";
 import { readSnapshot, writeSnapshot } from "@/lib/data/snapshot";
 import { useToast } from "@/components/ui/Toast";
 import { revertOptimistic } from "@/lib/optimistic";
+import { haptic } from "@/lib/platform";
 
 /** lo que la estantería sabe de tu biblioteca en un momento dado */
 type LibState = {
@@ -279,7 +280,11 @@ export function useLibrary() {
             return title ? `Añadido a ${title}` : "Añadido";
           },
         },
-      ),
+      ).then((ok) => {
+        // guardar un disco se nota en la mano, no solo en la pantalla
+        if (ok) haptic("success");
+        return ok;
+      }),
     removeFromList: (listId: string, releaseId: string) =>
       act(
         () => repo.removeFromList(listId, releaseId),

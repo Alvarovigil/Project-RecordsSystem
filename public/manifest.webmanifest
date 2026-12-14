@@ -1,4 +1,5 @@
 {
+  "id": "/",
   "name": "Rackr Club",
   "short_name": "Rackr Club",
   "description": "Tu colección de vinilos, más allá de la estantería. Organiza, descubre y comparte tu colección con el club.",
@@ -46,6 +47,11 @@
     }
   ],
   "shortcuts": [
+    {
+      "name": "Escanear un disco",
+      "short_name": "Escanear",
+      "url": "/coleccion?escanear=1"
+    },
     {
       "name": "Buscar un disco",
       "url": "/explorar?buscar=1"

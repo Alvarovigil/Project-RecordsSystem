@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
 import dynamic from "next/dynamic";
@@ -29,7 +30,7 @@ export default function VinylStack({ vinilos, onOpen }: Props) {
       {/* meta columns */}
       <div className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 hidden md:block">
         <div className="text-xs uppercase tracking-[0.18em] text-paper/50">
-          {focused ? focused.genre : "Géneros"}
+          {focused ? genreLabel(focused.genre) : "Géneros"}
         </div>
         <div className="mt-2 font-serif text-3xl italic text-paper/90">
           {focused ? focused.artist : "Various"}

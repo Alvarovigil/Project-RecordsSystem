@@ -1,5 +1,6 @@
 "use client";
 
+import { countryLabel, genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -8,6 +9,8 @@ import dynamic from "next/dynamic";
 import type { VinylShelfHandle } from "@/components/VinylShelf3D";
 import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
+import CopyCard from "@/components/record/CopyCard";
+import EditionsSheet from "@/components/record/EditionsSheet";
 import CoverGlow from "@/components/CoverGlow";
 import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
@@ -22,6 +25,7 @@ import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import {
   findCollection,
+  isWished,
   sortedVinylIds,
   type Collection,
   type SortMode,
@@ -29,7 +33,7 @@ import {
 import { useDevice } from "@/hooks/useDevice";
 import Loading from "@/components/ui/Loading";
 import { leaveLayers } from "@/hooks/useBackToClose";
-import { SEARCH_PARAM } from "@/hooks/useSession";
+import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -129,6 +133,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * be edited, and the corner says whose it is instead of offering to rename
    * it.
    */
+  /** escritorio: la hoja de ediciones del disco abierto */
+  const [editionsFor, setEditionsFor] = useState<Vinyl | null>(null);
   const [foreign, setForeign] = useState<{ list: SavedList; items: Vinyl[] } | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const { isPhone, measured } = useDevice();
@@ -447,6 +453,20 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       setSearchOpen(true);
     });
   }, [askedFor]);
+  /* ?escanear=1: «Escanear un código» desde otra pantalla llega con la cámara
+     ya abierta, no a la estantería a buscar el botón. Igual que `buscar`, se
+     limpia al leerse. */
+  const askedToScan = params.get(SCAN_PARAM);
+  useEffect(() => {
+    if (!askedToScan) return;
+    leaveLayers(() => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete(SCAN_PARAM);
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+      setSearchScanning(true);
+      setSearchOpen(true);
+    });
+  }, [askedToScan]);
   const [open, setOpen] = useState<Vinyl | null>(null);
   /**
    * Un disco que se abre recién guardado desde el catálogo.
@@ -560,6 +580,38 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         media: { src: coverFor(v) },
       });
     }
+  };
+
+  /**
+   * «Esta es la mía»: cambiar tu disco por otra edición del mismo álbum.
+   *
+   * La nueva entra en los mismos sitios en los que estaba la vieja, tu copia
+   * (nota, estado, precio) se va con ella, y la vieja sale. La ficha abierta
+   * pasa a la nueva sin cerrarse. Deshacer devuelve todo como estaba.
+   */
+  const handleSwapEdition = async (old: Vinyl, next: Vinyl): Promise<boolean> => {
+    if (old.id === next.id) return true;
+    const before = membershipOf(old.id);
+    const mine = findCollection(resolvedCollections)?.id;
+    const targets = before.lists.length ? before.lists : mine ? [mine] : [];
+    for (const listId of targets) {
+      if (!(await lib.saveToList(next, listId))) return false;
+    }
+    const copy = await repo.copyOf(old.id).catch(() => null);
+    if (copy) await repo.setCopy(next.id, copy).catch(() => undefined);
+    if (!(await lib.deleteRelease(old.id))) return false;
+    if (copy) void repo.setCopy(old.id, null).catch(() => undefined);
+    setOpen(next);
+    const where = [next.year, countryLabel(next.country)].filter(Boolean).join(" · ");
+    toast.undo(where ? `Ahora es la edición de ${where}` : "Edición cambiada", () => {
+      void (async () => {
+        await lib.restoreRecord(old, before);
+        if (copy) await repo.setCopy(old.id, copy).catch(() => undefined);
+        await lib.deleteRelease(next.id);
+        setOpen((prev) => (prev?.id === next.id ? old : prev));
+      })();
+    }, { media: { src: coverFor(next) } });
+    return true;
   };
 
   const handleSetSort = (colId: string, sortBy: SortMode) => void lib.setListSort(colId, sortBy);
@@ -886,6 +938,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           }}
           onDelete={(v) => handleDeleteVinylPermanently(v.id)}
           pickOnOpen={pickOnOpen}
+          onSwapEdition={handleSwapEdition}
           nowPlayingId={nowPlaying?.id}
           /* La pantalla abierta enseña el disco que se le pasó, no el que
              está en la biblioteca: sin esto la portada cambiaba por debajo y
@@ -1063,9 +1116,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             style={{ right: "calc(50% + var(--cover-half, 21vw) + 32px)" }}
             className="pointer-events-none absolute left-6 top-[42%] -translate-y-1/2 z-10 text-right text-paper/80"
           >
-            <Field label="Artist" value={open.artist} href={`/artista/${artistSlug(open.artist)}`} />
-            <Field label="Year" value={String(open.year)} />
-            <Field label="Genre" value={open.genre} />
+            <Field label="Artista" value={cleanArtist(open.artist)} href={`/artista/${artistSlug(open.artist)}`} />
+            <Field label="Año" value={String(open.year)} />
+            <Field label="Género" value={genreLabel(open.genre) ?? open.genre} />
           </motion.div>
           <motion.div
             key={`r-${open.id}`}
@@ -1083,9 +1136,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             style={{ left: "calc(50% + var(--cover-half, 21vw) + 32px)" }}
             className="pointer-events-none absolute right-6 top-[42%] z-10 -translate-y-1/2 text-left text-paper/80"
           >
-            <Field label="Label" value={open.label} />
-            <Field label="Country" value={open.country} />
-            <Field label="Tracks" value={String(open.tracklist.length)} />
+            <Field label="Sello" value={open.label} />
+            <Field label="País" value={countryLabel(open.country) ?? open.country} />
+            <Field label="Canciones" value={String(open.tracklist.length)} />
           </motion.div>
 
           {/**
@@ -1250,11 +1303,28 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               </div>
               <div data-scrollable className="scroll-y min-h-0 flex-1 overflow-y-auto px-10 pb-10 pt-4">
                 <RecordSpecsContent discogsId={open.discogsId} open />
+                {/* lo tuyo, debajo de lo del catálogo, igual que en el teléfono */}
+                {!foreign &&
+                  resolvedCollections.some((c) => c.vinylIds.includes(open.id)) &&
+                  !isWished(resolvedCollections, open.id) && (
+                    <div className="mt-8">
+                      <CopyCard releaseSlug={open.id} onChangeEdition={() => setEditionsFor(open)} />
+                    </div>
+                  )}
               </div>
             </div>
           </motion.aside>
         )}
       </AnimatePresence>
+
+      {editionsFor && (
+        <EditionsSheet
+          open
+          onClose={() => setEditionsFor(null)}
+          vinyl={editionsFor}
+          onChoose={(next) => handleSwapEdition(editionsFor, next)}
+        />
+      )}
 
       {/* the shared bar, with the shelf's own controls in the same row */}
       <TopNav
@@ -1329,7 +1399,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         >
           <div className="px-6">
             <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">
-              {active.genre} · {active.year}
+              {genreLabel(active.genre)} · {active.year}
             </div>
             <h1
               className={`mt-2 font-medium leading-none text-paper transition-all ease-out ${

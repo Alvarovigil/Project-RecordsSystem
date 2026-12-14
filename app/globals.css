@@ -400,6 +400,24 @@ body {
 }
 
 /* a mark that arrives instead of appearing */
+/* Guardar: el icono de la caja da un pequeño golpe al entrar el disco. Un
+   gesto propio y corto, no confeti: se nota sin interrumpir. */
+@keyframes saved-settle {
+  0% { transform: translateY(-3px) scale(0.86); }
+  55% { transform: translateY(1px) scale(1.08); }
+  100% { transform: none; }
+}
+.animate-saved { animation: saved-settle 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .animate-saved { animation: none; } }
+
+/* la ayuda que sale una vez: baja un poco y aparece, sin rebotar */
+@keyframes coach-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.coachmark { animation: coach-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .coachmark { animation: none; } }
+
 @keyframes rise-in {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
@@ -621,21 +639,126 @@ html {
   }
 }
 
-/* El margen lateral de Page, dicho una vez para que los carriles salgan
-   justo hasta el borde y no más: con 2rem fijos, en una página de medida
-   (1.5rem) el carril se pasaba 8px y el perfil tenía scroll lateral a 768.
-   Tiene que coincidir con las clases px-* de Page (AppShell). */
-.page-measure,
-.page-full {
-  --page-pad: 1.25rem;
+/* El tamaño de una portada en un carril, uno solo. Había 136, 142, 160, 164 y
+   168 según quién hubiera escrito cada carril, y dos carriles seguidos en
+   Explorar tenían portadas de tamaño distinto sin ningún motivo. Los carriles
+   secundarios (lo último que entró, lo que tenéis los dos) van un escalón por
+   debajo, a propósito: acompañan, no mandan. */
+:root {
+  --rail-cover: 9.25rem; /* 148 */
+  --rail-cover-sm: 7rem; /* 112 */
 }
 @media (min-width: 640px) {
-  .page-measure {
-    --page-pad: 1.5rem;
+  :root {
+    --rail-cover: 10.5rem; /* 168 */
   }
-  .page-full {
-    --page-pad: 2rem;
+}
+
+/* En una página con medida (perfil, rack) el carril sigue hasta el borde de la
+   pantalla, no hasta el de la columna: cortado a 1088px, la pieza que asoma
+   no decía «hay más» sino «aquí se acaba la caja». Empieza alineado con el
+   título, como siempre. */
+.page-measure .rail-page {
+  margin-right: calc(50% - 50vw);
+  padding-right: calc(50vw - 50% + var(--rail-pad) * 2);
+}
+
+/* Las flechas de Rail. Solo con puntero fino y hover: en un móvil el carril
+   se arrastra y unas flechas serían botones que tapan portadas. Van en el
+   margen de la página, montadas sobre el borde de la primera y la última
+   pieza visibles, y aparecen al pasar por encima del carril. */
+.rail-arrow {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rail-arrow {
+    display: flex;
+    position: absolute;
+    transform: translateY(-50%);
+    opacity: 0;
+    pointer-events: none;
   }
+  .rail-arrow[data-dir="prev"] {
+    left: calc(-1 * var(--page-pad, var(--gutter)) + 0.5rem);
+  }
+  .page-measure .rail-arrow[data-dir="next"] {
+    right: calc(50% - 50vw + 0.5rem);
+  }
+  .page-full .rail-arrow[data-dir="next"] {
+    right: calc(-1 * var(--page-pad, var(--gutter)) + 0.5rem);
+  }
+  .rail-frame:hover .rail-arrow[data-show],
+  .rail-arrow[data-show]:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ================================================================ layout
+   El armazón de cada pantalla, dicho una vez.
+
+   Antes cada página elegía su ancho (560, 900, 1000 o a sangre) y su margen
+   (px-5 sm:px-6 o px-5 sm:px-8), y la barra de arriba tenía otro (24px). Al
+   pasar de una pantalla a otra el borde izquierdo saltaba, y cada sangría
+   negativa (-mx-5 sm:-mx-8) era una copia a mano de un margen que podía
+   cambiar. Ahora hay un margen y tres medidas:
+
+   --gutter   el margen lateral: la barra, las páginas y los carriles lo leen
+   narrow     ajustes, formularios, avisos: una columna que se lee de un tirón
+   content    perfil, rack, actividad: una pantalla con columna, no un folio
+   full       lo que es sobre todo portadas: crece con la pantalla
+
+   Las sangrías salen de aquí (.bleed, .bleed-pad, .bleed-screen) y no de
+   números sueltos, así que cambiar el margen es cambiar una línea. */
+:root {
+  --gutter: 1.25rem; /* 20 */
+  --measure-narrow: 40rem; /* 640 */
+  --measure-content: 68rem; /* 1088 */
+}
+@media (min-width: 640px) {
+  :root {
+    --gutter: 1.5rem; /* 24 */
+  }
+}
+@media (min-width: 1024px) {
+  :root {
+    --gutter: 2rem; /* 32 */
+  }
+}
+@media (min-width: 1680px) {
+  :root {
+    --gutter: 3rem; /* 48: a 1920 un margen de 32 se lee como pegado */
+  }
+}
+
+.page-measure,
+.page-full {
+  --page-pad: var(--gutter);
+  padding-left: var(--page-pad);
+  padding-right: var(--page-pad);
+}
+
+/* Sale del margen de la página hasta el borde de la caja. */
+.bleed {
+  margin-left: calc(-1 * var(--page-pad, var(--gutter)));
+  margin-right: calc(-1 * var(--page-pad, var(--gutter)));
+}
+/* Lo mismo, devolviendo el margen por dentro: un carril o una barra que llega
+   al borde pero cuyo contenido empieza alineado con el título. */
+.bleed-pad {
+  margin-left: calc(-1 * var(--page-pad, var(--gutter)));
+  margin-right: calc(-1 * var(--page-pad, var(--gutter)));
+  padding-left: var(--page-pad, var(--gutter));
+  padding-right: var(--page-pad, var(--gutter));
+}
+/* Hasta el borde de la pantalla aunque la página tenga medida: el fondo de una
+   cabecera (la portada difuminada de un rack, las de un perfil) cortado a
+   1088px dibujaba dos esquinas duras en mitad de un campo negro. La página
+   recorta lo que sobra (overflow-x: clip en Page), así que no hay scroll
+   lateral por la barra de desplazamiento. */
+.bleed-screen {
+  margin-left: calc(50% - 50vw);
+  margin-right: calc(50% - 50vw);
 }
 
 /* Full height that survives the browser's disappearing toolbar. 100vh on iOS

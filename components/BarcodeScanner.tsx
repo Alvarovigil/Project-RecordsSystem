@@ -12,6 +12,8 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 
 import RetryImg from "@/components/ui/RetryImg";
+import { canUseCamera, haptic, openCamera } from "@/lib/platform";
+import { useOnce } from "@/hooks/useOnce";
 type Match = {
   id: number;
   title: string;
@@ -77,7 +79,7 @@ const FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e"];
 export function useCanScan() {
   const [canScan, setCanScan] = useState(false);
   useEffect(() => {
-    setCanScan(Boolean(navigator.mediaDevices?.getUserMedia));
+    setCanScan(canUseCamera());
   }, []);
   return canScan;
 }
@@ -154,6 +156,10 @@ export default function BarcodeScanner({
      ningún sitio, y se perdía todo al llegar al «Añadir N». Se va a entrar
      antes de abrir nada; mientras se sabe si hay sesión, la cámara espera. */
   const blocked = useWriteBlocked();
+  /* La primera vez, antes de que el sistema pida la cámara, se explica qué va
+     a pasar y para qué la queremos. Un permiso que llega sin contexto se
+     rechaza mucho más, y rechazado es difícil de recuperar. */
+  const [primed, markPrimed] = useOnce("scanner-primer");
   // «atrás» del sistema cierra la cámara, no la pantalla de debajo
   useBackToClose(open, onClose);
   // a pantalla completa: el aviso no puede caer sobre «Teclea el código»
@@ -266,7 +272,7 @@ export default function BarcodeScanner({
       if (now - last < 4000) return;
       seen.current.set(code, now);
 
-      navigator.vibrate?.(24);
+      haptic("tick");
       setFlash(true);
       setTimeout(() => setFlash(false), 260);
 
@@ -286,19 +292,25 @@ export default function BarcodeScanner({
 
   // camera + decoder
   useEffect(() => {
-    if (!open || blocked) return;
+    if (!open || blocked || primed !== true) return;
     let dead = false;
     setError(null);
 
     (async () => {
       let stream: MediaStream;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({
+        stream = await openCamera({
           video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
         });
-      } catch {
+      } catch (e) {
         if (!dead) {
-          setError("No pudimos abrir la cámara. Puedes teclear el código a mano.");
+          // dicho que no: decir dónde se cambia, no solo que ha fallado
+          const denied = e instanceof DOMException && e.name === "NotAllowedError";
+          setError(
+            denied
+              ? "La cámara está bloqueada para Rackr. Actívala en los permisos del navegador, o teclea el código."
+              : "No pudimos abrir la cámara. Puedes teclear el código a mano.",
+          );
           setTyping(true);
         }
         return;
@@ -352,7 +364,7 @@ export default function BarcodeScanner({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [open, blocked, handleCode]);
+  }, [open, blocked, primed, handleCode]);
 
   /**
    * Every run starts with an empty tray, and starts pointed at your collection.
@@ -707,6 +719,18 @@ export default function BarcodeScanner({
         </div>
       </div>
 
+      {/* ------------------------------------------------- the first time */}
+      {primed === false && (
+        <ScannerPrimer
+          onStart={markPrimed}
+          onType={() => {
+            markPrimed();
+            setTyping(true);
+          }}
+          onClose={onClose}
+        />
+      )}
+
       {/* ----------------------------------------------------- the destination */}
       <Sheet
         open={picking}
@@ -1016,5 +1040,88 @@ function ScanCard({
         </button>
       )}
     </motion.div>
+  );
+}
+
+/**
+ * Lo que se ve la primera vez, antes de que el sistema pida la cámara.
+ *
+ * Tres frases y un botón: cómo se usa (apuntar al código y dejar que lo lea
+ * solo), que se pueden pasar muchos seguidos, y para qué queremos la cámara.
+ * El botón es el que dispara la pregunta del sistema, así que la persona ya
+ * sabe qué está aceptando. Sale una vez; después, la cámara abre directa.
+ */
+function ScannerPrimer({
+  onStart,
+  onType,
+  onClose,
+}: {
+  onStart: () => void;
+  onType: () => void;
+  onClose: () => void;
+}) {
+  const steps = [
+    {
+      title: "Apunta al código de barras",
+      body: "El de la contraportada. Lo leemos solos, sin hacer foto.",
+    },
+    {
+      title: "Pasa todos los que quieras",
+      body: "Cada disco se queda abajo, en una pila. Al final los añades de una vez.",
+    },
+    {
+      title: "La cámara, solo para leer",
+      body: "No se guarda ninguna imagen. Ahora tu móvil te pedirá permiso.",
+    },
+  ];
+  return (
+    <div
+      className="absolute inset-0 z-40 flex flex-col bg-surface"
+      style={{ paddingTop: "max(12px, var(--safe-top))", paddingBottom: "max(16px, var(--safe-bottom))" }}
+    >
+      <div className="flex shrink-0 px-3">
+        <button
+          onClick={onClose}
+          aria-label="Cerrar el escáner"
+          className="pressable flex h-11 w-11 items-center justify-center rounded-full bg-fill text-paper"
+        >
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
+            <path d="M3 3 L13 13 M13 3 L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col justify-center px-6">
+        <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-fill text-paper">
+          <BarcodeIcon size={24} />
+        </span>
+        <h2 className="text-title font-medium text-paper">Añade discos con la cámara</h2>
+        <ol className="mt-7 space-y-5">
+          {steps.map((step, i) => (
+            <li key={step.title} className="flex gap-4">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-caption font-medium text-paper">
+                {i + 1}
+              </span>
+              <div className="min-w-0 pt-0.5">
+                <p className="text-body font-medium text-paper">{step.title}</p>
+                <p className="mt-0.5 text-sub text-content-secondary">{step.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-2 px-4">
+        <button
+          onClick={onStart}
+          className="pressable h-12 rounded-control bg-paper text-body font-semibold text-ink"
+        >
+          Abrir la cámara
+        </button>
+        <button onClick={onType} className="pressable h-12 rounded-control text-sub font-medium text-content-secondary">
+          Prefiero escribir el código
+        </button>
+      </div>
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
@@ -7,7 +8,8 @@ import { Cover } from "@/components/ui/Avatar";
 import EmptyState from "@/components/ui/EmptyState";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import FadeImage from "@/components/ui/FadeImage";
-import { Reveal, SkeletonCovers, useDeadline } from "@/components/ui/Skeleton";
+import RetryImg from "@/components/ui/RetryImg";
+import Skeleton, { Reveal, SkeletonLine, useDeadline } from "@/components/ui/Skeleton";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useLibrary } from "@/hooks/useLibrary";
@@ -15,9 +17,13 @@ import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useToast } from "@/components/ui/Toast";
 import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist, findArtist } from "@/lib/artist";
-import { getArtist } from "@/lib/artist-cache";
-import { findCollection, findWishlist, resolveCollections } from "@/lib/collections";
+import { getArtist, type ArtistRelease } from "@/lib/artist-cache";
+import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
 import type { Vinyl } from "@/lib/types";
+import BackButton from "@/components/ui/BackButton";
+import Rail from "@/components/ui/Rail";
+import { useCatalogueSave } from "@/hooks/useCatalogueSave";
+import { publicUrl, share as shareNative } from "@/lib/platform";
 
 /**
  * Everything of one artist: what you have, and what you are missing.
@@ -47,27 +53,12 @@ export default function ArtistView({ slug }: { slug: string }) {
   const [open, setOpen] = useState<Vinyl | null>(null);
   /* recién guardado: la pantalla del disco llega con la hoja de racks puesta */
   const [justSaved, setJustSaved] = useState(false);
-  const [saving, setSaving] = useState<number | null>(null);
-  const [saved, setSaved] = useState<Record<number, true>>({});
 
   const group = useMemo(() => findArtist(lib.releases, slug), [lib.releases, slug]);
   const name = group?.name ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
-  const { lists: libLists, releases: libReleases, idsOf: libIdsOf } = lib;
-  const collections = useMemo(
-    () =>
-      resolveCollections(
-        libLists.map((l) => ({
-          id: l.id,
-          name: l.title,
-          vinylIds: libIdsOf(l.id),
-          kind: l.kind,
-        })),
-        libReleases.map((r) => r.id),
-      ),
-    [libLists, libReleases, libIdsOf],
-  );
-  const mine = findCollection(collections);
+  // guardar y apuntar, igual que en la pantalla de un disco (hooks/useCatalogueSave)
+  const { collections, mine, save, wish: wishItem, saving, saved, coverOf } = useCatalogueSave();
 
   /**
    * The artist, identified rather than matched.
@@ -97,7 +88,7 @@ export default function ArtistView({ slug }: { slug: string }) {
    * de la lista — lo que ya tienes — se calcula después, aquí abajo, que es
    * donde correspondía desde el principio.
    */
-  const [catalogue, setCatalogue] = useState<CatalogueItem[] | null>(null);
+  const [catalogue, setCatalogue] = useState<ArtistRelease[] | null>(null);
 
   useEffect(() => {
     if (!name) return;
@@ -126,13 +117,33 @@ export default function ArtistView({ slug }: { slug: string }) {
   const key = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "");
   const more = useMemo(() => {
     if (catalogue === null) return null;
-    if (visitor) return catalogue.slice(0, 24);
+    if (visitor) return catalogue;
     const ownedIds = new Set(lib.releases.map((v) => v.discogsId));
     const ownedTitles = new Set((group?.records ?? []).map((v) => key(v.title)));
-    return catalogue
-      .filter((r) => !ownedIds.has(r.id) && !ownedTitles.has(key(r.title)))
-      .slice(0, 24);
+    return catalogue.filter((r) => !ownedIds.has(r.id) && !ownedTitles.has(key(r.title)));
   }, [catalogue, lib.releases, group, visitor]);
+
+  /**
+   * La discografía por tipos: álbumes, EP, sencillos, directos,
+   * recopilatorios — un carril cada uno, con su cuenta.
+   *
+   * Un solo montón de sesenta portadas mezclaba el disco que define a un
+   * artista con el sencillo promocional de su tercer corte. El tipo sale del
+   * formato que da el catálogo (lib/artist-kind); lo que no dice nada va a
+   * «Otros», y si no se ha podido clasificar ninguno queda un único carril
+   * «Discografía», que es lo que había. Un tipo vacío no se enseña.
+   */
+  const shelves = useMemo(() => {
+    if (!more || more.length === 0) return [];
+    if (!more.some((r) => r.kind)) return [{ id: "all", label: "Discografía", items: more }];
+    const out = KIND_ORDER.map((k) => ({
+      id: k as string,
+      label: KIND_LABEL[k],
+      items: more.filter((r) => r.kind === k),
+    }));
+    out.push({ id: "other", label: "Otros", items: more.filter((r) => !r.kind) });
+    return out.filter((g) => g.items.length > 0);
+  }, [more]);
 
   /**
    * De dónde sale el color del fondo.
@@ -149,68 +160,14 @@ export default function ArtistView({ slug }: { slug: string }) {
 
   /** Compartir es la única acción que tiene sentido aquí, y es la del disco. */
   const share = async () => {
-    const url = typeof window === "undefined" ? "" : window.location.href;
     const title = portrait?.name || name;
-    try {
-      if (navigator.share) await navigator.share({ title, url });
-      else {
-        await navigator.clipboard.writeText(url);
-        toast.show("Enlace copiado");
-      }
-    } catch {
-      /* cancelar el diálogo del sistema no es un error */
-    }
-  };
-
-  const save = async (item: CatalogueItem): Promise<Vinyl | null> => {
-    // sin cuenta no hay «lo tuyo» donde meterlo: a entrar, sin importar nada
-    if (gate() || !mine) return null;
-    let kept: Vinyl | null = null;
-    setSaving(item.id);
-    try {
-      const res = await fetch("/api/discogs/release", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ releaseId: item.id }),
-      });
-      const payload = await res.json();
-      if (!payload.vinyl) throw new Error(payload.message ?? "no vinyl");
-      // si no se guardó, useLibrary ya lo ha dicho (con «Reintentar»)
-      if (!(await lib.saveToList(payload.vinyl, mine.id))) return null;
-      setSaved((s) => ({ ...s, [item.id]: true }));
-      kept = payload.vinyl as Vinyl;
-      toast.show(`${payload.vinyl.title} → ${mine.name}`, {
-        media: { src: coverFor(payload.vinyl) },
-      });
-    } catch (e) {
-      const why = e instanceof Error && e.message !== "no vinyl" ? e.message : null;
-      toast.show(why ?? "No se pudo añadir ese disco.", { tone: "error" });
-    } finally {
-      setSaving(null);
-    }
-    return kept;
+    // cancelar el diálogo del sistema no es un error: no se dice nada
+    const result = await shareNative({ title, url: publicUrl(`/artista/${slug}`) });
+    if (result === "copied") toast.show("Enlace copiado");
   };
 
   const wish = async (item: CatalogueItem) => {
-    if (gate()) return;
-    const list = findWishlist(collections);
-    if (!list) return;
-    try {
-      const res = await fetch("/api/discogs/release", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ releaseId: item.id }),
-      });
-      const payload = await res.json();
-      if (!payload.vinyl) throw new Error("no vinyl");
-      if (!(await lib.saveToList(payload.vinyl, list.id))) return;
-      toast.show(`${payload.vinyl.title} → ${list.name}`, {
-        media: { src: coverFor(payload.vinyl) },
-      });
-      setLooking(null);
-    } catch {
-      toast.show("No se pudo apuntar ese disco.", { tone: "error" });
-    }
+    if (await wishItem(item)) setLooking(null);
   };
 
   const owned = useMemo(() => (visitor ? [] : group?.records ?? []), [visitor, group]);
@@ -227,7 +184,7 @@ export default function ArtistView({ slug }: { slug: string }) {
       const clean = (g ?? "").split(",")[0]?.trim();
       if (clean) counts.set(clean, (counts.get(clean) ?? 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    return genreLabel([...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]);
   }, [owned, catalogue]);
 
   /** cuántos suyos se conocen en total: los tuyos más los que te faltan */
@@ -276,25 +233,11 @@ export default function ArtistView({ slug }: { slug: string }) {
        * edición.
        */}
       <header
-        className="relative -mx-5 mb-8 pb-2 sm:-mx-8"
+        className="bleed relative mb-8 pb-2"
         style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
       >
-        <div className="relative z-10 flex h-16 items-center justify-between px-4">
-          <button
-            onClick={() => router.back()}
-            aria-label="Atrás"
-            className="pressable hit flex h-10 w-10 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
-          >
-            <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
-              <path
-                d="M11.5 3.5 L5.5 9 L11.5 14.5"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+        <div className="relative z-10 flex h-16 items-center justify-between px-gutter">
+          <BackButton />
 
           <button
             onClick={share}
@@ -360,8 +303,32 @@ export default function ArtistView({ slug }: { slug: string }) {
               alt={portrait?.image ? `Foto de ${portrait?.name || name}` : ""}
               eager
               className="h-full w-full"
-              imgClassName={`object-cover object-top ${portrait?.image ? "" : "scale-125 blur-2xl"}`}
+              imgClassName={`object-cover object-top ${
+                portrait?.image ? "lg:scale-110 lg:opacity-60 lg:blur-2xl" : "scale-125 blur-2xl"
+              }`}
             />
+            {/**
+             * En escritorio, el retrato a su tamaño y no a sangre.
+             *
+             * El catálogo guarda las fotos de artista pequeñas — seiscientos
+             * píxeles, a veces menos —, y estiradas a 1.920 de ancho se veían
+             * borrosas. Así que en pantalla ancha la foto a sangre pasa a ser
+             * fondo (difuminada, donde la resolución no se nota) y encima va
+             * el retrato entero, que nunca crece más allá de su tamaño real:
+             * `w-auto h-auto` con topes, nunca un ancho impuesto. En el móvil
+             * no cambia nada: ahí la foto sí da para el ancho.
+             */}
+            {portrait?.image && (
+              <span className="absolute inset-x-0 top-16 hidden h-[calc(100%-13rem)] justify-center lg:flex">
+                <RetryImg
+                  src={portrait.image}
+                  alt=""
+                  aria-hidden
+                  draggable={false}
+                  className="h-auto max-h-full w-auto max-w-[min(100%,560px)] self-start rounded-[3px] object-contain shadow-popover"
+                />
+              </span>
+            )}
             {/* El mismo degradado de seis paradas que la ficha de un disco: casi
                 nada durante el primer tercio, y negro con sitio de sobra antes
                 de las palabras. */}
@@ -424,105 +391,63 @@ export default function ArtistView({ slug }: { slug: string }) {
           local y estaría lista al instante, pero enseñarla mientras arriba
           todavía hay un hueco gris es exactamente la sensación de página que se
           va montando sola. */}
-      <Reveal
-        ready={ready}
-        skeleton={
-          <SkeletonCovers
-            n={12}
-            cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-6"
-            gap="gap-x-4 gap-y-7"
-          />
-        }
-      >
+      <Reveal ready={ready} skeleton={<SkeletonShelves />}>
         {owned.length > 0 && (
           /**
-           * Lo tuyo, en un carrusel; lo que te falta, en rejilla.
-           *
-           * No es una inconsistencia: son dos cosas distintas. Lo que ya
-           * tienes es un recordatorio — normalmente tres o cuatro discos — y
-           * una rejilla de tres columnas con una fila y media pide una
-           * pantalla entera para decir algo que cabe en un vistazo. Lo que te
-           * falta es un catálogo para recorrer, y eso sí es una rejilla.
+           * Lo tuyo primero, y con la misma forma que el resto: un carril.
+           * Debajo, lo que te falta, partido por tipos.
            */
-          <section className="pb-10">
-            <SectionTitle>En tu colección</SectionTitle>
-            <ul className="rail rail-page mt-4 flex gap-3.5 pb-1">
-              {owned.map((v, i) => (
-                <li key={v.id} className="w-[136px] shrink-0 snap-start sm:w-[160px]">
-                  <button onClick={() => setOpen(v)} className="pressable block w-full text-left">
-                    <Cover
-                      src={coverFor(v)}
-                      eager={i < 4}
-                      className="aspect-square w-full rounded-[3px]"
-                    />
-                    <span className="mt-2.5 block truncate text-sub font-medium text-paper">
-                      {v.title}
-                    </span>
-                    <span className="mt-0.5 block truncate text-caption text-content-muted">
-                      {v.year || ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <Shelf title="En tu colección" count={owned.length}>
+            {owned.map((v, i) => (
+              <li key={v.id} className="w-rail-cover shrink-0 snap-start">
+                <RecordTile
+                  src={coverFor(v)}
+                  eager={i < 4}
+                  title={v.title}
+                  meta={v.year ? String(v.year) : ""}
+                  onClick={() => setOpen(v)}
+                />
+              </li>
+            ))}
+          </Shelf>
         )}
 
-        <section className="border-t border-line pb-16 pt-8">
-          <SectionTitle
-            note={
-              owned.length > 0
-                ? "Del catálogo, sin lo que ya tienes."
-                : "Del catálogo. Toca uno para ver su ficha."
-            }
-          >
-            {owned.length > 0 ? "Lo que te falta" : `Discos de ${name}`}
-          </SectionTitle>
-
-          <div className="mt-5">
-            {more === null ? (
-              <SkeletonCovers n={12} cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-6" gap="gap-x-4 gap-y-7" />
-            ) : more.length === 0 ? (
-              <EmptyState
-                compact
-                title="No hemos encontrado más"
-                body="O lo tienes todo suyo, o el catálogo no ha querido contestar esta vez."
-                action={{ label: "Buscar a mano", href: "/explorar?buscar=1" }}
-              />
-            ) : (
-              <ul className="grid grid-cols-3 gap-x-4 gap-y-7 sm:grid-cols-4 lg:grid-cols-6">
-                {more.map((r) => (
-                  <li key={r.id}>
-                    <button
+        {more === null ? (
+          <SkeletonShelves />
+        ) : shelves.length === 0 ? (
+          <section className="border-t border-line pb-16 pt-8">
+            <EmptyState
+              compact
+              title="No hemos encontrado más"
+              body="O lo tienes todo suyo, o el catálogo no ha querido contestar esta vez."
+              action={{ label: "Buscar a mano", href: "/explorar?buscar=1" }}
+            />
+          </section>
+        ) : (
+          <div className={owned.length > 0 ? "border-t border-line pt-8" : ""}>
+            {owned.length > 0 && (
+              <p className="-mt-1 mb-6 text-sub text-content-muted">
+                Lo que te falta, del catálogo y sin lo que ya tienes.
+              </p>
+            )}
+            {shelves.map((g) => (
+              <Shelf key={g.id} title={g.label} count={g.items.length}>
+                {g.items.map((r) => (
+                  <li key={r.id} className="w-rail-cover shrink-0 snap-start">
+                    <RecordTile
+                      src={sleeveOf(r)}
+                      title={r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "")}
+                      meta={[r.year, r.country].filter(Boolean).join(" · ")}
+                      saved={Boolean(saved[r.id])}
                       onClick={() => setLooking(r)}
-                      className="pressable block w-full text-left"
-                    >
-                      <span className="relative block">
-                        <Cover
-                          src={r.cover_image ?? r.thumb ?? "/sleeve-vacio.jpg"}
-                          className="aspect-square w-full rounded-[3px]"
-                        />
-                        {saved[r.id] && (
-                          <span className="absolute bottom-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ink/75 text-paper backdrop-blur-xl">
-                            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                              <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </span>
-                        )}
-                      </span>
-                      <span className="mt-2 block truncate text-sub text-paper/85">
-                        {r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "")}
-                      </span>
-                      <span className="block truncate text-caption text-content-muted">
-                        {[r.year, r.country].filter(Boolean).join(" · ")}
-                      </span>
-                    </button>
+                    />
                   </li>
                 ))}
-              </ul>
-            )}
+              </Shelf>
+            ))}
           </div>
-        </section>
+        )}
+        <div className="pb-6" />
       </Reveal>
 
       <CatalogueSheet
@@ -572,17 +497,100 @@ export default function ArtistView({ slug }: { slug: string }) {
 }
 
 /**
- * El título de una sección, con su misma medida en las dos que hay.
+ * Un carril de la página: su título con la cuenta, y las portadas debajo.
  *
- * Estaban escritos a mano y con distinto aire encima y debajo, y el primero se
- * comía el degradado de la cabecera. Uno solo, con su nota opcional debajo, y
- * el ritmo lo fija la sección y no la frase.
+ * Todos miden igual — tu colección y cada tipo de la discografía —, así que el
+ * ritmo de la página lo fija este componente y no cada sección a mano.
  */
-function SectionTitle({ children, note }: { children: React.ReactNode; note?: string }) {
+function Shelf({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count: number;
+  children: React.ReactNode;
+}) {
   return (
-    <div>
-      <h2 className="text-heading font-medium leading-tight text-paper">{children}</h2>
-      {note && <p className="mt-1.5 text-sub text-content-muted">{note}</p>}
+    <section className="pb-10">
+      <h2 className="text-heading font-medium leading-tight text-paper">
+        {title}{" "}
+        <span className="text-content-muted" style={{ fontVariantNumeric: "tabular-nums" }}>
+          ({count})
+        </span>
+      </h2>
+      <Rail label={title} arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-1">
+        {children}
+      </Rail>
+    </section>
+  );
+}
+
+/** una funda con su título y su línea de datos, la misma en todos los carriles */
+function RecordTile({
+  src,
+  title,
+  meta,
+  eager = false,
+  saved = false,
+  onClick,
+}: {
+  src: string;
+  title: string;
+  meta: string;
+  eager?: boolean;
+  saved?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button onClick={onClick} className="pressable block w-full text-left">
+      <span className="relative block">
+        <Cover src={src} eager={eager} className="aspect-square w-full rounded-[3px]" />
+        {saved && (
+          <span className="absolute bottom-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ink/75 text-paper backdrop-blur-xl">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+              <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </span>
+        )}
+      </span>
+      <span className="mt-2.5 block truncate text-sub font-medium text-paper">{title}</span>
+      <span className="mt-0.5 block truncate text-caption text-content-muted">{meta || "\u00a0"}</span>
+    </button>
+  );
+}
+
+/**
+ * La portada de una fila del catálogo, o la funda vacía.
+ *
+ * El catálogo a veces no tiene imagen — una cadena vacía, o su `spacer.gif`
+ * de un píxel —, y eso no puede llegar a la pantalla como un cuadro roto ni
+ * como un esqueleto latiendo para siempre: va la misma funda vacía que usa el
+ * resto de la aplicación.
+ */
+function sleeveOf(r: CatalogueItem) {
+  const url = r.cover_image || r.thumb;
+  return url && !/spacer\.gif/i.test(url) ? url : "/sleeve-vacio.jpg";
+}
+
+/** el hueco de dos carriles, con su título, a la medida de los de verdad */
+function SkeletonShelves() {
+  return (
+    <div aria-hidden>
+      {[0, 1].map((k) => (
+        <section key={k} className="pb-10">
+          <SkeletonLine className="text-heading" w={k ? "8rem" : "11rem"} />
+          <ul className="rail rail-page mt-4 flex gap-3.5 overflow-hidden pb-1">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <li key={i} className="w-rail-cover shrink-0">
+                <Skeleton className="aspect-square w-full" />
+                <SkeletonLine className="mt-2.5 text-sub" w={i % 2 ? "64%" : "82%"} />
+                <SkeletonLine className="mt-0.5 text-caption" w="40%" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

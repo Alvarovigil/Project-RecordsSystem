@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1008,7 +1009,7 @@ function EditPanel({
                   onChange={setAddGenre}
                   options={[
                     { value: "", label: "Todos los géneros" },
-                    ...genres.map(([g, n]) => ({ value: g, label: g, hint: String(n) })),
+                    ...genres.map(([g, n]) => ({ value: g, label: genreLabel(g) ?? g, hint: String(n) })),
                   ]}
                 />
               </div>

@@ -3,12 +3,19 @@
 import { TOUR_EVENT } from "@/lib/site";
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Avatar from "@/components/ui/Avatar";
 import EditProfileSheet from "@/components/community/EditProfileSheet";
 import Confirm from "@/components/ui/Confirm";
+import DeleteAccountSheet from "@/components/app/DeleteAccountSheet";
+import { clearLocalCopies } from "@/lib/copy";
 import { useSession } from "@/hooks/useSession";
 import { useInstall } from "@/hooks/useInstall";
+import { useLibrary } from "@/hooks/useLibrary";
+import { useToast } from "@/components/ui/Toast";
+import { collectionCsv } from "@/lib/export-csv";
+import { publicUrl, saveFile } from "@/lib/platform";
 import type { Profile } from "@/lib/data/types";
 
 /**
@@ -29,12 +36,28 @@ export default function SettingsPage() {
   const { standalone } = useInstall();
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const router = useRouter();
   const [me, setMe] = useState<Profile | null>(null);
 
   const shown = me ?? profile;
 
+  const lib = useLibrary();
+  const toast = useToast();
+  const count = lib.releases.length;
+  /** la colección entera, como hoja de cálculo: la puerta de salida */
+  const exportCollection = () => {
+    const holding = (id: string) => lib.lists.filter((l) => lib.idsOf(l.id).includes(id));
+    const racksOf = (id: string) => holding(id).filter((l) => l.kind === "custom").map((l) => l.title);
+    const wished = (id: string) => holding(id).some((l) => l.kind === "wishlist");
+    const csv = collectionCsv(lib.releases, racksOf, (id) => publicUrl(`/disco/${id}`), wished);
+    const day = new Date().toISOString().slice(0, 10);
+    saveFile(`rackr-coleccion-${day}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    toast.show(`${count} ${count === 1 ? "disco exportado" : "discos exportados"}`);
+  };
+
   return (
-    <Page width={560}>
+    <Page width="narrow">
       <h1 className="text-display font-medium text-paper">Ajustes</h1>
 
       {!available ? (
@@ -89,6 +112,23 @@ export default function SettingsPage() {
             <Row onClick={() => setEditing(true)} label="Nombre, usuario y foto" note="Y tu bio" />
           </Group>
 
+          <Group title="Tu colección">
+            {/* desactivada sin discos, y diciendo por qué: una fila que no
+                hace nada sin explicarlo parece rota */}
+            <Row
+              onClick={count > 0 ? exportCollection : undefined}
+              label="Exportar a una hoja de cálculo"
+              note={
+                !lib.ready
+                  ? "Cargando tu colección…"
+                  : count > 0
+                    ? `${count} ${count === 1 ? "disco" : "discos"}, con sus racks y deseos`
+                    : "Añade discos para poder exportarlos"
+              }
+              muted={count === 0}
+            />
+          </Group>
+
           <Group title="La aplicación">
             <Row
               label="Cómo se está usando"
@@ -110,7 +150,29 @@ export default function SettingsPage() {
           <Group title="Cuenta">
             <Row label="Correo" note={user.email ?? "—"} muted />
             <Row onClick={() => setLeaving(true)} label="Cerrar sesión" danger />
+            {/* lo exige Apple, y es lo justo: irse también es una función */}
+            {shown && (
+              <Row
+                onClick={() => setDeletingAccount(true)}
+                label="Borrar la cuenta"
+                note="Para siempre, con todo lo tuyo"
+                danger
+              />
+            )}
           </Group>
+
+          {shown && (
+            <DeleteAccountSheet
+              open={deletingAccount}
+              onClose={() => setDeletingAccount(false)}
+              handle={shown.username}
+              onDeleted={async () => {
+                clearLocalCopies(user.id);
+                await signOut();
+                router.replace("/");
+              }}
+            />
+          )}
 
           {shown && (
             <EditProfileSheet

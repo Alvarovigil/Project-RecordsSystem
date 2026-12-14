@@ -20,7 +20,7 @@ export default function LoadingArtist() {
   return (
     <Page width="full">
       <div
-        className="relative -mx-5 mb-8 pb-2 sm:-mx-8"
+        className="bleed relative mb-8 pb-2"
         style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
       >
         <div className="skeleton h-[58svh] max-h-[520px] w-full" style={{ borderRadius: 0 }} />

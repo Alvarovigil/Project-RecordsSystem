@@ -6,6 +6,7 @@ import { SkeletonFindRail } from "@/components/ui/Skeleton";
 import { coverFor } from "@/lib/cover";
 import type { ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
+import Rail from "@/components/ui/Rail";
 
 import RetryImg from "@/components/ui/RetryImg";
 export type Find = {
@@ -129,9 +130,9 @@ export default function FromOthersRail({
     return <SkeletonFindRail />;
 
   return (
-    <ul className="rail rail-page mt-4 flex gap-3.5 pb-2">
+    <Rail label="Discos" arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-2">
       {finds.map((f) => (
-        <li key={f.vinyl.id} className="w-[142px] shrink-0 snap-start sm:w-[164px]">
+        <li key={f.vinyl.id} className="w-rail-cover shrink-0 snap-start">
           <button onClick={() => onOpen(f)} className="pressable block w-full text-left">
             <RetryImg
               src={coverFor(f.vinyl)}
@@ -158,6 +159,6 @@ export default function FromOthersRail({
           </button>
         </li>
       ))}
-    </ul>
+    </Rail>
   );
 }

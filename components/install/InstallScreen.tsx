@@ -15,6 +15,7 @@ import {
   SheetRow,
   Step,
 } from "./Steps";
+import { share as shareNative } from "@/lib/platform";
 
 /**
  * The install screen, built like an app listing rather than like a page.
@@ -67,20 +68,10 @@ export default function InstallScreen({ url }: { url: string }) {
               : "desktop";
 
   const share = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: SITE_NAME, url });
-        return;
-      } catch {
-        return;
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
+    // the address bar still has it if both fail
+    if ((await shareNative({ title: SITE_NAME, url })) === "copied") {
       setCopied(true);
       setTimeout(() => setCopied(false), 2400);
-    } catch {
-      /* the address bar still has it */
     }
   };
 

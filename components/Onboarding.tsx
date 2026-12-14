@@ -10,13 +10,22 @@ import { fileToAvatar } from "@/lib/avatar";
 import { useDevice } from "@/hooks/useDevice";
 import Slides from "@/components/onboarding/Slides";
 import { TOUR_EVENT } from "@/lib/site";
+import { FAKE_SESSION } from "@/lib/dev-session";
+import { HANDLE_RULE, handleHint, handleProblem, normaliseHandle } from "@/lib/handle";
+import { useHandleCheck } from "@/hooks/useHandleCheck";
+import { canShareNatively, copy, haptic, publicUrl, share } from "@/lib/platform";
+import { ToastIcon, useToast } from "@/components/ui/Toast";
+import Button from "@/components/ui/Button";
 
-const HANDLE_RULE = /^[a-z0-9_]{3,24}$/;
+/** rackr.club/u/vera, sin el https:// delante: es para leerlo, no para pulsarlo */
+const shownUrl = (handle: string) => publicUrl(`/u/${handle}`).replace(/^https?:\/\//, "");
 
 /**
  * First run after signing in: claim a name, and bring your collection with you.
  *
- * Two steps, both skippable in one click, because nothing here should stand
+ * Two steps, both skippable in one click, and a last screen that only says
+ * what just happened — your page is live, here is its address — with the
+ * address ready to copy or share. It closes into the app like the rest did, because nothing here should stand
  * between you and the shelf you were already using.
  *
  * "Have you been through this?" is a fact about the account, so it lives on the
@@ -26,10 +35,10 @@ const HANDLE_RULE = /^[a-z0-9_]{3,24}$/;
  * and again on every new device. A column answers it once, everywhere.
  */
 export default function Onboarding({ onDone }: { onDone?: () => void }) {
-  const { user, profile } = useSession();
+  const { user, profile, session } = useSession();
   const { isPhone } = useDevice();
   const supabase = getSupabaseBrowserClient();
-  const [step, setStep] = useState<"slides" | "identity" | "library" | null>(null);
+  const [step, setStep] = useState<"slides" | "identity" | "library" | "live" | null>(null);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -50,9 +59,19 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(0);
+  const toast = useToast();
+  // the handle that was saved, for the closing screen
+  const [claimed, setClaimed] = useState<string | null>(null);
+  const check = useHandleCheck(username, {
+    current: profile?.username,
+    userId: user?.id,
+    // with the fake dev session there is no row to compare against: no asking
+    enabled: Boolean(session),
+  });
 
   useEffect(() => {
-    if (!user || !profile || !supabase) return;
+    // la sesión falsa de desarrollo no tiene fila en profiles: preguntar daba un 400
+    if (!user || !profile || !supabase || !session) return;
     let alive = true;
     supabase
       .from("profiles")
@@ -76,7 +95,21 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
     return () => {
       alive = false;
     };
-  }, [user, profile, supabase, googleAvatar]);
+  }, [user, profile, supabase, session, googleAvatar]);
+
+  // Desarrollo, con la sesión falsa: ?onboarding=1 abre el paso del nombre
+  // para poder verlo. Sin sesión real no hay nada que leer ni que guardar.
+  useEffect(() => {
+    if (!FAKE_SESSION || session || !profile) return;
+    if (new URLSearchParams(window.location.search).get("onboarding") !== "1") return;
+    const t = setTimeout(() => {
+      setUsername(profile.username);
+      setDisplayName(profile.displayName);
+      setAvatarUrl(profile.avatarUrl ?? null);
+      setStep("identity");
+    });
+    return () => clearTimeout(t);
+  }, [session, profile]);
 
   // the tour, on request (Ajustes → Cómo funciona): the slides alone, and back
   const [touring, setTouring] = useState(false);
@@ -91,52 +124,102 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
 
   if (!step || !user) return null;
 
-  const finish = () => {
-    // Closed immediately, recorded in the background: waiting on a round trip
-    // to dismiss a panel you already finished with is the wrong trade, and if
-    // the write fails the worst case is being asked once more.
-    setStep(null);
-    onDone?.();
+  // Recorded in the background: waiting on a round trip to dismiss a panel you
+  // already finished with is the wrong trade, and if the write fails the worst
+  // case is being asked once more. No session (the dev preview): nothing to write.
+  const record = () => {
+    if (!session) return;
     void supabase
       ?.from("profiles")
       .update({ onboarded_at: new Date().toISOString() })
       .eq("id", user.id);
+  };
+
+  const close = () => {
+    setStep(null);
+    onDone?.();
     // the shell hosts this now, so the page underneath re-reads its data
     resetRepository();
   };
 
+  const finish = () => {
+    record();
+    close();
+  };
+
+  // The closing screen is reached only by saving a name: skipping is still
+  // one tap to the shelf. Recorded on arrival, so closing the tab here does
+  // not mean being asked again.
+  const goLive = () => {
+    record();
+    setStep("live");
+  };
+
   const saveIdentity = async () => {
-    const handle = username.trim().toLowerCase();
+    const handle = normaliseHandle(username);
     if (!HANDLE_RULE.test(handle)) {
-      setError("De 3 a 24 caracteres: letras, números o guion bajo.");
+      setError(handleHint(handleProblem(handle)));
       return;
     }
     setBusy(true);
     setError(null);
-    const { error } = await supabase!
-      .from("profiles")
-      .update({
-        username: handle,
-        display_name: displayName.trim() || handle,
-        avatar_url: avatarUrl,
-      })
-      .eq("id", user.id);
+    // the dev preview has no row to update: pretend it went through
+    const { error } = session
+      ? await supabase!
+          .from("profiles")
+          .update({
+            username: handle,
+            display_name: displayName.trim() || handle,
+            avatar_url: avatarUrl,
+          })
+          .eq("id", user.id)
+      : { error: null };
     setBusy(false);
     if (error) {
+      // the live check normally gets here first; this is for the race where
+      // somebody else took it in between
       setError(
         error.code === "23505" ? "Ese nombre ya está cogido." : "No se ha podido guardar.",
       );
       return;
     }
+    haptic("success");
+    setClaimed(handle);
     if (pending > 0) setStep("library");
-    else finish();
+    else goLive();
   };
 
   const importLibrary = async () => {
     setBusy(true);
     await migrateLocalLibrary(getRepository());
     setBusy(false);
-    finish();
+    goLive();
+  };
+
+  const liveUrl = claimed ? publicUrl(`/u/${claimed}`) : "";
+  // without a system share sheet «Compartir» would only copy again: one button
+  const native = canShareNatively();
+
+  const copyLink = async () => {
+    if (await copy(liveUrl)) {
+      haptic("success");
+      toast.show("Enlace copiado", { media: { icon: ToastIcon.link } });
+    } else {
+      toast.show("No se ha podido copiar.", { tone: "error" });
+    }
+  };
+
+  const shareLink = async () => {
+    const result = await share({
+      title: displayName.trim() || `@${claimed}`,
+      text: "Mis discos, en Rackr",
+      url: liveUrl,
+    });
+    if (result === "shared") haptic("success");
+    else if (result === "copied") {
+      haptic("success");
+      toast.show("Enlace copiado", { media: { icon: ToastIcon.link } });
+    }
   };
 
   /**
@@ -184,7 +267,7 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
           style={isPhone ? { paddingTop: "calc(var(--safe-top) + 14px)" } : undefined}
         >
           <span className="mono text-micro uppercase tracking-[0.22em] text-paper/50">
-            {step === "identity" ? "Tu nombre" : "Tu colección"}
+            {step === "identity" ? "Tu nombre" : step === "live" ? "Tu página" : "Tu colección"}
           </span>
         </div>
 
@@ -264,38 +347,89 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
               }}
             />
 
-            <div className="mt-8 space-y-3">
+            <div className="mt-8">
               <div className="flex items-center gap-1 rounded-control bg-fill-subtle px-4">
                 <span className="text-body text-content-faint">@</span>
                 <input
                   autoFocus
                   value={username}
-                  onChange={(e) => setUsername(e.target.value.toLowerCase())}
+                  onChange={(e) => {
+                    setUsername(normaliseHandle(e.target.value));
+                    setError(null);
+                  }}
                   aria-label="Tu usuario"
-                  placeholder="tu-nombre"
+                  aria-describedby="handle-status"
+                  aria-invalid={check.state === "invalid" || check.state === "taken"}
+                  placeholder="tu_nombre"
                   autoCapitalize="none"
                   autoCorrect="off"
-                  className="w-full bg-transparent py-4 text-body text-paper outline-none placeholder:text-content-faint"
+                  autoComplete="username"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  maxLength={24}
+                  className="w-full min-w-0 bg-transparent py-4 text-body text-paper outline-none placeholder:text-content-faint"
                 />
               </div>
+
+              {/* The address the name makes, and whether it is yours to take,
+                  on one line under the field — answered while typing, not
+                  after «Continuar». A fixed height so the form below never
+                  jumps as the answer changes. */}
+              <div
+                id="handle-status"
+                aria-live="polite"
+                className="mt-2 flex min-h-5 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-1 text-center text-caption"
+              >
+                {check.state === "invalid" ? (
+                  <span className="text-content-muted">{check.hint}</span>
+                ) : (
+                  <>
+                    <span className="mono min-w-0 break-all text-content-faint">
+                      {shownUrl(check.handle || "tu_nombre")}
+                    </span>
+                    {check.state === "checking" && (
+                      <span className="shrink-0 text-content-faint">Mirando…</span>
+                    )}
+                    {check.state === "free" && <span className="shrink-0 text-accent">Libre</span>}
+                    {check.state === "mine" && (
+                      <span className="shrink-0 text-content-muted">Es el tuyo</span>
+                    )}
+                    {check.state === "taken" && <span className="shrink-0 text-danger">Cogido</span>}
+                  </>
+                )}
+              </div>
+              {check.state === "taken" && check.suggestion && (
+                <div className="mt-2 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptic("tick");
+                      setUsername(check.suggestion!);
+                      setError(null);
+                    }}
+                    className="pressable inline-flex h-9 max-w-full items-center gap-1.5 rounded-full bg-fill px-4 text-sub text-paper transition-colors hover:bg-fill-strong"
+                  >
+                    <span className="text-content-muted">Prueba</span>
+                    <span className="mono truncate">@{check.suggestion}</span>
+                  </button>
+                </div>
+              )}
+
               <input
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 aria-label="Tu nombre visible"
                 placeholder="Nombre visible"
-                className="w-full rounded-control bg-fill-subtle px-4 py-4 text-body text-paper outline-none placeholder:text-content-faint"
+                autoComplete="name"
+                className="mt-4 w-full rounded-control bg-fill-subtle px-4 py-4 text-body text-paper outline-none placeholder:text-content-faint"
               />
             </div>
-
-            <p className="mt-3 text-center text-caption text-content-faint">
-              <span className="mono">rackr.club/u/{username || "tu-nombre"}</span>
-            </p>
 
             {error && <p className="mt-3 text-center text-sub text-danger">{error}</p>}
 
             <button
               onClick={saveIdentity}
-              disabled={busy}
+              disabled={busy || check.blocked}
               className="pressable mt-7 flex h-12 w-full items-center justify-center rounded-full bg-paper text-body font-medium text-ink transition-colors hover:bg-paper/85 disabled:opacity-40"
             >
               {busy ? "Guardando…" : "Continuar"}
@@ -305,6 +439,46 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
               className="pressable mt-3 h-11 w-full text-sub text-content-muted transition hover:text-paper"
             >
               Ahora no
+            </button>
+          </div>
+        ) : step === "live" && claimed ? (
+          /**
+           * The name is saved, so the page exists: say so, show it, and hand
+           * over the address. One screen, nothing to fill in — the two ways to
+           * pass it on side by side, and the way into the app where the
+           * steps before it put theirs.
+           */
+          <div
+            className={`px-6 py-6 ${isPhone ? "scroll-y flex min-h-0 flex-1 flex-col overflow-y-auto" : ""}`}
+            style={isPhone ? { paddingBottom: "calc(var(--safe-bottom) + 24px)" } : undefined}
+          >
+            <div className={`flex flex-col items-center text-center ${isPhone ? "my-auto" : ""}`}>
+              <Avatar name={displayName || claimed} handle={claimed} src={avatarUrl} size="lg" />
+              <h2 className="mt-6 text-title font-medium leading-tight text-paper">
+                Tu página ya está en el aire
+              </h2>
+              <p className="mt-2 text-sub leading-relaxed text-content-muted">
+                Ahí se ven tus discos y tus listas. Pásasela a quien quieras.
+              </p>
+              <p className="mono mt-5 w-full select-all break-all rounded-control bg-fill-subtle px-4 py-3 text-sub text-paper">
+                {shownUrl(claimed)}
+              </p>
+              <div className={`mt-3 grid w-full gap-2 ${native ? "grid-cols-2" : "grid-cols-1"}`}>
+                <Button variant="secondary" onClick={copyLink}>
+                  Copiar enlace
+                </Button>
+                {native && (
+                  <Button variant="secondary" onClick={shareLink}>
+                    Compartir
+                  </Button>
+                )}
+              </div>
+            </div>
+            <button
+              onClick={close}
+              className="pressable mt-8 flex h-12 w-full shrink-0 items-center justify-center rounded-full bg-paper text-body font-medium text-ink transition-colors hover:bg-paper/85"
+            >
+              Ir a mi estantería
             </button>
           </div>
         ) : (
@@ -332,7 +506,7 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
               {busy ? "Subiendo…" : "Subir mi colección"}
             </button>
             <button
-              onClick={finish}
+              onClick={goLive}
               className="pressable mt-3 h-11 w-full text-sub text-content-muted transition hover:text-paper"
             >
               Empezar de cero

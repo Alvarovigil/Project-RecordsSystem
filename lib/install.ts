@@ -1,3 +1,4 @@
+import { isNativeApp } from "@/lib/platform";
 /**
  * Where this page is running, and whether it can install itself.
  *
@@ -73,6 +74,8 @@ function platformOf(ua: string): Platform {
  */
 function isStandalone() {
   return (
+    // dentro de la app de las tiendas ya está instalada: nada de «instálala»
+    isNativeApp() ||
     window.matchMedia("(display-mode: standalone)").matches ||
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true
   );

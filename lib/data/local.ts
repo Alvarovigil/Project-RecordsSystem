@@ -7,6 +7,7 @@
  */
 import data from "@/data/vinilos.json";
 import type { Vinyl } from "@/lib/types";
+import { readLocalCopies, writeLocalCopy } from "@/lib/copy";
 import {
   type Collection,
   type SortMode,
@@ -728,6 +729,14 @@ export function createLocalRepository(): LibraryRepository {
          portada elegida se guarda donde está el disco y no hace falta
          superponer nada. */
       writeReleases(readReleases().map((v) => (v.id === releaseSlug ? { ...v, cover } : v)));
+    },
+
+    async copyOf(releaseSlug) {
+      return readLocalCopies("local")[releaseSlug] ?? null;
+    },
+
+    async setCopy(releaseSlug, copy) {
+      writeLocalCopy("local", releaseSlug, copy);
     },
 
     async picksOf(profileId) {

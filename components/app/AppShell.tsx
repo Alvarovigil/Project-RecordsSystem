@@ -140,30 +140,29 @@ function PageFade({ children, path }: { children: React.ReactNode; path: string 
  */
 export function Page({
   children,
-  width = 900,
+  width = "content",
   className = "",
 }: {
   children: React.ReactNode;
   /**
-   * A reading measure, or "full" to run edge to edge.
+   * Una de las tres medidas del armazón (ver «layout» en globals.css).
    *
-   * Most screens want a measure: a paragraph 1800px wide is unreadable however
-   * much room there is. The ones that are mostly grids of artwork want the
-   * opposite — a centred column there leaves the sides empty and makes a large
-   * display feel like a small one.
+   * narrow para lo que se lee de un tirón (ajustes, avisos), content para una
+   * pantalla con columna (perfil, rack, actividad), full para lo que es sobre
+   * todo portadas. No hay anchos sueltos: con uno por pantalla, el borde
+   * izquierdo saltaba cada vez que cambiabas de sitio.
    */
-  width?: number | "full";
+  width?: "narrow" | "content" | "full";
   className?: string;
 }) {
   const full = width === "full";
   return (
-    <main className={`min-h-screen-d bg-surface text-paper ${className}`}>
+    <main className={`min-h-screen-d overflow-x-clip bg-surface text-paper ${className}`}>
       <div
-        className={`w-full pb-chrome ${full ? "page-full px-5 sm:px-8" : "page-measure mx-auto px-5 sm:px-6"}`}
-        style={{
-          maxWidth: full ? undefined : width,
-          paddingTop: "max(1.5rem, var(--safe-top))",
-        }}
+        className={`w-full pb-chrome ${
+          full ? "page-full" : `page-measure mx-auto ${width === "narrow" ? "max-w-narrow" : "max-w-content"}`
+        }`}
+        style={{ paddingTop: "max(1.5rem, var(--safe-top))" }}
       >
         {children}
       </div>

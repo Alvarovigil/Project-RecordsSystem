@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { previewSrc } from "@/lib/audio";
+import { coverFor } from "@/lib/cover";
+import { setNowPlaying as announce, setPlaybackState } from "@/lib/platform";
 
 /**
  * Everything about sound, in one place.
@@ -123,6 +125,32 @@ export function usePlayback(): Playback {
     },
     [nowPlaying, play, toggleCurrent],
   );
+
+  /**
+   * Lo que suena, contado al sistema: portada, título y pausa en la pantalla
+   * de bloqueo, en el centro de control y en las teclas multimedia del
+   * teclado. Los mandos llaman a lo mismo que el botón de la app, por una
+   * referencia para no volver a registrarlos en cada render.
+   */
+  const controls = useRef({ toggleCurrent, stop });
+  controls.current = { toggleCurrent, stop };
+  useEffect(() => {
+    if (!nowPlaying) {
+      setPlaybackState("none");
+      return;
+    }
+    announce(
+      { title: nowPlaying.title, artist: nowPlaying.artist, artwork: coverFor(nowPlaying) },
+      {
+        play: () => controls.current.toggleCurrent(),
+        pause: () => controls.current.toggleCurrent(),
+        stop: () => controls.current.stop(),
+      },
+    );
+  }, [nowPlaying]);
+  useEffect(() => {
+    if (nowPlaying) setPlaybackState(playing ? "playing" : "paused");
+  }, [nowPlaying, playing]);
 
   return { nowPlaying, playing, loading, pausedByUser, play, toggle, toggleCurrent, stop };
 }

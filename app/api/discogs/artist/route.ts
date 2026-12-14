@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { artistSlug } from "@/lib/artist";
+import { releaseKind } from "@/lib/artist-kind";
 import {
   catalogueFetch,
   catalogueWaitSeconds,
@@ -202,7 +203,7 @@ export async function GET(req: NextRequest) {
     const { data } = await sbPeek
       .from("discogs_search_cache")
       .select("results")
-      .eq("query", `artist:v2:${id}`)
+      .eq("query", `artist:v3:${id}`)
       .maybeSingle();
     return Response.json(data?.results ?? { artist: null, releases: [] });
   }
@@ -218,9 +219,9 @@ export async function GET(req: NextRequest) {
   if (!ident) return Response.json({ artist: null, releases: [] });
 
   const sb = getSupabaseAdminClient();
-  /* La versión en la clave: lo guardado se filtró con la regla vieja, la que
-     dejaba pasar los EP digitales y el vídeo. */
-  const key = `artist:v2:${ident.id}`;
+  /* La versión en la clave: v2 se filtró con la regla vieja (la que dejaba
+     pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco. */
+  const key = `artist:v3:${ident.id}`;
   if (sb) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -236,10 +237,35 @@ export async function GET(req: NextRequest) {
     const wait = gateWait();
     if (wait > 0) return rateLimitedResponse(wait, { artist: null, releases: [] });
   }
-  const [profile, discography] = await Promise.all([
+  /**
+   * El formato de los masters, que es de donde sale su tipo.
+   *
+   * En la discografía de un artista un master no trae formato — y los masters
+   * son justo los álbumes —, así que no se podría decir qué es un álbum y qué
+   * un sencillo. La búsqueda de masters por artista sí lo trae («Vinyl, LP,
+   * Album»), el de su edición principal, y es UNA llamada para todos, en
+   * paralelo con las otras dos. Solo se usa para mirar por id: si el nombre
+   * arrastra a otro artista homónimo, sus ids no coinciden con ninguno de
+   * estos y no estorban.
+   */
+  const mastersOf = (n: string) =>
+    discogs(
+      `/database/search?type=master&per_page=100&artist=${encodeURIComponent(
+        n.replace(/\s*\(\d+\)\s*$/, ""),
+      )}`,
+      asker,
+    );
+  const [profile, discography, early] = await Promise.all([
     discogs(`/artists/${ident.id}`, asker),
     discogs(`/artists/${ident.id}/releases?sort=year&sort_order=desc&per_page=100`, asker),
+    ident.name ? mastersOf(ident.name) : Promise.resolve(null),
   ]);
+  // llegado por id y sin nombre: se pregunta ya con el del perfil
+  const masters = early ?? (!ident.name && profile?.name ? await mastersOf(String(profile.name)) : null);
+  const masterFormat = new Map<number, string[]>();
+  for (const m of (masters?.results ?? []) as { id?: number; format?: string[] }[]) {
+    if (m.id && Array.isArray(m.format)) masterFormat.set(Number(m.id), m.format);
+  }
 
   /**
    * Their records, not everything their name is printed on.
@@ -291,7 +317,12 @@ export async function GET(req: NextRequest) {
       title: String(r.title),
       year: r.year,
       format: r.format ? String(r.format).split(",")[0].trim() || undefined : undefined,
-      thumb: r.thumb,
+      // álbum, sencillo, directo… (lib/artist-kind); null si nada lo dice
+      kind: releaseKind(
+        r.type === "master" ? masterFormat.get(Number(r.id)) : r.format,
+        String(r.title),
+      ),
+      thumb: r.thumb || undefined,
     }))
     .slice(0, 60);
 
@@ -336,8 +367,9 @@ export async function GET(req: NextRequest) {
       );
   }
 
-  // a medias por el límite no se guarda: volvería un mes sin sus discos
-  if (sb && !asker.limited) {
+  // a medias por el límite no se guarda: volvería un mes sin sus discos (ni
+  // sin sus tipos, si la búsqueda de masters no contestó)
+  if (sb && !asker.limited && masters) {
     void sb
       .from("discogs_search_cache")
       .upsert({ query: key, results: payload }, { onConflict: "query" })

@@ -42,6 +42,7 @@ import {
   SearchBar,
   SearchField,
 } from "@/components/explore/ExploreFrame";
+import Rail from "@/components/ui/Rail";
 import { isColdStartOn } from "@/lib/launch";
 /** the sample shelf is nobody's, so for a visitor nothing counts as owned */
 const NOTHING: Set<string> = new Set();
@@ -615,10 +616,11 @@ export default function ExploreView() {
          */}
         {/* Una sola fila, siempre: con letra grande (360 al 130 %) se
             partía en dos y «Personas» quedaba sola debajo. Si no cabe, se
-            desliza de lado (`rail`); si cabe, centrada (`w-max mx-auto`). */}
+            desliza de lado (`rail`); si cabe, centrada en el móvil (`w-max mx-auto`)
+            y a la izquierda, con el campo, en pantalla ancha. */}
         {searching && (
           <div className="rail mt-4">
-          <div className="mx-auto flex w-max items-baseline gap-x-6 whitespace-nowrap">
+          <div className="mx-auto flex w-max items-baseline gap-x-6 whitespace-nowrap sm:mx-0">
             {(
               [
                 ["all", "Todo", null],
@@ -802,7 +804,7 @@ export default function ExploreView() {
               // screen, and the row looked mis-indented against the heading
               // above it. scroll-pl teaches the snap where the content
               // actually begins.
-              <ul className="rail rail-page flex gap-9 pb-2">
+              <Rail label="Racks" arrowTop="5.5rem" className="flex gap-9 pb-2">
                 {lists.slice(0, 12).map((l) => (
                   <li
                     key={l.id}
@@ -811,7 +813,7 @@ export default function ExploreView() {
                     <ListCard list={l} covers={coversOf(l)} />
                   </li>
                 ))}
-              </ul>
+              </Rail>
             )}
           </Section>
           </Closing>
@@ -849,7 +851,7 @@ export default function ExploreView() {
             {people.length === 0 ? (
               <SkeletonPersonRail />
             ) : (
-              <ul className="rail rail-page flex gap-4 pb-2 sm:gap-5">
+              <Rail label="Gente" className="flex gap-4 pb-2 sm:gap-5">
                 {people.slice(0, 12).map((p) => (
                   <li
                     key={p.id}
@@ -858,7 +860,7 @@ export default function ExploreView() {
                     <PersonCard profile={p} />
                   </li>
                 ))}
-              </ul>
+              </Rail>
             )}
           </Section>
           </Hold>
@@ -946,7 +948,7 @@ export default function ExploreView() {
             <EmptyState
               title={`Nada para «${query}»`}
               body="Prueba con menos palabras, o solo con el nombre del artista. Para un disco que todavía no tienes, el código de barras acierta más que el título."
-              action={{ label: "Escanear un código", href: "/coleccion" }}
+              action={{ label: "Escanear un código", href: "/coleccion?escanear=1" }}
               secondary={{
                 label: "Borrar búsqueda",
                 onClick: () => setQuery(""),

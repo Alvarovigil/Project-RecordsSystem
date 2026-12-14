@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
+import { canShareNatively, copy as copyText, saveFile, share as shareNative } from "@/lib/platform";
 
 /**
  * Handing something to someone else.
@@ -83,37 +84,24 @@ export default function ShareSheet({
     if (!file) return;
     setBusy(true);
     try {
-      const data: ShareData = { files: [file], title, text: `${title} · ${link}` };
-      if (navigator.canShare?.(data)) {
-        await navigator.share(data);
-      } else if (navigator.share) {
-        // no file target — the link is still worth handing over
-        await navigator.share({ title, text: title, url: link });
-      } else {
-        download();
-      }
-    } catch {
-      // a cancelled share throws, and it is not an error worth saying anything about
+      // sin hoja del sistema (escritorio), la imagen se descarga: es lo que
+      // se quería llevarse
+      if (!canShareNatively()) return download();
+      // con imagen si el sistema la acepta; si no, el enlace (lib/platform)
+      const result = await shareNative({ title, url: link, text: `${title} · ${link}`, files: [file] });
+      if (result === "copied") toast.show("Enlace copiado");
     } finally {
       setBusy(false);
     }
   };
 
+  // guardar la imagen pasa por lib/platform: en la app nativa irá a Fotos o Archivos
   const download = () => {
-    if (!previewUrl) return;
-    const a = document.createElement("a");
-    a.href = previewUrl;
-    a.download = filename;
-    a.click();
+    if (file) saveFile(filename, file);
   };
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.show("Enlace copiado");
-    } catch {
-      toast.show("No hemos podido copiar el enlace");
-    }
+    toast.show((await copyText(link)) ? "Enlace copiado" : "No hemos podido copiar el enlace");
   };
 
   return (

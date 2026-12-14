@@ -13,7 +13,7 @@ export const metadata = { title: "Artista no encontrado" };
  */
 export default function ArtistNotFound() {
   return (
-    <Page width={560}>
+    <Page width="narrow">
       <h1 className="sr-only">Artista no encontrado</h1>
       <div className="pt-16">
         <EmptyState

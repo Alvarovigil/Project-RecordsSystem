@@ -9,6 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { withoutEchoes } from "@/lib/activity";
+import { cleanCopy, isEmptyCopy, readLocalCopies, writeLocalCopy } from "@/lib/copy";
 import type { Vinyl } from "@/lib/types";
 import type { SortMode } from "@/lib/collections";
 import type {
@@ -148,7 +149,8 @@ const withOwner = (row: any): ListWithRecord => ({
 export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository {
   /** release slug → uuid, resolved once per call site */
   const releaseIdOf = async (slug: string) => {
-    const { data } = await sb.from("releases").select("id").eq("slug", slug).single();
+    // maybeSingle: un disco que aún no está en el catálogo no es un error (406)
+    const { data } = await sb.from("releases").select("id").eq("slug", slug).maybeSingle();
     return data?.id as string | undefined;
   };
 
@@ -169,6 +171,10 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
   const check = ({ error }: { error: { message: string; code?: string } | null }) => {
     if (error) throw new Error(error.message);
   };
+
+  /** la tabla aún no existe en esta base de datos (una migración pendiente) */
+  const missingTable = (error: { code?: string; message: string }) =>
+    error.code === "PGRST205" || error.code === "42P01" || /could not find the table|does not exist/i.test(error.message);
 
   const requireUser = async () => {
     const { data } = await sb.auth.getUser();
@@ -924,6 +930,56 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         const { error } = await sb.from("profile_picks").insert(rows);
         if (error) throw new Error(error.message);
       }
+    },
+
+    // ---- tu copia -------------------------------------------------------
+    /* Privada (RLS: solo su dueño). Si la tabla todavía no existe en esta
+       base de datos (migración 0022 sin aplicar), la copia se guarda en este
+       navegador y se sube sola la primera vez que la tabla responde. */
+    async copyOf(releaseSlug) {
+      const userId = await userOrNull();
+      if (!userId) return null;
+      const local = readLocalCopies(userId);
+      const releaseId = await releaseIdOf(releaseSlug);
+      if (!releaseId) return local[releaseSlug] ?? null;
+      const { data, error } = await sb
+        .from("copies")
+        .select("note, media, sleeve, paid")
+        .eq("user_id", userId)
+        .eq("release_id", releaseId)
+        .maybeSingle();
+      if (error) {
+        if (missingTable(error)) return local[releaseSlug] ?? null;
+        throw new Error(error.message);
+      }
+      if (local[releaseSlug]) {
+        // estaba esperando en el navegador: ahora que hay sitio, se sube
+        await this.setCopy(releaseSlug, local[releaseSlug]);
+        return local[releaseSlug];
+      }
+      return data ? cleanCopy({ ...data, paid: data.paid === null ? null : Number(data.paid) }) : null;
+    },
+
+    async setCopy(releaseSlug, copy) {
+      const userId = await requireUser();
+      const releaseId = await releaseIdForWrite(releaseSlug);
+      if (!releaseId) throw new Error("Ese disco no está en el catálogo");
+      const clean = copy ? cleanCopy(copy) : null;
+      const { error } =
+        !clean || isEmptyCopy(clean)
+          ? await sb.from("copies").delete().eq("user_id", userId).eq("release_id", releaseId)
+          : await sb.from("copies").upsert(
+              { user_id: userId, release_id: releaseId, ...clean, updated_at: new Date().toISOString() },
+              { onConflict: "user_id,release_id" },
+            );
+      if (error) {
+        if (missingTable(error)) {
+          writeLocalCopy(userId, releaseSlug, clean);
+          return;
+        }
+        throw new Error(error.message);
+      }
+      writeLocalCopy(userId, releaseSlug, null);
     },
 
     async isUsernameAvailable(username) {

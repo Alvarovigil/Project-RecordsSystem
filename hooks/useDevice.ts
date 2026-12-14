@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isNativeApp } from "@/lib/platform";
 
 /**
  * What kind of machine is this, really.
@@ -66,6 +67,7 @@ function measure(): Device {
   const coarse = window.matchMedia("(pointer: coarse)").matches;
   const hover = window.matchMedia("(hover: hover)").matches;
   const standalone =
+    isNativeApp() ||
     window.matchMedia("(display-mode: standalone)").matches ||
     // iOS says it its own way, and only on the legacy navigator flag
     (window.navigator as Navigator & { standalone?: boolean }).standalone === true;

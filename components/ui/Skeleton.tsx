@@ -178,7 +178,7 @@ export function SkeletonRackRail({ n = 5 }: { n?: number }) {
   return (
     <ul
       aria-hidden
-      className="-mx-5 flex gap-9 overflow-hidden px-5 pb-2 pr-10 sm:-mx-8 sm:px-8 sm:pr-14"
+      className="rail-page flex gap-9 overflow-hidden pb-2"
     >
       {Array.from({ length: n }).map((_, i) => (
         <li key={i} className="w-[44vw] shrink-0 sm:w-[200px]">
@@ -202,7 +202,7 @@ export function SkeletonFindRail({ n = 6 }: { n?: number }) {
   return (
     <ul aria-hidden className="rail rail-page mt-4 flex gap-3.5 overflow-hidden pb-2">
       {Array.from({ length: n }).map((_, i) => (
-        <li key={i} className="w-[142px] shrink-0 sm:w-[164px]">
+        <li key={i} className="w-rail-cover shrink-0">
           <Skeleton className="aspect-square w-full" />
           <SkeletonLine className="mt-2.5 text-sub" w={i % 2 ? "64%" : "82%"} />
           <SkeletonLine className="text-sub" w="52%" />

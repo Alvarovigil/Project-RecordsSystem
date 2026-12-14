@@ -5,6 +5,7 @@
  * localStorage; when Supabase is connected the implementation swaps and no
  * component changes. That is the whole point of writing it down.
  */
+import type { Copy } from "@/lib/copy";
 import type { Vinyl } from "@/lib/types";
 import type { SortMode } from "@/lib/collections";
 
@@ -309,6 +310,14 @@ export interface LibraryRepository {
    * manda el catálogo.
    */
   setReleaseCover(releaseSlug: string, cover: string): Promise<void>;
+
+  /**
+   * «Tu copia» de un disco: nota, estado y precio. Privada: solo la lee su
+   * dueño. null si no hay nada apuntado.
+   */
+  copyOf(releaseSlug: string): Promise<Copy | null>;
+  /** Una copia vacía (o null) borra lo apuntado. */
+  setCopy(releaseSlug: string, copy: Copy | null): Promise<void>;
 
   picksOf(profileId: string): Promise<string[]>;
   setPicks(releaseIds: string[]): Promise<void>;

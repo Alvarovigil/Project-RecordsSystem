@@ -8,6 +8,9 @@ import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { useSession } from "@/hooks/useSession";
 import { fileToAvatar } from "@/lib/avatar";
+import { useHandleCheck } from "@/hooks/useHandleCheck";
+import { normaliseHandle } from "@/lib/handle";
+import { publicUrl } from "@/lib/platform";
 import type { Profile } from "@/lib/data/types";
 
 /**
@@ -35,7 +38,7 @@ export default function EditProfileSheet({
   onSaved: (p: Profile) => void;
 }) {
   const repo = useRepository();
-  const { user } = useSession();
+  const { user, session } = useSession();
   const toast = useToast();
   // the picture Google handed over at sign-in, still reachable after you have
   // replaced it — changing your mind should not mean going to find it again
@@ -49,10 +52,11 @@ export default function EditProfileSheet({
   const [saving, setSaving] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile.avatarUrl);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [handleState, setHandleState] = useState<"idle" | "checking" | "free" | "taken" | "invalid">(
-    "idle",
-  );
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /* el @ se comprueba mientras se escribe, y si está cogido trae una
+     alternativa que sí está libre (hooks/useHandleCheck, el mismo de la
+     bienvenida) */
+  const check = useHandleCheck(username, { current: profile.username, userId: user?.id, enabled: Boolean(session) });
+  const handleState = check.state;
 
   // reopening after a cancel must not show yesterday's half-typed edit
   useEffect(() => {
@@ -61,37 +65,22 @@ export default function EditProfileSheet({
     setUsername(profile.username);
     setBio(profile.bio);
     setAvatarUrl(profile.avatarUrl);
-    setHandleState("idle");
   }, [open, profile]);
 
-  useEffect(() => {
-    clearTimeout(timer.current);
-    const clean = username.trim().toLowerCase();
-    if (clean === profile.username) return setHandleState("idle");
-    if (!/^[a-z0-9_]{3,24}$/.test(clean)) return setHandleState(clean ? "invalid" : "idle");
-    setHandleState("checking");
-    // 400ms: long enough that typing "marta" isn't five requests, short enough
-    // that the answer feels like part of typing
-    timer.current = setTimeout(async () => {
-      const free = await repo.isUsernameAvailable(clean);
-      setHandleState(free ? "free" : "taken");
-    }, 400);
-    return () => clearTimeout(timer.current);
-  }, [username, profile.username, repo]);
 
   const dirty =
     displayName !== profile.displayName ||
     username !== profile.username ||
     bio !== profile.bio ||
     avatarUrl !== profile.avatarUrl;
-  const blocked = handleState === "taken" || handleState === "invalid" || handleState === "checking";
+  const blocked = handleState === "taken" || handleState === "invalid" || handleState === "checking" || handleState === "idle";
 
   const save = async () => {
     setSaving(true);
     try {
       const next = await repo.updateProfile({
         displayName: displayName.trim(),
-        username: username.trim().toLowerCase(),
+        username: check.handle,
         bio: bio.trim(),
         avatarUrl,
       });
@@ -196,11 +185,11 @@ export default function EditProfileSheet({
             handleState === "checking"
               ? "Comprobando…"
               : handleState === "free"
-                ? "Disponible"
+                ? "Libre"
                 : handleState === "taken"
-                  ? "Ya está cogido"
+                  ? "Cogido"
                   : handleState === "invalid"
-                    ? "Solo minúsculas, números y _ (3–24)"
+                    ? (check.hint ?? "Solo minúsculas, números y _ (3–24)")
                     : undefined
           }
           tone={handleState === "taken" || handleState === "invalid" ? "error" : "default"}
@@ -215,13 +204,22 @@ export default function EditProfileSheet({
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              onChange={(e) => setUsername(e.target.value.replace(/\s/g, ""))}
+              onChange={(e) => setUsername(normaliseHandle(e.target.value))}
               className={`${inputCls} pl-7`}
             />
           </div>
-          <p className="mt-1.5 text-caption text-content-faint">
-            rackr.app/u/{username || "…"}
+          <p className="mt-1.5 break-all text-caption text-content-faint">
+            {publicUrl(`/u/${check.handle || "…"}`).replace(/^https?:\/\//, "")}
           </p>
+          {check.suggestion && (
+            <button
+              type="button"
+              onClick={() => setUsername(check.suggestion!)}
+              className="pressable mt-2 rounded-full border border-line-strong px-3 py-1.5 text-sub text-content transition-colors hover:border-line-focus"
+            >
+              Prueba @{check.suggestion}
+            </button>
+          )}
         </Field>
 
         <Field label="Sobre ti" hint={`${bio.length}/160`}>

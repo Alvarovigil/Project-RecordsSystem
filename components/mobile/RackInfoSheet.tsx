@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import Sheet from "@/components/ui/Sheet";
 import { portraitOf } from "@/lib/collection-portrait";
 import { cleanArtist } from "@/lib/artist";
@@ -47,7 +48,7 @@ export default function RackInfoSheet({
   ];
   if (last) facts.push({ k: "Lo último", v: last.title, note: cleanArtist(last.artist) });
   if (portrait.genre)
-    facts.push({ k: "Sobre todo", v: portrait.genre.name, note: `${portrait.genre.share}% del rack` });
+    facts.push({ k: "Sobre todo", v: genreLabel(portrait.genre.name) ?? portrait.genre.name, note: `${portrait.genre.share}% del rack` });
   if (portrait.decade)
     facts.push({ k: "Su década", v: portrait.decade.label, note: `${portrait.decade.count} discos` });
   if (portrait.label)

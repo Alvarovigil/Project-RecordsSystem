@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron } from "@/components/community/RackRow";
 import PersonRow from "@/components/community/PersonRow";
@@ -415,7 +416,7 @@ export default function SearchOverlay({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-paper/90">{v.title}</div>
                       <div className="mt-0.5 text-[12px] text-paper/50 truncate">
-                        {[v.artist, v.year, v.genre].filter(Boolean).join(" · ")}
+                        {[v.artist, v.year, genreLabel(v.genre)].filter(Boolean).join(" · ")}
                       </div>
                     </div>
                   </button>

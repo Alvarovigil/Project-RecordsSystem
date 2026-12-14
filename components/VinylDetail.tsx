@@ -1,5 +1,6 @@
 "use client";
 
+import { countryLabel, genreLabel } from "@/lib/doors";
 import { motion, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import type { Vinyl } from "@/lib/types";
@@ -66,7 +67,7 @@ export default function VinylDetail({ vinyl, onClose }: Props) {
               transition={{ delay: 0.15, duration: 0.45 }}
             >
               <div className="text-xs uppercase tracking-[0.18em] text-paper/50">
-                {vinyl.genre} · {vinyl.year} · {vinyl.country}
+                {genreLabel(vinyl.genre)} · {vinyl.year} · {countryLabel(vinyl.country)}
               </div>
               <h2 className="mt-3 font-serif text-5xl italic leading-[1.05] md:text-6xl">
                 {vinyl.title}

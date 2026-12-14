@@ -45,8 +45,11 @@ export const RECENTS_KEY = "vinilos.recent-searches.v1";
  */
 export function SearchBar({ children }: { children: React.ReactNode }) {
   return (
-    <div className="sticky top-0 z-20 -mx-5 bg-surface/95 px-5 pb-3 pt-1 backdrop-blur-md sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-7 sm:pt-0 sm:backdrop-blur-none">
-      <div className="mx-auto w-full max-w-[560px]">{children}</div>
+    <div className="bleed-pad sticky top-0 z-20 bg-surface/95 pb-3 pt-1 backdrop-blur-md sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-7 sm:pt-0 sm:backdrop-blur-none">
+      {/* En el móvil ocupa el ancho; en pantalla ancha va a la izquierda, en
+          la misma columna que los títulos y los carriles de debajo: centrado
+          era lo único de la página que no estaba alineado con nada. */}
+      <div className="mx-auto w-full max-w-[560px] sm:mx-0">{children}</div>
     </div>
   );
 }
@@ -89,10 +92,10 @@ export function SearchField({
         autoCorrect="off"
         aria-label="Buscar discos, racks o personas"
         placeholder="Buscar"
-        /* The query, set as type rather than typed into a widget: large,
-           centred on the wide screen, on a rule that lights up when the
-           cursor is in it. */
-        className="peer min-w-0 flex-1 self-stretch bg-transparent text-left sm:self-auto text-sub text-paper outline-none placeholder:text-content-faint sm:w-full sm:pb-3 sm:pt-1 sm:text-center sm:text-title sm:placeholder:text-transparent"
+        /* The query, set as type rather than typed into a widget: large on
+           the wide screen, flush left with the page, on a rule that lights up
+           when the cursor is in it. */
+        className="peer min-w-0 flex-1 self-stretch bg-transparent text-left sm:self-auto text-sub text-paper outline-none placeholder:text-content-faint sm:w-full sm:pb-3 sm:pr-10 sm:pt-1 sm:text-title sm:placeholder:text-transparent"
       />
 
       {/* The wide field asks the longer question, drawn rather than set as the
@@ -101,7 +104,7 @@ export function SearchField({
           one. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-1 hidden text-center text-title text-content-faint sm:peer-placeholder-shown:block"
+        className="pointer-events-none absolute inset-x-0 top-1 hidden text-left text-title text-content-faint sm:peer-placeholder-shown:block"
       >
         Busca discos, listas o personas
       </span>

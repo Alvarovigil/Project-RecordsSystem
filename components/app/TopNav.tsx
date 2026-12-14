@@ -115,7 +115,7 @@ export default function TopNav({
           edge to edge draws a margin that nothing else in the layout respects,
           and the controls end up floating in the middle of a black field
           instead of anchored to the corners of the screen. */}
-      <div className="flex w-full items-center justify-between gap-6 px-6 py-4">
+      <div className="flex w-full items-center justify-between gap-6 px-gutter py-4">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <Link
             href={preview ? "/" : "/coleccion"}

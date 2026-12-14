@@ -1,5 +1,6 @@
 "use client";
 
+import { countryLabel, genreLabel } from "@/lib/doors";
 import { useEffect, useState } from "react";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
@@ -190,7 +191,7 @@ export default function CatalogueSheet({
                 title={album}
                 artist={artist}
                 artistHref={artist ? `/artista/${artistSlug(artist)}` : null}
-                facts={[item.year, item.genre, item.label, item.country]}
+                facts={[item.year, genreLabel(item.genre), item.label, countryLabel(item.country)]}
                 onNavigate={onClose}
                 sentinel={sentinel}
               />

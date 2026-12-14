@@ -3,6 +3,7 @@
 import type { Vinyl } from "@/lib/types";
 import { loadCollections, DEFAULT_ID, WISHLIST_ID } from "@/lib/collections";
 import { createLocalRepository } from "@/lib/data/local";
+import { readLocalCopies } from "@/lib/copy";
 import type { LibraryRepository } from "@/lib/data/types";
 
 const DONE_KEY = "vinilos.migrated.v1";
@@ -66,6 +67,11 @@ export async function migrateLocalLibrary(
       await target.addToList(destination.id, releaseId);
       summary.items++;
     }
+  }
+
+  // lo apuntado de cada copia viaja con el disco; si una falla, no para la subida
+  for (const [releaseId, copy] of Object.entries(readLocalCopies("local"))) {
+    await target.setCopy(releaseId, copy).catch(() => undefined);
   }
 
   localStorage.setItem(DONE_KEY, new Date().toISOString());

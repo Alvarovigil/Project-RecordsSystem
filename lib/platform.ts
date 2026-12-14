@@ -1,0 +1,209 @@
+/**
+ * Todo lo que Rackr le pide al dispositivo, en un solo sitio.
+ *
+ * Rackr es una web que se instala (PWA) y algún día irá también en la App
+ * Store y en Google Play, envuelta con Capacitor (ver docs/app-nativa.md).
+ * Ese día, compartir, vibrar, la cámara, los controles de audio de la
+ * pantalla de bloqueo o abrir un enlace fuera no los hará el navegador sino el
+ * teléfono. Si cada pantalla llamara a `navigator.share` por su cuenta, ese
+ * día habría que ir a buscarlas una por una (eran seis). Así, se cambia este
+ * archivo y las pantallas no se enteran.
+ *
+ * La regla: **ningún componente llama a `navigator.*` para hablar con el
+ * dispositivo**. Pasa por aquí. Si hace falta algo nuevo (notificaciones,
+ * mantener la pantalla encendida…), se añade aquí, con su versión web.
+ *
+ * Solo cliente: todo se llama desde eventos o efectos, nunca al renderizar en
+ * el servidor.
+ */
+
+import { SITE_URL } from "@/lib/site";
+
+/* ------------------------------------------------------------- dónde */
+
+type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => string };
+
+/**
+ * ¿Estamos dentro de la app de las tiendas?
+ *
+ * Capacitor inyecta `window.Capacitor` antes de que cargue la página. Sin
+ * dependencia: hoy no hay app nativa y esto devuelve `false` siempre, pero
+ * cuando la haya, cada sitio que tenga que comportarse distinto ya pregunta
+ * aquí.
+ */
+export function isNativeApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const cap = (window as unknown as { Capacitor?: CapacitorGlobal }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
+/**
+ * La dirección pública de algo de Rackr, para compartirla.
+ *
+ * Nunca `window.location.origin`: dentro de una app nativa el origen puede ser
+ * `capacitor://localhost`, y en una vista previa de Vercel es una dirección
+ * que caduca. Un enlace compartido tiene que llevar siempre a rackr.club.
+ */
+export function publicUrl(path = "/"): string {
+  return `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/* ---------------------------------------------------------- compartir */
+
+export type ShareResult = "shared" | "copied" | "cancelled" | "failed";
+
+/**
+ * La hoja de compartir del sistema, y si no la hay, el portapapeles.
+ *
+ * Devuelve qué pasó para que la pantalla diga lo justo: «Enlace copiado» solo
+ * cuando se ha copiado, y nada cuando la persona canceló (cancelar no es un
+ * error). Con `files`, intenta compartir la imagen; si el sistema no acepta
+ * archivos, comparte el enlace.
+ */
+export async function share(data: {
+  title: string;
+  url: string;
+  text?: string;
+  files?: File[];
+}): Promise<ShareResult> {
+  const nav = typeof navigator === "undefined" ? null : navigator;
+  if (nav?.share) {
+    try {
+      if (data.files?.length) {
+        const withFiles: ShareData = {
+          files: data.files,
+          title: data.title,
+          text: data.text ?? `${data.title} · ${data.url}`,
+        };
+        if (nav.canShare?.(withFiles)) {
+          await nav.share(withFiles);
+          return "shared";
+        }
+      }
+      await nav.share({ title: data.title, text: data.text, url: data.url });
+      return "shared";
+    } catch (e) {
+      // AbortError: la persona cerró la hoja. Cualquier otro fallo, al
+      // portapapeles, que al menos deja el enlace en sus manos.
+      if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
+    }
+  }
+  return (await copy(data.url)) ? "copied" : "failed";
+}
+
+/** ¿Hay hoja de compartir del sistema? (para decidir qué botón enseñar) */
+export function canShareNatively(): boolean {
+  return typeof navigator !== "undefined" && Boolean(navigator.share);
+}
+
+/** Copiar texto. `true` si se copió. */
+export async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* ------------------------------------------------------ guardar archivo */
+
+/**
+ * Guardar un archivo en el dispositivo (una exportación, una imagen).
+ *
+ * En la web, la descarga de siempre. En la app nativa no hay «Descargas»:
+ * irá a la hoja del sistema para guardarlo en Archivos o mandarlo.
+ */
+export function saveFile(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+/* ----------------------------------------------------------- vibrar */
+
+/**
+ * Un toque en la mano.
+ *
+ * En la web solo vibra Android (Safari no tiene `vibrate`); en la app nativa
+ * irá por el motor háptico del teléfono, que también llega a iPhone.
+ */
+export function haptic(kind: "tick" | "success" | "warning" = "tick"): void {
+  const pattern = kind === "success" ? [18, 40, 24] : kind === "warning" ? [40, 60, 40] : 24;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* sin vibración no pasa nada */
+  }
+}
+
+/* ----------------------------------------------------------- cámara */
+
+/** ¿Se puede pedir la cámara en este dispositivo? */
+export function canUseCamera(): boolean {
+  return typeof navigator !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia);
+}
+
+/**
+ * La cámara trasera, como flujo de vídeo.
+ *
+ * El escáner pinta este flujo y busca el código de barras encima. En la app
+ * nativa podrá cambiarse por el lector del sistema, que es más rápido y
+ * enfoca mejor de cerca.
+ */
+export function openCamera(constraints: MediaStreamConstraints): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia(constraints);
+}
+
+/* ------------------------------------------- audio: lo que suena ahora */
+
+/**
+ * Lo que suena, en la pantalla de bloqueo y en los controles del sistema.
+ *
+ * Sin esto, una escucha previa sonaba con el móvil bloqueado y la pantalla de
+ * bloqueo decía «rackr.club» sin portada ni botón de pausa; en escritorio,
+ * las teclas de reproducir del teclado no hacían nada. Es la Media Session
+ * API: funciona en la PWA (Android, iPhone, Chrome y Safari de escritorio) y
+ * la app nativa la hereda.
+ */
+export function setNowPlaying(
+  track: { title: string; artist: string; artwork?: string | null; album?: string },
+  actions: { play?: () => void; pause?: () => void; stop?: () => void } = {},
+): void {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  const ms = navigator.mediaSession;
+  try {
+    ms.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: track.album ?? "",
+      artwork: track.artwork
+        ? [{ src: absolute(track.artwork), sizes: "512x512", type: "image/jpeg" }]
+        : [],
+    });
+    ms.setActionHandler("play", actions.play ?? null);
+    ms.setActionHandler("pause", actions.pause ?? null);
+    ms.setActionHandler("stop", actions.stop ?? null);
+  } catch {
+    /* algún navegador no acepta todas las acciones: lo que sí acepta queda */
+  }
+}
+
+/** Dice al sistema si está sonando o en pausa (el icono de los controles). */
+export function setPlaybackState(state: "playing" | "paused" | "none"): void {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
+  navigator.mediaSession.playbackState = state;
+  if (state === "none") navigator.mediaSession.metadata = null;
+}
+
+const absolute = (src: string) =>
+  src.startsWith("http") || src.startsWith("data:")
+    ? src
+    : typeof window !== "undefined"
+      ? new URL(src, window.location.origin).href
+      : publicUrl(src);

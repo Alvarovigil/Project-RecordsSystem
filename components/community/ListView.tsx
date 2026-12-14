@@ -1,5 +1,6 @@
 "use client";
 
+import BackButton from "@/components/ui/BackButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
@@ -122,21 +123,7 @@ export default function ListView({
   const share = () => setShareCard(true);
 
   return (
-    <Page width={1000}>
-      {owner && (
-        <Link
-          href={cameFrom?.href ?? `/u/${owner.username}`}
-          className="pressable hit relative z-10 -mb-2 inline-flex items-center gap-2 text-sub text-content-muted transition-colors hover:text-paper"
-        >
-          <span aria-hidden>←</span>
-          {/* coming from the owner's own profile, say their name rather than
-              their handle — the page already knows it, and "@nachobeltran" is
-              an address where "Nacho Beltrán" is a person */}
-          {cameFrom && cameFrom.href !== `/u/${owner.username}`
-            ? cameFrom.label
-            : owner.displayName}
-        </Link>
-      )}
+    <Page width="content">
 
       {/**
        * The crate, centred, with the room lit by what is in it.
@@ -158,9 +145,23 @@ export default function ListView({
        * short.
        */}
       <header
-        className="relative -mx-5 mb-8 pb-2 text-center sm:-mx-6"
-        style={{ marginTop: "calc(-0.5rem)" }}
+        className="bleed-screen relative mb-8 pb-2 text-center"
+        style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
       >
+        {/* La vuelta, como en un perfil y en un artista: el mismo círculo en
+            la misma esquina. Era un «← Rackr Club» de 13px que en el móvil
+            era un blanco de 20px de alto. El rack sabe de dónde vienes, y
+            eso se queda en la etiqueta. */}
+        {owner && (
+          <BackButton
+            href={cameFrom?.href ?? `/u/${owner.username}`}
+            label={`Volver a ${
+              cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName
+            }`}
+            className="absolute left-gutter z-10"
+            style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
+          />
+        )}
         {/**
          * El mismo fondo que un disco y que un artista: aquello de lo que
          * habla la pantalla, difuminado y llevado a negro.
@@ -197,7 +198,7 @@ export default function ListView({
               las fundas: un rack es un objeto que alguien ha montado, y la
               pantalla abre en el objeto. */}
           {items && items.length > 0 && (
-            <span className="absolute inset-x-0 top-6 mx-auto block w-[62%] max-w-[260px]">
+            <span className="absolute inset-x-0 mx-auto block w-[62%] max-w-[260px]" style={{ top: "calc(max(1.5rem, var(--safe-top)) + 1rem)" }}>
               <Crate covers={items.slice(-3).reverse().map((v) => coverFor(v))} />
             </span>
           )}

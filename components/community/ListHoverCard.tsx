@@ -12,6 +12,7 @@ import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
 
 import RetryImg from "@/components/ui/RetryImg";
+import { publicUrl, share as shareNative } from "@/lib/platform";
 /**
  * What a kept list actually is, shown on the way past it.
  *
@@ -104,23 +105,11 @@ export default function ListHoverCard({
   const listHref = `/u/${list.owner.username}/${list.slug}`;
 
   const share = async () => {
-    const url = `${window.location.origin}${listHref}`;
     // the platform sheet when there is one; the clipboard is the honest
     // fallback, and it says so rather than silently doing nothing
-    if (navigator.share) {
-      try {
-        await navigator.share({ title, url });
-        return;
-      } catch {
-        return; // cancelled: not an error, and not something to report
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.show("Enlace copiado");
-    } catch {
-      toast.show("No se pudo copiar el enlace.", { tone: "error" });
-    }
+    const result = await shareNative({ title, url: publicUrl(listHref) });
+    if (result === "copied") toast.show("Enlace copiado");
+    if (result === "failed") toast.show("No se pudo copiar el enlace.", { tone: "error" });
   };
 
   if (!pos) return null;

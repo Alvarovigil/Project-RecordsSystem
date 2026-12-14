@@ -91,7 +91,7 @@ export default function ActivityView() {
    */
   if (visitor) {
     return (
-      <Page width="full">
+      <Page width="narrow">
         <h1 className="sr-only">Actividad</h1>
         <EmptyState
           title="Aquí se ve lo que mueve tu gente"
@@ -104,7 +104,7 @@ export default function ActivityView() {
   }
 
   return (
-    <Page width="full">
+    <Page width="narrow">
       {/* sin título visible (ver abajo), pero sí para quien navega por títulos */}
       <h1 className="sr-only">Actividad</h1>
       {/* No heading. The bar already says Actividad and marks it as where you
@@ -116,7 +116,7 @@ export default function ActivityView() {
       {/* Las cuatro maneras de mirar lo mismo. Sale cuando hay bastante que
           mirar: por debajo de ocho grupos, filtrar es más trabajo que leer. */}
       {all.length >= 8 && (
-        <div className="rail -mx-5 mb-6 flex gap-2 px-5 sm:mx-0 sm:px-0">
+        <div className="rail bleed-pad mb-6 flex gap-2 sm:mx-0 sm:px-0">
           {(
             [
               ["todo", "Todo"],

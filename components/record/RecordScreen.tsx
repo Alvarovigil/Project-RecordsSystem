@@ -216,6 +216,7 @@ export function RecordTopBar({
           <button
             onClick={onMenu}
             aria-label="Más opciones"
+            data-coach="record-menu"
             className="pressable hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>

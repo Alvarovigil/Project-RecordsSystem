@@ -8,6 +8,7 @@ import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useSaves } from "@/hooks/useListFlags";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { leaveLayers } from "@/hooks/useBackToClose";
+import { publicUrl, share as shareNative } from "@/lib/platform";
 
 /**
  * Keeping a list somebody else made.
@@ -90,21 +91,14 @@ export default function SaveListButton({
   };
 
   const share = async () => {
-    const url = `${window.location.origin}/u/${ownerHandle}/${slugish(listTitle)}`;
+    const url = publicUrl(`/u/${ownerHandle}/${slugish(listTitle)}`);
     // the platform sheet when there is one; the clipboard is the honest
     // fallback, and it says so rather than silently doing nothing
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: listTitle, url });
-        setMenu(false);
-        return;
-      } catch {
-        return; // cancelled by the user is not an error
-      }
-    }
-    await navigator.clipboard?.writeText(url);
+    const result = await shareNative({ title: listTitle, url });
+    if (result === "cancelled") return; // cancelled by the user is not an error
     setMenu(false);
-    toast.show("Enlace copiado", { media: { icon: ToastIcon.link } });
+    if (result === "copied") toast.show("Enlace copiado", { media: { icon: ToastIcon.link } });
+    if (result === "failed") toast.show("No se pudo copiar el enlace.", { tone: "error" });
   };
 
   if (saved === null) return <span aria-hidden style={{ minWidth: 104 }} />;

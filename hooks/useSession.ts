@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
+import { endSession, startGoogleSignIn } from "@/lib/auth";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { resetRepository, setAuthenticated } from "@/lib/data";
@@ -90,19 +91,12 @@ export function useSession() {
    */
   const signInWithGoogle = useCallback(async (next?: unknown) => {
     if (!supabase) return;
-    const back =
-      typeof next === "string" && next ? `?next=${encodeURIComponent(safeNext(next))}` : "";
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback${back}`,
-        queryParams: { prompt: "select_account" },
-      },
-    });
+    // cómo se entra lo decide lib/auth (web hoy, nativo el día de la app)
+    await startGoogleSignIn(supabase, typeof next === "string" && next ? next : undefined);
   }, [supabase]);
 
   const signOut = useCallback(async () => {
-    await supabase?.auth.signOut();
+    await endSession(supabase);
     // the cached library goes with the session: nobody should open this phone
     // and find the last person's collection painted for a second
     clearSnapshots();
@@ -203,6 +197,9 @@ export function entryHref() {
 
 /** The address parameter that reopens the shelf's search with a phrase. */
 export const SEARCH_PARAM = "buscar";
+
+/** `?escanear=1` en la colección: abre el escáner directamente (desde un «nada encontrado»). */
+export const SCAN_PARAM = "escanear";
 
 /**
  * Writes `?buscar=<frase>` onto the entry we are leaving, so that both «atrás»

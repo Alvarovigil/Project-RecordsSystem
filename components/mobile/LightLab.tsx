@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { LightRig } from "@/components/VinylShelf3D";
+import { copy as copyText } from "@/lib/platform";
 
 /**
  * The lights, draggable, on the device they are for.
@@ -93,12 +94,10 @@ export default function LightLab({
   const copy = async () => {
     // formatted as the block it replaces, so tuning ends in a commit
     const text = `const rig = ${JSON.stringify(rig, null, 2)};`;
-    try {
-      await navigator.clipboard.writeText(text);
+    // if it fails there is nothing useful to do; the numbers are on screen
+    if (await copyText(text)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* nothing useful to do; the numbers are on screen */
     }
   };
 

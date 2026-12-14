@@ -1,5 +1,6 @@
 "use client";
 
+import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { decades, distribution, topArtists } from "@/lib/collection-portrait";
@@ -29,7 +30,7 @@ export default function ProfileCharts({
   records: Vinyl[];
   mine: boolean;
 }) {
-  const genres = distribution(records.map((r) => r.genre));
+  const genres = distribution(records.map((r) => genreLabel(r.genre)));
   const dec = decades(records);
   const labels = distribution(records.map((r) => r.label), 3);
   const artists = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) })));

@@ -8,6 +8,8 @@ import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import MarqueeText from "@/components/MarqueeText";
 import ListEditSheet from "./ListEditSheet";
 import EmptyState from "@/components/ui/EmptyState";
+import Coachmark from "@/components/ui/Coachmark";
+import CollectionDoors, { useGenreFilter } from "./CollectionDoors";
 import { SkeletonGrid } from "@/components/ui/Skeleton";
 import Loading from "@/components/ui/Loading";
 import { useToast } from "@/components/ui/Toast";
@@ -388,6 +390,7 @@ export default function MobileShelf({
           <div className="flex min-w-0 flex-1 justify-center">
             <button
               onClick={() => setSwitching(true)}
+              data-coach="rack-switch"
               aria-label={`Rack actual: ${activeName}, ${vinilos.length === 1 ? "1 disco" : `${vinilos.length} discos`}. Cambiar de rack`}
               /**
                * A ceiling, or the marquee never runs.
@@ -398,7 +401,7 @@ export default function MobileShelf({
                * at 62% of the screen it has to give, and a name too long to
                * read at a glance starts moving instead of being cut.
                */
-              className={`pressable flex h-tap-lg min-w-0 items-center gap-[6px] rounded-full bg-ink/72 text-paper/90 backdrop-blur-xl ${
+              className={`pressable flex h-tap-lg min-w-0 items-center gap-[6px] rounded-full bg-ink/72 text-paper/90 ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl ${
                 fit === 2 ? "px-[var(--chrome-pad-tight)]" : "px-[var(--chrome-pad)]"
               }`}
             >
@@ -529,6 +532,15 @@ export default function MobileShelf({
           loading={loading}
         />
       )}
+
+      {/* una vez: el nombre de arriba es una puerta, no un título */}
+      <Coachmark
+        id="rack-switch"
+        text="Toca aquí para cambiar de rack o crear uno nuevo."
+        enabled={!loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen}
+        delay={1800}
+        align="center"
+      />
 
       {/* ---------------------------------------------------- list switcher */}
       <Sheet
@@ -773,6 +785,7 @@ function CoverGrid({
   /** the library has not answered yet — draw the shape of it, not a void */
   loading?: boolean;
 }) {
+  const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
   const pad = {
     paddingTop: "calc(var(--safe-top) + 118px)",
     paddingBottom: "calc(var(--tabbar-h) + var(--player-h) + 24px)",
@@ -808,8 +821,9 @@ function CoverGrid({
 
   return (
     <div data-scrollable className="scroll-y h-screen-d px-4" style={pad}>
+      <CollectionDoors vinilos={vinilos} genre={genre} onGenre={setGenre} doors={doors} />
       <ul className="grid grid-cols-2 gap-x-4 gap-y-7">
-        {vinilos.map((v, i) => (
+        {shown.map((v, i) => (
           <li key={v.id} className="relative">
             <button
               onClick={() => onOpen(v)}
@@ -904,7 +918,10 @@ function RoundButton({
        */
       /* Con palabra, la misma cápsula de cristal crece hacia abajo y a lo
          ancho lo justo: el dibujo arriba, la palabra debajo, todo un botón. */
-      className={`pressable relative flex shrink-0 items-center justify-center rounded-full bg-ink/72 text-paper/90 backdrop-blur-xl disabled:opacity-40 ${
+      /* Con un filo: sobre el negro del lateral (cuando no hay funda detrás)
+         el cristal oscuro se fundía con el fondo y la lupa parecía cortada
+         por el borde de la pantalla. */
+      className={`pressable relative flex shrink-0 items-center justify-center rounded-full bg-ink/72 text-paper/90 ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl disabled:opacity-40 ${
         caption ? "min-h-tap-lg min-w-tap-lg flex-col gap-1.5 px-2 py-2.5" : "h-tap-lg w-tap-lg"
       }`}
     >

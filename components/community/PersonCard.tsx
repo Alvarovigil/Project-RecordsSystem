@@ -123,12 +123,17 @@ export default function PersonCard({ profile }: { profile: SuggestedProfile }) {
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2.5 p-3">
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <Avatar
-              name={profile.displayName}
-              handle={profile.username}
-              src={profile.avatarUrl}
-              size="xs"
-            />
+            {/* En el móvil la tarjeta mide 46vw y el avatar se comía el sitio
+                del nombre («Rackr …», «8 seguidor…»): las fundas ya dicen de
+                quién es, así que ahí sobra. */}
+            <span className="hidden shrink-0 sm:block">
+              <Avatar
+                name={profile.displayName}
+                handle={profile.username}
+                src={profile.avatarUrl}
+                size="xs"
+              />
+            </span>
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1">
                 <span className="truncate text-sub font-medium text-paper">

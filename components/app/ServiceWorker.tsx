@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { isNativeApp } from "@/lib/platform";
 
 /**
  * Registers the worker, once, after the page is usable.
@@ -18,6 +19,10 @@ export default function ServiceWorker() {
   useEffect(() => {
     if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
     if (process.env.NODE_ENV !== "production") return;
+    // la app de las tiendas trae su propia caché y su propio arranque; un
+    // service worker dentro de su vista web solo añadiría una segunda copia
+    // que puede quedarse con una versión vieja
+    if (isNativeApp()) return;
 
     const register = () => {
       navigator.serviceWorker
