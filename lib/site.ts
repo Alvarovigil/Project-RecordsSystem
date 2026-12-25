@@ -112,3 +112,6 @@ export function shareCard(path: string, title: string, description: string) {
     },
   };
 }
+
+/** la biblioteca ha cambiado por fuera de useLibrary (una importación): a releerla */
+export const LIBRARY_EVENT = "rackr:biblioteca";

@@ -1,5 +1,6 @@
 "use client";
 
+import { LIBRARY_EVENT } from "@/lib/site";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { type SortMode, DEFAULT_ID, WISHLIST_ID, loadActiveId, saveActiveId } from "@/lib/collections";
@@ -181,6 +182,12 @@ export function useLibrary() {
       alive = false;
     };
   }, [repo, attempt]);
+
+  useEffect(() => {
+    const reread = () => setAttempt((n) => n + 1);
+    window.addEventListener(LIBRARY_EVENT, reread);
+    return () => window.removeEventListener(LIBRARY_EVENT, reread);
+  }, []);
 
   const activeList = lists.find((l) => l.id === activeListId) ?? lists[0] ?? null;
 

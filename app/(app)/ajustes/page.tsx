@@ -1,7 +1,7 @@
 "use client";
 
 import { TOUR_EVENT } from "@/lib/site";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
@@ -15,6 +15,11 @@ import { useInstall } from "@/hooks/useInstall";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useToast } from "@/components/ui/Toast";
+import ImportSheet from "@/components/import/ImportSheet";
+import BlockedSheet from "@/components/safety/BlockedSheet";
+import { useSocial } from "@/hooks/useSocial";
+import { useImport } from "@/hooks/useImport";
+import { progressText } from "@/lib/import-text";
 import { collectionCsv } from "@/lib/export-csv";
 import { publicUrl, saveFile } from "@/lib/platform";
 import type { Profile } from "@/lib/data/types";
@@ -38,6 +43,10 @@ export default function SettingsPage() {
   const [editing, setEditing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [blockedOpen, setBlockedOpen] = useState(false);
+  const social = useSocial();
+  const imports = useImport();
   const router = useRouter();
   const [me, setMe] = useState<Profile | null>(null);
 
@@ -131,7 +140,31 @@ export default function SettingsPage() {
               }
               muted={count === 0}
             />
+            {imports.available && (
+              <Row
+                onClick={() => setImporting(true)}
+                label="Traer tu colección"
+                note={
+                  imports.status?.state === "running"
+                    ? `${imports.halted ? "Parada" : "Trayendo"}: ${progressText(imports.status)}`
+                    : "Desde Discogs, con un archivo"
+                }
+              />
+            )}
           </Group>
+
+          {(social.features?.recommendations || social.features?.safety) && (
+            <Group title="Otras personas">
+              {social.features.recommendations && <AcceptsRecommendations />}
+              {social.features.safety && (
+                <Row
+                  onClick={() => setBlockedOpen(true)}
+                  label="Personas bloqueadas"
+                  note="Solo lo ves tú"
+                />
+              )}
+            </Group>
+          )}
 
           <Group title="La aplicación">
             <Row
@@ -164,6 +197,9 @@ export default function SettingsPage() {
               />
             )}
           </Group>
+
+          <ImportSheet open={importing} onClose={() => setImporting(false)} />
+          <BlockedSheet open={blockedOpen} onClose={() => setBlockedOpen(false)} />
 
           {shown && (
             <DeleteAccountSheet
@@ -201,6 +237,65 @@ export default function SettingsPage() {
         </>
       )}
     </Page>
+  );
+}
+
+/**
+ * Si la gente a la que sigues puede recomendarte cosas.
+ *
+ * Cambia al tocarlo y vuelve atrás si no se ha guardado: un interruptor que se
+ * queda donde no es, en algo que decide quién te escribe, es mentir.
+ */
+function AcceptsRecommendations() {
+  const { repo } = useSocial();
+  const toast = useToast();
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    repo
+      .acceptsRecommendations()
+      .then((v) => alive && setOn(v))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [repo]);
+
+  const flip = async () => {
+    if (on === null) return;
+    setOn(!on);
+    try {
+      await repo.setAcceptsRecommendations(!on);
+    } catch {
+      setOn(on);
+      toast.show("No se ha guardado. Inténtalo otra vez.", { tone: "error" });
+    }
+  };
+
+  return (
+    <li>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on ?? false}
+        disabled={on === null}
+        onClick={() => void flip()}
+        className="pressable flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left transition-colors hover:bg-fill"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-body text-content">Recibir recomendaciones</span>
+          <span className="block text-caption text-content-muted">Discos y racks, solo de la gente a la que sigues</span>
+        </span>
+        <span
+          aria-hidden
+          className={`flex h-[26px] w-[44px] shrink-0 items-center rounded-full p-[3px] transition-colors ${on ? "bg-paper" : "bg-fill-strong"}`}
+        >
+          <span
+            className={`h-5 w-5 rounded-full transition-transform duration-200 ease-out ${on ? "translate-x-[18px] bg-ink" : "bg-content-muted"}`}
+          />
+        </span>
+      </button>
+    </li>
   );
 }
 
