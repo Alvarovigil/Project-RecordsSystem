@@ -36,6 +36,28 @@ export default defineConfig([
     },
   },
   {
+    /**
+     * `drag` de framer-motion, fijo.
+     *
+     * Dentro de un AnimatePresence, ponerlo y quitarlo deja la salida a medias
+     * para siempre: la capa cerrada sigue ahí, invisible, y no se puede tocar
+     * nada (ver PhoneSheet en components/ui/Sheet.tsx). Para encender y apagar
+     * el arrastre está `dragListener`.
+     */
+    files: ["**/*.{tsx,jsx}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "JSXOpeningElement[name.object.name='motion'] > JSXAttribute[name.name='drag'] > JSXExpressionContainer > :not(Literal)",
+          message:
+            "`drag` no puede cambiar con el elemento montado: AnimatePresence no termina la salida. Usa dragListener.",
+        },
+      ],
+    },
+  },
+  {
     // los ficheros de configuración exportan un objeto suelto, como manda cada herramienta
     files: ["*.config.{js,mjs,ts}"],
     rules: { "import/no-anonymous-default-export": "off" },

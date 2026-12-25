@@ -3,7 +3,7 @@
 import LayerLink from "@/components/ui/LayerLink";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
+import { AnimatePresence, PresenceContext, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { useDevice } from "@/hooks/useDevice";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
@@ -129,6 +129,9 @@ export default function Sheet({
     <AnimatePresence>
       {open && (
         <div
+          // cada una con su salida: al girar una tableta cambia de forma, y la
+          // del teléfono se iría dejando su aviso pendiente (ver Inside)
+          key={isPhone ? "telefono" : "escritorio"}
           role="dialog"
           aria-modal="true"
           aria-labelledby={title && !bare ? titleId : undefined}
@@ -149,26 +152,28 @@ export default function Sheet({
           />
           {isPhone ? (
             <PhoneSheet size={size} open={open} onClose={onClose}>
-              {!bare && (
-                <Header
-                  id={titleId}
-                  title={title}
-                  subtitle={subtitle}
-                  action={
-                    action ??
-                    (done ? (
-                      <button
-                        onClick={onClose}
-                        className="pressable hit -mr-1 rounded-full px-3 py-1.5 text-sub font-medium text-paper transition-colors hover:bg-fill"
-                      >
-                        Listo
-                      </button>
-                    ) : undefined)
-                  }
-                  grabber
-                />
-              )}
-              {children}
+              <Inside>
+                {!bare && (
+                  <Header
+                    id={titleId}
+                    title={title}
+                    subtitle={subtitle}
+                    action={
+                      action ??
+                      (done ? (
+                        <button
+                          onClick={onClose}
+                          className="pressable hit -mr-1 rounded-full px-3 py-1.5 text-sub font-medium text-paper transition-colors hover:bg-fill"
+                        >
+                          Listo
+                        </button>
+                      ) : undefined)
+                    }
+                    grabber
+                  />
+                )}
+                {children}
+              </Inside>
             </PhoneSheet>
           ) : (
             <motion.div
@@ -198,7 +203,9 @@ export default function Sheet({
               {!bare && <Header id={titleId} title={title} subtitle={subtitle} action={action} onClose={onClose} />}
               {/* como en el teléfono: lo que no cabe se desplaza. Sin esto, de
                   98 ediciones se veían siete */}
-              <div className="scroll-y flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+              <div className="scroll-y flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <Inside>{children}</Inside>
+              </div>
             </motion.div>
           )}
         </div>
@@ -206,6 +213,19 @@ export default function Sheet({
     </AnimatePresence>,
     document.body,
   );
+}
+
+/**
+ * Lo de dentro no opina sobre cuándo se va la hoja.
+ *
+ * AnimatePresence espera a todo lo que se haya apuntado a la salida, y
+ * framer-motion 11 no borra de la lista lo que se desmonta antes: bastaba con
+ * que un `Segmented` moviera su pastilla (`layoutId`) para que la hoja, ya
+ * cerrada, se quedara invisible delante de todo, comiéndose los toques. Solo
+ * tienen que irse el panel y el fondo; al contenido se le corta el aviso.
+ */
+function Inside({ children }: { children: React.ReactNode }) {
+  return <PresenceContext.Provider value={null}>{children}</PresenceContext.Provider>;
 }
 
 /** las hojas abiertas, de abajo arriba */
@@ -328,7 +348,14 @@ function PhoneSheet({
       exit={{ y: "100%" }}
       transition={SPRING}
       style={{ y, height, maxHeight: room, marginBottom: keyboard, opacity: dim }}
-      drag={atTop ? "y" : false}
+      /* `drag` no cambia nunca mientras la hoja está abierta: lo que cambia es
+         si escucha. Al quitarlo, framer-motion desmonta una pieza que ya se
+         había apuntado a la salida y no la borra de la lista (use-presence no
+         devuelve la baja), así que AnimatePresence la espera para siempre: la
+         hoja cerrada se quedaba invisible, comiéndose los toques hasta
+         recargar (ver Inside). Lo vigila una regla de eslint.config.mjs. */
+      drag="y"
+      dragListener={atTop}
       dragDirectionLock
       // no travel upward, and a soft ceiling so a hard pull still shows life
       dragConstraints={{ top: 0, bottom: 0 }}
