@@ -55,18 +55,16 @@ export const metadata: Metadata = {
   // a phone number is not a link, and iOS turning catalogue numbers blue is
   // the kind of detail that gives a web app away
   formatDetection: { telephone: false },
+  // No title, description or url here: every page inherits this block, and with
+  // them written down all of them were shared as if they were the landing. Left
+  // out, Next fills each one from the page's own title and description.
   openGraph: {
-    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
-    description: SITE_DESCRIPTION,
-    url: SITE_URL,
     siteName: SITE_NAME,
     locale: "es_ES",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    title: `${SITE_NAME} — ${SITE_TAGLINE}`,
-    description: SITE_DESCRIPTION,
   },
 };
 

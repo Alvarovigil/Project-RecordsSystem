@@ -2,7 +2,7 @@ import Link from "next/link";
 import { SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 
 export const metadata = {
-  title: "Rackr Club · Enlaces",
+  title: "Enlaces",
   description: "Todo lo de Rackr Club, en un sitio.",
   // Not indexed on purpose: this is a hub for a bio line, and a search engine
   // finding it instead of the landing would put a menu between somebody and

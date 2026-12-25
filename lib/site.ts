@@ -86,3 +86,29 @@ export const TOUR_EVENT = "rackr:tour";
  */
 export const IN_APP_NOTE =
   "Para entrar, ábrelo en Safari o Chrome: toca ⋯ y busca «Abrir en el navegador».";
+
+/**
+ * What a public page says when its link is pasted somewhere, plus its one
+ * address for search engines.
+ *
+ * A page that sets `openGraph` replaces the root's whole block, so the name
+ * and the language have to travel with it. The picture is left out on
+ * purpose: `images` — even undefined — switches off the page's own
+ * opengraph-image, which is how profiles went out with no card at all.
+ * So this is only for pages with an opengraph-image of their own: one without
+ * it would lose the landing's too (it inherits it by not setting openGraph).
+ * X takes title, text and picture from here (see app/layout).
+ */
+export function shareCard(path: string, title: string, description: string) {
+  return {
+    alternates: { canonical: path },
+    openGraph: {
+      title,
+      description,
+      url: path,
+      siteName: SITE_NAME,
+      locale: "es_ES",
+      type: "website" as const,
+    },
+  };
+}

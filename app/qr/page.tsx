@@ -3,7 +3,7 @@ import SoundGate from "@/components/landing/SoundGate";
 import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
 
 export const metadata = {
-  title: "Rackr Club · QR",
+  title: "El QR",
   description: "Enséñale esto a alguien y lo tendrá en su móvil.",
   // A card meant to be held up in a bar, not indexed: it is one QR and a URL,
   // and a search result for it would be a dead end for whoever clicked it.

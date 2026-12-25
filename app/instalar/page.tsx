@@ -2,7 +2,7 @@ import InstallScreen from "@/components/install/InstallScreen";
 import { SITE_URL } from "@/lib/site";
 
 export const metadata = {
-  title: "Instalar Rackr Club",
+  title: "Instalar la app",
   description:
     "Tu colección de vinilos en la pantalla de inicio, sin tienda de aplicaciones.",
   alternates: { canonical: `${SITE_URL}/instalar` },

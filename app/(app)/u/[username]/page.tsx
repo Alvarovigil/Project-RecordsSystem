@@ -3,6 +3,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import ProfileView from "@/components/community/ProfileView";
 import { getUserByHandle } from "@/lib/community";
 import { DEMO_PROFILE } from "@/lib/demo";
+import { SITE_NAME, shareCard } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -12,22 +13,26 @@ export async function generateMetadata(props: { params: Promise<{ username: stri
   const supabase = await getSupabaseServerClient();
   const { data } = (await supabase
     ?.from("profiles")
-    .select("display_name, bio, avatar_url")
+    .select("username, display_name, bio")
     .eq("username", params.username)
     .maybeSingle()) ?? { data: null };
 
+  // nobody here: the page says so, and the tab must not name the sample person
+  if (supabase && !data && params.username !== DEMO_PROFILE.username) return { title: "Perfil" };
+
   const fallback = getUserByHandle(params.username);
-  const name = data?.display_name ?? fallback?.name ?? DEMO_PROFILE.displayName;
+  const name = data?.display_name || data?.username || (fallback?.name ?? DEMO_PROFILE.displayName);
   const bio = data?.bio ?? fallback?.bio ?? DEMO_PROFILE.bio;
 
+  const description = bio || `La colección de vinilos de ${name}.`;
+  // the stored spelling: /u/Ana and /u/ana open the same profile
+  const handle = data?.username ?? params.username;
+  const title = `${name} (@${handle})`;
   return {
-    title: name,
-    description: bio || `La colección de vinilos de ${name}.`,
-    openGraph: {
-      title: `${name} en Rackr`,
-      description: bio || `La colección de vinilos de ${name}.`,
-      images: data?.avatar_url ? [data.avatar_url] : undefined,
-    },
+    // the house account already says the name; «· Rackr Club» would say it twice
+    title: name === SITE_NAME ? { absolute: title } : title,
+    description,
+    ...shareCard(`/u/${handle}`, title, description),
   };
 }
 

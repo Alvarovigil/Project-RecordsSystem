@@ -4,7 +4,8 @@ import { ExploreShell } from "@/components/explore/ExploreFrame";
 
 export const metadata = {
   title: "Explorar",
-  description: "Racks destacados y gente que colecciona vinilos.",
+  description: "Colecciones de vinilos para curiosear y la gente que hay detrás.",
+  alternates: { canonical: "/explorar" },
 };
 
 export default function ExplorePage() {

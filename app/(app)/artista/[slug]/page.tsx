@@ -5,10 +5,11 @@ import { resolveArtistVerdict } from "@/lib/artist-known-server";
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await props.params;
-  const name = params.slug.replace(/-/g, " ");
+  const name = params.slug.replace(/-/g, " ").replace(/(^|\s)\S/g, (c) => c.toUpperCase());
   return {
-    title: name.replace(/\b\w/g, (c) => c.toUpperCase()),
-    description: `Los vinilos de ${name} en tu colección y los que te faltan.`,
+    title: name,
+    description: `Los discos de ${name} en vinilo, en Rackr Club.`,
+    alternates: { canonical: `/artista/${params.slug.toLowerCase()}` },
   };
 }
 

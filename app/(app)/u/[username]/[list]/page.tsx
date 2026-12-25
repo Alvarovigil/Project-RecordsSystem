@@ -3,7 +3,7 @@ import { getSupabaseServerClient } from "@/lib/supabase/server";
 import ListView from "@/components/community/ListView";
 import { getUserByHandle } from "@/lib/community";
 import { DEMO_PROFILE } from "@/lib/demo";
-import { SITE_NAME } from "@/lib/site";
+import { SITE_NAME, shareCard } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -19,25 +19,32 @@ export async function generateMetadata(
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, display_name")
+    .select("id, username, display_name")
     .eq("username", params.username)
     .maybeSingle();
   if (!profile) return { title: SITE_NAME };
 
   const { data: list } = await supabase
     .from("lists")
-    .select("title, description, item_count")
+    .select("title, kind, description, item_count")
     .eq("owner_id", profile.id)
     .eq("slug", params.list)
     .maybeSingle();
   if (!list) return { title: SITE_NAME };
 
+  const owner = profile.display_name || `@${profile.username}`;
+  // «Mi Colección» is the owner's name for it; in a link it is «Colección de Ana»
+  const collection = list.kind === "collection";
+  const title = collection ? `Colección de ${owner}` : `${list.title} — ${owner}`;
+  const discs = `${list.item_count} ${list.item_count === 1 ? "disco" : "discos"}`;
   const description =
-    list.description || `${list.item_count} discos en la colección de ${profile.display_name}.`;
+    list.description ||
+    (collection ? `${discs} de vinilo en la colección de ${owner}.` : `${discs} en este rack de ${owner}.`);
   return {
-    title: `${list.title} — ${profile.display_name}`,
+    // the house's own racks already end in the name
+    title: owner === SITE_NAME ? { absolute: title } : title,
     description,
-    openGraph: { title: list.title, description },
+    ...shareCard(`/u/${profile.username}/${params.list}`, title, description),
   };
 }
 
@@ -65,7 +72,7 @@ export default async function ListPage(
     if (profile) {
       const { data: list } = await supabase
         .from("lists")
-        .select("id, title, description, item_count")
+        .select("id, title, kind, description, item_count")
         .eq("owner_id", profile.id)
         .eq("slug", params.list)
         .maybeSingle();
@@ -77,6 +84,8 @@ export default async function ListPage(
           slug={params.list}
           initial={{
             title: list.title,
+            // so a visitor reads «Colección de Ana» from the first paint
+            kind: list.kind,
             description: list.description,
             itemCount: list.item_count,
             owner: {
