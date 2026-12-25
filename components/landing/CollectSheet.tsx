@@ -2,7 +2,7 @@
 
 import { Screen } from "./Device";
 import { ScreenRecord, ScreenScan, ScreenSort } from "./Screens";
-import { LightSheet, SheetCard, SheetPill } from "./Sheet";
+import { LightSheet, SheetCard, SheetPill, SheetPills } from "./Sheet";
 
 /**
  * R3 · Colecciona, the first light sheet (108's «Website templates.»).
@@ -96,7 +96,9 @@ export default function CollectSheet() {
           </div>
         ))}
       </div>
-      <SheetPill href="/explorar">Mirar sin cuenta</SheetPill>
+      <SheetPills>
+        <SheetPill href="/explorar">Mirar sin cuenta</SheetPill>
+      </SheetPills>
     </LightSheet>
   );
 }

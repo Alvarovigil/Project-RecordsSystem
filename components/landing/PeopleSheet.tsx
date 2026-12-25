@@ -3,7 +3,7 @@
 import RetryImg from "@/components/ui/RetryImg";
 import { COVERS, src } from "./Device";
 import { Face, FollowButton, WhoHasIt } from "./Screens";
-import { LightSheet, SheetCard, SheetPill } from "./Sheet";
+import { LightSheet, SheetCard, SheetPill, SheetPills } from "./Sheet";
 
 /**
  * R5 · Comparte, the second light sheet (108's «Motion templates.»).
@@ -121,7 +121,11 @@ export default function PeopleSheet() {
           </div>
         ))}
       </div>
-      <SheetPill href="/explorar">Ver colecciones de otros</SheetPill>
+      {/* after eight samples, a real one: Rackr's own account, never a member's */}
+      <SheetPills>
+        <SheetPill href="/u/rackrclub/portadas-que-justifican-el-formato">Abrir una de verdad</SheetPill>
+        <SheetPill href="/explorar">Ver colecciones de otros</SheetPill>
+      </SheetPills>
     </LightSheet>
   );
 }

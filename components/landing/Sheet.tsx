@@ -60,12 +60,17 @@ export function LightSheet({
   );
 }
 
+/** the row of pills under a sheet's grid */
+export function SheetPills({ children }: { children: React.ReactNode }) {
+  return <div className="mt-[var(--land-s-sm)] flex flex-wrap gap-2">{children}</div>;
+}
+
 /** a pill under a sheet's grid: the honest «View all» */
 export function SheetPill({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <a
       href={href}
-      className="pressable mt-[var(--land-s-sm)] inline-flex h-12 items-center rounded-full bg-[var(--land-sheet-2)] px-5 text-body text-ink transition-colors duration-base ease-out hover:bg-[var(--land-sheet-3)]"
+      className="pressable inline-flex h-12 items-center rounded-full bg-[var(--land-sheet-2)] px-5 text-body text-ink transition-colors duration-base ease-out hover:bg-[var(--land-sheet-3)]"
     >
       {children}
     </a>
@@ -106,7 +111,7 @@ function useUnderHead(ref: React.RefObject<HTMLElement | null>) {
  * keyboard's focus, previews the second state; a tap, a click that is not
  * the mouse's, or Enter or Space presses it — only that is announced as
  * pressed, and leaving the card never undoes it. On a touch screen the hint
- * says «Toca» and two dots inside the picture say there is another.
+ * says «Toca»; a card without a hint has two dots inside the picture instead.
  *
  * The picture is drawn beside the button, not inside it (a button holds only
  * a line of text): the button lies over it, transparent, and carries the
@@ -180,21 +185,26 @@ export function SheetCard({
               ))}
             </span>
           )}
-          {/* on a touch screen: there is a second picture, and which one is up;
-              bottom left, out of the way of the music pill's corner */}
-          <span
-            aria-hidden
-            className="absolute bottom-3 left-3 z-10 flex gap-1.5 rounded-full bg-paper px-2 py-1.5 [@media(hover:hover)_and_(pointer:fine)]:hidden"
-          >
-            {[false, true].map((s) => (
-              <span
-                key={String(s)}
-                className={`h-1.5 w-1.5 rounded-full transition-colors duration-base motion-reduce:transition-none ${
-                  shown === s ? "bg-ink" : "bg-ink/30"
-                }`}
-              />
-            ))}
-          </span>
+          {/* on a touch screen, where no hint says «Toca»: there is a second
+              picture, and which one is up; top right, the corner no sample
+              button and no music pill ever reaches. Never beside a hint: in
+              the sideways row two dots under three cards read as a broken
+              carousel */}
+          {!hint && (
+            <span
+              aria-hidden
+              className="absolute right-3 top-3 z-10 flex gap-1.5 rounded-full bg-paper px-2 py-1.5 [@media(hover:hover)_and_(pointer:fine)]:hidden"
+            >
+              {[false, true].map((s) => (
+                <span
+                  key={String(s)}
+                  className={`h-1.5 w-1.5 rounded-full transition-colors duration-base motion-reduce:transition-none ${
+                    shown === s ? "bg-ink" : "bg-ink/30"
+                  }`}
+                />
+              ))}
+            </span>
+          )}
         </div>
         <button
           type="button"
