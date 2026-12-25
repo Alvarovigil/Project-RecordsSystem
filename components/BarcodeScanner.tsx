@@ -7,12 +7,26 @@ import { DEFAULT_ID, type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import Sheet from "./ui/Sheet";
 import CatalogueSheet from "./CatalogueSheet";
 import { useToast } from "./ui/Toast";
-import { useEntryGate, useWriteBlocked } from "@/hooks/useSession";
+import { useEntryGate, useIsVisitor, useWriteBlocked } from "@/hooks/useSession";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 
 import RetryImg from "@/components/ui/RetryImg";
+import { RackAudienceLine } from "@/components/community/RackAudience";
+import type { ListVisibility } from "@/lib/data/types";
+import OwnedSheet from "@/components/OwnedSheet";
 import { barcodeLength, cleanBarcode } from "@/lib/barcode";
+import { countryLabel } from "@/lib/doors";
+import {
+  addsSomething,
+  asksFirst,
+  findOwned,
+  indexOwned,
+  ownedLine,
+  seenFrom,
+  type OwnedIndex,
+  type OwnedMatch,
+} from "@/lib/owned";
 import { canUseCamera, haptic, openCamera } from "@/lib/platform";
 import { useDevice } from "@/hooks/useDevice";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
@@ -39,16 +53,19 @@ type Scan = {
   key: string;
   code: string;
   /**
-   * looking → asking the catalogue · ready → staged · known → already on a
-   * shelf · busy → the catalogue asked us to wait (429) · unavailable → it
+   * looking → asking the catalogue · ready → staged · known → ya lo
+   * tienes, esta edición u otra: decides tú · busy → the catalogue asked us to wait (429) · unavailable → it
    * did not answer (503). Neither of the last two is «no encontrado».
    */
   status: "looking" | "ready" | "known" | "notfound" | "error" | "busy" | "unavailable";
   /** every edition the code could be; `pick` is the one the tray shows */
   results: Match[];
   pick: number;
-  /** which of your racks already holds it, when status is "known" */
-  knownIn?: string;
+  /** lo tuyo que coincide. Lo pone `judge`, nunca la respuesta del catálogo */
+  owned?: OwnedMatch | null;
+  /** «Añadir igualmente»: el disco tuyo sobre el que se decidió; `true`, ya se
+      dio a «Añadir» y falló: no se vuelve a preguntar */
+  accepted?: string | true;
 };
 
 type Props = {
@@ -57,7 +74,7 @@ type Props = {
   collections: Collection[];
   targetId: string;
   onTargetChange: (id: string) => void;
-  onCreateList: (name: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   allVinilos: Vinyl[];
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
   onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
@@ -106,7 +123,7 @@ export function BarcodeIcon({ size = 18 }: { size?: number }) {
 /** "1969 · UK · LP" — whatever of it Discogs actually knows. */
 function edition(m: Match) {
   const fmt = (m.format ?? []).find((f) => /LP|12"|10"|7"|Album/i.test(f));
-  return [m.year, m.country, fmt].filter(Boolean).join(" · ");
+  return [m.year, countryLabel(m.country), fmt].filter(Boolean).join(" · ");
 }
 
 /**
@@ -210,7 +227,7 @@ export default function BarcodeScanner({
   const [typing, setTyping] = useState(false);
   /** lo que hay que decir de lo tecleado: corto, o ya en la bandeja */
   const [typeNote, setTypeNote] = useState<string | null>(null);
-  const [scans, setScans] = useState<Scan[]>([]);
+  const [tray, setScans] = useState<Scan[]>([]);
   const [flash, setFlash] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   /**
@@ -234,14 +251,27 @@ export default function BarcodeScanner({
   // con número: dos fallos iguales seguidos son dos avisos, no uno
   const say = useCallback((text: string) => setSaid((x) => ({ text, n: x.n + 1 })), []);
   const [naming, setNaming] = useState(false);
+  const [visibility, setVisibility] = useState<ListVisibility>("public");
 
   // The scan loop lives outside React's render cycle, so everything it needs to
   // decide must be readable synchronously from a ref.
   const seen = useRef<Map<string, number>>(new Map());
+  /* Sin cuenta la estantería es de ejemplo: no hay nada «tuyo» que avisar.
+     Mientras se guarda no cambia: cada disco guardado se avisaría a sí mismo. */
+  const visitor = useIsVisitor();
+  const live = useMemo(
+    () => indexOwned(open && !visitor ? collections : [], allVinilos),
+    [open, visitor, collections, allVinilos],
+  );
+  const ownedRef = useRef(live);
+  if (!committingRef.current) ownedRef.current = live;
+  const owned = ownedRef.current;
+  const target = collections.find((c) => c.id === targetId) ?? collections[0];
+  const targetRef = useRef(target);
+  targetRef.current = target;
+  const scans = useMemo(() => tray.map((s) => judge(s, owned, target)), [tray, owned, target]);
   const scansRef = useRef(scans);
   scansRef.current = scans;
-  const vinilosRef = useRef(allVinilos);
-  vinilosRef.current = allVinilos;
   const collectionsRef = useRef(collections);
   collectionsRef.current = collections;
   const wantsCamera = useRef(false);
@@ -250,13 +280,13 @@ export default function BarcodeScanner({
   const targetChangeRef = useRef(onTargetChange);
   targetChangeRef.current = onTargetChange;
 
-  const target = collections.find((c) => c.id === targetId) ?? collections[0];
   const staged = useMemo(() => scans.filter((s) => s.status === "ready"), [scans]);
 
   const patch = useCallback(
     (key: string, next: Partial<Scan>) => {
       const before = scansRef.current.find((x) => x.key === key);
-      if (before && next.status && next.status !== "looking") say(spoken({ ...before, ...next }));
+      if (before && next.status && next.status !== "looking") 
+        say(spoken(judge({ ...before, ...next }, ownedRef.current, targetRef.current)));
       setScans((s) => s.map((x) => (x.key === key ? { ...x, ...next } : x)));
     },
     [say],
@@ -277,14 +307,13 @@ export default function BarcodeScanner({
         const results: Match[] = data.results ?? [];
         if (results.length === 0) return patch(key, { status: "notfound" });
 
-        // Already on a shelf of yours: say so instead of quietly queueing a
-        // second copy — the usual reason you are scanning is to find out.
-        const known = vinilosRef.current.find((v) => v.discogsId === results[0].id);
-        const holder =
-          known && collectionsRef.current.find((c) => c.vinylIds.includes(known.id));
-        if (holder) return patch(key, { status: "known", results, knownIn: holder.name });
-
-        patch(key, { status: "ready", results });
+        /* ¿Ya lo tienes? Un código lo comparten varias ediciones: si una es
+           justo la tuya, es esa la que tienes en la mano, no la primera. */
+        const exact = results.findIndex((m) => {
+          const held = ownedRef.current.byRelease.get(m.id);
+          return held && held.place !== "wishlist";
+        });
+        patch(key, { status: "ready", results, pick: Math.max(0, exact) });
       } catch {
         // sin red: lo mismo que un catálogo que no contesta, y se reintenta igual
         patch(key, { status: "unavailable" });
@@ -643,7 +672,11 @@ export default function BarcodeScanner({
     /* Tampoco lo que ha llegado mientras se guardaba, o lo que aún se está
        buscando: se queda en la bandeja en vez de irse con la pantalla. */
     const left = scansRef.current.some((x) => !saved.has(x.key) && isPending(x));
-    if (left) setScans((l) => l.filter((x) => !saved.has(x.key)));
+    const tried = new Set(list.map((s) => s.key));
+    if (left)
+      setScans((l) =>
+        l.filter((x) => !saved.has(x.key)).map((x) => (tried.has(x.key) ? { ...x, accepted: true as const } : x)),
+      );
     else exit(manual);
 
     if (done.length === 0) {
@@ -669,11 +702,13 @@ export default function BarcodeScanner({
   const drop = (key: string) => setScans((l) => l.filter((x) => x.key !== key));
 
   /** "already yours" is information, not a wall: a second copy is legitimate. */
-  const stageAnyway = (key: string) => patch(key, { status: "ready" });
+  const [comparing, setComparing] = useState<string | null>(null);
+  const stageAnyway = (s: Scan) => patch(s.key, { status: "ready", accepted: s.owned?.vinyl.id });
 
   if (!open) return null;
 
   const editingScan = scans.find((s) => s.key === editing) ?? null;
+  const comparingScan = scans.find((s) => s.key === comparing) ?? null;
   const lookingScan = scans.find((s) => s.key === looking) ?? null;
 
   /**
@@ -715,8 +750,10 @@ export default function BarcodeScanner({
   // Only the newest few stay open. A tray that never collapses is a list, and a
   // list over a viewfinder is a wall — the run's total lives in the button.
   // Con el teclado abierto solo cabe la última: las demás tapaban «Añadir».
-  const OPEN = keyboard ? 1 : 3;
+  // Con un aviso arriba, dos: lleva sus botones y ocupa el doble.
+  const OPEN = keyboard ? 1 : scans[0]?.status === "known" ? 2 : 3;
   const visible = scans.slice(0, OPEN);
+  const unsure = scans.filter(undecided).length;
   const buried = Math.max(0, scans.length - OPEN);
 
   return (
@@ -801,7 +838,7 @@ export default function BarcodeScanner({
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6">
         {/* sin cámara, o escribiendo, no hay nada que encuadrar */}
         <div
-          className={`relative aspect-[9/5] w-full max-w-[300px] ${error || typing ? "hidden" : ""} transition-colors duration-200 ${
+          className={`relative aspect-[9/5] max-h-full w-full max-w-[300px] ${error || typing ? "hidden" : ""} transition-colors duration-200 ${
             flash ? "bg-paper/15" : ""
           }`}
         >
@@ -833,7 +870,9 @@ export default function BarcodeScanner({
           Capped at three because the fourth is already history. */}
       <div ref={trayRef} className="relative z-20 shrink-0 px-3">
         {buried > 0 && !keyboard && (
-          <p className="pb-2 text-center text-caption text-paper">y {buried} antes</p>
+          <p className="mx-auto mb-2 w-fit rounded-full bg-black/75 px-3 py-1 text-caption text-paper">
+            y {buried} antes
+          </p>
         )}
         <AnimatePresence initial={false}>
           {visible.map((s, i) => (
@@ -842,7 +881,9 @@ export default function BarcodeScanner({
               scan={s}
               depth={i}
               onDrop={() => drop(s.key)}
-              onStageAnyway={() => stageAnyway(s.key)}
+              onStageAnyway={s.owned && addsSomething(s.owned, target) ? () => stageAnyway(s) : undefined}
+              onCompare={() => setComparing(s.key)}
+              onOther={() => setEditing(s.key)}
               onOpen={() => setLooking(s.key)}
               onManual={() => askToLeave(s.code)}
               onRetry={() => void lookup(s.key, s.code)}
@@ -978,7 +1019,8 @@ export default function BarcodeScanner({
                 const name = input.value.trim();
                 if (!name) return;
                 setNaming(false);
-                choose(await onCreateList(name));
+                choose(await onCreateList(name, visibility));
+                setVisibility("public");
               }}
             >
               <input
@@ -986,8 +1028,9 @@ export default function BarcodeScanner({
                 maxLength={RACK_NAME_MAX}
                 autoFocus
                 placeholder="Nombre del rack"
-                className="h-12 w-full rounded-control bg-fill-subtle px-3 text-body text-content outline-none placeholder:text-content-faint"
+                className="mb-3 h-12 w-full rounded-control bg-fill-subtle px-3 text-body text-content outline-none placeholder:text-content-faint"
               />
+              <RackAudienceLine value={visibility} onChange={setVisibility} />
             </form>
           ) : (
             <button
@@ -1054,6 +1097,33 @@ export default function BarcodeScanner({
         }
       />
 
+      {/* ------------------------------------------------- la tuya y esta */}
+      <OwnedSheet
+        match={comparingScan?.owned ?? null}
+        item={comparingScan?.results[comparingScan.pick] ?? null}
+        onClose={() => setComparing(null)}
+        onAdd={
+          comparingScan?.owned && addsSomething(comparingScan.owned, target)
+            ? () => {
+                stageAnyway(comparingScan);
+                setComparing(null);
+              }
+            : undefined
+        }
+        onOther={
+          comparingScan && comparingScan.results.length > 1
+            ? () => {
+                setEditing(comparingScan.key);
+                setComparing(null);
+              }
+            : undefined
+        }
+        onSkip={() => {
+          if (comparing) drop(comparing);
+          setComparing(null);
+        }}
+      />
+
       {/* ------------------------------------------------------- the editions */}
       <Sheet
         open={Boolean(editingScan)}
@@ -1067,7 +1137,7 @@ export default function BarcodeScanner({
             <button
               key={m.id}
               onClick={() => {
-                patch(editingScan.key, { pick: i });
+                patch(editingScan.key, { status: "ready", pick: i, ...(i !== editingScan.pick && { accepted: undefined }) });
                 setEditing(null);
               }}
               className="pressable flex w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-paper/[0.05]"
@@ -1100,12 +1170,16 @@ export default function BarcodeScanner({
             ? `Tienes ${staged.length} sin añadir`
             : scans.some((s) => s.status === "looking")
               ? "Aún hay un disco buscándose"
-              : "Quedan códigos sin consultar"
+              : unsure
+                ? unsure > 1 ? `Quedan ${unsure} por decidir` : "Queda 1 por decidir"
+                : "Quedan códigos sin consultar"
         }
         subtitle={
           staged.length
-            ? `Si sales ahora, no se ${staged.length > 1 ? "guardan" : "guarda"} en ${target?.name ?? "tu rack"}.`
-            : "Si sales ahora, se quedan sin añadir."
+            ? `Si sales ahora, no se ${staged.length > 1 ? "guardan" : "guarda"} en ${target?.name ?? "tu rack"}.${unsure ? ` Y ${unsure > 1 ? `quedan ${unsure}` : "queda 1"} por decidir.` : ""}`
+            : unsure === 1
+              ? "Si sales ahora, se queda sin añadir."
+              : "Si sales ahora, se quedan sin añadir."
         }
         size="auto"
       >
@@ -1117,7 +1191,7 @@ export default function BarcodeScanner({
             }}
             className="pressable h-12 w-full rounded-control bg-content text-sub font-semibold text-surface"
           >
-            {!staged.length ? "Seguir aquí" : `${staged.length > 1 ? "Añadirlos" : "Añadirlo"} y ${byHand ? "buscar a mano" : "salir"}`}
+            {!staged.length ? "Seguir aquí" : `${staged.length > 1 ? "Añadirlos" : "Añadirlo"}${unsure ? "" : byHand ? " y buscar a mano" : " y salir"}`}
           </button>
           <button
             onClick={() => exit(byHand)}
@@ -1132,12 +1206,26 @@ export default function BarcodeScanner({
 }
 
 /** todavía puede acabar en tu rack: irse ahora la pierde */
-const isPending = (s: Scan) => ["ready", "looking", "busy", "unavailable"].includes(s.status);
+const isPending = (s: Scan) => ["ready", "looking", "busy", "unavailable"].includes(s.status) || undecided(s);
+
+/** «Tienes otra edición» y todavía no has dicho qué hacer. La misma no se decide: ya está */
+const undecided = (s: Scan) => s.status === "known" && s.owned?.level !== "same";
+
+/**
+ * ¿Ya lo tienes? Se contesta en cada momento, no al leer el código: depende de
+ * la edición elegida y del rack de destino, y los dos cambian después.
+ */
+function judge(s: Scan, index: OwnedIndex, target: Collection | undefined): Scan {
+  if (s.status !== "ready" || !s.results[s.pick]) return s;
+  const owned = seenFrom(findOwned(s.results[s.pick], index), target);
+  const accepted = owned && (s.accepted === true || s.accepted === owned.vinyl.id) && addsSomething(owned, target);
+  return { ...s, owned, status: asksFirst(owned, target?.id ?? "") && !accepted ? "known" : "ready" };
+}
 
 const spoken = (s: Scan) => {
   const title = scanTitle(s);
   if (s.status === "ready") return `${title}. En la bandeja.`;
-  if (s.status === "known") return `${title}. Ya está en ${s.knownIn}.`;
+  if (s.status === "known") return `${title}. ${s.owned ? ownedLine(s.owned) : "Ya lo tienes"}.`;
   return title;
 };
 
@@ -1166,6 +1254,8 @@ function ScanCard({
   depth,
   onDrop,
   onStageAnyway,
+  onCompare,
+  onOther,
   onOpen,
   onManual,
   onRetry,
@@ -1173,7 +1263,10 @@ function ScanCard({
   scan: Scan;
   depth: number;
   onDrop: () => void;
-  onStageAnyway: () => void;
+  /** no está si no hay nada que añadir: la misma edición, donde ya está */
+  onStageAnyway?: () => void;
+  onCompare: () => void;
+  onOther: () => void;
   onOpen: () => void;
   onManual: () => void;
   onRetry: () => void;
@@ -1181,11 +1274,10 @@ function ScanCard({
   const { status, results, pick } = scan;
   const match = results[pick];
   const others = Math.max(0, results.length - 1);
+  const see = scan.owned?.place === "wishlist" ? "Ver cuál es" : "Ver la mía";
 
   const action =
-    status === "known"
-      ? { label: "Añadir igual", run: onStageAnyway }
-      : status === "busy" || status === "unavailable"
+    status === "busy" || status === "unavailable"
         ? { label: "Reintentar", run: onRetry }
         : status === "notfound" || status === "error"
           ? { label: "Buscar a mano", run: onManual }
@@ -1194,13 +1286,13 @@ function ScanCard({
   const line =
     status === "looking"
       ? "Buscando…"
-      : status === "known"
-        ? `Ya está en ${scan.knownIn}`
+      : status === "known" && scan.owned
+        ? ownedLine(scan.owned)
         : status === "notfound"
           ? scan.code
           : status === "error" || status === "busy" || status === "unavailable"
               ? scan.code
-            : [edition(match) || match?.label, others > 0 && `+${others} ediciones`]
+            : [edition(match) || match?.label, scan.owned?.place === "wishlist" && scan.owned.level === "same" && "En tus deseos", others > 0 && `${others} ${others === 1 ? "edición" : "ediciones"} más`]
                 .filter(Boolean)
                 .join(" · ");
 
@@ -1212,7 +1304,11 @@ function ScanCard({
   // Tapping a staged card opens the record: the pressing it matched, the
   // other candidates, and the technical sheet. Everything the scanner already
   // knew and had nowhere to say.
-  const tappable = status === "ready" && Boolean(match);
+  // Con aviso, solo la última lleva los botones: dos tarjetas con botones y
+  // letra grande echaban «Añadir» fuera de la pantalla. Las demás se tocan.
+  const choosing = status === "known" && depth === 0;
+  const tappable = (status === "ready" || (status === "known" && !choosing)) && Boolean(match);
+  const tap = status === "known" ? onCompare : onOpen;
   // con teclado y lector de pantalla también se abre
   const Body = tappable ? "button" : "span";
 
@@ -1228,10 +1324,10 @@ function ScanCard({
       dragSnapToOrigin
       dragElastic={0.5}
       onDragEnd={onDragEnd}
-      onClick={tappable ? onOpen : undefined}
+      onClick={tappable ? tap : undefined}
       style={{ transformOrigin: "bottom center" }}
-      className={`mb-2 flex touch-pan-y items-center gap-3 rounded-lg px-3 py-2.5 backdrop-blur-2xl last:mb-0 ${
-        status === "ready" ? "bg-black/70" : "bg-black/60"
+      className={`mb-2 flex touch-pan-y flex-wrap items-center gap-x-3 rounded-lg px-3 py-2.5 backdrop-blur-2xl last:mb-0 ${
+        status === "ready" ? "bg-black/70" : "bg-black/80"
       }`}
     >
       {match?.thumb ? (
@@ -1252,7 +1348,7 @@ function ScanCard({
         {...(tappable && {
           onClick: (e: React.MouseEvent) => {
             e.stopPropagation();
-            onOpen();
+            tap();
           },
         })}
         className="min-w-0 flex-1 text-left"
@@ -1267,7 +1363,7 @@ function ScanCard({
           {scanTitle(scan)}
         </span>
         <span className="mt-0.5 flex items-center gap-1 truncate text-caption text-paper/70">
-          <span className="truncate">{line}</span>
+          <span className={status === "known" ? "line-clamp-2 whitespace-normal font-medium text-paper" : "truncate"}>{line}</span>
           {tappable && (
             <svg width="7" height="7" viewBox="0 0 8 8" fill="none" aria-hidden className="shrink-0">
               <path d="M2.5 1 L5.5 4 L2.5 7" stroke="currentColor" strokeWidth="1.2" />
@@ -1286,6 +1382,35 @@ function ScanCard({
         >
           {action.label}
         </button>
+      )}
+      {choosing && (
+        <div className="mt-2.5 flex basis-full flex-wrap gap-x-2 gap-y-3">
+          <button
+            onClick={onCompare}
+            aria-label={`${see}: ${scanTitle(scan)}`}
+            className="pressable hit-y min-h-9 flex-auto whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-caption font-medium text-paper"
+          >
+            {see}
+          </button>
+          {onStageAnyway && (
+            <button
+              onClick={onStageAnyway}
+              aria-label={`Añadir igualmente: ${scanTitle(scan)}`}
+              className="pressable hit-y min-h-9 flex-auto whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-caption font-medium text-paper"
+            >
+              Añadir igualmente
+            </button>
+          )}
+          {!onStageAnyway && others > 0 && (
+            <button
+              onClick={onOther}
+              aria-label={`Es otra edición: ${scanTitle(scan)}`}
+              className="pressable hit-y min-h-9 flex-auto whitespace-nowrap rounded-full bg-white/15 px-3 py-1.5 text-caption font-medium text-paper"
+            >
+              Es otra edición
+            </button>
+          )}
+        </div>
       )}
     </motion.div>
   );
