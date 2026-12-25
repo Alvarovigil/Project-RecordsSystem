@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { useEffect, useState } from "react";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
@@ -105,7 +106,7 @@ export default function CatalogueSheet({
   coverOf?: (vinylId: string) => string | null;
   onAddToList?: (listId: string, vinyl: Vinyl) => void;
   onRemoveFromList?: (listId: string, vinyl: Vinyl) => void;
-  onCreateList?: (name: string) => Promise<string> | string;
+  onCreateList?: (name: string, visibility?: ListVisibility) => Promise<string> | string;
   /**
    * Qué hacer cuando el disco ya es tuyo.
    *

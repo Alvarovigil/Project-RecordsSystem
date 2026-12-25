@@ -135,7 +135,7 @@ export default function MobileShelf({
   /** open the search sheet; `true` goes straight to the camera */
   onSearch: (scan?: boolean) => void;
   onPlay: (v: Vinyl) => void;
-  onCreateList: (name: string, description?: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility, description?: string) => Promise<string>;
   /** los tres dicen si se ha guardado: la hoja solo confirma lo que es verdad */
   onRenameList: (id: string, name: string) => Promise<boolean>;
   onDeleteList: (id: string) => Promise<boolean>;
@@ -589,7 +589,7 @@ export default function MobileShelf({
                     note: isActive ? "viendo ahora" : undefined,
                   })}
                   active={isActive}
-                  className="pr-12"
+                  className="!pr-12"
                   onClick={() => {
                     onActivate(c.id);
                     setSwitching(false);
@@ -640,7 +640,7 @@ export default function MobileShelf({
                     rack={rackOfList(l, (savedCovers[l.id] ?? [])[0] ?? null)}
                     showOwner
                     as="button"
-                    className="pr-12"
+                    className="!pr-12"
                     onClick={() => {
                       onOpenSaved(l);
                       setSwitching(false);
@@ -685,8 +685,8 @@ export default function MobileShelf({
         open={creatingRack}
         onClose={() => setCreatingRack(false)}
         records={allVinilos}
-        onCreate={async ({ title, description, vinylIds }) => {
-          const id = await onCreateList(title, description);
+        onCreate={async ({ title, description, vinylIds, visibility }) => {
+          const id = await onCreateList(title, visibility, description);
           for (const vid of vinylIds) {
             const v = allVinilos.find((x) => x.id === vid);
             if (v) onAddRecordToList(id, v);

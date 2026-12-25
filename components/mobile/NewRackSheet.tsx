@@ -7,6 +7,8 @@ import { coverFor } from "@/lib/cover";
 import { cleanArtist } from "@/lib/artist";
 import type { Vinyl } from "@/lib/types";
 
+import RackAudience from "@/components/community/RackAudience";
+import type { ListVisibility } from "@/lib/data/types";
 import RetryImg from "@/components/ui/RetryImg";
 /**
  * Hacer un rack, que es más que ponerle un nombre.
@@ -42,12 +44,13 @@ export default function NewRackSheet({
   /** tu colección, para elegir de ella */
   records: Vinyl[];
   /** crea el rack y mete dentro lo elegido; devuelve el id */
-  onCreate: (input: { title: string; description: string; vinylIds: string[] }) => Promise<string>;
+  onCreate: (input: { title: string; description: string; vinylIds: string[]; visibility: ListVisibility }) => Promise<string>;
 }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
+  const [visibility, setVisibility] = useState<ListVisibility>("public");
   const [busy, setBusy] = useState(false);
 
   const shown = useMemo(() => {
@@ -71,6 +74,7 @@ export default function NewRackSheet({
     setDescription("");
     setChosen(new Set());
     setFilter("");
+    setVisibility("public");
   };
 
   const submit = async () => {
@@ -78,7 +82,7 @@ export default function NewRackSheet({
     if (!clean || busy) return;
     setBusy(true);
     try {
-      await onCreate({ title: clean, description: description.trim(), vinylIds: [...chosen] });
+      await onCreate({ title: clean, description: description.trim(), vinylIds: [...chosen], visibility });
       reset();
       onClose();
     } finally {
@@ -127,6 +131,10 @@ export default function NewRackSheet({
             aria-label="Descripción del rack"
             className="mt-2.5 w-full resize-none bg-transparent text-sub leading-relaxed text-content-secondary outline-none placeholder:text-content-faint"
           />
+        </div>
+
+        <div className="border-t border-line px-5 py-3.5">
+          <RackAudience value={visibility} onChange={setVisibility} />
         </div>
 
         {records.length > 0 && (

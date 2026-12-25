@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
 import { genreLabel } from "@/lib/doors";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron } from "@/components/community/RackRow";
@@ -23,7 +24,7 @@ type Props = {
   onClose: () => void;
   /** put a record (new or already in the library) into a list */
   onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
-  onCreateList: (name: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   onRemoveFromList?: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
   onUndoAdd: (vinylId: string, listId: string) => void;

@@ -1,5 +1,6 @@
 "use client";
 
+import { RackAudienceLine } from "@/components/community/RackAudience";
 import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
@@ -28,7 +29,7 @@ type Props = {
   collections: Collection[];
   activeId: string;
   onActivate: (id: string) => void;
-  onCreate: (name: string) => void;
+  onCreate: (name: string, visibility?: ListVisibility) => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onToggleVinyl: (collectionId: string, vinylId: string) => void;
@@ -106,6 +107,7 @@ export default function CollectionsOverlay({
 }: Props) {
   const [editId, setEditId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
+  const [newVisibility, setNewVisibility] = useState<ListVisibility>("public");
   const [renaming, setRenaming] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
   /**
@@ -630,7 +632,7 @@ export default function CollectionsOverlay({
                     maxLength={RACK_NAME_MAX}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && newName.trim()) {
-                        onCreate(newName.trim());
+                        onCreate(newName.trim(), newVisibility);
                         setNewName("");
                       }
                     }}
@@ -641,7 +643,8 @@ export default function CollectionsOverlay({
                   <button
                     onClick={() => {
                       if (newName.trim()) {
-                        onCreate(newName.trim());
+                        setNewVisibility("public");
+                        onCreate(newName.trim(), newVisibility);
                         setNewName("");
                       }
                     }}
@@ -652,6 +655,7 @@ export default function CollectionsOverlay({
                   </button>
                 </div>
               </div>
+                        setNewVisibility("public");
             </div>
           )}
         </div>
@@ -660,6 +664,11 @@ export default function CollectionsOverlay({
       {/* Everything a kept list is that yours is not: whose it is, whether you
           follow them, and how to stop keeping it. Out of the row, so the row
           can be a row. */}
+                {newName.trim() && (
+                  <div className="pt-3">
+                    <RackAudienceLine value={newVisibility} onChange={setNewVisibility} />
+                  </div>
+                )}
       {/* Sharing lives in the same panel now, one press from the list it is
           about — not on a different screen behind a different button. */}
       <CollaboratorsSheet

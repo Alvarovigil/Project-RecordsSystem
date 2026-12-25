@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
@@ -525,9 +526,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * the surfaces that had no feedback at all (creating a list, deleting a
    * record) get the same treatment as the ones that did.
    */
-  const handleCreateCollection = async (name: string, description?: string) => {
-    const id = await lib.createList(description ? { title: name, description } : name);
-    toast.show(`«${name}» creado`, { media: { icon: ToastIcon.list } });
+  const handleCreateCollection = async (name: string, visibility?: ListVisibility, description?: string) => {
+    const id = await lib.createList({
+      title: name,
+      ...(description ? { description } : {}),
+      ...(visibility ? { visibility } : {}),
+    });
+    toast.show(visibility === "private" ? `«${name}» creado: solo lo ves tú` : `«${name}» creado`, { media: { icon: ToastIcon.list } });
     return id;
   };
 

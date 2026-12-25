@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import RackRow, { NewRackRow } from "@/components/community/RackRow";
@@ -47,7 +48,7 @@ export default function SaveSheet({
   onAdd: (listId: string) => void;
   onRemove: (listId: string) => void;
   /** crea el rack y devuelve su id: este disco entra con él */
-  onCreateList?: (name: string) => Promise<string> | string;
+  onCreateList?: (name: string, visibility?: ListVisibility) => Promise<string> | string;
 }) {
   const [filter, setFilter] = useState("");
 
@@ -177,8 +178,9 @@ export default function SaveSheet({
           <div className="px-3 pt-3">
             <NewRackRow
               hint={`Se creará con ${vinyl.title} dentro`}
-              onCreate={async (name) => {
-                const id = await onCreateList(name);
+              askWho
+              onCreate={async (name, visibility) => {
+                const id = await onCreateList(name, visibility);
                 if (id) onAdd(id);
               }}
             />

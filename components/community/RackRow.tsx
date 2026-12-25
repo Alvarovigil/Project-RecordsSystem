@@ -1,5 +1,7 @@
 "use client";
 
+import { RackAudienceLine } from "@/components/community/RackAudience";
+import type { ListVisibility } from "@/lib/data/types";
 import { useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import SharedMark from "@/components/ui/SharedMark";
@@ -237,9 +239,12 @@ export function NewRackRow({
   onOpen,
   hint,
   placeholder = "El turno de noche",
+  askWho = false,
 }: {
   /** escribir el nombre aquí mismo, donde el rack es un paso de otra cosa */
-  onCreate?: (name: string) => void | Promise<unknown>;
+  onCreate?: (name: string, visibility: ListVisibility) => void | Promise<unknown>;
+  /** decir quién lo verá y dejar cambiarlo; quien lo pide atiende el segundo dato */
+  askWho?: boolean;
   /**
    * Abrir la pantalla de crear, donde el rack es la cosa.
    *
@@ -256,6 +261,7 @@ export function NewRackRow({
   const [writing, setWriting] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [visibility, setVisibility] = useState<ListVisibility>("public");
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -263,7 +269,8 @@ export function NewRackRow({
     if (!clean || busy || !onCreate) return;
     setBusy(true);
     try {
-      await onCreate(clean);
+      await onCreate(clean, visibility);
+      setVisibility("public");
       setName("");
       setWriting(false);
     } finally {
@@ -296,7 +303,8 @@ export function NewRackRow({
     );
 
   return (
-    <form onSubmit={submit} className="flex items-center gap-3 rounded-md bg-fill py-2.5 pl-3 pr-3">
+    <form onSubmit={submit} className="rounded-md bg-fill py-2.5 pl-3 pr-3">
+      <div className="flex items-center gap-3">
       <EmptyCrate />
       <input
         autoFocus
@@ -315,6 +323,12 @@ export function NewRackRow({
       >
         Crear
       </button>
+      </div>
+      {askWho && (
+        <div className="mt-2 border-t border-line pb-0.5 pt-2.5">
+          <RackAudienceLine value={visibility} onChange={setVisibility} />
+        </div>
+      )}
     </form>
   );
 }

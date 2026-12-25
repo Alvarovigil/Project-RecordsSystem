@@ -1,5 +1,7 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
+import { RackAudienceLine } from "@/components/community/RackAudience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
 
@@ -11,7 +13,7 @@ type PickerProps = {
   anchor: HTMLElement | null;
   disabledIds?: string[];
   onPick: (listId: string) => void;
-  onCreate: (name: string) => Promise<string>;
+  onCreate: (name: string, visibility?: ListVisibility) => Promise<string>;
   onClose: () => void;
 };
 
@@ -31,6 +33,7 @@ export function ListPicker({
   const panelRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
+  const [visibility, setVisibility] = useState<ListVisibility>("public");
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -119,6 +122,7 @@ export function ListPicker({
       </div>
       <div className="border-t border-paper/10">
         {creating || (q.trim() && listed.length === 0) ? (
+          <>
           <input
             autoFocus
             defaultValue={listed.length === 0 ? q.trim() : ""}
@@ -127,10 +131,14 @@ export function ListPicker({
             onKeyDown={async (e) => {
               if (e.key !== "Enter") return;
               const name = (e.target as HTMLInputElement).value.trim();
-              if (name) onPick(await onCreate(name));
+              if (name) onPick(await onCreate(name, visibility));
             }}
             className="w-full bg-transparent px-3 py-2.5 text-[13px] text-paper outline-none placeholder:text-content-muted"
           />
+          <div className="px-3 pb-3">
+            <RackAudienceLine value={visibility} onChange={setVisibility} />
+          </div>
+          </>
         ) : (
           <button
             onClick={() => setCreating(true)}
@@ -139,7 +147,7 @@ export function ListPicker({
             <span className="flex h-4 w-4 items-center justify-center border border-paper/30 text-[12px] leading-none">
               +
             </span>
-            Crear lista
+            Rack nuevo
           </button>
         )}
       </div>
@@ -160,7 +168,7 @@ export function DestinationBar({
   collections: Collection[];
   targetId: string;
   onTargetChange: (id: string) => void;
-  onCreateList: (name: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
 }) {
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -228,7 +236,7 @@ export function RowSave({
   busy?: boolean;
   onSave: (listId: string) => void;
   onUndo?: (listId: string) => void;
-  onCreateList: (name: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   onTargetChange: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);

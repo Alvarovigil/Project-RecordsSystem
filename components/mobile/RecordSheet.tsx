@@ -1,5 +1,6 @@
 "use client";
 
+import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { useEffect, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
@@ -103,7 +104,7 @@ export default function RecordSheet({
   /** resolves a record id to a cover, so a rack can show what is inside it */
   coverOf?: (vinylId: string) => string | null;
   /** crear un rack desde la hoja de guardar, con este disco dentro */
-  onCreateList?: (name: string) => Promise<string> | string;
+  onCreateList?: (name: string, visibility?: ListVisibility) => Promise<string> | string;
   /** quedarse con otra portada: la que de verdad tiene en las manos */
   onChangeCover?: (v: Vinyl, cover: string) => void;
   /** which record — or which track of it — is sounding right now */
