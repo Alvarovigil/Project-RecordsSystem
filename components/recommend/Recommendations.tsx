@@ -59,7 +59,7 @@ export default function Recommendations({
                 className="pressable hit flex min-w-0 flex-1 items-center gap-2.5"
               >
                 <Avatar name={r.from.displayName} handle={r.from.username} src={r.from.avatarUrl} size="sm" />
-                <span className="line-clamp-2 text-sub text-content-secondary">
+                <span className="line-clamp-3 text-sub text-content-secondary">
                   <span className="font-medium text-paper">{r.from.displayName}</span> te recomienda{" "}
                   {r.release ? "un disco" : "un rack"}
                 </span>

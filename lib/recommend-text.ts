@@ -1,4 +1,5 @@
 import type { RecommendationSubject, ShallowProfile } from "@/lib/data/types";
+import type { Vinyl } from "@/lib/types";
 
 /** lo que se está recomendando, con lo justo para enseñarlo */
 export type RecommendThing = {
@@ -7,6 +8,8 @@ export type RecommendThing = {
   /** el artista, o de quién es el rack */
   subtitle: string;
   cover: string | null;
+  /** el disco entero, si puede no estar guardado aún en Rackr: se guarda al enviar */
+  record?: Vinyl;
 };
 
 export const PEOPLE_MAX = 5;

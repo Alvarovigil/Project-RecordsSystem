@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Recommendations from "./Recommendations";
 import SafetyMenu from "@/components/safety/SafetyMenu";
@@ -12,8 +12,13 @@ import { isWished } from "@/lib/collections";
 import { catalogueIdOf } from "@/lib/recommend-text";
 import type { Recommendation } from "@/lib/data/types";
 
-/** lo que dura «Deshacer» en pantalla */
-const UNDO_MS = 8000;
+/**
+ * Descartadas que aún se pueden recuperar.
+ *
+ * Fuera del componente: «Deshacer» sigue en pantalla al cambiar de sección, y
+ * al volver no tienen que reaparecer mientras tanto.
+ */
+const leaving = new Set<string>();
 
 /** Las recomendaciones de Actividad, con lo que hace cada botón. */
 export default function ReceivedRecommendations() {
@@ -25,8 +30,6 @@ export default function ReceivedRecommendations() {
   const [items, setItems] = useState<Recommendation[]>([]);
   const [covers, setCovers] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  /** descartadas que aún se pueden recuperar */
-  const leaving = useRef(new Map<string, () => void>());
   const available = features?.recommendations ?? false;
 
   useEffect(() => {
@@ -36,7 +39,7 @@ export default function ReceivedRecommendations() {
       .recommendations()
       .then((all) => {
         if (!alive) return;
-        setItems(all);
+        setItems(all.filter((r) => !leaving.has(r.id)));
         const racks = all.flatMap((r) => (r.list ? [r.list.id] : []));
         if (racks.length)
           repo
@@ -49,12 +52,6 @@ export default function ReceivedRecommendations() {
       alive = false;
     };
   }, [repo, available]);
-
-  // al irse de la pantalla, lo descartado se descarta ya
-  useEffect(() => {
-    const pending = leaving.current;
-    return () => pending.forEach((now) => now());
-  }, []);
 
   const hide = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
 
@@ -69,22 +66,23 @@ export default function ReceivedRecommendations() {
     const back = () =>
       setItems((prev) => (prev.some((x) => x.id === r.id) ? prev : [...prev.slice(0, at), r, ...prev.slice(at)]));
     hide(r.id);
-    const now = () => {
-      clearTimeout(timer);
-      leaving.current.delete(r.id);
-      repo.dismissRecommendation(r.id).catch(() => {
-        back();
-        toast.show("No se ha podido quitar. Inténtalo otra vez.", { tone: "error" });
-      });
-    };
-    const timer = setTimeout(now, UNDO_MS);
-    leaving.current.set(r.id, now);
-    toast.undo("Recomendación descartada", () => {
-      if (!leaving.current.has(r.id)) return;
-      clearTimeout(timer);
-      leaving.current.delete(r.id);
-      back();
-    });
+    leaving.add(r.id);
+    toast.undo(
+      "Recomendación descartada",
+      () => {
+        if (leaving.delete(r.id)) back();
+      },
+      {
+        // se descarta de verdad cuando «Deshacer» ya no está
+        onGone: () => {
+          if (!leaving.delete(r.id)) return;
+          repo.dismissRecommendation(r.id).catch(() => {
+            back();
+            toast.show("No se ha podido quitar. Inténtalo otra vez.", { tone: "error" });
+          });
+        },
+      },
+    );
   };
 
   const keep = async (r: Recommendation, how: "wish" | "own") => {

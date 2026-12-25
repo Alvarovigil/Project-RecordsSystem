@@ -90,6 +90,8 @@ export const devSocial: Partial<LibraryRepository> = {
     if (mode() === "empty") return [];
     return PEOPLE.map((p, i): RecommendationTarget => ({ ...p, already: i === 3 }));
   },
+  // la de verdad escribe en data/vinilos.json: probando no se guarda nada
+  upsertRelease: async (release) => release,
   recommend: async (id) => {
     await wait(250);
     if (mode() === "fail") throw new Error("dev");

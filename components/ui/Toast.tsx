@@ -56,6 +56,8 @@ type ShowOptions = {
   media?: Media;
   action?: Toast["action"];
   tone?: Toast["tone"];
+  /** el aviso ya no está (caducó, se quitó o llegó otro): se acabó la ocasión de deshacer */
+  onGone?: () => void;
 };
 
 type ToastApi = {
@@ -81,7 +83,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
      mientras hay un dedo (o el ratón, o el foco) encima: nadie quiere que el
      botón se le escape justo cuando va a tocarlo */
   const timers = useRef(
-    new Map<number, { handle?: ReturnType<typeof setTimeout>; left: number; since: number }>(),
+    new Map<
+      number,
+      { handle?: ReturnType<typeof setTimeout>; left: number; since: number; onGone?: () => void }
+    >(),
   );
 
   // al desmontarse no deja relojes sueltos que llamen a un estado que ya no está
@@ -94,8 +99,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const dismiss = useCallback((id: number) => {
-    clearTimeout(timers.current.get(id)?.handle);
+    const t = timers.current.get(id);
+    clearTimeout(t?.handle);
     timers.current.delete(id);
+    t?.onGone?.();
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
@@ -133,15 +140,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const id = ++seq.current;
       // One at a time. A stack of toasts is a log, and nobody reads a log —
       // the newest message is the only one anyone acts on.
-      timers.current.forEach((t) => clearTimeout(t.handle));
+      const before = [...timers.current.values()];
+      before.forEach((t) => clearTimeout(t.handle));
       timers.current.clear();
-      setItems([{ id, message, ...options }]);
+      const { onGone, ...shown } = options ?? {};
+      setItems([{ id, message, ...shown }]);
       const left = options?.action ? LIFETIME_ACTION : LIFETIME;
       timers.current.set(id, {
         left,
         since: performance.now(),
         handle: setTimeout(() => dismiss(id), left),
+        onGone,
       });
+      // después de apuntar el nuevo: si el viejo dice algo, no se pierde
+      before.forEach((t) => t.onGone?.());
     },
     [dismiss],
   );

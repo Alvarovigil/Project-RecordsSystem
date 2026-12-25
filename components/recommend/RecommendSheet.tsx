@@ -21,6 +21,9 @@ import { RECOMMENDATION_NOTE_MAX as NOTE_MAX, type RecommendationTarget } from "
  */
 const drafts = new Map<string, { note: string; to: string[] }>();
 
+/** cuántas personas manda el servidor de una vez */
+const PAGE = 60;
+
 /**
  * Recomendar un disco o un rack a gente que te sigue.
  *
@@ -52,6 +55,7 @@ export default function RecommendSheet({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
+  const [looking, setLooking] = useState(false);
 
   const key = "releaseId" in thing.subject ? `d:${thing.subject.releaseId}` : `r:${thing.subject.listId}`;
 
@@ -85,6 +89,32 @@ export default function RecommendSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, open, key, tries]);
 
+  /* El servidor manda los primeros 60. Con más gente, lo que se escribe se le
+     pregunta también a él, y lo que venga se suma: a quien ya has elegido no
+     se le quita de la lista. */
+  const many = (people?.length ?? 0) >= PAGE;
+  const asked = filter.trim();
+  useEffect(() => {
+    if (!open || !many || !asked) return setLooking(false);
+    let alive = true;
+    setLooking(true);
+    const t = setTimeout(() => {
+      repo
+        .recommendationTargets(thing.subject, asked)
+        .then((found) => {
+          if (!alive) return;
+          setPeople((prev) => [...(prev ?? []), ...found.filter((p) => !prev?.some((x) => x.id === p.id))]);
+        })
+        .catch(() => {})
+        .finally(() => alive && setLooking(false));
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [repo, open, key, many, asked]);
+
   const remember = (next: { note?: string; to?: string[] }) =>
     drafts.set(key, { note: next.note ?? note, to: next.to ?? chosen });
 
@@ -106,6 +136,15 @@ export default function RecommendSheet({
     const sent: RecommendationTarget[] = [];
     const failed: (SendFailure & { id: string })[] = [];
     try {
+      // un disco abierto desde el buscador puede no estar en Rackr todavía
+      if (thing.record) {
+        try {
+          await repo.upsertRelease(thing.record);
+        } catch {
+          setError("No ha salido. Tu nota sigue aquí: inténtalo otra vez.");
+          return;
+        }
+      }
       // de uno en uno: si a mitad se cae la red, se sabe a quién le llegó
       for (const person of (people ?? []).filter((p) => chosen.includes(p.id))) {
         try {
@@ -233,7 +272,7 @@ export default function RecommendSheet({
                   );
                 })}
                 {shown.length === 0 && (
-                  <li className="py-6 text-center text-sub text-content-muted">Nadie con ese nombre.</li>
+                  <li className="py-6 text-center text-sub text-content-muted">{looking ? "Buscando…" : "Nadie con ese nombre."}</li>
                 )}
               </ul>
             )}
