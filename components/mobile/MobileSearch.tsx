@@ -13,6 +13,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSearch, type DiscogsResult } from "@/hooks/useCatalogueSearch";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
+import { useSaveGuard, type ReadLibrary } from "@/hooks/useSaveGuard";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import BarcodeScanner, { useCanScan } from "@/components/BarcodeScanner";
@@ -63,6 +64,7 @@ export default function MobileSearch({
   localVinilos,
   onSaveToList,
   onCreateList,
+  readLibrary,
   onRemoveFromList,
   onUndoAdd,
   onJumpTo,
@@ -80,6 +82,8 @@ export default function MobileSearch({
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
   onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
+  /** la biblioteca con los racks ya leídos, para mirar antes de guardar */
+  readLibrary: ReadLibrary;
   onRemoveFromList: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
   onUndoAdd: (vinylId: string, listId: string) => void;
@@ -113,6 +117,10 @@ export default function MobileSearch({
   const askingMatch =
     asking &&
     seenFrom(findOwned(asking.item, owned), collections.find((c) => c.id === targetId));
+  const { guard, checking } = useSaveGuard(readLibrary);
+  /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
+  const latest = useRef(collections);
+  latest.current = collections;
   const rackCovers = useRackCovers(search.communityLists);
 
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
@@ -126,6 +134,9 @@ export default function MobileSearch({
       setQ("");
       setMode("vinyls");
       setScanning(false);
+      // al volver a abrirlo, el buscador y no el disco de antes
+      setLooking(null);
+      setAsking(null);
       return;
     }
     if (autoScan) {
@@ -143,11 +154,19 @@ export default function MobileSearch({
 
   const target = collections.find((c) => c.id === targetId);
   const wishlist = findWishlist(collections);
-  /** si se parece a algo tuyo, se enseña antes de guardarlo; devuelve si ha preguntado */
-  const ask = (item: DiscogsResult, wish = false) => {
-    const stop = asksFirst(findOwned(item, owned), (wish ? wishlist?.id : targetId) ?? "");
-    if (stop) setAsking({ item, wish });
-    return stop;
+  /**
+   * Guardarlo, o apuntarlo en deseos. Si se parece a algo tuyo, primero se
+   * enseña; con `decided` ya se ha dicho «Añadir igualmente».
+   */
+  const add = (item: DiscogsResult, { wish = false, decided = false } = {}): Promise<Vinyl | null> => {
+    // sin cuenta, el «+» lleva a entrar (ver useEntryGate)
+    if (gate({ buscar: q }) || search.savedIn[`d${item.id}`]) return Promise.resolve(null);
+    return guard(
+      item,
+      (wish ? wishlist?.id : targetId) ?? "",
+      () => (wish ? wishCatalogue(item) : saveCatalogue(item)),
+      decided ? undefined : () => setAsking({ item, wish }),
+    );
   };
   /** el catálogo no ha podido contestar (429 o caído): no es «nada», es «no sé» */
   const catalogueFailed = search.degraded === "rate-limit" || search.degraded === "down";
@@ -174,7 +193,7 @@ export default function MobileSearch({
 
   /** de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya */
   const saveUnlessHeld = (vin: Vinyl, listId: string, saving: Saving) => {
-    saving.held = visitor ? null : alreadyIn(vin.id, listId, collections);
+    saving.held = visitor ? null : alreadyIn(vin.id, listId, latest.current);
     if (!saving.held) saving.done = onSaveToList(vin, listId);
   };
   const saidHeld = (r: DiscogsResult, saving: Saving) => {
@@ -185,33 +204,37 @@ export default function MobileSearch({
   };
 
   /** apuntar un disco que no tienes, sin meterlo en la colección */
-  const wishCatalogue = async (r: DiscogsResult) => {
-    if (gate({ buscar: q })) return;
+  const wishCatalogue = async (r: DiscogsResult): Promise<null> => {
     const list = findWishlist(collections);
-    if (!list) return;
+    if (!list) return null;
     const saving: Saving = {};
     const v = await search.addFromCatalogue(r, list.id, (vin, l) => saveUnlessHeld(vin, l, saving));
-    if (!v) return toast.show("No se pudo apuntar ese disco.", { tone: "error" });
-    if (saidHeld(r, saving)) return;
+    if (!v) {
+      toast.show("No se pudo apuntar ese disco.", { tone: "error" });
+      return null;
+    }
+    if (saidHeld(r, saving)) return null;
     // si no se guardó, el aviso de error con «Reintentar» ya está en pantalla
-    if ((await saving.done) === false) return search.forgetSave(`d${r.id}`);
+    if ((await saving.done) === false) {
+      search.forgetSave(`d${r.id}`);
+      return null;
+    }
     toast.show(`${v.title} añadido a ${list.name}`, { media: { src: r.thumb } });
     setLooking(null);
+    return null;
   };
 
-  const saveCatalogue = async (r: DiscogsResult) => {
-    // sin cuenta, el «+» lleva a entrar (ver useEntryGate)
-    if (gate({ buscar: q })) return null;
+  const saveCatalogue = async (r: DiscogsResult): Promise<Vinyl | null> => {
     /* La promesa del guardado, cogida al vuelo: `addFromCatalogue` llama a
        `onSaveToList` sin esperarlo, y el aviso no puede salir antes de saber
        si se guardó. */
     const saving: Saving = {};
     const listId = targetId;
     const v = await search.addFromCatalogue(r, listId, (vin, l) => saveUnlessHeld(vin, l, saving));
-    if (!v)
-      return toast.show(search.lastError.current ?? "No se pudo añadir ese disco.", {
-        tone: "error",
-      });
+    if (!v) {
+      toast.show(search.lastError.current ?? "No se pudo añadir ese disco.", { tone: "error" });
+      return null;
+    }
     if (saidHeld(r, saving)) return null;
     if ((await saving.done) === false) {
       // el «+» vuelve a estar disponible: no se ha guardado
@@ -529,9 +552,9 @@ export default function MobileSearch({
                         </span>
                       </button>
                       <button
-                        onClick={() => ask(r) || void saveCatalogue(r)}
+                        onClick={() => void add(r)}
                         aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
-                        disabled={search.adding === r.id || done}
+                        disabled={search.adding === r.id || checking === r.id || done}
                         aria-label={`Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
                         className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-paper disabled:opacity-40"
                       >
@@ -539,7 +562,7 @@ export default function MobileSearch({
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
                             <path d="M2.5 7.5 L5.5 10.5 L11.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
-                        ) : search.adding === r.id ? (
+                        ) : search.adding === r.id || checking === r.id ? (
                           <span className="h-3.5 w-3.5 animate-spin rounded-full border-[1.6px] border-current border-t-transparent" />
                         ) : (
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -625,11 +648,11 @@ export default function MobileSearch({
             ? () => {
                 const { item, wish } = asking;
                 setAsking(null);
-                if (wish) return void wishCatalogue(item);
                 // desde la ficha, después de guardar se va al disco, como siempre
                 const fromSheet = looking?.id === item.id;
-                void saveCatalogue(item).then((v) => {
+                void add(item, { wish, decided: true }).then((v) => {
                   if (!v || !fromSheet) return;
+                  setLooking(null);
                   onJumpTo(v, true);
                   onClose();
                 });
@@ -644,16 +667,13 @@ export default function MobileSearch({
         targetName={target?.name ?? "Mi Colección"}
         buscar={q}
         saved={Boolean(looking && search.savedIn[`d${looking.id}`])}
-        busy={search.adding === looking?.id}
-        onSave={() => {
-          if (!looking || ask(looking)) return null;
-          return saveCatalogue(looking);
-        }}
+        busy={Boolean(looking) && (search.adding === looking?.id || checking === looking?.id)}
+        onSave={() => (looking ? add(looking) : null)}
         onSaved={(v) => {
           onJumpTo(v, true);
           onClose();
         }}
-        onWish={() => looking && (ask(looking, true) || void wishCatalogue(looking))}
+        onWish={() => looking && void add(looking, { wish: true })}
         collections={collections}
         coverOf={(id) => allVinilos.find((v) => v.id === id)?.cover ?? null}
         onAddToList={(listId, v) => onSaveToList(v, listId)}

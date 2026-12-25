@@ -361,6 +361,8 @@ export function useCatalogueSearch({
       // sesión no se importa nada (la importación escribe de verdad) ni se
       // guarda en la estantería de ejemplo.
       if (blocked) return null;
+      // el «no» de otro disco no es el de este
+      lastError.current = null;
       setAdding(r.id);
       try {
         const res = await fetch(`/api/discogs/release`, {

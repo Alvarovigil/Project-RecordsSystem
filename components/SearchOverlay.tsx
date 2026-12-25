@@ -2,7 +2,7 @@
 
 import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
-import { addsSomething, alreadyIn, asksFirst, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
+import { addsSomething, alreadyIn, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron } from "@/components/community/RackRow";
 import PersonRow from "@/components/community/PersonRow";
@@ -20,6 +20,7 @@ import OwnedSheet from "./OwnedSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSearch, type DiscogsResult as SearchResult } from "@/hooks/useCatalogueSearch";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
+import { useSaveGuard, type ReadLibrary } from "@/hooks/useSaveGuard";
 
 import RetryImg from "@/components/ui/RetryImg";
 type Props = {
@@ -28,6 +29,8 @@ type Props = {
   /** put a record (new or already in the library) into a list */
   onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
+  /** la biblioteca con los racks ya leídos, para mirar antes de guardar */
+  readLibrary: ReadLibrary;
   onRemoveFromList?: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
   onUndoAdd: (vinylId: string, listId: string) => void;
@@ -58,6 +61,7 @@ export default function SearchOverlay({
   onClose,
   onSaveToList,
   onCreateList,
+  readLibrary,
   onUndoAdd,
   collections,
   activeCollectionId,
@@ -99,6 +103,8 @@ export default function SearchOverlay({
   const canScan = useCanScan();
   /** a catalogue row opened to be read, not to be taken */
   const [looking, setLooking] = useState<SearchResult | null>(null);
+  /** la fila que se parece a algo tuyo, en espera de que decidas */
+  const [asking, setAsking] = useState<{ item: SearchResult; listId: string } | null>(null);
 
   const openScanner = () => {
     setMode("vinyls");
@@ -117,6 +123,9 @@ export default function SearchOverlay({
       setQ("");
       setMode("vinyls");
       setScanning(false);
+      // al volver a abrirlo, el buscador y no el disco de antes
+      setLooking(null);
+      setAsking(null);
     }
   }, [open, autoScan, initialQuery]);
 
@@ -131,16 +140,18 @@ export default function SearchOverlay({
     () => indexOwned(open && !visitor ? collections : [], allVinilos),
     [open, visitor, collections, allVinilos],
   );
+  const { guard, checking } = useSaveGuard(readLibrary);
+  /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
+  const latest = useRef(collections);
+  latest.current = collections;
   const listOf = (id?: string) => collections.find((c) => c.id === id);
-  /** la fila que se parece a algo tuyo, en espera de que decidas */
-  const [asking, setAsking] = useState<{ item: SearchResult; listId: string } | null>(null);
   const askingMatch = asking && seenFrom(findOwned(asking.item, owned), listOf(asking.listId));
 
   const save = async (r: SearchResult, listId: string): Promise<Vinyl | null> => {
     const saving: { done?: Promise<boolean> | void; held?: Collection | null } = {};
     const v = await addFromCatalogue(r, listId, (vin, l) => {
       // de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya
-      saving.held = alreadyIn(vin.id, l, collections);
+      saving.held = alreadyIn(vin.id, l, latest.current);
       if (!saving.held) saving.done = onSaveToList(vin, l);
     });
     if (!v) {
@@ -163,11 +174,8 @@ export default function SearchOverlay({
   /** si se parece a algo tuyo, primero se enseña; si no, se guarda */
   const add = (r: SearchResult, listId: string): Promise<Vinyl | null> => {
     if (gate({ buscar: q })) return Promise.resolve(null);
-    if (asksFirst(findOwned(r, owned), listId)) {
-      setAsking({ item: r, listId });
-      return Promise.resolve(null);
-    }
-    return save(r, listId);
+    if (savedIn[`d${r.id}`]) return Promise.resolve(null);
+    return guard(r, listId, () => save(r, listId), () => setAsking({ item: r, listId }));
   };
 
   // one cursor over the visible list: ↑↓ to move, ↵ to act on it
@@ -185,14 +193,22 @@ export default function SearchOverlay({
     const onKey = (e: KeyboardEvent) => {
       // con la ficha de un disco encima, las teclas son suyas
       if (rowCount === 0 || document.body.dataset.sheetOpen) return;
+      const on = e.target instanceof Element ? e.target : null;
+      // y con el desplegable de racks abierto, del desplegable
+      if (on?.closest("[data-picker]")) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
+        // las flechas vuelven a la lista: el siguiente Intro es de la fila
+        inputRef.current?.focus();
         setCursor((i) => {
           const next = e.key === "ArrowDown" ? i + 1 : i - 1;
           return Math.max(0, Math.min(rowCount - 1, next));
         });
       } else if (e.key === "Enter") {
+        // con el foco en un botón, Intro es de ese botón, no de la fila marcada
+        if (on !== inputRef.current && on?.closest("button, a, input, textarea, select, [role=button]")) return;
         e.preventDefault();
+        if (e.repeat) return;
         const row = rows[cursor];
         if (!row) return;
         if (row.kind === "local") {
@@ -550,7 +566,7 @@ export default function SearchOverlay({
                     onCreateList={onCreateList}
                     containedIn={known ? listsHolding(known.id) : []}
                     savedIn={savedIn[`d${r.id}`]?.listId ?? null}
-                    busy={adding === r.id}
+                    busy={adding === r.id || checking === r.id}
                     onSave={(listId: string) => add(r, listId)}
                     onUndo={(listId: string) => {
                       const saved = savedIn[`d${r.id}`];
@@ -573,7 +589,7 @@ export default function SearchOverlay({
         targetName={collections.find((c) => c.id === targetId)?.name ?? "Mi Colección"}
         buscar={q}
         saved={Boolean(looking && savedIn[`d${looking.id}`])}
-        busy={adding === looking?.id}
+        busy={Boolean(looking) && (adding === looking?.id || checking === looking?.id)}
         onSave={() => (looking ? add(looking, targetId) : null)}
         onSaved={(v) => {
           onJumpTo(v, true);
@@ -593,8 +609,9 @@ export default function SearchOverlay({
                 setAsking(null);
                 // desde la ficha, después de guardar se va al disco, como siempre
                 const fromSheet = looking?.id === item.id;
-                void save(item, listId).then((v) => {
+                void guard(item, listId, () => save(item, listId)).then((v) => {
                   if (!v || !fromSheet) return;
+                  setLooking(null);
                   onJumpTo(v, true);
                   onClose();
                 });

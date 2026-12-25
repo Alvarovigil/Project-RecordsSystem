@@ -96,6 +96,7 @@ export function ListPicker({
   return (
     <div
       ref={panelRef}
+      data-picker
       style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden" }}
       className="fixed z-[60] w-[264px] border border-line-overlay bg-surface-overlay shadow-popover"
     >

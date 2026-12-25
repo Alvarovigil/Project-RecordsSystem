@@ -152,6 +152,8 @@ export function useLibrary() {
   toastRef.current = toast;
   /** cada «Reintentar» de la primera carga */
   const [attempt, setAttempt] = useState(0);
+  /** de qué repositorio se ha leído ya el contenido de los racks */
+  const loadedFor = useRef<typeof repo | null>(null);
   /** cuándo se leyó por última vez */
   const readAt = useRef(0);
 
@@ -169,6 +171,9 @@ export function useLibrary() {
       const items = await repo.itemsOfLists(l.map((x) => x.id));
       if (!alive) return;
       setItemsByList(items);
+      stateRef.current = { releases: r, lists: l, items };
+      // sin ninguna lista es que la sesión aún no ha llegado: nadie tiene cero
+      if (l.length) loadedFor.current = repo;
       writeSnapshot(repositoryKey(), { releases: r, lists: l, items, at: Date.now() });
     };
     load().catch(() => {
@@ -327,6 +332,31 @@ export function useLibrary() {
   );
   actRef.current = act;
 
+  /**
+   * La biblioteca de verdad, para decidir algo que no puede salir mal.
+   *
+   * Los racks llegan antes que lo que llevan dentro, y lo guardado en el
+   * aparato puede ser de ayer. Si aún no se ha leído, se lee ahora; si no se
+   * puede, null: es «no sé», nunca «no lo tienes».
+   */
+  const readLibrary = useCallback(async (): Promise<LibState | null> => {
+    if (loadedFor.current === repo) return stateRef.current;
+    try {
+      const [r, l] = await Promise.all([repo.listReleases(), repo.listLists()]);
+      if (!l.length) return null;
+      const items = await repo.itemsOfLists(l.map((x) => x.id));
+      const now = { releases: r, lists: l, items };
+      stateRef.current = now;
+      loadedFor.current = repo;
+      setReleases(r);
+      setLists(l);
+      setItemsByList(items);
+      return now;
+    } catch {
+      return null;
+    }
+  }, [repo]);
+
   return {
     ready,
     /** the first paint came from the snapshot, not from the network */
@@ -337,6 +367,7 @@ export function useLibrary() {
     activeListId,
     idsOf,
     activate,
+    readLibrary,
 
     saveToList: (release: Vinyl, listId: string) =>
       act(

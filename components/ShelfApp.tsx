@@ -15,7 +15,7 @@ import EditionsSheet from "@/components/record/EditionsSheet";
 import CoverGlow from "@/components/CoverGlow";
 import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
-import { setAuthenticated, type ListWithRecord } from "@/lib/data";
+import { setAuthenticated, type List, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
 import { useLibrary } from "@/hooks/useLibrary";
 import { usePlaybackContext } from "@/lib/playback-context";
@@ -101,6 +101,18 @@ const CommunityBridge = dynamic(() => import("@/components/CommunityBridge"), { 
 const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
 const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), { ssr: false });
+
+/** las listas de la biblioteca, con la forma que hablan las hojas */
+const collectionsOf = (lists: List[], idsOf: (id: string) => string[]): Collection[] =>
+  lists.map((l) => ({
+    id: l.id,
+    name: l.title,
+    vinylIds: idsOf(l.id),
+    sortBy: l.sortBy,
+    kind: l.kind,
+    visibility: l.visibility,
+    sharedBy: l.sharedBy,
+  }));
 
 /** how much of the window the spec sheet takes when it is open */
 const SPECS_VW = 50;
@@ -212,20 +224,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // The overlays speak the older Collection shape; adapting here keeps them
   // untouched while the data underneath moves to the repository.
-  const { lists: libLists, idsOf: libIdsOf, fromCache: libFromCache } = lib;
+  const { lists: libLists, idsOf: libIdsOf, fromCache: libFromCache, readLibrary: libRead } = lib;
   const resolvedCollections = useMemo<Collection[]>(
-    () =>
-      libLists.map((l) => ({
-        id: l.id,
-        name: l.title,
-        vinylIds: libIdsOf(l.id),
-        sortBy: l.sortBy,
-        kind: l.kind,
-        visibility: l.visibility,
-        sharedBy: l.sharedBy,
-      })),
+    () => collectionsOf(libLists, libIdsOf),
     [libLists, libIdsOf],
   );
+  /** los buscadores, antes de guardar: con los racks leídos de verdad */
+  const readLibrary = useCallback(async () => {
+    const now = await libRead();
+    return now && { collections: collectionsOf(now.lists, (id) => now.items[id] ?? []), vinilos: now.releases };
+  }, [libRead]);
   const activeCollection =
     resolvedCollections.find((c) => c.id === activeCollectionId) ?? null;
   const activeListKind = activeCollection?.kind ?? "custom";
@@ -1052,6 +1060,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           localVinilos={vinilos}
           onJumpTo={openRecord}
           onCreateList={handleCreateCollection}
+          readLibrary={readLibrary}
           onSaveToList={handleSaveToList}
           onRemoveFromList={(vinylId, listId) => void lib.removeFromList(listId, vinylId)}
           onUndoAdd={handleUndoAdd}
@@ -1825,6 +1834,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           if (pick) openRecord(v, true);
         }}
         onCreateList={handleCreateCollection}
+        readLibrary={readLibrary}
         onSaveToList={handleSaveToList}
         onRemoveFromList={(vinylId, listId) => void lib.removeFromList(listId, vinylId)}
         onUndoAdd={handleUndoAdd}
