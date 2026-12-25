@@ -117,7 +117,7 @@ export default function MobileSearch({
   const askingMatch =
     asking &&
     seenFrom(findOwned(asking.item, owned), collections.find((c) => c.id === targetId));
-  const { guard, checking } = useSaveGuard(readLibrary);
+  const { guard, saving: savingNow } = useSaveGuard(readLibrary, open);
   /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
   const latest = useRef(collections);
   latest.current = collections;
@@ -554,7 +554,7 @@ export default function MobileSearch({
                       <button
                         onClick={() => void add(r)}
                         aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
-                        disabled={search.adding === r.id || checking === r.id || done}
+                        disabled={search.adding === r.id || savingNow(r.id) || done}
                         aria-label={`Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
                         className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-paper disabled:opacity-40"
                       >
@@ -562,7 +562,7 @@ export default function MobileSearch({
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
                             <path d="M2.5 7.5 L5.5 10.5 L11.5 3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
-                        ) : search.adding === r.id || checking === r.id ? (
+                        ) : search.adding === r.id || savingNow(r.id) ? (
                           <span className="h-3.5 w-3.5 animate-spin rounded-full border-[1.6px] border-current border-t-transparent" />
                         ) : (
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -667,7 +667,7 @@ export default function MobileSearch({
         targetName={target?.name ?? "Mi Colección"}
         buscar={q}
         saved={Boolean(looking && search.savedIn[`d${looking.id}`])}
-        busy={Boolean(looking) && (search.adding === looking?.id || checking === looking?.id)}
+        busy={Boolean(looking) && (search.adding === looking?.id || savingNow(looking?.id))}
         onSave={() => (looking ? add(looking) : null)}
         onSaved={(v) => {
           onJumpTo(v, true);

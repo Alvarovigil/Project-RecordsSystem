@@ -140,7 +140,7 @@ export default function SearchOverlay({
     () => indexOwned(open && !visitor ? collections : [], allVinilos),
     [open, visitor, collections, allVinilos],
   );
-  const { guard, checking } = useSaveGuard(readLibrary);
+  const { guard, saving: savingNow } = useSaveGuard(readLibrary, open);
   /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
   const latest = useRef(collections);
   latest.current = collections;
@@ -205,8 +205,9 @@ export default function SearchOverlay({
           return Math.max(0, Math.min(rowCount - 1, next));
         });
       } else if (e.key === "Enter") {
-        // con el foco en un botón, Intro es de ese botón, no de la fila marcada
-        if (on !== inputRef.current && on?.closest("button, a, input, textarea, select, [role=button]")) return;
+        // solo desde el campo: al guardar con el botón de una fila, ese botón
+        // desaparece, el foco se pierde y otro Intro guardaba la fila marcada
+        if (on !== inputRef.current) return;
         e.preventDefault();
         if (e.repeat) return;
         const row = rows[cursor];
@@ -566,7 +567,7 @@ export default function SearchOverlay({
                     onCreateList={onCreateList}
                     containedIn={known ? listsHolding(known.id) : []}
                     savedIn={savedIn[`d${r.id}`]?.listId ?? null}
-                    busy={adding === r.id || checking === r.id}
+                    busy={adding === r.id || savingNow(r.id)}
                     onSave={(listId: string) => add(r, listId)}
                     onUndo={(listId: string) => {
                       const saved = savedIn[`d${r.id}`];
@@ -589,7 +590,7 @@ export default function SearchOverlay({
         targetName={collections.find((c) => c.id === targetId)?.name ?? "Mi Colección"}
         buscar={q}
         saved={Boolean(looking && savedIn[`d${looking.id}`])}
-        busy={Boolean(looking) && (adding === looking?.id || checking === looking?.id)}
+        busy={Boolean(looking) && (adding === looking?.id || savingNow(looking?.id))}
         onSave={() => (looking ? add(looking, targetId) : null)}
         onSaved={(v) => {
           onJumpTo(v, true);
