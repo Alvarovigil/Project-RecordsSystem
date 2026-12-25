@@ -204,7 +204,7 @@ export default function MobileShelf({
     } catch {
       // sin almacenamiento: mejor avisar de más que no avisar
     }
-    if (!told) toast.show("La estantería en 3D no ha cargado. Te la enseñamos en cuadrícula.");
+    if (!told) toast.show("La estantería en 3D no ha cargado. Te la enseñamos en cuadrícula.", { tone: "error" });
   }, [toast]);
   /**
    * Qué cabe en la cabecera, medido.
