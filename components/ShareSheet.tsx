@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
+import { useDevice } from "@/hooks/useDevice";
 import { useToast } from "@/components/ui/Toast";
 import { canShareNatively, copy as copyText, saveFile, share as shareNative } from "@/lib/platform";
 
@@ -43,6 +44,7 @@ export default function ShareSheet({
   filename: string;
 }) {
   const toast = useToast();
+  const { isPhone, isTablet } = useDevice();
   const [file, setFile] = useState<File | null>(null);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -162,7 +164,7 @@ export default function ShareSheet({
               disabled={!file}
               className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper disabled:opacity-35"
             >
-              Guardar en el carrete
+              {isPhone || isTablet ? "Guardar en el carrete" : "Descargar imagen"}
             </button>
           )}
 
