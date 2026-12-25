@@ -69,13 +69,15 @@ export default function SaveListButton({
           { media: { icon: ToastIcon.list } },
         );
       }
-    } catch (e) {
-      // says which of the two failed, and — where the backend gave a reason —
-      // what it was. "No se pudo guardar" on an unsave is its own small lie.
-      const why = e instanceof Error && e.message ? ` (${e.message})` : "";
-      toast.show(next ? `No se pudo guardar.${why}` : `No se pudo quitar.${why}`, {
-        tone: "error",
-      });
+    } catch {
+      // cuál de las dos ha fallado, y nada más: el motivo del servidor puede
+      // ser un bloqueo, y eso solo lo sabe quien bloquea
+      toast.show(
+        next
+          ? "No se ha podido guardar. Inténtalo otra vez."
+          : "No se ha podido quitar. Inténtalo otra vez.",
+        { tone: "error" },
+      );
     }
   };
 

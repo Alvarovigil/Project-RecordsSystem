@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useDevice } from "@/hooks/useDevice";
+import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 
@@ -60,6 +61,10 @@ export default function FollowButton({
   const [hovering, setHovering] = useState(false);
   const visitor = useIsVisitor();
   const gate = useEntryGate();
+  const [blocked] = useBlocked(profileId);
+
+  // con un bloqueo tuyo por medio no se puede seguir: el servidor diría que no
+  if (blocked) return null;
 
   // Yourself, or an answer that hasn't arrived: render nothing rather than a
   // button that might be about to mean the opposite of what it says.

@@ -17,7 +17,7 @@ import ListCard from "./ListCard";
 import EditProfileSheet from "./EditProfileSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
-import { isRealId, repositoryKey } from "@/lib/data";
+import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
@@ -90,6 +90,7 @@ export default function ProfileView({
     try {
       await social.repo.unblockProfile(profileId);
       onBlocked(false);
+      resetRepository();
       toast.show(`Has desbloqueado a ${profile?.displayName ?? "esta persona"}`);
     } catch {
       toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
@@ -507,6 +508,7 @@ export default function ProfileView({
           <ListGrid
             lists={lists}
             mine={isYou}
+            canLike={!blocked}
             coversOf={coversOf}
             empty={
               isYou ? (
@@ -518,7 +520,11 @@ export default function ProfileView({
               ) : (
                 <EmptyState
                   title={`${profile?.displayName ?? "Esta persona"} no tiene racks públicos`}
-                  body="Cuando publique alguno aparecerá aquí. Mientras tanto, puedes seguirle para enterarte."
+                  body={
+                    blocked
+                      ? "Cuando publique alguno aparecerá aquí."
+                      : "Cuando publique alguno aparecerá aquí. Mientras tanto, puedes seguirle para enterarte."
+                  }
                   action={{ label: "Explorar otras colecciones", href: "/explorar" }}
                 />
               )
@@ -609,9 +615,11 @@ function ListGrid({
   mine,
   coversOf,
   empty,
+  canLike = true,
 }: {
   lists: ListWithRecord[] | null;
   mine: boolean;
+  canLike?: boolean;
   coversOf: (l: ListWithRecord) => string[];
   empty: React.ReactNode;
 }) {
@@ -621,7 +629,7 @@ function ListGrid({
     <ul className="appear grid grid-cols-2 gap-x-9 gap-y-14 sm:grid-cols-3 lg:grid-cols-4">
       {lists.map((l) => (
         <li key={l.id}>
-          <ListCard list={l} mine={mine} covers={coversOf(l)} />
+          <ListCard list={l} mine={mine} covers={coversOf(l)} canLike={canLike} />
         </li>
       ))}
     </ul>

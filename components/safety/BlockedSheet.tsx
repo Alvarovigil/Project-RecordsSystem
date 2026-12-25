@@ -7,7 +7,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import PersonRow from "@/components/community/PersonRow";
-import { useSocial } from "@/hooks/useSocial";
+import { forgetBlocked, useSocial } from "@/hooks/useSocial";
 import type { ShallowProfile } from "@/lib/data/types";
 
 /** Personas bloqueadas, y la manera de dejar de tenerlas bloqueadas. */
@@ -43,6 +43,7 @@ export default function BlockedSheet({
     setBusy(p.id);
     try {
       await repo.unblockProfile(p.id);
+      forgetBlocked(repo);
       setPeople((prev) => prev?.filter((x) => x.id !== p.id) ?? prev);
       toast.show(`Has desbloqueado a ${p.displayName}`);
     } catch {

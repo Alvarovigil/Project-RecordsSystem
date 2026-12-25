@@ -23,6 +23,7 @@ export default function ListCard({
   covers = [],
   mine = false,
   href,
+  canLike = true,
 }: {
   list: Pick<ListWithRecord, "id" | "title" | "description" | "itemCount" | "slug" | "kind"> & {
     owner?: ListWithRecord["owner"];
@@ -33,6 +34,8 @@ export default function ListCard({
   covers?: string[];
   mine?: boolean;
   href?: string;
+  /** falso en los racks de alguien a quien has bloqueado */
+  canLike?: boolean;
 }) {
   const to = href ?? (list.owner ? `/u/${list.owner.username}/${list.slug}` : `/coleccion`);
 
@@ -76,7 +79,7 @@ export default function ListCard({
           porque se puede querer una lista sin abrirla — si hay que entrar para
           darlo, deja de medir a quien pasaba por delante. */}
       <div className="mt-1.5">
-        <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} />
+        <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} />
       </div>
     </div>
   );

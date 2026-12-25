@@ -25,6 +25,7 @@ import PersonRow from "@/components/community/PersonRow";
 import PersonCard from "@/components/community/PersonCard";
 import ListCard from "@/components/community/ListCard";
 import { useRepository } from "@/hooks/useRepository";
+import { blockedPeople } from "@/hooks/useSocial";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { useLibrary } from "@/hooks/useLibrary";
@@ -376,18 +377,27 @@ export default function ExploreView() {
          sin error y decía «Todavía no hay racks» mientras la nueva lectura
          seguía en el aire (F8). Con racks ya en pantalla no cambia nada. */
       setListsSettled(false);
+      // lo de quien has bloqueado no sale en tu Explorar
+      const blocked = blockedPeople(repo);
       const placePulse = (e: ActivityEvent[]) => {
         setPulse(e);
         setPulseAt((at) => at ?? (pulseLate.current ? "end" : "top"));
       };
-      repo
-        .activity()
-        .then((e) => placePulse(e.filter((x) => !x.mine)))
+      Promise.all([repo.activity(), blocked])
+        .then(([e, b]) =>
+          placePulse(
+            e.filter(
+              (x) =>
+                !x.mine &&
+                !b.some((p) => p.id === x.actor.id || p.id === x.target?.id || p.username === x.list?.ownerHandle),
+            ),
+          ),
+        )
         .catch(() => placePulse([]));
       /* Cada mitad por su lado: si fallan los racks, se dice; si solo
          fallan las personas, los racks se enseñan igual. */
-      Promise.allSettled([repo.popularLists(), repo.suggestedProfiles()])
-        .then(([l, p]) => {
+      Promise.all([Promise.allSettled([repo.popularLists(), repo.suggestedProfiles()]), blocked])
+        .then(([[l, p], b]) => {
           if (!alive) return;
           if (l.status === "rejected") {
             setListsSettled(true);
@@ -395,8 +405,8 @@ export default function ExploreView() {
           }
           done();
           setFailed(false);
-          setLists(l.value);
-          setPeople(p.status === "fulfilled" ? p.value : []);
+          setLists(l.value.filter((x) => !b.some((who) => who.id === x.ownerId)));
+          setPeople(p.status === "fulfilled" ? p.value.filter((x) => !b.some((who) => who.id === x.id)) : []);
           setPeopleFailed(p.status === "rejected");
           setListsSettled(true);
           setLoading(false);
@@ -414,12 +424,12 @@ export default function ExploreView() {
     // 220ms is roughly the gap between words when someone types a title; below
     // it you fire a request per letter, above it the results feel detached
     const t = setTimeout(() => {
-      Promise.all([repo.searchLists(q), repo.searchProfiles(q)])
-        .then(([l, p]) => {
+      Promise.all([repo.searchLists(q), repo.searchProfiles(q), blockedPeople(repo)])
+        .then(([l, p, b]) => {
           if (!alive) return;
           done();
           setFailed(false);
-          setLists(l);
+          setLists(l.filter((x) => !b.some((who) => who.id === x.ownerId)));
           setPeople(
             p.map((x) => ({ ...x, shared: 0, mutuals: 0, followers: 0, covers: [], chosen: false })),
           );

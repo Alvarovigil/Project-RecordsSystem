@@ -52,9 +52,14 @@ export function LikeButton({
     if (gate()) return;
     try {
       await toggle(listId);
-    } catch (err) {
-      const why = err instanceof Error && err.message ? ` (${err.message})` : "";
-      toast.show(`No se pudo guardar tu me gusta.${why}`, { tone: "error" });
+    } catch {
+      // sin el motivo del servidor: puede ser un bloqueo, y no se cuenta
+      toast.show(
+        liked
+          ? "No se ha podido quitar tu me gusta. Inténtalo otra vez."
+          : "No se ha podido guardar tu me gusta. Inténtalo otra vez.",
+        { tone: "error" },
+      );
     }
   };
 
@@ -151,15 +156,18 @@ export default function ListMetrics({
   saves,
   likes,
   size = "sm",
+  canLike = true,
 }: {
   listId: string;
   saves: number;
   likes: number;
   size?: "sm" | "md";
+  /** falso si tienes bloqueada a la persona: el servidor no lo aceptaría */
+  canLike?: boolean;
 }) {
   return (
     <span className="flex items-center gap-3">
-      <LikeButton listId={listId} count={likes} size={size} />
+      {canLike && <LikeButton listId={listId} count={likes} size={size} />}
       <SaveCount n={saves} listId={listId} size={size} />
     </span>
   );

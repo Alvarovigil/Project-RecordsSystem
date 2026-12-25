@@ -256,7 +256,7 @@ export default function ListView({
               {items?.length ?? list?.itemCount ?? 0} discos
             </span>
             {list && (
-              <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" />
+              <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
             )}
             {list && <CollaboratorFaces listId={list.id} onOpen={() => setSharing(true)} />}
           </div>
@@ -282,7 +282,7 @@ export default function ListView({
               >
                 Colaboras en este rack
               </button>
-            ) : list?.kind === "collection" && owner ? (
+            ) : blocked ? null : list?.kind === "collection" && owner ? (
               /* La colección de alguien no es una lista que se guarda: es todo
                  lo que tiene y cambia cada vez que compra un disco. Lo que se
                  quería al pulsar era seguirle. */
@@ -328,6 +328,10 @@ export default function ListView({
               </IconButton>
             )}
           </div>
+          {/* por qué faltan «Guardar» y el corazón; se deshace en el «…» */}
+          {blocked && !isOwner && (
+            <p className="mt-4 text-sub text-content-muted">Tienes bloqueada a esta persona.</p>
+          )}
         </div>
       </header>
 
@@ -346,7 +350,9 @@ export default function ListView({
             body={
               isOwner
                 ? "Abre tu colección y arrastra discos a este rack, o guárdalos desde el buscador."
-                : "Quien lo hizo no ha añadido nada por ahora. Guárdalo y te enterarás cuando lo haga."
+                : blocked
+                  ? "Quien lo hizo no ha añadido nada por ahora."
+                  : "Quien lo hizo no ha añadido nada por ahora. Guárdalo y te enterarás cuando lo haga."
             }
             action={
               isOwner
