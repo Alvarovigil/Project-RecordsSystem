@@ -49,7 +49,12 @@ export default function ReportSheet({
       setReason(null);
       setDetails("");
       onClose();
-      toast.show("Denuncia enviada. Gracias por avisar.");
+      // la segunda no se guarda: decir «enviada» sería mentir
+      toast.show(
+        r.already
+          ? `Ya habías denunciado ${what}. Vale la primera denuncia.`
+          : "Denuncia enviada. Gracias por avisar.",
+      );
     } catch {
       setError("No se ha enviado. Lo que has escrito sigue aquí: inténtalo otra vez.");
     } finally {

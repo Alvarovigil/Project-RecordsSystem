@@ -69,7 +69,8 @@ test("lo que contesta la base de datos llega dicho", async () => {
     assert.ok(!r.ok && r.error.endsWith("."), no);
   }
   // denunciar dos veces lo mismo no es un error
-  assert.deepEqual(await (await say("already")).report("profile", "p", "spam"), { ok: true });
+  assert.deepEqual(await (await say("already")).report("profile", "p", "spam"), { ok: true, already: true });
+  assert.deepEqual(await (await say("ok")).report("profile", "p", "spam"), { ok: true });
   assert.equal((await (await say("limit")).report("profile", "p", "spam")).ok, false);
 });
 

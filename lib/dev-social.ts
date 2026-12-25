@@ -62,6 +62,7 @@ let received: Recommendation[] = [
   { id: "dev-r4", at: new Date().toISOString(), from: PEOPLE[3], note: "" },
 ];
 let blocked: ShallowProfile[] = PEOPLE.slice(7, 9);
+const reported = new Set<string>();
 let accepts = true;
 let running: ImportStatus | null = null;
 
@@ -70,7 +71,9 @@ export const devSocial: Partial<LibraryRepository> = {
   blockProfile: async (id) => {
     await wait(300);
     if (mode() === "fail") throw new Error("dev");
-    blocked = [...PEOPLE.filter((p) => p.id === id), ...blocked];
+    // también la gente de la comunidad de ejemplo, que no está en PEOPLE
+    const who = PEOPLE.find((p) => p.id === id) ?? { id, displayName: id, username: id, avatarUrl: null };
+    blocked = [who, ...blocked];
   },
   unblockProfile: async (id) => {
     await wait(300);
@@ -81,9 +84,12 @@ export const devSocial: Partial<LibraryRepository> = {
     await wait(300);
     return mode() === "empty" ? [] : blocked;
   },
-  report: async () => {
+  report: async (_target, id) => {
     await wait(400);
-    return mode() === "fail" ? { ok: false, error: "Has llegado al máximo de denuncias por hoy. Prueba mañana." } : { ok: true };
+    if (mode() === "fail") return { ok: false, error: "Has llegado al máximo de denuncias por hoy. Prueba mañana." };
+    if (reported.has(id)) return { ok: true, already: true };
+    reported.add(id);
+    return { ok: true };
   },
   recommendationTargets: async () => {
     await wait(400);
@@ -129,7 +135,7 @@ export const devSocial: Partial<LibraryRepository> = {
     return running;
   },
   lastImport: async () => running,
-  stopImport: async () => (running = { ...running!, state: "done", pending: 0 }),
+  stopImport: async () => (running = { ...running!, state: "done" }),
   undoImport: async () => {
     const removed = running?.added ?? 0;
     running = running && { ...running, state: "undone" };

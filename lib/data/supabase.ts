@@ -1649,9 +1649,13 @@ const SAYS: Record<string, string> = {
   RK013: "Por hoy ya has empezado muchas importaciones. Mañana puedes seguir.",
 };
 
-/** «ok» (o algo que da lo mismo) es que sí; lo demás, su frase */
-const outcome = (said: string, words: Record<string, string>): Outcome =>
-  words[said] ? { ok: false, error: words[said] } : said === "ok" || said === "already" ? { ok: true } : { ok: false, error: TRY_AGAIN };
+/** «ok» es que sí, «already» es que ya lo era; lo demás, su frase */
+const outcome = (said: string, words: Record<string, string>): Outcome => {
+  if (words[said]) return { ok: false, error: words[said] };
+  if (said === "ok") return { ok: true };
+  if (said === "already") return { ok: true, already: true };
+  return { ok: false, error: TRY_AGAIN };
+};
 
 const subjectArgs = (s: RecommendationSubject) =>
   "releaseId" in s ? { release_slug: s.releaseId, rack: null } : { release_slug: null, rack: s.listId };

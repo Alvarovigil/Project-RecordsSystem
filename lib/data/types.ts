@@ -232,7 +232,7 @@ export type Features = {
 };
 
 /** `error` está escrito para enseñarlo tal cual. */
-export type Outcome = { ok: true } | { ok: false; error: string };
+export type Outcome = { ok: true; /** ya estaba hecho, y lo nuevo no se guarda */ already?: true } | { ok: false; error: string };
 
 export type ReportTarget = "profile" | "list" | "recommendation";
 export type ReportReason = "spam" | "abuse" | "sexual" | "impersonation" | "other";
@@ -493,7 +493,7 @@ export interface LibraryRepository {
   unblockProfile(profileId: string): Promise<void>;
   /** a quién has bloqueado tú; nadie más lo sabe */
   blockedProfiles(): Promise<ShallowProfile[]>;
-  /** denunciar dos veces lo mismo es un `ok`: ya está dicho */
+  /** denunciar dos veces lo mismo es un `ok` con `already`: vale la primera */
   report(target: ReportTarget, id: string, reason: ReportReason, detail?: string): Promise<Outcome>;
 
   // ---- recomendar ---------------------------------------------------------
