@@ -13,6 +13,7 @@ import { clearLocalCopies } from "@/lib/copy";
 import { useSession } from "@/hooks/useSession";
 import { useInstall } from "@/hooks/useInstall";
 import { useLibrary } from "@/hooks/useLibrary";
+import { useHydrated } from "@/hooks/useHydrated";
 import { useToast } from "@/components/ui/Toast";
 import { collectionCsv } from "@/lib/export-csv";
 import { publicUrl, saveFile } from "@/lib/platform";
@@ -44,7 +45,10 @@ export default function SettingsPage() {
 
   const lib = useLibrary();
   const toast = useToast();
-  const count = lib.releases.length;
+  // la biblioteca se lee de este dispositivo: el servidor no la tiene
+  const hydrated = useHydrated();
+  const libReady = hydrated && lib.ready;
+  const count = hydrated ? lib.releases.length : 0;
   /** la colección entera, como hoja de cálculo: la puerta de salida */
   const exportCollection = () => {
     const holding = (id: string) => lib.lists.filter((l) => lib.idsOf(l.id).includes(id));
@@ -119,7 +123,7 @@ export default function SettingsPage() {
               onClick={count > 0 ? exportCollection : undefined}
               label="Exportar a una hoja de cálculo"
               note={
-                !lib.ready
+                !libReady
                   ? "Cargando tu colección…"
                   : count > 0
                     ? `${count} ${count === 1 ? "disco" : "discos"}, con sus racks y deseos`

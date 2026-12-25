@@ -161,7 +161,7 @@ export default function VinylEditOverlay({
                 disabled={otherCollections.length === 0}
                 className="w-full text-left px-3 py-2 text-paper/80 hover:bg-paper/5 hover:text-paper rounded-control disabled:opacity-30 disabled:hover:bg-transparent flex items-center justify-between gap-2"
               >
-                <span>Añadir a otra colección</span>
+                <span>Añadir a otro rack</span>
                 <span className="text-paper/50">›</span>
               </button>
               {showAddMenu && otherCollections.length > 0 && (

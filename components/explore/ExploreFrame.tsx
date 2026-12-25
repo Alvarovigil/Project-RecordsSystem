@@ -46,10 +46,10 @@ export const RECENTS_KEY = "vinilos.recent-searches.v1";
 export function SearchBar({ children }: { children: React.ReactNode }) {
   return (
     <div className="bleed-pad sticky top-0 z-20 bg-surface/95 pb-3 pt-1 backdrop-blur-md sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pb-7 sm:pt-0 sm:backdrop-blur-none">
-      {/* En el móvil ocupa el ancho; en pantalla ancha va a la izquierda, en
-          la misma columna que los títulos y los carriles de debajo: centrado
-          era lo único de la página que no estaba alineado con nada. */}
-      <div className="mx-auto w-full max-w-[560px] sm:mx-0">{children}</div>
+      {/* En pantalla ancha, del margen izquierdo al derecho, como los carriles
+          de debajo: con 560px la línea acababa en mitad de la página, donde
+          no acaba nada más. */}
+      <div className="mx-auto w-full max-w-[560px] sm:mx-0 sm:max-w-none">{children}</div>
     </div>
   );
 }
@@ -106,7 +106,7 @@ export function SearchField({
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-1 hidden text-left text-title text-content-faint sm:peer-placeholder-shown:block"
       >
-        Busca discos, listas o personas
+        Busca discos, racks o personas
       </span>
       {after}
     </div>

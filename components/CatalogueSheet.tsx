@@ -227,7 +227,7 @@ export default function CatalogueSheet({
                     {onWish && !saved && (
                       <IconButton
                         label={
-                          wished && !visitor ? "Ya está en tu lista de deseos" : "Añadir a la lista de deseos"
+                          wished && !visitor ? "Ya está en tus deseos" : "Añadir a tus deseos"
                         }
                         onClick={() => (gate({ buscar }) ? undefined : onWish?.())}
                       >
