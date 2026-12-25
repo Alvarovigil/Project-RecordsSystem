@@ -1,0 +1,136 @@
+import data from "@/data/vinilos.json";
+import type {
+  ImportStatus,
+  LibraryRepository,
+  Recommendation,
+  RecommendationTarget,
+  ShallowProfile,
+} from "@/lib/data/types";
+import type { Vinyl } from "@/lib/types";
+
+/**
+ * Recomendar, bloquear e importar, con la sesión de mentira.
+ *
+ * El backend local no tiene nada de esto (son cosas entre personas de verdad),
+ * así que sin esto las pantallas no se podrían ni abrir en desarrollo. Todo
+ * vive en memoria: recargar lo devuelve a su sitio y no escribe en ningún
+ * lado. Solo lo carga hooks/useSocial cuando FAKE_SESSION está puesto.
+ *
+ * Para ver los otros caminos: `localStorage["rackr.dev.social"]` = "fail" |
+ * "partial" | "empty".
+ */
+const vinyls = data as Vinyl[];
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const mode = () => localStorage.getItem("rackr.dev.social") ?? "";
+
+const PEOPLE: ShallowProfile[] = [
+  "Marta Ferrán",
+  "Teo Lázaro",
+  "Irene Vidal Santamaría de la Concepción",
+  "Pau Ribas",
+  "Lucía Ortega",
+  "Hugo Prats",
+  "Nora Sanz",
+  "Dani Moll",
+  "Eva Cano",
+  "Leo Rey",
+].map((displayName, i) => ({
+  id: `dev-${i}`,
+  displayName,
+  username: displayName.split(" ")[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(),
+  avatarUrl: null,
+}));
+
+const release = (v: Vinyl) => ({ slug: v.id, title: v.title, artist: v.artist, cover: v.cover ?? null });
+
+let received: Recommendation[] = [
+  {
+    id: "dev-r1",
+    at: new Date().toISOString(),
+    from: PEOPLE[0],
+    note: "Ponlo de noche y entero, que la cara B es otra cosa.",
+    release: { slug: "un-disco-que-no-tienes-1", title: "Kind Of Blue", artist: "Miles Davis", cover: null },
+  },
+  {
+    id: "dev-r2",
+    at: new Date().toISOString(),
+    from: PEOPLE[2],
+    note: "",
+    list: { id: "dev-list", title: "Domingos por la mañana", slug: "domingos", ownerHandle: "teo" },
+  },
+  { id: "dev-r3", at: new Date().toISOString(), from: PEOPLE[1], note: "Mira este", release: release(vinyls[0]) },
+  { id: "dev-r4", at: new Date().toISOString(), from: PEOPLE[3], note: "" },
+];
+let blocked: ShallowProfile[] = PEOPLE.slice(7, 9);
+let accepts = true;
+let running: ImportStatus | null = null;
+
+export const devSocial: Partial<LibraryRepository> = {
+  features: async () => ({ safety: true, recommendations: true, imports: true }),
+  blockProfile: async (id) => {
+    await wait(300);
+    if (mode() === "fail") throw new Error("dev");
+    blocked = [...PEOPLE.filter((p) => p.id === id), ...blocked];
+  },
+  unblockProfile: async (id) => {
+    await wait(300);
+    if (mode() === "fail") throw new Error("dev");
+    blocked = blocked.filter((p) => p.id !== id);
+  },
+  blockedProfiles: async () => {
+    await wait(300);
+    return mode() === "empty" ? [] : blocked;
+  },
+  report: async () => {
+    await wait(400);
+    return mode() === "fail" ? { ok: false, error: "Has llegado al máximo de denuncias por hoy. Prueba mañana." } : { ok: true };
+  },
+  recommendationTargets: async () => {
+    await wait(400);
+    if (mode() === "empty") return [];
+    return PEOPLE.map((p, i): RecommendationTarget => ({ ...p, already: i === 3 }));
+  },
+  recommend: async (id) => {
+    await wait(250);
+    if (mode() === "fail") throw new Error("dev");
+    if (mode() === "partial" && id === "dev-0")
+      return { ok: false, error: "A esta persona no le puedes recomendar nada ahora mismo." };
+    return { ok: true };
+  },
+  recommendations: async () => (mode() === "empty" ? [] : received),
+  dismissRecommendation: async (id) => {
+    received = received.filter((r) => r.id !== id);
+  },
+  acceptsRecommendations: async () => accepts,
+  setAcceptsRecommendations: async (v) => {
+    await wait(200);
+    if (mode() === "fail") throw new Error("dev");
+    accepts = v;
+  },
+  previewImport: async (_t, ids) => {
+    await wait(500);
+    const already = Math.min(ids.length, 31);
+    const rest = ids.length - already;
+    const ready = Math.floor(rest / 2);
+    return { total: ids.length, already, ready, toFetch: rest - ready, minutes: Math.ceil((rest - ready) / 40), fromWishlist: 0, makesWishlistPrivate: false };
+  },
+  startImport: async (target, ids) => {
+    running = { id: "dev-import", target, state: "running", startedAt: new Date().toISOString(), total: ids.length, pending: ids.length, added: 0, already: 0, notVinyl: 0, failed: 0 };
+    return running;
+  },
+  stepImport: async () => {
+    await wait(700);
+    if (mode() === "fail") throw new Error("No hay conexión.");
+    const s = running!;
+    const n = Math.min(s.pending, Math.ceil(s.total / 8));
+    running = { ...s, pending: s.pending - n, added: s.added + n, state: s.pending - n === 0 ? "done" : "running" };
+    return running;
+  },
+  lastImport: async () => running,
+  stopImport: async () => (running = { ...running!, state: "done", pending: 0 }),
+  undoImport: async () => {
+    const removed = running?.added ?? 0;
+    running = running && { ...running, state: "undone" };
+    return { removed, kept: 0 };
+  },
+};

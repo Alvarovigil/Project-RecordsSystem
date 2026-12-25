@@ -12,6 +12,7 @@ import { useNotifications } from "@/hooks/useNotifications";
 import { useIsVisitor } from "@/hooks/useSession";
 import { groupActivity, namesOf, type ActivityGroup } from "@/lib/activity";
 import Invites from "@/components/activity/Invites";
+import ReceivedRecommendations from "@/components/recommend/ReceivedRecommendations";
 import type { ActivityEvent } from "@/lib/data/types";
 
 import RetryImg from "@/components/ui/RetryImg";
@@ -117,6 +118,7 @@ export default function ActivityView() {
           are; repeating it here would cost the top of the screen to tell you
           something you pressed a button to do. The first day label does the
           orienting instead, and it is information rather than a title. */}
+      <ReceivedRecommendations />
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
 
       {/* Las cuatro maneras de mirar lo mismo. Sale cuando hay bastante que

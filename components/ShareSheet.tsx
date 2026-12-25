@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
+import RecommendSheet from "@/components/recommend/RecommendSheet";
+import { useSocial } from "@/hooks/useSocial";
+import type { RecommendThing } from "@/lib/recommend-text";
 import { useDevice } from "@/hooks/useDevice";
 import { useToast } from "@/components/ui/Toast";
 import { canShareNatively, copy as copyText, saveFile, share as shareNative } from "@/lib/platform";
@@ -32,6 +35,7 @@ export default function ShareSheet({
   link,
   title,
   filename,
+  thing,
 }: {
   open: boolean;
   onClose: () => void;
@@ -42,10 +46,17 @@ export default function ShareSheet({
   /** what is being shared, said in the share dialog */
   title: string;
   filename: string;
+  /**
+   * Qué disco o rack es, para mandárselo a alguien de Rackr. Sin él, sin
+   * cuenta, o si el servidor no lo sabe hacer todavía, la opción no está.
+   */
+  thing?: RecommendThing;
 }) {
   const toast = useToast();
   const { isPhone, isTablet } = useDevice();
   const [file, setFile] = useState<File | null>(null);
+  const { features } = useSocial();
+  const [recommending, setRecommending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const asked = useRef<string | null>(null);
@@ -62,12 +73,16 @@ export default function ShareSheet({
     if (!open || asked.current === image) return;
     asked.current = image;
     setFailed(false);
+    // la de otro disco no puede quedarse puesta mientras llega esta
+    setFile(null);
     let alive = true;
+    let settled = false;
     fetch(image)
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const blob = await r.blob();
         if (!alive) return;
+        settled = true;
         setFile(new File([blob], filename, { type: "image/png" }));
       })
       .catch(() => {
@@ -77,6 +92,8 @@ export default function ShareSheet({
       });
     return () => {
       alive = false;
+      // cerrada a medias: al reabrir se vuelve a pedir
+      if (!settled) asked.current = null;
     };
   }, [open, image, filename]);
 
@@ -110,6 +127,7 @@ export default function ShareSheet({
   };
 
   return (
+    <>
     <Sheet open={open} onClose={onClose} title="Compartir" size="tall">
       <div className="scroll-y min-h-0 flex-1 overflow-y-auto px-5 pb-8">
         {/**
@@ -135,6 +153,14 @@ export default function ShareSheet({
         </div>
 
         <div className="mx-auto mt-6 w-full max-w-[340px] space-y-2.5">
+          {thing && features?.recommendations && (
+            <button
+              onClick={() => setRecommending(true)}
+              className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper transition-colors hover:border-line-focus"
+            >
+              A alguien de Rackr
+            </button>
+          )}
           <button
             onClick={share}
             disabled={!file || busy}
@@ -177,6 +203,16 @@ export default function ShareSheet({
         </div>
       </div>
     </Sheet>
+      {thing && (
+        <RecommendSheet
+          open={open && recommending}
+          onClose={() => setRecommending(false)}
+          onSent={onClose}
+          thing={thing}
+          link={link}
+        />
+      )}
+    </>
   );
 }
 

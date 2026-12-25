@@ -19,6 +19,7 @@ import { coverFor } from "@/lib/cover";
 import { useLibrary } from "@/hooks/useLibrary";
 import { usePlaybackContext } from "@/lib/playback-context";
 import ShareSheet from "@/components/ShareSheet";
+import SafetyMenu from "@/components/safety/SafetyMenu";
 import { SITE_URL } from "@/lib/site";
 import { useRepository } from "@/hooks/useRepository";
 import { useRelationship } from "@/hooks/useRelationship";
@@ -300,6 +301,10 @@ export default function ListView({
               />
             </IconButton>
 
+            {!isOwner && owner && list && (
+              <SafetyMenu target="list" id={list.id} person={owner} look="button" />
+            )}
+
             {isOwner && (
               <IconButton label="Editar en mi colección" onClick={() => router.push("/coleccion")}>
                 <path
@@ -434,6 +439,17 @@ export default function ListView({
           link={`${SITE_URL}/u/${owner.username}/${list.slug}`}
           title={`${title} · un rack de ${owner.displayName}`}
           filename={`${list.slug}.png`}
+          /* un rack privado no se le puede enseñar a nadie */
+          thing={
+            list.visibility === "private"
+              ? undefined
+              : {
+                  subject: { listId: list.id },
+                  title,
+                  subtitle: isOwner ? "Un rack tuyo" : `De ${owner.displayName}`,
+                  cover: ground,
+                }
+          }
         />
       )}
 

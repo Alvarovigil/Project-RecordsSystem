@@ -11,6 +11,8 @@ import WhoHasIt from "@/components/record/WhoHasIt";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useToast } from "@/components/ui/Toast";
+import ShareSheet from "@/components/ShareSheet";
+import { useSocial } from "@/hooks/useSocial";
 import { useIsVisitor } from "@/hooks/useSession";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useDevice } from "@/hooks/useDevice";
@@ -96,7 +98,11 @@ export default function RecordView({ record }: { record: PublicRecord }) {
       }
     : null;
 
+  const { features } = useSocial();
+  const [sharing, setSharing] = useState(false);
   const onShare = async () => {
+    // con cuenta, la hoja: ahí está también mandárselo a alguien de Rackr
+    if (features?.recommendations) return setSharing(true);
     const result = await shareNative({
       title: `${record.title} — ${record.artist}`,
       url: publicUrl(`/disco/${record.slug}`),
@@ -117,6 +123,20 @@ export default function RecordView({ record }: { record: PublicRecord }) {
 
   return (
     <Page width="content">
+      <ShareSheet
+        open={sharing}
+        onClose={() => setSharing(false)}
+        image={`/api/share/record?slug=${encodeURIComponent(record.slug)}`}
+        link={publicUrl(`/disco/${record.slug}`)}
+        title={`${record.title} — ${record.artist}`}
+        filename={`${record.slug}.png`}
+        thing={{
+          subject: { releaseId: record.slug },
+          title: record.title,
+          subtitle: record.artist,
+          cover: record.cover,
+        }}
+      />
       <div className="record-page">
       <header
         className="record-page-head bleed-screen relative mb-6 pb-2 text-center"

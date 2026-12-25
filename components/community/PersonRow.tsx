@@ -23,6 +23,7 @@ export default function PersonRow({
   subtitle,
   action = true,
   compact = false,
+  pick,
 }: {
   profile: Pick<Profile, "id" | "username" | "displayName" | "avatarUrl"> & {
     bio?: string;
@@ -32,7 +33,43 @@ export default function PersonRow({
   subtitle?: React.ReactNode;
   action?: boolean;
   compact?: boolean;
+  /**
+   * La misma persona, cuando se está eligiendo a quién: la fila entera marca y
+   * desmarca, y donde iba «Seguir» va la marca.
+   */
+  pick?: { selected: boolean; disabled?: boolean; onToggle: () => void };
 }) {
+  if (pick) {
+    return (
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={pick.selected}
+        disabled={pick.disabled}
+        onClick={pick.onToggle}
+        className="pressable flex w-full items-center gap-3 py-2.5 text-left disabled:opacity-35"
+      >
+        <Avatar name={profile.displayName} handle={profile.username} src={profile.avatarUrl} size="md" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-body font-medium text-paper">{profile.displayName}</span>
+          <span className="mt-0.5 block truncate text-sub text-content-muted">
+            {subtitle ?? `@${profile.username}`}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
+            pick.selected ? "border-paper bg-paper text-ink" : "border-line-strong text-transparent"
+          }`}
+        >
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
+            <path d="M3 7.4 L5.9 10.2 L11 4.4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      </button>
+    );
+  }
+
   return (
     <div className="relative flex items-center gap-3">
       {/* the group is the link, not the row: the follow button sits in the same
