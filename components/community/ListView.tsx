@@ -173,7 +173,7 @@ export default function ListView({
          * tres se pinten igual es lo que hace que se lean como la misma
          * aplicación y no como tres páginas.
          */}
-        <div className="relative h-[46svh] max-h-[420px] w-full overflow-hidden">
+        <div className="ground-edge relative h-[46svh] max-h-[420px] w-full overflow-hidden">
           {ground ? (
             <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-2xl" />
           ) : (
@@ -198,7 +198,7 @@ export default function ListView({
               las fundas: un rack es un objeto que alguien ha montado, y la
               pantalla abre en el objeto. */}
           {items && items.length > 0 && (
-            <span className="absolute inset-x-0 mx-auto block w-[62%] max-w-[260px]" style={{ top: "calc(max(1.5rem, var(--safe-top)) + 1rem)" }}>
+            <span className="absolute inset-x-0 mx-auto block w-[62%] max-w-[260px] sm:max-w-[min(260px,26svh)]" style={{ top: "calc(max(1.5rem, var(--safe-top)) + 1rem)" }}>
               <Crate covers={items.slice(-3).reverse().map((v) => coverFor(v))} />
             </span>
           )}
