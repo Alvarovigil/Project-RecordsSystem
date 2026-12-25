@@ -1,3 +1,4 @@
+import { rowsThroughOurCover } from "@/lib/cover";
 import { NextRequest } from "next/server";
 import {
   catalogueFetch,
@@ -128,7 +129,7 @@ export async function GET(req: NextRequest) {
   });
 
   const cleanTitle = (s: string) => s.replace(/\s\(\d+\)/g, "");
-  const results = ranked.slice(0, 8).map((r) => ({
+  const results = rowsThroughOurCover(ranked.slice(0, 8).map((r) => ({
     id: r.id,
     title: cleanTitle(r.title ?? ""),
     year: r.year,
@@ -138,7 +139,7 @@ export async function GET(req: NextRequest) {
     cover_image: r.cover_image,
     thumb: r.thumb,
     format: r.format,
-  }));
+  })));
 
   return Response.json({ code, results, match: results[0] ?? null });
 }

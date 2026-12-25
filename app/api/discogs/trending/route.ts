@@ -1,3 +1,4 @@
+import { rowsThroughOurCover } from "@/lib/cover";
 import { NextRequest } from "next/server";
 import { readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
 import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
@@ -59,7 +60,7 @@ export async function GET(req: NextRequest) {
 
   const sb = getSupabaseAdminClient();
   const known = await readCatalogueCache<object[]>(sb, key, FRESH_MS);
-  if (known) return Response.json({ results: known, cached: true });
+  if (known) return Response.json({ results: rowsThroughOurCover(known), cached: true });
 
   const query = new URLSearchParams({
     type: "release",
@@ -105,5 +106,5 @@ export async function GET(req: NextRequest) {
 
   if (results.length) await writeCatalogueCache(sb, key, results);
 
-  return Response.json({ results });
+  return Response.json({ results: rowsThroughOurCover(results) });
 }

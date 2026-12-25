@@ -57,3 +57,23 @@ function escapeXml(s: string) {
  * misma paciencia en las dos vistas de los mismos discos.
  */
 export const COVER_RETRY_MS = [1500, 5000];
+
+/**
+ * La portada de una fila del catálogo, por nuestro propio servidor: su sitio
+ * no deja enseñarla desde otra web, y pedirla directa le contaría a un tercero
+ * qué busca cada persona. Se aplica al contestar y no al guardar, así también
+ * sirve para lo que ya estaba en la memoria.
+ */
+export function throughOurCover(url: string | null | undefined): string | undefined {
+  if (!url || url.includes("spacer.gif")) return undefined;
+  return url.startsWith("https://") ? `/api/cover?url=${encodeURIComponent(url)}` : url;
+}
+
+type CoverRow = { cover_image?: string; thumb?: string };
+export function rowsThroughOurCover<T extends object>(rows: T[]): T[] {
+  return rows.map((r) => ({
+    ...r,
+    cover_image: throughOurCover((r as CoverRow).cover_image),
+    thumb: throughOurCover((r as CoverRow).thumb),
+  }));
+}

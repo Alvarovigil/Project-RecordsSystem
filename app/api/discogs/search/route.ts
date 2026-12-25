@@ -1,3 +1,4 @@
+import { rowsThroughOurCover } from "@/lib/cover";
 import { NextRequest } from "next/server";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
@@ -133,7 +134,7 @@ export async function GET(req: NextRequest) {
         () => {},
         () => {},
       );
-      return Response.json({ results: data.results, cached: true });
+      return Response.json({ results: rowsThroughOurCover(data.results), cached: true });
     }
   }
 
@@ -364,7 +365,10 @@ export async function GET(req: NextRequest) {
    * (`results`, `degraded`), para que la interfaz pueda enseñarlas con el aviso.
    */
   if (health.rateLimited) {
-    return rateLimitedResponse(health.retryAfter || 30, { results, degraded: "rate-limit" });
+    return rateLimitedResponse(health.retryAfter || 30, {
+      results: rowsThroughOurCover(results),
+      degraded: "rate-limit",
+    });
   }
 
   /**
@@ -374,7 +378,7 @@ export async function GET(req: NextRequest) {
   const degraded =
     health.ok === 0 && health.failed > 0 ? "down" : health.failed > 0 ? "partial" : null;
 
-  return Response.json({ results, degraded });
+  return Response.json({ results: rowsThroughOurCover(results), degraded });
 }
 
 /** filas que acabarían en pantalla: las que son disco o no dicen qué son */
