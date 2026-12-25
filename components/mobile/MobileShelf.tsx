@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ShareSheet from "@/components/ShareSheet";
+import ImportSheet from "@/components/import/ImportSheet";
+import { useSocial } from "@/hooks/useSocial";
 import { SITE_URL } from "@/lib/site";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import MarqueeText from "@/components/MarqueeText";
@@ -302,6 +304,8 @@ export default function MobileShelf({
 
   const [creatingRack, setCreatingRack] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const { features } = useSocial();
   const [editing, setEditing] = useState<Collection | null>(null);
   /**
    * The kept list whose ⋯ is open.
@@ -497,6 +501,12 @@ export default function MobileShelf({
             secondary={
               canScan && !readOnly
                 ? { label: "Escanear el código", onClick: () => onSearch(true) }
+                : undefined
+            }
+            // solo en la colección: es a donde van los discos que se traen
+            more={
+              isCollection && !readOnly && features?.imports
+                ? { label: "Traer mi colección", onClick: () => setImporting(true) }
                 : undefined
             }
           />
@@ -723,6 +733,8 @@ export default function MobileShelf({
         )}
       </Sheet>
 
+      <ImportSheet open={importing} onClose={() => setImporting(false)} />
+
       {sharingList && (
         <ShareSheet
           open
@@ -731,6 +743,17 @@ export default function MobileShelf({
           link={`${SITE_URL}/u/${sharingList.owner.username}/${sharingList.slug}`}
           title={`${sharingList.title} · un rack de ${sharingList.owner.displayName}`}
           filename={`${sharingList.slug}.png`}
+          // un rack guardado es de otra persona: recomendarlo, solo si es público
+          thing={
+            sharingList.visibility === "public"
+              ? {
+                  subject: { listId: sharingList.id },
+                  title: sharingList.title,
+                  subtitle: `De ${sharingList.owner.displayName}`,
+                  cover: savedCovers[sharingList.id]?.[0] ?? null,
+                }
+              : undefined
+          }
         />
       )}
 

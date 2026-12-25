@@ -24,6 +24,7 @@ export default function EmptyState({
   body,
   action,
   secondary,
+  more,
   compact = false,
 }: {
   title: string;
@@ -31,6 +32,8 @@ export default function EmptyState({
   /** required: there is always somewhere to go from here */
   action: { label: string; href?: string; onClick?: () => void };
   secondary?: { label: string; href?: string; onClick?: () => void };
+  /** una tercera salida, solo donde de verdad hay tres (la colección vacía) */
+  more?: { label: string; onClick: () => void };
   compact?: boolean;
 }) {
   return (
@@ -46,6 +49,11 @@ export default function EmptyState({
         {secondary && (
           <Button variant="ghost" size="md" href={secondary.href} onClick={secondary.onClick}>
             {secondary.label}
+          </Button>
+        )}
+        {more && (
+          <Button variant="ghost" size="md" onClick={more.onClick}>
+            {more.label}
           </Button>
         )}
       </div>

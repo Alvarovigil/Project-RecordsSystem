@@ -19,7 +19,9 @@ import { useRepository } from "@/hooks/useRepository";
 import { useLibrary } from "@/hooks/useLibrary";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
-import { BarcodeIcon, useCanScan } from "@/components/BarcodeScanner";
+import { useCanScan } from "@/components/BarcodeScanner";
+import EmptyState from "@/components/ui/EmptyState";
+import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
 import { publicUrl } from "@/lib/platform";
 import { coverFor } from "@/lib/cover";
@@ -88,6 +90,7 @@ let bootedThisLaunch = false;
  * stops a phone from loading the desktop chunk on its first render and the
  * phone chunk on its second.
  */
+const ImportSheet = dynamic(() => import("@/components/import/ImportSheet"), { ssr: false });
 const ShareSheet = dynamic(() => import("@/components/ShareSheet"), { ssr: false });
 const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
@@ -237,6 +240,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // one shelf, two sources: yours, or the one you kept
   const vinilos = foreign ? foreign.items : ownVinilos;
   const readOnly = Boolean(foreign);
+  /** lo que hay delante es tu colección, no un rack */
+  const onCollection = !foreign && findCollection(resolvedCollections)?.id === activeCollectionId;
 
   // Hold the loading card until the first covers have actually decoded, so the
   // shelf never appears as a row of empty sleeves. Floors at 420ms (a card that
@@ -471,6 +476,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   }, [askedToScan]);
   const [open, setOpen] = useState<Vinyl | null>(null);
   const [sharing, setSharing] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const { features } = useSocial();
   /**
    * Un disco que se abre recién guardado desde el catálogo.
    *
@@ -1748,58 +1755,39 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         </motion.button>
       )}
 
-      {/* empty state — archive card aesthetic */}
-      {vinilos.length === 0 && (
-        <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-          <div className="pointer-events-auto w-[420px] max-w-[90vw] border border-paper/10 bg-ink/40 backdrop-blur-sm">
-            {/* top stamp row */}
-            <div className="flex items-center justify-between border-b border-paper/10 px-5 py-2 mono text-[12px] uppercase tracking-[0.22em] text-paper/50">
-              <span>Ficha · 000</span>
-              <span>Vacía</span>
-            </div>
-            {/* body */}
-            <div className="px-7 pt-7 pb-6">
-              <div className="mono text-[12px] uppercase tracking-[0.22em] text-paper/50">
-                Estado
-              </div>
-              <div className="mt-1.5 text-[15px] text-paper/90">
-                Tu colección no tiene vinilos
-              </div>
-
-              <div className="mt-5 mono text-[12px] uppercase tracking-[0.22em] text-paper/50">
-                Siguiente paso
-              </div>
-              <div className="mt-1.5 text-[13px] text-paper/55 leading-relaxed">
-                Añade el primer disco desde el buscador. Se descargará su portada
-                y un preview de audio cuando estén disponibles.
-              </div>
-            </div>
-            {/* footer action */}
-            <div className="flex items-stretch border-t border-paper/10">
-              <button
-                onClick={() => openSearch()}
-                className="flex-1 px-5 py-3 text-left text-[14px] text-paper hover:bg-paper/[0.04] transition flex items-center justify-between"
-              >
-                <span>Buscar vinilos</span>
-                <span className="text-paper/50">→</span>
-              </button>
-              {canScan ? (
-                <button
-                  onClick={() => openSearch(true)}
-                  className="flex items-center gap-2 border-l border-paper/10 px-5 py-3 text-[14px] text-paper transition hover:bg-paper/[0.04]"
-                >
-                  <BarcodeIcon size={15} />
-                  <span>Escanear</span>
-                </button>
-              ) : (
-                <div className="px-5 py-3 mono text-micro uppercase tracking-[0.22em] text-content-faint border-l border-paper/10 flex items-center">
-                  Tecla /
-                </div>
-              )}
-            </div>
+      {/* vacío: la misma tarjeta y las mismas salidas que en el teléfono */}
+      {vinilos.length === 0 && lib.ready && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
+          <div className="pointer-events-auto w-[560px] max-w-[90vw]">
+            <EmptyState
+              title={onCollection ? "Tu colección está vacía" : "Este rack está vacío"}
+              body={
+                readOnly
+                  ? "Quien lo hizo todavía no ha añadido ningún disco."
+                  : onCollection
+                    ? "Busca tu primer disco por título o artista."
+                    : "Busca un disco y añádelo a este rack."
+              }
+              action={
+                readOnly
+                  ? { label: "Ver tus racks", onClick: () => setCollectionsOpen(true) }
+                  : { label: "Buscar un disco", onClick: () => openSearch() }
+              }
+              secondary={
+                canScan && !readOnly
+                  ? { label: "Escanear el código", onClick: () => openSearch(true) }
+                  : undefined
+              }
+              more={
+                onCollection && !readOnly && features?.imports
+                  ? { label: "Traer mi colección", onClick: () => setImporting(true) }
+                  : undefined
+              }
+            />
           </div>
         </div>
       )}
+      {importing && <ImportSheet open onClose={() => setImporting(false)} />}
 
       {/* Demo mode says so, once, quietly. Everything works — it just lives in
           this browser, and that is worth knowing before you build a shelf. */}

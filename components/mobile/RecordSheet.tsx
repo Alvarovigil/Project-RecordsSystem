@@ -838,6 +838,13 @@ export default function RecordSheet({
         link={publicUrl(`/disco/${vinyl.id}`)}
         title={`${vinyl.title} — ${vinyl.artist}`}
         filename={`${vinyl.id}.png`}
+        thing={{
+          subject: { releaseId: vinyl.id },
+          title: vinyl.title,
+          subtitle: cleanArtist(vinyl.artist),
+          cover: coverFor(vinyl),
+          record: vinyl,
+        }}
       />
 
       {/**
