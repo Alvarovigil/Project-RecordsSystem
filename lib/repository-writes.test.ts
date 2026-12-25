@@ -180,3 +180,31 @@ for (const [what, table, read] of [
     await assert.rejects(read(createSupabaseRepository(db.client)));
   });
 }
+
+// ---- colecciones grandes ----------------------------------------------------
+
+const big = (n: number) => {
+  const all = Array.from({ length: n }, (_, i) => i + 1);
+  return fakeSupabase(ME, {
+    releases: all.map(release),
+    lists: [{ id: RACK, owner_id: ME, title: "Todo", slug: "todo", item_count: n }],
+    // todos en la misma posición: el orden entre páginas no puede depender solo de ella
+    list_items: all.map((i) => ({ list_id: RACK, release_id: uuid(100 + i), position: 0 })),
+    copies: all.map((i) => ({ user_id: ME, release_id: uuid(100 + i), note: "x" })),
+  });
+};
+
+for (const n of [999, 1000, 2500]) {
+  test(`un rack de ${n} se lee entero y sin repetir`, async () => {
+    const repo = createSupabaseRepository(big(n).client);
+    assert.equal(new Set(await repo.listItems(RACK)).size, n);
+    assert.equal((await repo.itemsOfLists([RACK]))[RACK].length, n);
+  });
+}
+
+test("copiar un rack que no se deja leer no crea uno vacío", async () => {
+  const db = big(3);
+  db.rows("list_items").length = 0;
+  await assert.rejects(createSupabaseRepository(db.client).duplicateList(RACK), /Guarda este rack/);
+  assert.equal(db.rows("lists").length, 1);
+});

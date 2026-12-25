@@ -171,7 +171,7 @@ function toList(
     slug: slugify(c.name),
     description: "",
     kind,
-    visibility: kind === "wishlist" ? "private" : "public",
+    visibility: c.visibility ?? (kind === "wishlist" ? "private" : "public"),
     sortBy: c.sortBy ?? "custom",
     position: index,
     itemCount: ids.length,
@@ -291,8 +291,8 @@ export function createLocalRepository(): LibraryRepository {
       return cols.map((c, i) => toList(c, i, releases, wished));
     },
 
-    async createList({ title }) {
-      const c = newCollection(title);
+    async createList({ title, visibility }) {
+      const c = { ...newCollection(title), ...(visibility ? { visibility } : {}) };
       mutate((cols) => [...cols, c]);
       return toList(c, 99, readReleases(), new Set());
     },
@@ -733,6 +733,10 @@ export function createLocalRepository(): LibraryRepository {
 
     async copyOf(releaseSlug) {
       return readLocalCopies("local")[releaseSlug] ?? null;
+    },
+
+    async copies() {
+      return readLocalCopies("local");
     },
 
     async setCopy(releaseSlug, copy) {

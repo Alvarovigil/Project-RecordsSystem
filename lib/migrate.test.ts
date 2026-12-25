@@ -55,3 +55,35 @@ test("una subida cortada a medias se termina al repetirla, sin racks repetidos",
   assert.equal(custom.length, 2);
   assert.deepEqual(custom.map((l) => [...items[l.id]]), [["d-1", "d-2"], ["d-2"]]);
 });
+
+test("lo que no querías enseñar sube sin enseñarse", async () => {
+  box.clear();
+  const disc = { id: "d-1", title: "D1", artist: "A", palette: ["#000"], tracklist: [] };
+  box.set("vinilos.releases.v1", JSON.stringify([disc]));
+  const { createLocalRepository } = await import("./data/local");
+  const here = createLocalRepository();
+  const secret = await here.createList({ title: "Secreto", visibility: "private" });
+  assert.equal(secret.visibility, "private");
+  const own = (await here.listLists()).find((l) => l.kind === "collection")!;
+  await here.setListVisibility(own.id, "private");
+
+  const log: string[] = [];
+  const target = {
+    upsertRelease: async (v: unknown) => v,
+    listLists: async () => [
+      { id: "col", kind: "collection", title: "Mi Colección", visibility: "public" },
+      { id: "des", kind: "wishlist", title: "Deseos", visibility: "private" },
+    ],
+    createList: async (l: { title: string; visibility?: string }) => {
+      log.push(`crear ${l.title} ${l.visibility}`);
+      return { id: l.title, kind: "custom", ...l };
+    },
+    setListVisibility: async (id: string, v: string) => void log.push(`${id} ${v}`),
+    addToList: async (id: string) => void log.push(`meter en ${id}`),
+    setCopy: async () => {},
+  } as unknown as LibraryRepository;
+  await migrateLocalLibrary(target);
+  assert.ok(log.includes("crear Secreto private"));
+  assert.ok(log.indexOf("col private") >= 0 && log.indexOf("col private") < log.indexOf("meter en col"));
+  assert.ok(!log.some((l) => l.startsWith("des ")));
+});

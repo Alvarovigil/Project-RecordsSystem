@@ -18,6 +18,7 @@ import { useToast } from "@/components/ui/Toast";
 import ImportSheet from "@/components/import/ImportSheet";
 import BlockedSheet from "@/components/safety/BlockedSheet";
 import { useSocial } from "@/hooks/useSocial";
+import { useRepository } from "@/hooks/useRepository";
 import { useImport } from "@/hooks/useImport";
 import { progressText } from "@/lib/import-text";
 import { collectionCsv } from "@/lib/export-csv";
@@ -58,12 +59,21 @@ export default function SettingsPage() {
   const hydrated = useHydrated();
   const libReady = hydrated && lib.ready;
   const count = hydrated ? lib.releases.length : 0;
+  const repo = useRepository();
   /** la colección entera, como hoja de cálculo: la puerta de salida */
-  const exportCollection = () => {
+  const exportCollection = async () => {
+    let copies: Awaited<ReturnType<typeof repo.copies>>;
+    try {
+      copies = await repo.copies();
+    } catch {
+      // sin tus notas parecería entera y no lo estaría
+      toast.show("No se ha podido exportar. Inténtalo otra vez.");
+      return;
+    }
     const holding = (id: string) => lib.lists.filter((l) => lib.idsOf(l.id).includes(id));
     const racksOf = (id: string) => holding(id).filter((l) => l.kind === "custom").map((l) => l.title);
     const wished = (id: string) => holding(id).some((l) => l.kind === "wishlist");
-    const csv = collectionCsv(lib.releases, racksOf, (id) => publicUrl(`/disco/${id}`), wished);
+    const csv = collectionCsv(lib.releases, racksOf, (id) => publicUrl(`/disco/${id}`), wished, copies);
     const day = new Date().toISOString().slice(0, 10);
     saveFile(`rackr-coleccion-${day}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
     toast.show(`${count} ${count === 1 ? "disco exportado" : "discos exportados"}`);

@@ -6,7 +6,7 @@ import type { Vinyl } from "@/lib/types";
 import { loadCollections, DEFAULT_ID, WISHLIST_ID } from "@/lib/collections";
 import { createLocalRepository } from "@/lib/data/local";
 import { readLocalCopies } from "@/lib/copy";
-import type { LibraryRepository } from "@/lib/data/types";
+import type { LibraryRepository, ListVisibility } from "@/lib/data/types";
 
 const DONE_KEY = "vinilos.migrated.v1";
 
@@ -69,14 +69,14 @@ export async function migrateLocalLibrary(
      Crear otro con el mismo nombre no se puede (la dirección es única) y la
      subida no terminaría nunca. */
   const used = new Set<string>();
-  const rackFor = async (name: string) => {
+  const rackFor = async (name: string, visibility: ListVisibility | undefined) => {
     let title = name;
     for (let n = 2; used.has(slugify(title)); n++) title = `${name} ${n}`;
     used.add(slugify(title));
     return (
       targetLists.find(
         (l) => l.kind === "custom" && !l.sharedBy && slugify(l.title) === slugify(title),
-      ) ?? (await target.createList({ title }))
+      ) ?? (await target.createList({ title, ...(visibility ? { visibility } : {}) }))
     );
   };
 
@@ -86,8 +86,12 @@ export async function migrateLocalLibrary(
       ? local.id === WISHLIST_ID
         ? byKind.wishlist
         : byKind.collection
-      : await rackFor(local.name);
+      : await rackFor(local.name, local.visibility);
     if (!destination) continue;
+    // Solo para cerrar, y antes de meter nada: lo que elegiste no enseñar no se
+    // enseña ni un momento, y lo que la cuenta ya tuviera cerrado no se abre.
+    if (isPrimary && destination.visibility === "public" && local.visibility && local.visibility !== "public")
+      await target.setListVisibility(destination.id, local.visibility);
     if (!isPrimary) summary.lists++;
 
     // Locally Mi Colección is derived (the library minus the wishlist), so its

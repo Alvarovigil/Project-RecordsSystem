@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *  - las claves únicas se quejan (23505);
  *  - una escritura que la seguridad no permite NO da error: no toca ninguna
  *    fila, y hay que preguntar cuántas ha tocado;
+ *  - leer devuelve mil filas como mucho, sin avisar de que hay más;
  *  - cualquier consulta puede fallar a medias (`failOn`).
  *
  * No la usa la app: es de las pruebas.
@@ -51,7 +52,8 @@ export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {
     let onConflict: string[] | null = null;
     let ignoreDuplicates = false;
     let one: "no" | "single" | "maybe" = "no";
-    let order: string | null = null;
+    const order: string[] = [];
+    let span: [number, number] = [0, Infinity];
     const filters: ((r: Row) => boolean)[] = [];
     let bad: Err | null = null;
 
@@ -94,7 +96,13 @@ export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {
         tables[table] = draft;
       }
       const count = out.length;
-      if (order) out = [...out].sort((a, b) => (a[order!] > b[order!] ? 1 : -1));
+      if (order.length)
+        out = [...out].sort((a, b) => {
+          const by = order.find((c) => a[c] !== b[c]);
+          return by ? (a[by] > b[by] ? 1 : -1) : 0;
+        });
+      // la de verdad nunca devuelve más de mil filas de una vez, y no lo dice
+      if (op === "select") out = out.slice(span[0], Math.min(span[1] + 1, span[0] + 1000));
       if (op !== "select" && !wantsRows) return { data: null, error: null, count };
       if (columns.includes("releases!inner"))
         out = out.map((r) => ({ ...r, releases: tables.releases?.find((x) => x.id === r.release_id) }));
@@ -124,7 +132,8 @@ export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {
       eq: (c: string, v: unknown) => (typed(c, v), filters.push((r) => r[c] === v), q),
       is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (vs.forEach((v) => typed(c, v)), filters.push((r) => vs.includes(r[c])), q),
-      order: (c: string) => ((order = c), q),
+      order: (c: string) => (order.push(c), q),
+      range: (a: number, b: number) => ((span = [a, b]), q),
       limit: () => q,
       single: () => ((one = "single"), q),
       maybeSingle: () => ((one = "maybe"), q),

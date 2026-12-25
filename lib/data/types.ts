@@ -224,6 +224,11 @@ export type Features = {
   recommendations: boolean;
   /** traer tu colección desde un archivo */
   imports: boolean;
+  /**
+   * Traerla dando tu nombre de usuario en otra web. Sin activar: falta
+   * confirmar que las condiciones de allí lo permiten.
+   */
+  importsByUsername?: boolean;
 };
 
 /** `error` está escrito para enseñarlo tal cual. */
@@ -408,6 +413,8 @@ export interface LibraryRepository {
    * dueño. null si no hay nada apuntado.
    */
   copyOf(releaseSlug: string): Promise<Copy | null>;
+  /** todas tus copias, por disco: para exportar. Falla antes que darlas a medias. */
+  copies(): Promise<Record<string, Copy>>;
   /** Una copia vacía (o null) borra lo apuntado. */
   setCopy(releaseSlug: string, copy: Copy | null): Promise<void>;
 
@@ -477,6 +484,7 @@ export interface LibraryRepository {
   followingOf(profileId: string): Promise<Profile[]>;
 
   // ---- lo que hay en este servidor ----------------------------------------
+  /** falla si no se ha podido preguntar: eso no es un «no» */
   features(): Promise<Features>;
 
   // ---- bloquear y denunciar -----------------------------------------------
@@ -508,11 +516,12 @@ export interface LibraryRepository {
   previewImport(target: ImportTarget, discogsIds: number[]): Promise<ImportPreview>;
   /** una a la vez por cuenta: si ya hay otra a medias, lanza y lo dice */
   startImport(target: ImportTarget, discogsIds: number[]): Promise<ImportStatus>;
-  /** avanza un trozo y dice por dónde va; repetirlo es seguro */
+  /** avanza un trozo y dice por dónde va; repetirlo es seguro. El error lleva `status` (HTTP) */
   stepImport(importId: string): Promise<ImportStatus>;
   /** la última, para retomarla al volver o deshacerla; `null` si no hay */
   lastImport(): Promise<ImportStatus | null>;
   /** se queda lo que ya ha entrado */
   stopImport(importId: string): Promise<ImportStatus>;
+  /** Deseos se queda en privado: volver a enseñarlo lo decide la persona */
   undoImport(importId: string): Promise<ImportUndo>;
 }

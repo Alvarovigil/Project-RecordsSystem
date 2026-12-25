@@ -9,7 +9,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { withoutEchoes } from "@/lib/activity";
-import { cleanCopy, isEmptyCopy, readLocalCopies, writeLocalCopy } from "@/lib/copy";
+import { cleanCopy, isEmptyCopy, readLocalCopies, writeLocalCopy, type Copy } from "@/lib/copy";
 import { CatalogueBusyError } from "@/lib/catalogue-busy";
 import { toReleaseRow } from "@/lib/catalogue-store";
 import type { Vinyl } from "@/lib/types";
@@ -205,21 +205,20 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
   /**
    * ¿Está esta tabla en este servidor? Cada cosa nueva llega con su migración,
-   * y hasta entonces no se enseña. Un corte de red no es una respuesta: no se
-   * apunta, y se vuelve a preguntar la próxima vez.
+   * y hasta entonces no se enseña. Un corte de red no es una respuesta: lanza,
+   * no se apunta, y se vuelve a preguntar la próxima vez.
    */
   const known = new Map<string, Promise<boolean>>();
   const hasTable = (table: string, column: string) => {
     const asked = known.get(table);
     if (asked) return asked;
-    const answer = Promise.resolve(sb.from(table).select(column).limit(1)).then(
-      ({ error }) => {
-        if (error && !["PGRST205", "42P01"].includes(error.code)) known.delete(table);
-        return !error;
-      },
-      () => (known.delete(table), false),
-    );
+    const answer = (async () => {
+      const { error } = await sb.from(table).select(column).limit(1);
+      if (error && !["PGRST205", "42P01"].includes(error.code)) throw new Error(error.message);
+      return !error;
+    })();
     known.set(table, answer);
+    answer.catch(() => known.delete(table));
     return answer;
   };
   const NOT_YET = "Esto todavía no está disponible.";
@@ -229,6 +228,24 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     const { data, error } = await sb.rpc(name, args);
     if (error) throw new Error(missingFunction(error) ? NOT_YET : (SAYS[error.code] ?? TRY_AGAIN));
     return data as T;
+  };
+
+  /**
+   * Todas las filas, de mil en mil: Supabase corta ahí sin avisar, y una
+   * colección grande parecería más pequeña. `page` tiene que pedir un orden sin
+   * empates, o entre una página y otra se perderían filas.
+   */
+  const allRows = async (
+    page: (from: number, to: number) => PromiseLike<{ data: unknown; error: any }>,
+  ): Promise<{ data: unknown[]; error: any }> => {
+    const data: unknown[] = [];
+    for (;;) {
+      const r = await page(data.length, data.length + 999);
+      if (r.error) return { data: [], error: r.error };
+      const rows = (r.data ?? []) as unknown[];
+      data.push(...rows);
+      if (rows.length < 1000) return { data, error: null };
+    }
   };
 
   /** una respuesta de Supabase con error es un fallo, no un silencio */
@@ -320,10 +337,14 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await userOrNull();
       if (!userId) return [];
       // everything in any of my lists — the library is the union of them
-      const { data, error } = await sb
-        .from("releases")
-        .select("*, list_items!inner(list_id, lists!inner(owner_id))")
-        .eq("list_items.lists.owner_id", userId);
+      const { data, error } = await allRows((from, to) =>
+        sb
+          .from("releases")
+          .select("*, list_items!inner(list_id, lists!inner(owner_id))")
+          .eq("list_items.lists.owner_id", userId)
+          .order("id")
+          .range(from, to),
+      );
       // no poder leer tu estantería no es tenerla vacía
       check({ error });
       const seen = new Set<string>();
@@ -498,11 +519,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async listItems(listId) {
-      const { data } = await sb
-        .from("list_items")
-        .select("position, releases!inner(slug)")
-        .eq("list_id", listId)
-        .order("position");
+      const { data } = await allRows((from, to) =>
+        sb
+          .from("list_items")
+          .select("position, releases!inner(slug)")
+          .eq("list_id", listId)
+          .order("position")
+          .order("release_id")
+          .range(from, to),
+      );
       return ((data ?? []) as unknown as { releases: { slug: string } }[]).map(
         (r) => r.releases.slug,
       );
@@ -510,11 +535,16 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async itemsOfLists(listIds) {
       if (listIds.length === 0) return {};
-      const { data, error } = await sb
-        .from("list_items")
-        .select("list_id, position, releases!inner(slug)")
-        .in("list_id", listIds)
-        .order("position");
+      const { data, error } = await allRows((from, to) =>
+        sb
+          .from("list_items")
+          .select("list_id, position, releases!inner(slug)")
+          .in("list_id", listIds)
+          .order("position")
+          .order("release_id")
+          .order("list_id")
+          .range(from, to),
+      );
       check({ error });
       const out: Record<string, string[]> = {};
       for (const id of listIds) out[id] = [];
@@ -552,11 +582,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async reorderList(listId, fromIndex, toIndex) {
-      const { data, error } = await sb
-        .from("list_items")
-        .select("release_id, position")
-        .eq("list_id", listId)
-        .order("position");
+      const { data, error } = await allRows((from, to) =>
+        sb
+          .from("list_items")
+          .select("release_id, position")
+          .eq("list_id", listId)
+          .order("position")
+          .order("release_id")
+          .range(from, to),
+      );
       check({ error });
       const before = (data ?? []) as { release_id: string; position: number }[];
       const rows = [...before];
@@ -670,16 +704,20 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       if (error && !missingFunction(error)) throw new Error(error.message);
       if (!error) {
         if (!data) return null;
-        const items = await sb
-          .rpc("rack_items_by_link", { handle: username, rack_slug: slug })
-          .select("position, releases!inner(*)")
-          .order("position");
+        const items = await allRows((from, to) =>
+          sb
+            .rpc("rack_items_by_link", { handle: username, rack_slug: slug })
+            .select("position, releases!inner(*)")
+            .order("position")
+            .order("release_id")
+            .range(from, to),
+        );
         check(items);
         const list = withOwner(data);
         const chosen = await api._coversChosenBy(list.ownerId);
         return {
           list,
-          releases: ((items.data ?? []) as any[]).map((r) => {
+          releases: (items.data as any[]).map((r) => {
             const v = toVinyl(r.releases);
             return chosen[r.releases.id] ? { ...v, cover: chosen[r.releases.id] } : v;
           }),
@@ -758,11 +796,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async releasesOfList(listId) {
-      const { data } = await sb
-        .from("list_items")
-        .select("position, releases!inner(*), lists!inner(owner_id)")
-        .eq("list_id", listId)
-        .order("position");
+      const { data } = await allRows((from, to) =>
+        sb
+          .from("list_items")
+          .select("position, releases!inner(*), lists!inner(owner_id)")
+          .eq("list_id", listId)
+          .order("position")
+          .order("release_id")
+          .range(from, to),
+      );
       const rows = (data ?? []) as unknown as {
         releases: ReleaseRow;
         lists: { owner_id: string };
@@ -1133,6 +1175,24 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       return data ? cleanCopy({ ...data, paid: data.paid === null ? null : Number(data.paid) }) : null;
     },
 
+    async copies() {
+      const userId = await requireUser();
+      const { data, error } = await allRows((from, to) =>
+        sb
+          .from("copies")
+          .select("note, media, sleeve, paid, releases(slug)")
+          .eq("user_id", userId)
+          .order("release_id")
+          .range(from, to),
+      );
+      if (error && !missingTable(error)) throw new Error(error.message);
+      const out: Record<string, Copy> = {};
+      for (const { releases, ...copy } of data as any[])
+        if (releases?.slug) out[releases.slug] = cleanCopy(copy);
+      // lo que aún espera en este navegador es más nuevo que lo guardado
+      return { ...out, ...readLocalCopies(userId) };
+    },
+
     async setCopy(releaseSlug, copy) {
       const userId = await requireUser();
       const releaseId = await releaseIdForWrite(releaseSlug);
@@ -1213,12 +1273,23 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await requireUser();
       const { data: source } = await sb
         .from("lists")
-        .select("title, description")
+        .select("title, description, item_count")
         .eq("id", listId)
         .maybeSingle();
-      // uno «con enlace» solo se lee entero si lo tienes guardado: mejor
-      // decirlo que dejar una copia vacía
-      if (!source) throw new Error("Guarda este rack antes de copiarlo.");
+      const { data: items, error: unread } = await allRows((from, to) =>
+        sb
+          .from("list_items")
+          .select("release_id, position")
+          .eq("list_id", listId)
+          .order("position")
+          .order("release_id")
+          .range(from, to),
+      );
+      check({ error: unread });
+      // uno «con enlace» solo se lee entero si lo tienes guardado, y uno al que
+      // te invitan, cuando aceptas: mejor decirlo que dejar una copia vacía
+      if (!source || (source.item_count > 0 && items.length === 0))
+        throw new Error("Guarda este rack antes de copiarlo.");
       const name = title ?? `${source.title} (copia)`;
       const { data: created, error } = await sb
         .from("lists")
@@ -1232,20 +1303,20 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .select("*")
         .single();
       if (error) throw new Error(error.message);
-      const { data: items } = await sb
-        .from("list_items")
-        .select("release_id, position")
-        .eq("list_id", listId)
-        .order("position");
-      if (items?.length) {
-        await sb.from("list_items").insert(
-          items.map((i) => ({
+      if (items.length) {
+        const { error: uncopied } = await sb.from("list_items").insert(
+          (items as { release_id: string; position: number }[]).map((i) => ({
             list_id: created.id,
             release_id: i.release_id,
             position: i.position,
             added_by: userId,
           })),
         );
+        if (uncopied) {
+          // un rack vacío con el nombre del otro no es una copia
+          await sb.from("lists").delete().eq("id", created.id);
+          throw new Error(uncopied.message);
+        }
       }
       return toList(created);
     },
@@ -1333,7 +1404,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     // ---- notifications ----------------------------------------------------
     async notifications(): Promise<Notification[]> {
       const userId = await requireUser();
-      const recommends = await hasTable("recommendations", "id");
+      // si no se sabe, los avisos de siempre salen igual
+      const recommends = await hasTable("recommendations", "id").catch(() => false);
       const { data } = await sb
         .from("notifications")
         .select(
@@ -1418,7 +1490,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         hasTable("recommendations", "id"),
         hasTable("imports", "id"),
       ]);
-      return { safety, recommendations, imports };
+      return { safety, recommendations, imports, importsByUsername: false };
     },
 
     // ---- bloquear y denunciar ---------------------------------------------
@@ -1464,7 +1536,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async recommend(profileId, subject, note = "") {
       const text = note.trim();
-      if (text.length > RECOMMENDATION_NOTE_MAX)
+      // letras y no unidades: un emoji cuenta como en la base de datos
+      if ([...text].length > RECOMMENDATION_NOTE_MAX)
         return { ok: false, error: `La nota no puede pasar de ${RECOMMENDATION_NOTE_MAX} caracteres.` };
       return outcome(
         await call<string>("recommend", { recipient: profileId, ...subjectArgs(subject), note: text }),
@@ -1550,7 +1623,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         body: JSON.stringify({ importId }),
       });
       const body = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(body?.message ?? TRY_AGAIN);
+      // con el código: quien repite los pasos sabe si vale la pena insistir
+      if (!res.ok)
+        throw Object.assign(new Error(body?.message ?? TRY_AGAIN), { status: res.status });
       return body as ImportStatus;
     },
 
@@ -1568,10 +1643,10 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 const TRY_AGAIN = "No se ha podido hacer. Inténtalo otra vez.";
 /** los códigos propios de la base de datos (0027–0029), en palabras */
 const SAYS: Record<string, string> = {
-  RK001: "Con esta persona no se puede.",
   RK010: "Ya tienes una importación a medias. Termínala o párala antes de empezar otra.",
   RK011: "Este archivo no se puede traer: no tiene discos, o tiene demasiados.",
   RK012: "Esa importación ya no está.",
+  RK013: "Por hoy ya has empezado muchas importaciones. Mañana puedes seguir.",
 };
 
 /** «ok» (o algo que da lo mismo) es que sí; lo demás, su frase */
