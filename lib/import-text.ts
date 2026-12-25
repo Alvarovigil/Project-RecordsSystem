@@ -40,7 +40,16 @@ export function doneText(s: ImportStatus): string {
   if (s.already > 0) parts.push(`${num(s.already)} ya ${s.already === 1 ? "estaba" : "estaban"}`);
   if (s.notVinyl > 0) parts.push(`${num(s.notVinyl)} no ${s.notVinyl === 1 ? "era" : "eran"} vinilo`);
   if (s.failed > 0) parts.push(`${num(s.failed)} no se ${s.failed === 1 ? "ha" : "han"} encontrado`);
-  return `${parts.join(", ")}.`;
+  const left = s.pending === 0 ? "" : s.pending === 1 ? " Queda 1 sin traer." : ` Quedan ${num(s.pending)} sin traer.`;
+  return `${parts.join(", ")}.${left}`;
+}
+
+/** antes de parar: lo que se queda fuera y cómo se trae después */
+export function stopText(s: ImportStatus): string {
+  const stay = "Los que ya han entrado se quedan.";
+  if (s.pending === 0) return stay;
+  const one = s.pending === 1;
+  return `${one ? "Falta" : "Faltan"} ${discos(s.pending)} por traer. ${stay} Para ${one ? "traerlo" : "traer el resto"} tendrás que elegir el archivo otra vez.`;
 }
 
 /** `hiddenWishes`: eran deseos y su rack es privado; deshacer no lo vuelve a enseñar */

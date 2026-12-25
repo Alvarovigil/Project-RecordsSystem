@@ -10,7 +10,7 @@ import { leaveLayers } from "@/hooks/useBackToClose";
 import { useImport } from "@/hooks/useImport";
 import { readCollectionFile, type CollectionFile } from "@/lib/import-csv";
 import { runImport, stopImport, undoImport } from "@/lib/import-runner";
-import { doneText, incoming, previewRows, startLabel, timeText, undoneText } from "@/lib/import-text";
+import { doneText, incoming, previewRows, startLabel, stopText, timeText, undoneText } from "@/lib/import-text";
 import type { ImportPreview, ImportStatus, ImportTarget } from "@/lib/data/types";
 
 type Read = Extract<CollectionFile, { ok: true }>;
@@ -310,7 +310,7 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
         open={asking === "stop"}
         onClose={() => setAsking(null)}
         title="¿Parar aquí?"
-        body="Los discos que ya han entrado se quedan. Para traer el resto tendrás que elegir el archivo otra vez."
+        body={status ? stopText(status) : undefined}
         confirmLabel="Parar"
         onConfirm={() =>
           status &&
