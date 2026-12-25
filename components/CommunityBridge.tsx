@@ -80,6 +80,18 @@ export default function CommunityBridge({ vinyl, allVinilos, onOpenOwn, onSave }
 
   useEffect(() => {
     if (!open) return;
+    // cuenta como hoja: mientras está, las teclas de la estantería callan
+    const body = document.body;
+    body.dataset.sheetOpen = String((Number(body.dataset.sheetOpen) || 0) + 1);
+    return () => {
+      const left = (Number(body.dataset.sheetOpen) || 1) - 1;
+      if (left > 0) body.dataset.sheetOpen = String(left);
+      else delete body.dataset.sheetOpen;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopPropagation();

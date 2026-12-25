@@ -110,5 +110,9 @@ const COUNTRIES: Record<string, string> = {
 export function countryLabel(country: string | null | undefined): string | null {
   const c = country?.trim();
   if (!c) return null;
-  return COUNTRIES[c] ?? c;
+  if (COUNTRIES[c]) return COUNTRIES[c];
+  // «UK, Europe & US»: varias tiradas en una, cada una por su nombre
+  const parts = c.split(/\s*(?:,|&)\s*/).filter(Boolean);
+  if (parts.length < 2 || !parts.every((p) => COUNTRIES[p])) return c;
+  return parts.map((p) => COUNTRIES[p]).join(", ").replace(/, ([^,]+)$/, " y $1");
 }

@@ -367,7 +367,7 @@ export default function CollectionsOverlay({
                       onClick={() => setEditId(active.id)}
                       className="hit-y flex-1 rounded-control bg-paper/5 px-3 py-1.5 text-[12px] text-paper transition hover:bg-paper/10"
                     >
-                      Editar lista →
+                      Editar rack →
                     </button>
                     {!isPrimaryIn(collections, active.id) && (
                       <button
@@ -396,7 +396,7 @@ export default function CollectionsOverlay({
                   are one click away. No "current vs others" split to parse. */}
               <div className="mt-7 px-6 pb-3 border-b border-paper/[0.04] flex items-baseline justify-between">
                 <span className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
-                  Todas las listas · {collections.length}
+                  Todos los racks · {collections.length}
                 </span>
                 {collections.length > 6 && (
                   <input

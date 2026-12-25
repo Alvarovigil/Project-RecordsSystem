@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { coverFor } from "@/lib/cover";
 import CollectionDoors, { useGenreFilter } from "@/components/mobile/CollectionDoors";
@@ -13,6 +13,10 @@ type Props = {
   isPlaying?: boolean;
   onSelect: (v: Vinyl) => void;
   onPlay: (v: Vinyl) => void;
+  /** el filtro, fuera: abrir un disco desmonta la cuadrícula y al volver sigue puesto */
+  genreRef: React.RefObject<string | null>;
+  /** traer este disco a la vista; si el filtro lo esconde, el filtro se quita */
+  reveal?: { id: string; back?: boolean } | null;
 };
 
 /** Cover that fades in on decode — no flash of empty tile. */
@@ -64,14 +68,48 @@ export default function VinylGrid({
   isPlaying = false,
   onSelect,
   onPlay,
+  genreRef,
+  reveal,
 }: Props) {
   const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
+  const pickGenre = (g: string | null) => {
+    genreRef.current = g;
+    setGenre(g);
+  };
+
+  useEffect(() => {
+    if (genreRef.current) setGenre(genreRef.current);
+  }, [genreRef, setGenre]);
+
+  /* si se ha quitado de la colección no hay a dónde volver, y el filtro se queda */
+  const has = useRef<(id: string) => boolean>(() => true);
+  useEffect(() => {
+    has.current = (id) => vinilos.some((v) => v.id === id);
+  });
+  useEffect(() => {
+    if (!reveal || !has.current(reveal.id)) return;
+    const { back } = reveal;
+    const t = setTimeout(() => {
+      const tile = () => document.getElementById(`grid-${reveal.id}`);
+      const show = () => {
+        tile()?.scrollIntoView({ behavior: back ? "auto" : "smooth", block: "center" });
+        // al volver, el teclado sigue en el disco del que se viene
+        if (back) tile()?.querySelector("button")?.focus({ preventScroll: true });
+      };
+      if (tile()) return show();
+      genreRef.current = null;
+      setGenre(null);
+      requestAnimationFrame(show);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [reveal, genreRef, setGenre]);
+
   return (
     /* sin z propio: la hoja de «Artistas» sale de aquí dentro y tiene que
        quedar por encima de la barra y del reproductor */
     <div className="absolute inset-0 overflow-y-auto">
       <div className="px-gutter pb-40 pt-24">
-      <CollectionDoors vinilos={vinilos} genre={genre} onGenre={setGenre} doors={doors} />
+      <CollectionDoors vinilos={vinilos} genre={genre} onGenre={pickGenre} doors={doors} />
       <div className="grid grid-cols-4 gap-x-6 gap-y-10 pt-3 lg:grid-cols-5 2xl:grid-cols-6 min-[1800px]:grid-cols-7">
         {shown.map((v) => {
           const sounding = playingId === v.id;

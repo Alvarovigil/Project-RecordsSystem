@@ -21,6 +21,7 @@ import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
 import { BarcodeIcon, useCanScan } from "@/components/BarcodeScanner";
 import type { Vinyl } from "@/lib/types";
+import { publicUrl } from "@/lib/platform";
 import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import {
@@ -87,6 +88,7 @@ let bootedThisLaunch = false;
  * stops a phone from loading the desktop chunk on its first render and the
  * phone chunk on its second.
  */
+const ShareSheet = dynamic(() => import("@/components/ShareSheet"), { ssr: false });
 const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
@@ -468,6 +470,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     });
   }, [askedToScan]);
   const [open, setOpen] = useState<Vinyl | null>(null);
+  const [sharing, setSharing] = useState(false);
   /**
    * Un disco que se abre recién guardado desde el catálogo.
    *
@@ -749,17 +752,39 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     [vinilos],
   );
 
+  /* un disco abierto desde la cuadrícula se cierra en la cuadrícula, donde
+     estaba y con el filtro que tenía */
+  const fromGridRef = useRef(false);
+  const gridGenreRef = useRef<string | null>(null);
+  const [reveal, setReveal] = useState<{ id: string; back?: boolean } | null>(null);
+
   const handleClose = useCallback(() => {
     // closing the detail view doesn't stop the music — only Play does
+    if (open && fromGridRef.current) {
+      setReveal({ id: open.id, back: true });
+      setView("grid");
+    }
+    fromGridRef.current = false;
     setOpen(null);
     shelfRef.current?.close();
-  }, []);
+  }, [open]);
+
+  /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
+     un instante en centrarlo, y mientras se leía el título de otro */
+  const captioned = open ?? active;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // con una hoja encima, todas las teclas son de la hoja
+      if (e.defaultPrevented || document.body.dataset.sheetOpen) return;
+      // el panel de racks no es una hoja, pero manda igual mientras está
+      if (collectionsOpen) {
+        if (e.key === "Escape") setCollectionsOpen(false);
+        return;
+      }
       // Escape closes the topmost thing, not everything: with the sheet out
       // it takes back the half of the window, and the record stays open.
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !searchOpen) {
         if (specsOpen) setSpecsOpen(false);
         else handleClose();
       }
@@ -771,14 +796,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         }
       }
       // arrows navigate prev/next while a vinyl is opened
-      if (open && !searchOpen) {
+      const typing = /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName ?? "");
+      if (open && !searchOpen && !typing) {
         if (e.key === "ArrowRight") goNext();
         else if (e.key === "ArrowLeft") goPrev();
       }
       // space toggles play/pause for the active preview
       if (e.code === "Space" && !searchOpen) {
-        const tag = (e.target as HTMLElement)?.tagName;
-        if (tag !== "INPUT" && tag !== "TEXTAREA") {
+        const el = e.target as HTMLElement;
+        const tag = el?.tagName;
+        // al que va con el tabulador, el espacio le pulsa el botón en el que está
+        const onControl = (tag === "BUTTON" || tag === "A") && el.matches(":focus-visible");
+        if (tag !== "INPUT" && tag !== "TEXTAREA" && !onControl) {
           e.preventDefault();
           togglePlay();
         }
@@ -787,7 +816,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleClose, searchOpen, open, specsOpen]);
+  }, [handleClose, searchOpen, collectionsOpen, open, specsOpen]);
 
   // Paused and you keep browsing? Then the paused record stops being "yours":
   // the transport re-syncs with the shelf, so Play always means the one in
@@ -1084,6 +1113,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           activeId={active?.id}
           playingId={nowPlaying?.id}
           isPlaying={playing}
+          genreRef={gridGenreRef}
+          reveal={reveal}
           onPlay={(v: Vinyl) => {
             if (nowPlaying?.id === v.id) togglePlay();
             else playPreview(v);
@@ -1091,6 +1122,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onSelect={(v) => {
             // jump back to the 3D shelf with that record centred + opened
             pendingOpenRef.current = v.id;
+            fromGridRef.current = true;
             setActive(v);
             setView("shelf");
           }}
@@ -1102,7 +1134,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <div
           onClick={handleClose}
           className="absolute inset-0 z-10"
-          aria-label="close detail"
+          aria-hidden
         />
       )}
 
@@ -1188,7 +1220,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                * perfectly normal and did nothing, which is the worst way for a
                * control to fail.
                */
-              className="absolute left-1/2 top-[78%] z-30 flex flex-col items-center gap-3"
+              /* justo debajo de la funda, mida lo que mida: al 78 % de la
+                 ventana caía encima de ella en las pantallas altas */
+              style={{ top: "calc(50% + var(--cover-half, 21vw) + var(--sleeve-gap, 16px))" }}
+              className="absolute left-1/2 z-30 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2.5"
             >
               {/* In a capsule, so it reads as a control rather than as one
                   more caption under the sleeve — the record already has three
@@ -1205,7 +1240,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                      is a wireframe, legible on a dark cover and gone on a
                      bright one. The app's rule for anything floating over a
                      cover applies here like everywhere else. */
-                  className={`pressable flex h-9 items-center whitespace-nowrap rounded-full px-5 text-[12px] uppercase tracking-[0.22em] backdrop-blur-xl transition ${
+                  className={`pressable flex h-10 items-center whitespace-nowrap rounded-full px-5 text-[12px] uppercase tracking-[0.22em] backdrop-blur-xl transition ${
                     specsOpen
                       ? "bg-paper text-ink"
                       : "bg-paper/[0.14] text-paper/90 hover:bg-paper/25"
@@ -1214,6 +1249,21 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                   {specsOpen ? "Cerrar la ficha" : "Ficha técnica"}
                 </button>
               )}
+              <button
+                onClick={() => setSharing(true)}
+                aria-label="Compartir"
+                className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-paper/[0.12] text-paper/80 backdrop-blur-xl transition hover:bg-paper/25 hover:text-paper"
+              >
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path
+                    d="M8 10V2.4 M5 5.2 L8 2.2 L11 5.2 M3.4 8.6v3.8a1.2 1.2 0 0 0 1.2 1.2h6.8a1.2 1.2 0 0 0 1.2-1.2V8.6"
+                    stroke="currentColor"
+                    strokeWidth="1.3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </button>
               <button
                 onClick={handleClose}
                 aria-label="Cerrar el disco"
@@ -1341,6 +1391,24 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         )}
       </AnimatePresence>
 
+      {open && (
+        <ShareSheet
+          key={open.id}
+          open={sharing}
+          onClose={() => setSharing(false)}
+          image={`/api/share/record?slug=${encodeURIComponent(open.id)}`}
+          link={publicUrl(`/disco/${open.id}`)}
+          title={`${open.title} — ${open.artist}`}
+          filename={`${open.id}.png`}
+          thing={{
+            subject: { releaseId: open.id },
+            title: open.title,
+            subtitle: cleanArtist(open.artist),
+            cover: coverFor(open),
+          }}
+        />
+      )}
+
       {editionsFor && (
         <EditionsSheet
           open
@@ -1348,6 +1416,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           vinyl={editionsFor}
           onChoose={(next) => handleSwapEdition(editionsFor, next)}
         />
+      )}
+
+      {/* la barra es transparente para flotar sobre la estantería; en la
+          cuadrícula las portadas pasan por debajo y no se leía */}
+      {view === "grid" && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-24 bg-gradient-to-b from-ink via-ink/85 to-transparent" />
       )}
 
       {/* the shared bar, with the shelf's own controls in the same row */}
@@ -1367,6 +1441,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 onClick={() => {
                   // leaving the rack leaves the record: the grid is a way of
                   // looking at the whole list, not a backdrop for one sleeve
+                  fromGridRef.current = false;
+                  setReveal(null);
                   if (v !== view) handleClose();
                   setView(v);
                 }}
@@ -1409,39 +1485,53 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
       {/* active title — moves up + shrinks when a vinyl is opened so it never
           overlaps the centred cover */}
-      {active && view === "shelf" && (
+      {captioned && view === "shelf" && (
         <div
           /* The caption belongs to the sleeve, so it makes the same journey:
              without this the title stayed centred on the window while the
              record it names sat a quarter of the screen to the left. */
-          style={{ transform: shifted ? `translateX(-${SPECS_VW / 2}vw)` : undefined }}
+          /* Con el disco abierto se apoya en el borde de arriba de la funda, que
+             es lo que nunca se mueve de sitio respecto a él: a una altura fija
+             de la ventana, la línea de quién más lo tiene quedaba debajo. */
+          style={{
+            top: open ? "calc(50% - var(--cover-half, 21vw) - 12px)" : "18%",
+            transform: `translate(${shifted ? `-${SPECS_VW / 2}vw` : "0"}, ${open ? "-100%" : "0"})`,
+          }}
           className={`pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center text-center transition-all ease-out ${
             open
-              ? "top-[10%] duration-500"
-              : "top-[18%] duration-[1100ms] delay-[1100ms]"
+              ? "duration-500"
+              : "duration-[1100ms] delay-[1100ms]"
           }`}
         >
-          <div className="px-6">
-            <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">
-              {genreLabel(active.genre)} · {active.year}
+          {/* abierto, el título va en una línea: en dos subiría hasta la barra */}
+          <div className="px-6" style={open ? { maxWidth: shifted ? `${100 - SPECS_VW}vw` : "60vw" } : undefined}>
+            {/* en una ventana baja no cabe entre la barra y la funda, y ya está al lado */}
+            <div
+              className={`text-[12px] uppercase tracking-[0.22em] text-paper/50 ${open ? "[@media(max-height:800px)]:hidden" : ""}`}
+            >
+              {genreLabel(captioned.genre)} · {captioned.year}
             </div>
             <h1
-              className={`mt-2 font-medium leading-none text-paper transition-all ease-out ${
+              className={`mt-2 font-medium text-paper transition-all ease-out ${
                 open
-                  ? "text-2xl md:text-3xl duration-500"
-                  : "text-4xl md:text-5xl duration-[1100ms] delay-[1100ms]"
+                  ? "truncate text-2xl leading-tight duration-500 md:text-3xl md:leading-tight"
+                  : "text-4xl leading-none duration-[1100ms] md:text-5xl md:leading-none delay-[1100ms]"
               }`}
             >
-              {active.title}
+              {captioned.title}
             </h1>
             {!open && (
-              <div className="mt-2 text-[13px] text-paper/60">{active.artist}</div>
+              <div className="mt-2 text-[13px] text-paper/60">{captioned.artist}</div>
             )}
           </div>
 
           {/* who else has this — a subtitle, under the name of the record it
               is a fact about */}
-          {open && fullyOpen && (
+          {/* el sitio se guarda desde el principio: la respuesta llega después,
+              y el título no puede dar un salto para dejarle hueco */}
+          {open && (
+            <div className="h-9">
+            {fullyOpen && (
             <CommunityBridge
               vinyl={open}
               allVinilos={allVinilos}
@@ -1454,16 +1544,24 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               }}
               onSave={(v) => handleSaveToList(v, activeCollectionId)}
             />
+            )}
+            </div>
           )}
         </div>
       )}
 
       {/* subtle bottom gradient to improve readability of the bottom UI */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-48 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
+      {/* con un disco abierto, más bajo: si no, apaga los botones de la funda */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/60 to-transparent ${open ? "h-20" : "h-48"}`}
+      />
 
       {/* bottom-left: the whole block opens the lists panel. The old circular
           switcher cycled lists blindly and was too faint to read as a control. */}
-      <div className="absolute bottom-0 left-0 z-20 px-8 py-6">
+      <div
+        inert={shifted}
+        className={`absolute bottom-0 left-0 z-20 px-8 py-6 transition-opacity duration-300 ${shifted ? "opacity-0" : ""}`}
+      >
         <button
           onClick={() => setCollectionsOpen(true)}
           aria-label="Abrir racks"
@@ -1517,7 +1615,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           the satellite plays the record you're looking at.
           Everything here animates with CSS transforms on purpose: the 3D shelf
           owns the main thread, and JS-driven tweens stuttered against it. */}
-      <div className="pointer-events-none absolute bottom-0 left-1/2 z-20 -translate-x-1/2 py-7">
+      {/* con la ficha técnica fuera se va con el disco a la mitad libre: en el
+          centro, el panel le cortaba el botón por la mitad */}
+      <div
+        style={{ left: shifted ? `${(100 - SPECS_VW) / 2}%` : "50%" }}
+        className="pointer-events-none absolute bottom-0 z-20 -translate-x-1/2 py-7 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+      >
         <div
           className={`pointer-events-auto relative flex items-center gap-10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             showSounding ? "-translate-x-[29px]" : "translate-x-0"
@@ -1526,7 +1629,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           <button
             onClick={goPrev}
             className="hit -m-3 p-3 text-paper/70 hover:text-paper transition"
-            aria-label="Previous"
+            aria-label="Anterior"
           >
             <Skip dir="prev" />
           </button>
@@ -1537,7 +1640,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             disabled={!nowPlaying && !transportTarget?.previewUrl}
             title={playing ? "Pausar" : "Reproducir"}
             className="flex h-12 w-12 items-center justify-center rounded-full border border-paper/30 text-paper hover:border-paper/80 transition disabled:opacity-30 disabled:cursor-not-allowed"
-            aria-label={playing ? "Pause" : "Play"}
+            aria-label={playing ? "Pausar" : "Reproducir"}
           >
             {playing ? (
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
@@ -1605,7 +1708,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             className={`hit -m-3 p-3 text-paper/70 hover:text-paper transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               showSounding ? "translate-x-[36px]" : "translate-x-0"
             }`}
-            aria-label="Next"
+            aria-label="Siguiente"
           >
             <Skip dir="next" />
           </button>
@@ -1622,9 +1725,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           transition={{ duration: 0.35, ease: "easeOut" }}
           onClick={() => {
             if (view === "grid") {
-              document
-                .getElementById(`grid-${nowPlaying.id}`)
-                ?.scrollIntoView({ behavior: "smooth", block: "center" });
+              setReveal({ id: nowPlaying.id });
               return;
             }
             const idx = vinilos.findIndex((v) => v.id === nowPlaying.id);
