@@ -1,22 +1,25 @@
 "use client";
 
 import type { ListVisibility } from "@/lib/data/types";
-import { genreLabel } from "@/lib/doors";
+import { countryLabel, genreLabel } from "@/lib/doors";
+import { addsSomething, alreadyIn, asksFirst, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron } from "@/components/community/RackRow";
 import PersonRow from "@/components/community/PersonRow";
 import { useRackCovers } from "@/hooks/useRackCovers";
 import { rackOfList } from "@/lib/rack";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import type { Collection } from "@/lib/collections";
 import { DestinationBar, RowSave } from "./SaveToList";
 import BarcodeScanner, { BarcodeIcon, useCanScan } from "./BarcodeScanner";
 import CatalogueSheet from "./CatalogueSheet";
 import CatalogueNotice from "./ui/CatalogueNotice";
+import OwnedSheet from "./OwnedSheet";
+import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSearch, type DiscogsResult as SearchResult } from "@/hooks/useCatalogueSearch";
-import { useEntryGate } from "@/hooks/useSession";
+import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 
 import RetryImg from "@/components/ui/RetryImg";
 type Props = {
@@ -84,6 +87,7 @@ export default function SearchOverlay({
     peopleFailed,
     retryPeople,
     retry: retryCatalogue,
+    lastError,
     loading,
     adding,
     savedIn,
@@ -120,8 +124,51 @@ export default function SearchOverlay({
   // is the common case, and a closing overlay would punish it.
   // sin cuenta, cualquier «añadir» de aquí lleva a entrar (ver useEntryGate)
   const gate = useEntryGate();
-  const add = (r: SearchResult, listId: string) =>
-    gate({ buscar: q }) ? Promise.resolve(null) : addFromCatalogue(r, listId, onSaveToList);
+  const toast = useToast();
+  // sin cuenta, la estantería es de ejemplo: no hay nada «tuyo» que avisar
+  const visitor = useIsVisitor();
+  const owned = useMemo(
+    () => indexOwned(open && !visitor ? collections : [], allVinilos),
+    [open, visitor, collections, allVinilos],
+  );
+  const listOf = (id?: string) => collections.find((c) => c.id === id);
+  /** la fila que se parece a algo tuyo, en espera de que decidas */
+  const [asking, setAsking] = useState<{ item: SearchResult; listId: string } | null>(null);
+  const askingMatch = asking && seenFrom(findOwned(asking.item, owned), listOf(asking.listId));
+
+  const save = async (r: SearchResult, listId: string): Promise<Vinyl | null> => {
+    const saving: { done?: Promise<boolean> | void; held?: Collection | null } = {};
+    const v = await addFromCatalogue(r, listId, (vin, l) => {
+      // de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya
+      saving.held = alreadyIn(vin.id, l, collections);
+      if (!saving.held) saving.done = onSaveToList(vin, l);
+    });
+    if (!v) {
+      toast.show(lastError.current ?? "No se pudo añadir ese disco.", { tone: "error" });
+      return null;
+    }
+    if (saving.held) {
+      forgetSave(`d${r.id}`);
+      toast.show(`Ya está en ${saving.held.name}`);
+      return null;
+    }
+    // si no se guardó, el aviso con «Reintentar» ya está en pantalla
+    if ((await saving.done) === false) {
+      forgetSave(`d${r.id}`);
+      return null;
+    }
+    return v;
+  };
+
+  /** si se parece a algo tuyo, primero se enseña; si no, se guarda */
+  const add = (r: SearchResult, listId: string): Promise<Vinyl | null> => {
+    if (gate({ buscar: q })) return Promise.resolve(null);
+    if (asksFirst(findOwned(r, owned), listId)) {
+      setAsking({ item: r, listId });
+      return Promise.resolve(null);
+    }
+    return save(r, listId);
+  };
 
   // one cursor over the visible list: ↑↓ to move, ↵ to act on it
   const rackCovers = useRackCovers(communityLists);
@@ -458,6 +505,9 @@ export default function SearchOverlay({
               // a record already in the library keeps its identity, so the
               // control can tell you which lists already hold it
               const known = allVinilos.find((v) => v.discogsId === r.id);
+              // con el disco ya en el destino, el control de la derecha dice «Guardado»
+              const told = savedIn[`d${r.id}`] || (known && listOf(targetId)?.vinylIds.includes(known.id));
+              const mine = told ? null : seenFrom(findOwned(r, owned), listOf(targetId));
               return (
                 <li
                   key={r.id}
@@ -482,10 +532,15 @@ export default function SearchOverlay({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-[14px] text-paper/90">{r.title}</div>
                       <div className="mt-0.5 text-[12px] text-paper/50 truncate">
-                        {[r.year, r.country, r.label, r.format?.join(", ")]
+                        {[r.year, countryLabel(r.country), r.label, r.format?.join(", ")]
                           .filter(Boolean)
                           .join(" · ")}
                       </div>
+                      {mine && (
+                        <div className="mt-0.5 truncate text-[12px] font-medium text-paper">
+                          {ownedLine(mine, r.isMaster)}
+                        </div>
+                      )}
                     </div>
                   </button>
                   <RowSave
@@ -524,6 +579,28 @@ export default function SearchOverlay({
           onJumpTo(v, true);
           onClose();
         }}
+      />
+
+      <OwnedSheet
+        match={askingMatch}
+        item={asking?.item ?? null}
+        onClose={() => setAsking(null)}
+        adding
+        onAdd={
+          asking && askingMatch && addsSomething(askingMatch, listOf(asking.listId))
+            ? () => {
+                const { item, listId } = asking;
+                setAsking(null);
+                // desde la ficha, después de guardar se va al disco, como siempre
+                const fromSheet = looking?.id === item.id;
+                void save(item, listId).then((v) => {
+                  if (!v || !fromSheet) return;
+                  onJumpTo(v, true);
+                  onClose();
+                });
+              }
+            : undefined
+        }
       />
 
       <BarcodeScanner
