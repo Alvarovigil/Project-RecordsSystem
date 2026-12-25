@@ -44,7 +44,7 @@ import type {
  * Naming the constraint is not verbosity, it is the only unambiguous way to
  * ask. And it stays correct the next time another table points at profiles.
  */
-const slugify = (s: string) =>
+export const slugify = (s: string) =>
   s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

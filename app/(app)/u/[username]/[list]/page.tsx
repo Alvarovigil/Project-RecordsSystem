@@ -7,6 +7,25 @@ import { SITE_NAME, shareCard } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * El rack de esta dirección, para quien no lo encuentra en ninguna lista.
+ *
+ * Uno «solo con el enlace» no se puede listar, pero su dirección lo abre
+ * (0026). Mientras esa función no exista, contesta nulo y manda la consulta de
+ * siempre.
+ */
+async function rackByLink(
+  supabase: NonNullable<Awaited<ReturnType<typeof getSupabaseServerClient>>>,
+  handle: string,
+  slug: string,
+) {
+  const { data } = await supabase
+    .rpc("rack_by_link", { handle, rack_slug: slug })
+    .select("id, title, kind, description, item_count")
+    .maybeSingle();
+  return data;
+}
+
 /** A shared list should arrive with its name, its owner and a cover. */
 export async function generateMetadata(
   props: {
@@ -24,12 +43,13 @@ export async function generateMetadata(
     .maybeSingle();
   if (!profile) return { title: SITE_NAME };
 
-  const { data: list } = await supabase
+  const { data: listed } = await supabase
     .from("lists")
     .select("title, kind, description, item_count")
     .eq("owner_id", profile.id)
     .eq("slug", params.list)
     .maybeSingle();
+  const list = listed ?? (await rackByLink(supabase, params.username, params.list));
   if (!list) return { title: SITE_NAME };
 
   const owner = profile.display_name || `@${profile.username}`;
@@ -70,12 +90,13 @@ export default async function ListPage(
       .maybeSingle();
 
     if (profile) {
-      const { data: list } = await supabase
+      const { data: listed } = await supabase
         .from("lists")
         .select("id, title, kind, description, item_count")
         .eq("owner_id", profile.id)
         .eq("slug", params.list)
         .maybeSingle();
+      const list = listed ?? (await rackByLink(supabase, params.username, params.list));
       if (!list) notFound();
       return (
         <ListView

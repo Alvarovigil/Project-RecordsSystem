@@ -35,6 +35,12 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0005_catalogue_writes.sql` | Quién amplía el catálogo: con sesión puedes añadir un disco nuevo, nadie puede modificarlo después. |
 | `0012_list_metrics.sql` | Las dos medidas de una lista: `list_likes`, y los contadores `save_count` / `like_count` en `lists` con los que se ordena la comunidad. |
 | `0013_like_notifications.sql` | El aviso «le ha gustado tu lista» y el quinto verbo de `activity_for_me`. Lleva un `commit;` a propósito: un valor nuevo de enum no se puede usar en la misma transacción en la que se añade. |
+| `0023_set_my_picks.sql` | «Tus tres» se guardan de una vez: o los nuevos o los de antes. |
+| `0024_catalogo_del_servidor.sql` | El catálogo lo escribe solo el servidor. Necesita `SUPABASE_SERVICE_ROLE_KEY` y el código que la acompaña ya publicado. |
+| `0025_racks_compartidos.sql` | Quien edita un rack privado lo ve, y su invitación se puede aceptar. |
+| `0026_racks_con_enlace.sql` | Un rack «Con enlace» se abre con su dirección y no sale en ninguna lista. Necesita 0025 y el código que la acompaña ya publicado. |
+
+Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 
 ## Decisiones que conviene no deshacer
 

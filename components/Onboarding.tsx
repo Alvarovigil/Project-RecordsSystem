@@ -60,6 +60,8 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(0);
   const toast = useToast();
+  /** «32 de 100»: una estantería grande tarda, y se tiene que notar que avanza */
+  const [uploaded, setUploaded] = useState("");
   // the handle that was saved, for the closing screen
   const [claimed, setClaimed] = useState<string | null>(null);
   const check = useHandleCheck(username, {
@@ -191,8 +193,15 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
 
   const importLibrary = async () => {
     setBusy(true);
-    await migrateLocalLibrary(getRepository());
-    setBusy(false);
+    try {
+      await migrateLocalLibrary(getRepository(), (done, total) => setUploaded(`${done} de ${total}`));
+    } catch {
+      // repetir es seguro: lo que ya ha subido no se duplica
+      toast.show("No se han subido todos tus discos. Siguen en este aparato: vuelve a probar.", { tone: "error" });
+      return;
+    } finally {
+      setBusy(false);
+    }
     goLive();
   };
 
@@ -503,7 +512,7 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
               disabled={busy}
               className="pressable mt-7 flex h-12 w-full items-center justify-center rounded-full bg-paper text-body font-medium text-ink transition-colors hover:bg-paper/85 disabled:opacity-40"
             >
-              {busy ? "Subiendo…" : "Subir mi colección"}
+              {busy ? (uploaded ? `Subiendo ${uploaded}…` : "Subiendo…") : "Subir mi colección"}
             </button>
             <button
               onClick={goLive}

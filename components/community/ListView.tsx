@@ -62,6 +62,8 @@ export default function ListView({
   const repo = useRepository();
   const [list, setList] = useState<ListWithRecord | null>(null);
   const [items, setItems] = useState<Vinyl[] | null>(null);
+  /** no se ha podido leer, que no es lo mismo que estar vacío */
+  const [failed, setFailed] = useState(false);
   const [attribution, setAttribution] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
   /** the 9:16 card, which is a different thing from inviting a collaborator */
@@ -80,12 +82,17 @@ export default function ListView({
   const ground = items && items.length > 0 ? coverFor(items[items.length - 1]) : null;
   const isOwner = rel?.isYou ?? false;
 
+  const handle = initial?.owner?.username;
   const load = useCallback(async () => {
     const lists = await repo.listsOfProfile(ownerId);
-    const found = lists.find((l) => (listId ? l.id === listId : l.slug === slug)) ?? null;
+    const listed = lists.find((l) => (listId ? l.id === listId : l.slug === slug));
+    // un rack «solo con el enlace», o uno privado que compartes, no sale en el
+    // perfil: se pide por su dirección, que es lo que ha traído aquí
+    const linked = !listed && handle ? await repo.rackByLink(handle, slug) : null;
+    const found = listed ?? linked?.list ?? null;
     setList(found);
     if (!found) return setItems([]);
-    const releases = await repo.releasesOfList(found.id);
+    const releases = linked?.releases ?? (await repo.releasesOfList(found.id));
     setItems(releases);
 
     // Who put each record here — only worth asking on a shared list, where the
@@ -97,11 +104,16 @@ export default function ListView({
       );
       setAttribution(Object.fromEntries(pairs.filter(([, name]) => name)));
     }
-  }, [repo, ownerId, listId, slug]);
+  }, [repo, ownerId, listId, slug, handle]);
 
   useEffect(() => {
-    void load();
+    load().catch(() => setFailed(true));
   }, [load]);
+
+  const retry = () => {
+    setFailed(false);
+    load().catch(() => setFailed(true));
+  };
 
   // "Mi Colección" on someone else's page names a person who is not you
   const title = list
@@ -303,7 +315,13 @@ export default function ListView({
       </header>
 
       <div className="mt-8">
-        {items === null ? (
+        {items === null && failed ? (
+          <EmptyState
+            title="No hemos podido abrir este rack"
+            body="Puede ser la conexión. Lo que hay dentro sigue en su sitio."
+            action={{ label: "Reintentar", onClick: retry }}
+          />
+        ) : items === null ? (
           <SkeletonCovers n={10} cols="grid-cols-3 sm:grid-cols-5" />
         ) : items.length === 0 ? (
           <EmptyState

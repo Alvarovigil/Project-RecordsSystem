@@ -1,5 +1,7 @@
 "use client";
 
+import { CatalogueBusyError } from "@/lib/catalogue-busy";
+import { slugify } from "@/lib/data/supabase";
 import type { Vinyl } from "@/lib/types";
 import { loadCollections, DEFAULT_ID, WISHLIST_ID } from "@/lib/collections";
 import { createLocalRepository } from "@/lib/data/local";
@@ -11,6 +13,24 @@ const DONE_KEY = "vinilos.migrated.v1";
 export type MigrationSummary = { releases: number; lists: number; items: number };
 
 /**
+ * Una estantería grande no cabe en un minuto de catálogo: si pide esperar, se
+ * espera y se sigue por el mismo disco. Cualquier otro fallo sale tal cual.
+ */
+export async function patiently<T>(
+  run: () => Promise<T>,
+  wait: (seconds: number) => Promise<unknown> = (s) => new Promise((r) => setTimeout(r, s * 1000)),
+): Promise<T> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await run();
+    } catch (e) {
+      if (!(e instanceof CatalogueBusyError) || tries >= 3) throw e;
+      await wait(Math.min(e.retryAfter, 60) + 1);
+    }
+  }
+}
+
+/**
  * Moves what you built while signed out into your account.
  *
  * Runs once per browser and is idempotent anyway: releases dedupe on the
@@ -19,6 +39,7 @@ export type MigrationSummary = { releases: number; lists: number; items: number 
  */
 export async function migrateLocalLibrary(
   target: LibraryRepository,
+  onProgress: (done: number, total: number) => void = () => {},
 ): Promise<MigrationSummary | null> {
   if (typeof window === "undefined") return null;
   if (localStorage.getItem(DONE_KEY)) return null;
@@ -32,8 +53,9 @@ export async function migrateLocalLibrary(
 
   // 1. the catalogue first: lists can only point at records that exist
   for (const release of releases) {
-    await target.upsertRelease(release);
+    await patiently(() => target.upsertRelease(release));
     summary.releases++;
+    onProgress(summary.releases, releases.length);
   }
 
   // 2. the two predefined lists already exist in the account, so map onto them
@@ -43,13 +65,28 @@ export async function migrateLocalLibrary(
     wishlist: targetLists.find((l) => l.kind === "wishlist"),
   };
 
+  /* Si una subida se cortó a medias, sus racks ya existen: se sigue por ellos.
+     Crear otro con el mismo nombre no se puede (la dirección es única) y la
+     subida no terminaría nunca. */
+  const used = new Set<string>();
+  const rackFor = async (name: string) => {
+    let title = name;
+    for (let n = 2; used.has(slugify(title)); n++) title = `${name} ${n}`;
+    used.add(slugify(title));
+    return (
+      targetLists.find(
+        (l) => l.kind === "custom" && !l.sharedBy && slugify(l.title) === slugify(title),
+      ) ?? (await target.createList({ title }))
+    );
+  };
+
   for (const local of localLists) {
     const isPrimary = local.id === DEFAULT_ID || local.id === WISHLIST_ID;
     const destination = isPrimary
       ? local.id === WISHLIST_ID
         ? byKind.wishlist
         : byKind.collection
-      : await target.createList({ title: local.name });
+      : await rackFor(local.name);
     if (!destination) continue;
     if (!isPrimary) summary.lists++;
 
