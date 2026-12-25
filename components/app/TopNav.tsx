@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useSession } from "@/hooks/useSession";
+import { useUnreadCount } from "@/hooks/useNotifications";
 import { useDevice } from "@/hooks/useDevice";
 
 /**
@@ -44,6 +45,7 @@ export default function TopNav({
   // finger, and 15px of text with no padding is a 20px-tall target. The ink
   // stays identical; only the hit area grows.
   const { touch } = useDevice();
+  const unread = useUnreadCount();
 
   // signed out: nothing of yours to open, so the shelf link is the way in
   const preview = available && !loading && !user;
@@ -148,7 +150,17 @@ export default function TopNav({
                         : "font-medium text-paper/50 hover:text-paper/75"
                     }`}
                   >
-                    {l.label}
+                    <span className="relative">
+                      {l.label}
+                      {/* el mismo punto que la barra del teléfono */}
+                      {l.href === "/actividad" && unread > 0 && (
+                        <span
+                          aria-label={unread === 1 ? "1 aviso sin ver" : `${unread} avisos sin ver`}
+                          role="img"
+                          className="absolute -right-2 -top-1 h-1.5 w-1.5 rounded-full bg-accent"
+                        />
+                      )}
+                    </span>
                   </Link>
                 </li>
               );

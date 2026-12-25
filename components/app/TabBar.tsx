@@ -153,7 +153,7 @@ export default function TabBar() {
                 </span>
                 {t.href === "/actividad" && unread > 0 && (
                   <span
-                    aria-label={`${unread} avisos sin ver`}
+                    aria-label={unread === 1 ? "1 aviso sin ver" : `${unread} avisos sin ver`}
                     className="absolute right-[calc(50%-18px)] top-[9px] h-[7px] w-[7px] rounded-full bg-[#f83a23]"
                   />
                 )}

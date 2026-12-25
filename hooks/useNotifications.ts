@@ -6,6 +6,9 @@ import { useIsVisitor } from "./useSession";
 import { useToast } from "@/components/ui/Toast";
 import type { Notification } from "@/lib/data/types";
 
+/** la pantalla de avisos y el punto de la barra son dos lecturas: esto las une */
+const READ_EVENT = "rackr:avisos-leidos";
+
 /**
  * What is waiting for you.
  *
@@ -33,6 +36,7 @@ export function useNotifications() {
     // spend the whole visit wondering whether it registered
     setItems((prev) => prev?.map((n) => ({ ...n, read: true })) ?? prev);
     // sin aviso: nadie lo ha pedido, y se vuelve a intentar al entrar otra vez
+    window.dispatchEvent(new CustomEvent(READ_EVENT));
     await repo.markNotificationsRead().catch(() => undefined);
   }, [repo]);
 
@@ -88,15 +92,25 @@ export function useUnreadCount() {
       return;
     }
     let alive = true;
-    const read = () =>
+    // una lectura que salió antes de marcarlos como leídos volvería a encender el punto
+    let round = 0;
+    const read = () => {
+      const mine = ++round;
       repo
         .notifications()
-        .then((all) => alive && setN(all.filter((x) => !x.read).length))
+        .then((all) => alive && mine === round && setN(all.filter((x) => !x.read).length))
         .catch(() => {});
+    };
     read();
+    const clear = () => {
+      round++;
+      setN(0);
+    };
     window.addEventListener("focus", read);
+    window.addEventListener(READ_EVENT, clear);
     return () => {
       alive = false;
+      window.removeEventListener(READ_EVENT, clear);
       window.removeEventListener("focus", read);
     };
   }, [repo, visitor]);
