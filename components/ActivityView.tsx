@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -58,12 +58,18 @@ export default function ActivityView() {
 
   // Reading the screen is what counts as having seen it. Not opening the app,
   // not scrolling past — arriving here.
+  const seen = useRef(false);
+  const loaded = notif.items !== null;
   useEffect(() => {
-    if (notif.unread > 0 && !visitor) void notif.markRead();
-    // deliberately once per mount: marking read on every notif change would
+    // al montar los avisos aún no han llegado: se espera a que estén, si no
+    // nunca había nada que marcar y el punto rojo no se apagaba
+    if (!loaded || visitor || seen.current) return;
+    seen.current = true;
+    if (notif.unread > 0) void notif.markRead();
+    // deliberately once per visit: marking read on every notif change would
     // clear the dot for something that arrived while you were looking away
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [loaded, visitor]);
 
   const all = groupActivity(events ?? []);
   const groups = all.filter((g) =>
