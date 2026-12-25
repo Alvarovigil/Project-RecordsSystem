@@ -16,10 +16,10 @@ import type { ImportPreview, ImportStatus, ImportTarget } from "@/lib/data/types
 type Read = Extract<CollectionFile, { ok: true }>;
 
 /**
- * Traer la colección que ya tienes en Discogs.
+ * Traer los discos que ya tienes apuntados en otra web, con su archivo.
  *
- * El único sitio de la app donde se le nombra, porque aquí no es el proveedor
- * del catálogo: es el sitio del que viene la persona.
+ * No se dice cuál: en la interfaz no se nombra a nadie de fuera. Se dice qué
+ * buscar («Exportar», en tu colección) y si el archivo no vale, se avisa.
  *
  * Nada entra sin haberlo visto antes: cuántos van a entrar, cuántos ya están,
  * cuántos no son vinilo y cuánto va a tardar. Cerrar la hoja no lo para, y lo
@@ -112,23 +112,23 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
 
   const see = () => {
     onClose();
-    leaveLayers(() => router.push("/coleccion"));
+    leaveLayers(() => router.push(status?.target === "wishlist" ? "/coleccion?lista=deseos" : "/coleccion"));
   };
 
   return (
     <>
-      <Sheet open={open} onClose={close} title="Trae tu colección" size="tall" width={460}>
+      <Sheet open={open} onClose={close} title="Traer discos" size="tall" width={460}>
         <div className="scroll-y flex min-h-0 flex-1 flex-col overflow-y-auto px-5 pb-6 pt-5">
           {step === "file" && (
             <>
               <p className="text-sub text-content-secondary">
-                Si ya la tienes en Discogs, no hace falta meterla disco a disco. Trae el archivo y te enseñamos qué va a
-                entrar antes de guardar nada.
+                Si ya llevas tu colección en otra web de discos, no hace falta meterla disco a disco. Descarga allí su
+                archivo y te enseñamos qué va a entrar antes de guardar nada.
               </p>
               <ol className="mt-5 space-y-2.5 text-sub text-content-muted">
                 {[
-                  "Entra en Discogs desde un navegador y abre «Exportar», en tu colección.",
-                  "Pide el archivo. Tarda unos minutos en estar listo.",
+                  "Entra en esa web desde un navegador y busca «Exportar», en tu colección.",
+                  "Pide el archivo CSV. Puede tardar unos minutos en estar listo.",
                   "Descárgalo y elígelo aquí.",
                 ].map((t, i) => (
                   <li key={t} className="flex gap-3">
@@ -261,7 +261,7 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
               <Result title={status.pending > 0 ? "Parada" : "Ya está"} body={doneText(status)} />
               <Foot error={error}>
                 <Button variant="primary" size="lg" block onClick={see}>
-                  Ver mi colección
+                  {status.target === "wishlist" ? "Ver mis deseos" : "Ver mi colección"}
                 </Button>
                 <Button variant="ghost" size="lg" block disabled={busy} onClick={reset}>
                   Traer otro archivo
@@ -297,7 +297,12 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
         onConfirm={() =>
           status &&
           void guard(async () => {
-            setUndone(undoneText(await undoImport(repo, status.id)));
+            const result = await undoImport(repo, status.id);
+            // los deseos que se hicieron privados al traerlos no vuelven a ser públicos solos
+            const hidden =
+              status.target === "wishlist" &&
+              (await repo.listLists().catch(() => [])).some((l) => l.kind === "wishlist" && l.visibility === "private");
+            setUndone(undoneText(result, hidden));
           }, "No se ha podido deshacer. Inténtalo otra vez.")
         }
       />

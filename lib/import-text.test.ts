@@ -34,6 +34,7 @@ test("el resumen concuerda en número", () => {
   );
   assert.equal(doneText({ ...s, added: 0, already: 5 }), "No ha entrado ninguno, 5 ya estaban.");
   assert.equal(undoneText({ removed: 3, kept: 0 }), "Han salido 3 discos.");
+  assert.equal(undoneText({ removed: 3, kept: 0 }, true), "Han salido 3 discos. Tus deseos siguen siendo privados.");
   assert.equal(undoneText({ removed: 1, kept: 1 }), "Ha salido 1 disco. 1 se queda, porque ya lo has usado.");
   assert.equal(progressText({ ...s, total: 240, pending: 120 }), "120 de 240");
 });

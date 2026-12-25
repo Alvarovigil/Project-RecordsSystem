@@ -143,11 +143,11 @@ export default function SettingsPage() {
             {imports.available && (
               <Row
                 onClick={() => setImporting(true)}
-                label="Traer tu colección"
+                label="Traer discos"
                 note={
                   imports.status?.state === "running"
                     ? `${imports.halted ? "Parada" : "Trayendo"}: ${progressText(imports.status)}`
-                    : "Desde Discogs, con un archivo"
+                    : "Desde otra web, con su archivo"
                 }
               />
             )}

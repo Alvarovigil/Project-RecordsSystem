@@ -409,6 +409,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       alive = false;
     };
   }, [wanted, repo]);
+  // ?lista=deseos: de una importación de deseos se sale a verlos, no a la colección
+  const wishes = wanted === "deseos" && lib.ready ? lib.lists.find((l) => l.kind === "wishlist")?.id : undefined;
+  const openList = lib.activate;
+  useEffect(() => {
+    if (wishes) openList(wishes);
+    // solo al llegar: después manda lo que se elija en la estantería
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wishes]);
 
   const openForeign = useCallback(
     async (list: SavedList) => {

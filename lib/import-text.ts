@@ -43,10 +43,12 @@ export function doneText(s: ImportStatus): string {
   return `${parts.join(", ")}.`;
 }
 
-export function undoneText({ removed, kept }: { removed: number; kept: number }): string {
+/** `hiddenWishes`: eran deseos y su rack es privado; deshacer no lo vuelve a enseñar */
+export function undoneText({ removed, kept }: { removed: number; kept: number }, hiddenWishes = false): string {
+  const tail = hiddenWishes ? " Tus deseos siguen siendo privados." : "";
   const out = removed === 1 ? "Ha salido 1 disco" : `Han salido ${discos(removed)}`;
-  if (kept === 0) return `${out}.`;
-  return `${out}. ${kept === 1 ? "1 se queda, porque ya lo has usado" : `${num(kept)} se quedan, porque ya los has usado`}.`;
+  if (kept === 0) return `${out}.${tail}`;
+  return `${out}. ${kept === 1 ? "1 se queda, porque ya lo has usado" : `${num(kept)} se quedan, porque ya los has usado`}.${tail}`;
 }
 
 /** por dónde va, para la fila de Ajustes */
