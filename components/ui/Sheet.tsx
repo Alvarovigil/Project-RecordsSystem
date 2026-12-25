@@ -46,6 +46,8 @@ export type SheetProps = {
   width?: number;
   /** hide the header entirely; the content provides its own */
   bare?: boolean;
+  /** el nombre del diálogo para quien lo escucha, cuando no hay título */
+  label?: string;
   /**
    * Un «Listo» arriba a la derecha.
    *
@@ -70,6 +72,7 @@ export default function Sheet({
   size = "tall",
   width = 460,
   bare = false,
+  label,
   done = false,
 }: SheetProps) {
   const { isPhone } = useDevice();
@@ -77,15 +80,26 @@ export default function Sheet({
   // «atrás» del sistema cierra la hoja, no la pantalla de debajo
   useBackToClose(open, onClose);
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  const [me] = useState(() => Symbol());
+  useDialogFocus(panelRef, open && !isPhone, me);
+
   // Escape closes, and while anything is open the page behind must not scroll
   // — on iOS a scrolling background under a sheet is the clearest possible
   // tell that this is a web page.
   useEffect(() => {
     if (!open) return;
+    // con una hoja encima de otra, Escape cierra la de arriba y nada más
+    stack.push(me);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && stack[stack.length - 1] === me) {
+        e.preventDefault();
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     // a count, not a flag: with one sheet over another, closing the top one
@@ -98,8 +112,9 @@ export default function Sheet({
       if (left > 0) body.dataset.sheetOpen = String(left);
       else delete body.dataset.sheetOpen;
       window.removeEventListener("keydown", onKey);
+      stack.splice(stack.indexOf(me), 1);
     };
-  }, [open, onClose]);
+  }, [open, me]);
 
   return (
     <AnimatePresence>
@@ -107,7 +122,8 @@ export default function Sheet({
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby={title ? titleId : undefined}
+          aria-labelledby={title && !bare ? titleId : undefined}
+          aria-label={!title || bare ? label : undefined}
           className="fixed inset-0 z-[70] flex"
           style={{ alignItems: isPhone ? "flex-end" : "center", justifyContent: "center" }}
         >
@@ -147,6 +163,8 @@ export default function Sheet({
             </PhoneSheet>
           ) : (
             <motion.div
+              ref={panelRef}
+              tabIndex={-1}
               initial={{ opacity: 0, y: 8, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.99 }}
@@ -166,7 +184,7 @@ export default function Sheet({
                * outline and the edge becomes the loudest thing in a panel
                * whose job is to be quiet.
                */
-              className="relative flex max-w-[92vw] flex-col overflow-hidden bg-ink shadow-overlay ring-1 ring-inset ring-paper/[0.05]"
+              className="relative flex max-w-[92vw] flex-col overflow-hidden bg-ink shadow-overlay outline-none ring-1 ring-inset ring-paper/[0.05]"
             >
               {!bare && <Header id={titleId} title={title} subtitle={subtitle} action={action} onClose={onClose} />}
               {children}
@@ -176,6 +194,55 @@ export default function Sheet({
       )}
     </AnimatePresence>
   );
+}
+
+/** las hojas abiertas, de abajo arriba */
+const stack: symbol[] = [];
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]),textarea:not([disabled]),select:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+/**
+ * El teclado, dentro del diálogo mientras está abierto.
+ *
+ * Al abrir, el foco entra (salvo que un campo ya lo haya pedido), el tabulador
+ * da la vuelta sin salirse a la página de detrás y, al cerrar, vuelve a donde
+ * estaba. Solo en escritorio: en un móvil devolverlo a un campo abriría el
+ * teclado sin que nadie lo pidiera.
+ */
+function useDialogFocus(ref: React.RefObject<HTMLDivElement | null>, active: boolean, me: symbol) {
+  useEffect(() => {
+    const panel = ref.current;
+    if (!active || !panel) return;
+    const before = document.activeElement;
+    if (!panel.contains(before)) panel.focus({ preventScroll: true });
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || e.defaultPrevented) return;
+      // con otra hoja encima, manda la de encima
+      if (stack[stack.length - 1] !== me) return;
+      const at = document.activeElement;
+      const lost = !at || at === document.body;
+      if (!lost && !panel.contains(at)) return;
+      const stops = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
+      if (stops.length === 0) return e.preventDefault();
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      // `lost`: el botón enfocado se desactivó («Guardar» mientras guarda)
+      if (lost || (e.shiftKey ? at === first || at === panel : at === last)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      // si el foco ya está en otra parte a propósito, no se le quita
+      const at = document.activeElement;
+      if (before instanceof HTMLElement && before.isConnected && (!at || at === document.body || panel.contains(at)))
+        before.focus({ preventScroll: true });
+    };
+  }, [active, ref, me]);
 }
 
 /**

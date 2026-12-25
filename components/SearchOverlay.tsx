@@ -170,6 +170,8 @@ export default function SearchOverlay({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // con una hoja encima (un disco del catálogo), Escape es de la hoja
+      if (document.body.dataset.sheetOpen) return;
       if (open && !scanning && e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
