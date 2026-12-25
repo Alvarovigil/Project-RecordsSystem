@@ -85,9 +85,9 @@ export default function EditProfileSheet({
     avatarUrl !== profile.avatarUrl;
   const blocked = handleState === "taken" || handleState === "invalid" || handleState === "checking" || handleState === "idle";
 
-  /* Escape o un clic fuera borraban lo escrito sin avisar. En el móvil no se
-     pregunta: ahí la hoja se arrastra para cerrarla, y ese gesto no es un
-     descuido. */
+  /* Escape o un clic fuera borraban lo escrito sin avisar. En el móvil aún no
+     se pregunta: al arrastrar, la hoja ya ha salido de la pantalla cuando
+     avisa de que se cierra. */
   const [leaving, setLeaving] = useState(false);
   const close = () => (dirty && !isPhone && !saving ? setLeaving(true) : onClose());
 
@@ -265,10 +265,9 @@ export default function EditProfileSheet({
       title="Se perderá lo que has cambiado"
       body="Aún no has guardado los cambios de tu perfil."
       confirmLabel="Salir sin guardar"
-      onConfirm={() => {
-        setLeaving(false);
-        onClose();
-      }}
+      cancelLabel="Seguir editando"
+      // después de la pregunta, no a la vez: así el foco vuelve por su orden
+      onConfirm={() => setTimeout(onClose, 0)}
     />
     </>
   );

@@ -22,6 +22,7 @@ export default function Confirm({
   title,
   body,
   confirmLabel,
+  cancelLabel = "Cancelar",
   onConfirm,
   danger = true,
 }: {
@@ -30,6 +31,7 @@ export default function Confirm({
   title: string;
   body?: string;
   confirmLabel: string;
+  cancelLabel?: string;
   onConfirm: () => void;
   danger?: boolean;
 }) {
@@ -46,7 +48,7 @@ export default function Confirm({
         {/* the destructive option is on the right and never pre-focused */}
         <div className="mt-6 flex gap-2.5">
           <Button ref={cancelRef} variant="ghost" block onClick={onClose}>
-            Cancelar
+            {cancelLabel}
           </Button>
           <Button
             variant={danger ? "danger" : "primary"}

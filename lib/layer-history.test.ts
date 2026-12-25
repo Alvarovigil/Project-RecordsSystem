@@ -414,3 +414,27 @@ test("busy: con una capa abierta o su salida en vuelo, y libre al terminar", () 
   t.settle();
   assert.equal(t.coord.busy(), false);
 });
+
+test("una capa que pregunta antes de irse sigue recibiendo «atrás» si se queda", () => {
+  const t = setup();
+  let asked = 0;
+  // como hooks/useBackToClose: se vuelve a pedir la entrada antes de avisar
+  let handle: ReturnType<typeof t.coord.open>;
+  const arm = () => {
+    handle = t.coord.open(() => {
+      arm();
+      asked++;
+    });
+  };
+  arm();
+  t.settle();
+  t.back();
+  assert.equal(asked, 1);
+  assert.equal(t.current(), "/coleccion#1");
+  t.back();
+  assert.equal(asked, 2);
+  assert.equal(t.current(), "/coleccion#1");
+  handle!.close();
+  t.settle();
+  assert.equal(t.current(), "/coleccion#0");
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createLayerHistory, type LayerHistory } from "@/lib/layer-history";
+import { createLayerHistory, type LayerHandle, type LayerHistory } from "@/lib/layer-history";
 
 /**
  * The system's «atrás» closes what is on top, not the screen under it.
@@ -47,7 +47,18 @@ export function useBackToClose(open: boolean, onClose: () => void) {
 
   useEffect(() => {
     if (!open || typeof window === "undefined") return;
-    const layer = layers().open(() => closeRef.current());
+    let layer: LayerHandle;
+    /* «atrás» gasta la entrada aunque la capa decida quedarse (pregunta «¿salir
+       sin guardar?» y se contesta que no). Se vuelve a pedir antes de avisar:
+       si la capa se cierra, se retira sin haber llegado al historial; si se
+       queda, el siguiente «atrás» le llega a ella y no a la página. */
+    const arm = () => {
+      layer = layers().open(() => {
+        arm();
+        closeRef.current();
+      });
+    };
+    arm();
     return () => layer.close();
   }, [open]);
 }
