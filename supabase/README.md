@@ -39,6 +39,10 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0024_catalogo_del_servidor.sql` | El catálogo lo escribe solo el servidor. Necesita `SUPABASE_SERVICE_ROLE_KEY` y el código que la acompaña ya publicado. |
 | `0025_racks_compartidos.sql` | Quien edita un rack privado lo ve, y su invitación se puede aceptar. |
 | `0026_racks_con_enlace.sql` | Un rack «Con enlace» se abre con su dirección y no sale en ninguna lista. Necesita 0025 y el código que la acompaña ya publicado. |
+| `0027_bloquear_y_denunciar.sql` | Bloquear corta lo que hay entre dos personas y no deja que vuelva a empezar. Las denuncias se leen en `/admin`. Necesita 0026. |
+| `0028_recomendar.sql` | Recomendar un disco o un rack a quien te sigue, con sus topes. Necesita 0027. |
+| `0029_traer_tu_coleccion.sql` | Traer tu colección desde un archivo: a trozos, se retoma y se deshace. Necesita 0027 y `SUPABASE_SERVICE_ROLE_KEY`. |
+| `0030_nombre_al_nacer.sql` | Con qué nombre de usuario nace una cuenta. No toca las que ya hay. |
 
 Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 
