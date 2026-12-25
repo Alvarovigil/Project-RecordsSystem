@@ -92,3 +92,22 @@ test("nadie se lleva todo el minuto de la instancia", () => {
   assert.equal(clientCallRoom("2.2.2.2", T0), CLIENT_CALLS_PER_MIN);
   __resetCatalogueBudget();
 });
+
+test("traer una colección va por detrás: tiene su ritmo y deja sitio a quien busca", async () => {
+  const b = await import("./discogs-budget");
+  b.__resetCatalogueBudget();
+  for (let i = 0; i < b.BULK_CALLS_PER_MIN; i++) assert.equal(b.bulkCallWait(), 0);
+  assert.ok(b.bulkCallWait() > 0);
+
+  b.__resetCatalogueBudget();
+  const real = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({})) as typeof fetch;
+  try {
+    for (let i = 0; i < 30; i++) await b.catalogueFetch("https://catalogo.test/x");
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.ok(b.catalogueWaitSeconds() === 0, "quien busca todavía puede");
+  assert.ok(b.bulkCallWait() > 0, "quien importa espera");
+  b.__resetCatalogueBudget();
+});

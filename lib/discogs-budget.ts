@@ -322,10 +322,29 @@ export function catalogueFor(route: CatalogueRoute, headers: Pick<Headers, "get"
   };
 }
 
+/**
+ * Traer una colección entera son cientos de consultas seguidas. Va por detrás
+ * de todo lo demás: quince por minuto entre todas las importaciones, y ninguna
+ * si a quien está buscando ahora le quedan pocas. Devuelve los segundos que
+ * hay que esperar, o 0 si puede salir una.
+ *
+ * `preview_import` (0029) calcula los minutos con este mismo número.
+ */
+export const BULK_CALLS_PER_MIN = 15;
+const BULK_LEAVES_FREE = 15;
+const bulkCalls = createSlidingLimiter(BULK_CALLS_PER_MIN);
+export function bulkCallWait(now = Date.now()): number {
+  const wait = catalogueWaitSeconds(now);
+  if (wait > 0) return wait;
+  if (catalogueRoom(now) <= BULK_LEAVES_FREE) return 15;
+  return bulkCalls.take("bulk", 1, now);
+}
+
 /** solo para pruebas */
 export function __resetCatalogueBudget() {
   sent.length = 0;
   blockedUntil = 0;
   clientRequests.clear();
   clientCalls.reset();
+  bulkCalls.reset();
 }

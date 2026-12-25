@@ -31,20 +31,32 @@ const MAX_BYTES = 10 * 1024 * 1024;
 export async function readCollectionFile(file: Blob): Promise<CollectionFile> {
   if (file.size > MAX_BYTES) return { ok: false, error: "Ese archivo es demasiado grande." };
   const bytes = await file.arrayBuffer();
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    // guardado desde un Excel antiguo
-    text = new TextDecoder("windows-1252").decode(bytes);
-  }
-  return parseCollectionCsv(text);
+  return parseCollectionCsv(decode(new Uint8Array(bytes)));
 }
 
-const VINYL = /(vinyl|\blp\b|\d+xlp\b|7"|10"|12"|shellac|flexi|acetate)/i;
+function decode(bytes: Uint8Array): string {
+  // UTF-16 («texto Unicode» de Excel): una de cada dos letras es un cero
+  const [a, b] = bytes;
+  if ((a === 0xff && b === 0xfe) || (a && b === 0)) return new TextDecoder("utf-16le").decode(bytes);
+  if ((a === 0xfe && b === 0xff) || (a === 0 && b)) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // guardado desde un Excel antiguo
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
+const VINYL = /(vinyl|\blp\b|\d+xlp\b|\d"|shellac|flexi|acetate|lathe)/i;
+/**
+ * Fuera solo lo que dice ser otra cosa. Lo que no se sabe («EP», «Box, Comp»)
+ * pasa: al leer su ficha del catálogo se ve si es un vinilo.
+ */
+const OTHER = /\b(cdr?|\d+xcdr?|sacd|hdcd|cass|cassette|\d+xcass|dvdr?|\d+xdvdr?|vhs|blu-ray|file|minidisc|dcc|dat|8-trk|reel|memory stick|usb)\b/i;
 
 export function parseCollectionCsv(text: string): CollectionFile {
-  const clean = text.replace(/^\uFEFF/, "");
+  // Excel puede poner delante una línea «sep=;»
+  const clean = text.replace(/^\uFEFF/, "").replace(/^\s*(sep=.\s*[\r\n]+)?\s*/i, "");
   const [head, ...rows] = parseCsv(clean, separatorOf(clean));
   const names = (head ?? []).map((h) => h.trim().toLowerCase().replace(/[\s_]+/g, " "));
   const idAt = names.indexOf("release id");
@@ -65,7 +77,7 @@ export function parseCollectionCsv(text: string): CollectionFile {
     const id = /^\d{1,12}$/.test(raw) ? Number(raw) : 0;
     const format = formatAt < 0 ? "" : (row[formatAt] ?? "").trim();
     if (!id || ids.has(id)) skipped++;
-    else if (format && !VINYL.test(format)) notVinyl++;
+    else if (OTHER.test(format) && !VINYL.test(format)) notVinyl++;
     else ids.add(id);
   }
   if (ids.size === 0)
@@ -85,7 +97,12 @@ function separatorOf(text: string): string {
   return [",", ";", "\t"].reduce((best, c) => (times(c) > times(best) ? c : best));
 }
 
-function parseCsv(text: string, sep: string): string[][] {
+/**
+ * `multiline`: una celda entre comillas puede ocupar varias líneas. Si unas no
+ * se cierran, o se cierran a mitad de una celda, falta alguna y se habría
+ * tragado otras filas: se lee otra vez, línea a línea.
+ */
+function parseCsv(text: string, sep: string, multiline = true): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -93,9 +110,16 @@ function parseCsv(text: string, sep: string): string[][] {
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
-      if (c !== '"') cell += c;
+      if (!multiline && (c === "\n" || c === "\r")) {
+        quoted = false;
+        i--;
+      } else if (c !== '"') cell += c;
       else if (text[i + 1] === '"') cell += text[++i];
-      else quoted = false;
+      else {
+        quoted = false;
+        const next = text[i + 1];
+        if (multiline && next !== undefined && ![sep, "\r", "\n"].includes(next)) return parseCsv(text, sep, false);
+      }
     } else if (c === '"' && cell === "") quoted = true;
     else if (c === sep) {
       row.push(cell);
@@ -107,6 +131,7 @@ function parseCsv(text: string, sep: string): string[][] {
       cell = "";
     } else cell += c;
   }
+  if (quoted && multiline) return parseCsv(text, sep, false);
   if (cell || row.length) rows.push([...row, cell]);
   return rows;
 }

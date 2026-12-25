@@ -58,3 +58,31 @@ test("un archivo que no está en UTF-8 también se lee", async () => {
   assert.ok(r.ok);
   assert.deepEqual(r.ids, [9]);
 });
+
+test("unas comillas sin cerrar no se tragan el resto del archivo", () => {
+  const lines = Array.from({ length: 100 }, (_, i) => row(String(i + 1)));
+  lines[2] = 'X-1,Alguien,"Disco,Sello,LP,5,1977,3,Uncategorized,2020-01-01,,';
+  const r = parseCollectionCsv([HEAD, ...lines].join("\n"));
+  assert.ok(r.ok);
+  assert.equal(r.ids.length, 99);
+  assert.equal(r.skipped, 1);
+});
+
+test("«sep=», líneas en blanco delante y UTF-16", async () => {
+  for (const start of ["sep=;\r\n", "\n\n", "\uFEFFsep=;\n"]) {
+    const r = parseCollectionCsv(`${start}Artist;release_id\nA;5\n`);
+    assert.ok(r.ok, JSON.stringify(start));
+    assert.deepEqual(r.ids, [5]);
+  }
+  for (const bom of ["", "\uFEFF"]) {
+    const r = await readCollectionFile(new Blob([Buffer.from(`${bom}Artist\trelease_id\nA\t5\n`, "utf16le")]));
+    assert.ok(r.ok);
+    assert.deepEqual(r.ids, [5]);
+  }
+});
+
+test("un formato que no se sabe pasa: lo dirá su ficha", () => {
+  const r = parseCollectionCsv([HEAD, row("1", "EP"), row("2", '"Box, Comp"'), row("3", '"11"", Lathe"'), row("4", '"2xCD, EP"')].join("\n"));
+  assert.ok(r.ok);
+  assert.deepEqual(r.ids, [1, 2, 3]);
+});

@@ -14,6 +14,11 @@ import type { Vinyl } from "./types";
  * Que falle no estropea la importación: la app comprueba si está al guardarlo.
  */
 export async function storeRelease(admin: SupabaseClient, userId: string, vinyl: Vinyl): Promise<Vinyl> {
+  return (await saveRelease(admin, userId, vinyl)) ?? vinyl;
+}
+
+/** Lo mismo, para quien necesita saberlo: `null` si no ha quedado guardado. */
+export async function saveRelease(admin: SupabaseClient, userId: string, vinyl: Vinyl): Promise<Vinyl | null> {
   const known = async () => {
     const { data } = await admin
       .from("releases")
@@ -28,7 +33,7 @@ export async function storeRelease(admin: SupabaseClient, userId: string, vinyl:
   if (there) return there;
   const { error } = await admin.from("releases").insert(toReleaseRow(vinyl, userId));
   // alguien lo ha metido a la vez: vale el suyo
-  return (error && (await known())) || vinyl;
+  return error ? known() : vinyl;
 }
 
 export const toReleaseRow = (release: Vinyl, userId: string) => ({
