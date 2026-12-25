@@ -998,13 +998,14 @@ input[type="search"]::-webkit-search-decoration {
 }
 
 /* While a sheet owns the screen, nothing behind it may scroll or be reached.
-   pinch-zoom rather than none: panning stays off, so the page under the sheet
-   still cannot be dragged, but two fingers can still zoom — and a sheet with
-   a record's details on it is exactly where somebody needs to. The attribute
-   counts the sheets open (see Sheet), so any value locks. */
+   The attribute counts the sheets open (see Sheet), so any value locks.
+   `auto` a propósito: con cualquier otro valor aquí, Chrome manda los
+   movimientos del dedo sin dejar cancelarlos y la hoja no se puede cerrar
+   tirando de ella (ver PhoneSheet). Que no se arrastre la página lo hace el
+   fondo de la hoja, que es lo único que queda para tocar. */
 body[data-sheet-open] {
   overflow: hidden;
-  touch-action: pinch-zoom;
+  touch-action: auto;
 }
 
 /* ------------------------------------------------------------ navigation */

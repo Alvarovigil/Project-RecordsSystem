@@ -148,7 +148,9 @@ export default function Sheet({
             // the room behind a dialog stops competing with it: dark enough
             // to sit under type, blurred enough that what is behind becomes
             // colour rather than content
-            className="absolute inset-0 bg-ink/78 backdrop-blur-md"
+            //
+            // y sin arrastrar la página de debajo; con dos dedos sí se amplía
+            className="absolute inset-0 bg-ink/78 backdrop-blur-md [touch-action:pinch-zoom]"
           />
           {isPhone ? (
             <PhoneSheet size={size} open={open} onClose={onClose}>
@@ -328,6 +330,46 @@ function PhoneSheet({
   // the gesture belongs to the list and stealing it makes scrolling feel broken
   const [atTop, setAtTop] = useState(true);
 
+  /**
+   * El gesto, para la hoja y no para el navegador.
+   *
+   * Lo de dentro se desplaza, así que el navegador se quedaba con cualquier
+   * dedo que bajara, también arriba del todo, donde no hay nada que
+   * desplazar: cancelaba el arrastre y la hoja no se cerraba tirando de ella
+   * (con ratón sí, y por eso no se veía). Se le quita solo ese gesto: hacia
+   * abajo y con la lista en su principio.
+   */
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    let from: { x: number; y: number } | null = null;
+    /** se decide con el primer movimiento y vale hasta levantar el dedo */
+    let ours: boolean | null = null;
+    const start = (e: TouchEvent) => {
+      ours = null;
+      // con la pantalla ampliada, un dedo mueve lo ampliado: es del navegador
+      const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+      from = e.touches.length === 1 && !zoomed ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+    };
+    const move = (e: TouchEvent) => {
+      if (!from) return;
+      if (ours === null) {
+        const dx = e.touches[0].clientX - from.x;
+        const dy = e.touches[0].clientY - from.y;
+        // un primer píxel de lado no decide nada
+        if (dy === 0 && Math.abs(dx) < 4) return;
+        ours = dy > 0 && dy >= Math.abs(dx) && atItsTop(e.target, el);
+      }
+      if (ours && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+    };
+  }, []);
+
   const onScroll = useCallback(() => {
     setAtTop((scrollRef.current?.scrollTop ?? 0) <= 0);
   }, []);
@@ -371,6 +413,15 @@ function PhoneSheet({
       </div>
     </motion.div>
   );
+}
+
+/** nada por encima que desplazar, ni en la hoja ni en lo que haya bajo el dedo */
+function atItsTop(target: EventTarget | null, sheet: HTMLElement) {
+  for (let el = target instanceof Element ? target : null; el; el = el.parentElement) {
+    if (el.scrollTop > 0) return false;
+    if (el === sheet) break;
+  }
+  return true;
 }
 
 function Header({
