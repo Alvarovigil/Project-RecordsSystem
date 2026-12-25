@@ -114,8 +114,10 @@ export async function GET(req: NextRequest) {
   // two different answers
   /* La versión va en la clave. v2: las filas guardadas se filtraron con la
      regla blanda anterior (los VHS). v3: hasta aquí se guardaban también las
-     respuestas a medias por el límite, y alguna se quedaría un mes. */
-  const cacheKey = artistOnly ? `artist:v3:${norm(raw)}` : `v3:${norm(raw)}`;
+     respuestas a medias por el límite, y alguna se quedaría un mes. Y
+     «artistsearch» no es «artist»: ese es el nombre de las fichas, por su
+     número, y hay artistas que se llaman como un número. */
+  const cacheKey = artistOnly ? `artistsearch:v4:${norm(raw)}` : `v3:${norm(raw)}`;
   if (sb && cacheKey) {
     const { data } = await sb
       .from("discogs_search_cache")

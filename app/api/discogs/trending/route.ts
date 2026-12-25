@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
-import { DISCOGS_UA } from "@/lib/discogs";
+import { readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
+import { isCatalogueGenre } from "@/lib/doors";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -49,40 +51,28 @@ export async function GET(req: NextRequest) {
   if (!token()) return Response.json({ results: [] });
 
   const genre = req.nextUrl.searchParams.get("genre")?.trim() || null;
+  // los géneros del catálogo son quince; con cualquier otro texto no hay nada
+  // que buscar, y cada uno gastaría una consulta y una fila de la memoria
+  if (genre && !isCatalogueGenre(genre)) return Response.json({ results: [] });
   const year = new Date().getFullYear();
   const key = genre ? `wanted:genre:${genre.toLowerCase()}` : `wanted:year:${year}`;
 
   const sb = getSupabaseAdminClient();
-  if (sb) {
-    const { data } = await sb
-      .from("discogs_search_cache")
-      .select("results, created_at")
-      .eq("query", key)
-      .maybeSingle();
-    if (data && Date.now() - new Date(data.created_at).getTime() < FRESH_MS) {
-      return Response.json({ results: data.results, cached: true });
-    }
-  }
+  const known = await readCatalogueCache<object[]>(sb, key, FRESH_MS);
+  if (known) return Response.json({ results: known, cached: true });
 
-  const url = new URL("https://api.discogs.com/database/search");
-  url.searchParams.set("type", "release");
-  url.searchParams.set("format", "Vinyl");
-  url.searchParams.set("sort", "want");
-  url.searchParams.set("sort_order", "desc");
-  url.searchParams.set("per_page", "30");
-  if (genre) url.searchParams.set("genre", genre);
-  else url.searchParams.set("year", String(year));
-
-  let rows: Row[] = [];
-  try {
-    const r = await fetch(url, {
-      headers: { "User-Agent": DISCOGS_UA, Authorization: `Discogs token=${token()}` },
-      next: { revalidate: 3600 },
-    });
-    if (r.ok) rows = (await r.json()).results ?? [];
-  } catch {
-    return Response.json({ results: [] });
-  }
+  const query = new URLSearchParams({
+    type: "release",
+    format: "Vinyl",
+    sort: "want",
+    sort_order: "desc",
+    per_page: "30",
+    ...(genre ? { genre } : { year: String(year) }),
+  });
+  const found = await catalogueFor("trending", req.headers).get(`/database/search?${query}`);
+  if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter, { results: [] });
+  if (found.kind !== "ok") return Response.json({ results: [] });
+  const rows = (found.data as { results?: Row[] }).results ?? [];
 
   const clean = (s: string) => s.replace(/\s\(\d+\)/g, "");
   const seen = new Set<string>();
@@ -113,15 +103,7 @@ export async function GET(req: NextRequest) {
       have: r.community?.have ?? 0,
     }));
 
-  if (sb) {
-    void sb
-      .from("discogs_search_cache")
-      .upsert({ query: key, results }, { onConflict: "query" })
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  if (results.length) await writeCatalogueCache(sb, key, results);
 
   return Response.json({ results });
 }

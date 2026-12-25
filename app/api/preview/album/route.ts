@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { clientKey, clientRequestWait, rateLimitedResponse } from "@/lib/discogs-budget";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -16,8 +18,10 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
  * track sits on — so anything that is not a letter or a digit is thrown away
  * before comparing.
  *
- * Cached against the release id: this is one upstream call per record ever,
- * shared by everybody who opens it.
+ * Cached for a month against what was actually asked of Apple — the artist and
+ * the album — and never against the release id that came along with them. The
+ * id proves nothing: whoever calls can send one record's id with another
+ * record's name, and the answer would have been kept for everybody.
  */
 const norm = (s: string) =>
   s
@@ -29,21 +33,18 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]/g, "");
 
 export async function GET(req: NextRequest) {
-  const id = req.nextUrl.searchParams.get("id")?.trim();
-  const artist = req.nextUrl.searchParams.get("artist")?.trim();
-  const album = req.nextUrl.searchParams.get("album")?.trim();
+  const artist = req.nextUrl.searchParams.get("artist")?.trim().slice(0, 200);
+  const album = req.nextUrl.searchParams.get("album")?.trim().slice(0, 200);
   if (!artist || !album) return Response.json({ tracks: {} });
 
-  const key = `tracks:${id ?? norm(`${artist}${album}`)}`;
+  const key = `tracks:v2:${JSON.stringify([artist, album]).toLowerCase()}`;
   const sb = getSupabaseAdminClient();
-  if (sb) {
-    const { data } = await sb
-      .from("discogs_search_cache")
-      .select("results")
-      .eq("query", key)
-      .maybeSingle();
-    if (data) return Response.json({ tracks: data.results, cached: true });
-  }
+  const known = await readCatalogueCache<Record<string, string>>(sb, key, 30 * DAY_MS);
+  if (known) return Response.json({ tracks: known, cached: true });
+
+  // no gasta catálogo, pero cada pregunta nueva deja una fila
+  const wait = clientRequestWait("preview", clientKey(req.headers));
+  if (wait > 0) return rateLimitedResponse(wait, { tracks: {} });
 
   const tracks: Record<string, string> = {};
   try {
@@ -81,15 +82,7 @@ export async function GET(req: NextRequest) {
     return Response.json({ tracks });
   }
 
-  if (sb && Object.keys(tracks).length > 0) {
-    void sb
-      .from("discogs_search_cache")
-      .upsert({ query: key, results: tracks }, { onConflict: "query" })
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  if (Object.keys(tracks).length > 0) await writeCatalogueCache(sb, key, tracks);
 
   return Response.json({ tracks });
 }

@@ -33,6 +33,9 @@ export function genreLabel(genre: string | null | undefined): string | null {
   return GENRES[g] ?? g;
 }
 
+/** los que existen en el catálogo, tal como él los escribe */
+export const isCatalogueGenre = (genre: string) => Object.hasOwn(GENRES, genre);
+
 export type Door = { key: string; label: string; count: number };
 
 /** Los géneros de estos discos, del que más hay al que menos. */

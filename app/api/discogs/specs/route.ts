@@ -1,5 +1,8 @@
 import { NextRequest } from "next/server";
-import { discogsHeaders, discogsToken } from "@/lib/discogs";
+import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { discogsToken } from "@/lib/discogs";
+import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
+import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import type { RecordSpecs } from "@/lib/types";
 
 /**
@@ -13,14 +16,12 @@ import type { RecordSpecs } from "@/lib/types";
  * going stale in ours. Asking on demand costs one request the first time
  * somebody opens the card, and nothing after that.
  *
- * Cached for a day at the fetch layer, which is the part that matters: Discogs
+ * Cached for a day, shared by everybody, which is the part that matters: Discogs
  * allows sixty calls a minute for the whole application, and a pressing's
  * catalogue number does not change. Only the market figures do, and being a
  * few hours stale about how many people own a record is not a problem anyone
  * has.
  */
-
-export const revalidate = 86400;
 
 /** Drop Discogs' "(2)" disambiguators — they are database bookkeeping. */
 const clean = (s: string) => s.replace(/\s\(\d+\)/g, "").trim();
@@ -85,24 +86,24 @@ function notes(raw: unknown): string | null {
 }
 
 export async function GET(req: NextRequest) {
-  const id = req.nextUrl.searchParams.get("id");
-  if (!id) return Response.json({ error: "id required" }, { status: 400 });
+  const id = req.nextUrl.searchParams.get("id")?.trim();
+  // un número y nada más: esto acaba dentro de una dirección
+  if (!id || !/^\d{1,12}$/.test(id)) return Response.json({ error: "id required" }, { status: 400 });
+
+  const key = `specs:v1:${id}`;
+  const sb = getSupabaseAdminClient();
+  const known = await readCatalogueCache<RecordSpecs>(sb, key, DAY_MS);
+  if (known) return Response.json({ specs: known, cached: true });
+
   if (!discogsToken()) return Response.json({ error: "sin-token" }, { status: 503 });
 
-  let release: any;
-  try {
-    const r = await fetch(`https://api.discogs.com/releases/${id}`, {
-      headers: discogsHeaders(),
-      next: { revalidate },
-    });
-    // 429 travels as itself, so the card can say it is a rate limit rather
-    // than inventing a generic failure — the notice the product already shows
-    // for anything Discogs refuses.
-    if (!r.ok) return Response.json({ error: `discogs-${r.status}` }, { status: r.status });
-    release = await r.json();
-  } catch {
-    return Response.json({ error: "red" }, { status: 502 });
-  }
+  const found = await catalogueFor("specs", req.headers).get(`/releases/${id}`, 86400);
+  // 429 travels as itself, so the card can say it is a rate limit rather
+  // than inventing a generic failure
+  if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter);
+  if (found.kind !== "ok")
+    return Response.json({ error: "catalogue" }, { status: found.status ?? 502 });
+  const release = found.data as any;
 
   const identifier = (type: RegExp) =>
     (release.identifiers ?? []).find((i: any) => type.test(i.type ?? ""));
@@ -196,5 +197,6 @@ export async function GET(req: NextRequest) {
     url: release.uri ?? `https://www.discogs.com/release/${id}`,
   };
 
+  await writeCatalogueCache(sb, key, specs);
   return Response.json({ specs });
 }

@@ -1,5 +1,7 @@
 import { NextRequest } from "next/server";
-import { DISCOGS_UA } from "@/lib/discogs";
+import { cleanArtist } from "@/lib/artist";
+import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -27,38 +29,28 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
  */
 const token = () => process.env.DISCOGS_TOKEN;
 
-async function discogs(path: string) {
-  const r = await fetch(`https://api.discogs.com${path}`, {
-    headers: { "User-Agent": DISCOGS_UA, Authorization: `Discogs token=${token()}` },
-    next: { revalidate: 3600 },
-  });
-  if (!r.ok) return null;
-  return r.json();
-}
-
 const proxied = (url: string) => `/api/cover?url=${encodeURIComponent(url)}`;
 
 export type CoverOption = { url: string; label: string };
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id")?.trim();
-  const artist = req.nextUrl.searchParams.get("artist")?.trim();
-  const album = req.nextUrl.searchParams.get("album")?.trim();
-  if (!id && !(artist && album))
+  let artist = req.nextUrl.searchParams.get("artist")?.trim().slice(0, 200);
+  let album = req.nextUrl.searchParams.get("album")?.trim().slice(0, 200);
+  if (id ? !/^\d{1,12}$/.test(id) : !(artist && album))
     return Response.json({ error: "id or artist+album required" }, { status: 400 });
 
-  const key = id ? `covers:v1:${id}` : `covers:v1:${artist}|${album}`.toLowerCase();
+  /* La clave dice con qué se ha buscado. Con id, el nombre sale de la ficha
+     del catálogo y nunca de quien llama: lo que se guarda aquí lo ve todo el
+     mundo. (v2: las de antes se guardaron con el nombre que llegaba.) */
+  const key = id ? `covers:v2:${id}` : `covers:v2:q:${JSON.stringify([artist, album]).toLowerCase()}`;
   const sb = getSupabaseAdminClient();
-  if (sb) {
-    const { data } = await sb
-      .from("discogs_search_cache")
-      .select("results, created_at")
-      .eq("query", key)
-      .maybeSingle();
-    if (data && Date.now() - new Date(data.created_at).getTime() < 30 * 864e5) {
-      return Response.json({ ...data.results, cached: true });
-    }
-  }
+  const known = await readCatalogueCache<object>(sb, key, 30 * DAY_MS);
+  if (known) return Response.json({ ...known, cached: true });
+
+  const catalogue = catalogueFor("covers", req.headers);
+  const gate = catalogue.wait();
+  if (gate > 0) return rateLimitedResponse(gate, { covers: [] });
 
   const covers: CoverOption[] = [];
   const seen = new Set<string>();
@@ -68,8 +60,16 @@ export async function GET(req: NextRequest) {
     covers.push({ url: proxied(url), label });
   };
 
-  if (id && token()) {
-    const release = await discogs(`/releases/${encodeURIComponent(id)}`);
+  /* a medias (el catálogo no ha contestado a todo) se enseña, pero no se guarda:
+     se quedaría un mes a medias para todos */
+  let whole = true;
+  if (id) {
+    const found = token() ? await catalogue.get(`/releases/${id}`) : null;
+    const release = found?.kind === "ok" ? (found.data as any) : null;
+    if (release) {
+      artist = cleanArtist(String(release.artists?.[0]?.name ?? ""));
+      album = String(release.title ?? "");
+    } else whole = false;
     for (const img of (release?.images ?? []) as { uri?: string; type?: string }[]) {
       add(img.uri, img.type === "primary" ? "Esta edición" : "De esta edición");
     }
@@ -79,7 +79,9 @@ export async function GET(req: NextRequest) {
        tuya y no tanto como para tener que buscarla en una cuadrícula. */
     const masterId = release?.master_id;
     if (masterId) {
-      const versions = await discogs(`/masters/${masterId}/versions?per_page=25&sort=released`);
+      const more = await catalogue.get(`/masters/${Number(masterId)}/versions?per_page=25&sort=released`);
+      const versions = more.kind === "ok" ? (more.data as any) : null;
+      if (!versions) whole = false;
       for (const v of (versions?.versions ?? []) as {
         thumb?: string;
         cover_image?: string;
@@ -120,14 +122,6 @@ export async function GET(req: NextRequest) {
   }
 
   const payload = { covers: covers.slice(0, 40) };
-  if (sb && covers.length > 0) {
-    void sb
-      .from("discogs_search_cache")
-      .upsert({ query: key, results: payload }, { onConflict: "query" })
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  if (whole && covers.length > 0) await writeCatalogueCache(sb, key, payload);
   return Response.json(payload);
 }

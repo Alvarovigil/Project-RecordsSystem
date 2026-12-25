@@ -110,7 +110,13 @@ export async function catalogueFetch(
 /** La respuesta que reciben las rutas cuando el catálogo pide esperar. */
 export function rateLimitedResponse(retryAfter: number, extra: Record<string, unknown> = {}) {
   return Response.json(
-    { error: "rate_limited", retryAfter, ...extra },
+    {
+      error: "rate_limited",
+      // para enseñarla tal cual: dice qué pasa y qué hacer
+      message: "El catálogo pide un respiro. Prueba otra vez en un minuto.",
+      retryAfter,
+      ...extra,
+    },
     { status: 429, headers: { "Retry-After": String(retryAfter) } },
   );
 }
@@ -139,6 +145,12 @@ export function rateLimitedResponse(retryAfter: number, extra: Record<string, un
  */
 export const CLIENT_REQUESTS_PER_MIN = 20;
 export const CLIENT_CALLS_PER_MIN = 30;
+/**
+ * Traer un disco a tu estantería va por su cuenta: es el gesto que importa, y
+ * quien escanea una caja mete veinte seguidos después de haber gastado sus
+ * consultas leyendo los códigos. Tiene su propio tope y no compite con ellas.
+ */
+export const CLIENT_IMPORTS_PER_MIN = 30;
 
 export type SlidingLimiter = {
   /** segundos hasta que `key` pueda gastar `cost`; 0 si puede ya */
@@ -217,11 +229,23 @@ export function createSlidingLimiter(
 
 /* una ventana de peticiones por ruta: una búsqueda trae detrás la de las caras
    de los artistas, y no deberían comerse la una a la otra */
-export type CatalogueRoute = "search" | "barcode" | "artist";
+export type CatalogueRoute =
+  | "search"
+  | "barcode"
+  | "artist"
+  | "release"
+  | "editions"
+  | "covers"
+  | "specs"
+  | "trending"
+  | "preview";
 const clientRequests = new Map<CatalogueRoute, SlidingLimiter>();
 const requestsOf = (route: CatalogueRoute) => {
   let l = clientRequests.get(route);
-  if (!l) clientRequests.set(route, (l = createSlidingLimiter(CLIENT_REQUESTS_PER_MIN)));
+  if (!l) {
+    const limit = route === "release" ? CLIENT_IMPORTS_PER_MIN : CLIENT_REQUESTS_PER_MIN;
+    clientRequests.set(route, (l = createSlidingLimiter(limit)));
+  }
   return l;
 };
 const clientCalls = createSlidingLimiter(CLIENT_CALLS_PER_MIN);
@@ -269,6 +293,33 @@ export function clientCallWait(key: string, cost = 1, now = Date.now()): number 
 /** apunta `cost` consultas a esta dirección (si no caben, no apunta nada) */
 export function spendClientCalls(key: string, cost = 1, now = Date.now()): number {
   return clientCalls.take(key, cost, now);
+}
+
+/**
+ * El catálogo, para una petición de una persona: los dos topes en un sitio.
+ *
+ * `get` pasa la puerta de la ruta la primera vez (así lo que contesta la caché
+ * no cuenta), apunta la consulta a esa persona y sale por `catalogueFetch`. Si
+ * no cabe, contesta `rate_limited` con los segundos, igual que si lo hubiera
+ * dicho el catálogo.
+ */
+export function catalogueFor(route: CatalogueRoute, headers: Pick<Headers, "get">) {
+  const who = clientKey(headers);
+  let gate: number | null = null;
+  const pass = () => (gate ??= clientRequestWait(route, who));
+  return {
+    /** segundos de espera de esta persona en esta ruta; 0 si puede pasar */
+    wait: pass,
+    async get(path: string, revalidate = 3600): Promise<CatalogueFetch> {
+      const gated = pass();
+      if (gated > 0) return { kind: "rate_limited", retryAfter: gated };
+      if (route !== "release") {
+        const wait = spendClientCalls(who);
+        if (wait > 0) return { kind: "rate_limited", retryAfter: wait };
+      }
+      return catalogueFetch(`https://api.discogs.com${path}`, { revalidate });
+    },
+  };
 }
 
 /** solo para pruebas */

@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
-import { DISCOGS_UA } from "@/lib/discogs";
+import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -15,15 +16,6 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
  * catálogo y formato. Se guarda un mes: las ediciones de un disco no cambian.
  */
 const token = () => process.env.DISCOGS_TOKEN;
-
-async function discogs(path: string) {
-  const r = await fetch(`https://api.discogs.com${path}`, {
-    headers: { "User-Agent": DISCOGS_UA, Authorization: `Discogs token=${token()}` },
-    next: { revalidate: 86400 },
-  });
-  if (!r.ok) return null;
-  return r.json();
-}
 
 export type Edition = {
   id: number;
@@ -54,21 +46,17 @@ export async function GET(req: NextRequest) {
 
   const key = `editions:v1:${id}`;
   const sb = getSupabaseAdminClient();
-  if (sb) {
-    const { data } = await sb
-      .from("discogs_search_cache")
-      .select("results, created_at")
-      .eq("query", key)
-      .maybeSingle();
-    if (data && Date.now() - new Date(data.created_at).getTime() < 30 * 864e5) {
-      return Response.json({ ...data.results, cached: true });
-    }
-  }
+  const known = await readCatalogueCache<object>(sb, key, 30 * DAY_MS);
+  if (known) return Response.json({ ...known, cached: true });
 
   if (!token()) return Response.json({ editions: [], total: 0, unavailable: true });
 
-  const release = await discogs(`/releases/${id}`);
-  if (!release) return Response.json({ editions: [], total: 0, unavailable: true });
+  const catalogue = catalogueFor("editions", req.headers);
+  const found = await catalogue.get(`/releases/${id}`, 86400);
+  if (found.kind === "rate_limited")
+    return rateLimitedResponse(found.retryAfter, { editions: [], total: 0, unavailable: true });
+  if (found.kind !== "ok") return Response.json({ editions: [], total: 0, unavailable: true });
+  const release = found.data as any;
 
   const own: Edition = {
     id: Number(id),
@@ -88,7 +76,14 @@ export async function GET(req: NextRequest) {
     return Response.json({ editions: [own], total: 1 });
   }
 
-  const versions = await discogs(`/masters/${release.master_id}/versions?per_page=100&sort=released&sort_order=asc`);
+  const more = await catalogue.get(
+    `/masters/${Number(release.master_id)}/versions?per_page=100&sort=released&sort_order=asc`,
+    86400,
+  );
+  // solo la tuya no es «no hay más»: se dice que no se ha podido mirar
+  if (more.kind === "rate_limited")
+    return rateLimitedResponse(more.retryAfter, { editions: [], total: 0, unavailable: true });
+  const versions = more.kind === "ok" ? (more.data as any) : null;
   const rows = ((versions?.versions ?? []) as {
     id?: number;
     released?: string;
@@ -114,14 +109,6 @@ export async function GET(req: NextRequest) {
   const editions = rows.some((r) => r.id === own.id) ? rows : [own, ...rows];
   const payload = { editions, total: versions?.pagination?.items ?? editions.length };
 
-  if (sb && versions) {
-    void sb
-      .from("discogs_search_cache")
-      .upsert({ query: key, results: payload }, { onConflict: "query" })
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  if (versions) await writeCatalogueCache(sb, key, payload);
   return Response.json(payload);
 }

@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { writeCatalogueCache } from "@/lib/catalogue-cache";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { artistSlug } from "@/lib/artist";
 import { releaseKind } from "@/lib/artist-kind";
@@ -105,6 +106,11 @@ export async function GET(req: NextRequest) {
   const fromRelease = req.nextUrl.searchParams.get("release")?.trim();
   const givenId = req.nextUrl.searchParams.get("id")?.trim();
   const photosFor = req.nextUrl.searchParams.get("photos")?.trim();
+  // un número y nada más: acaba dentro de una dirección y de una clave
+  if (givenId && !/^\d{1,12}$/.test(givenId))
+    return Response.json({ error: "id must be a number" }, { status: 400 });
+  if (fromRelease && !/^\d{1,12}$/.test(fromRelease))
+    return Response.json({ error: "release must be a number" }, { status: 400 });
   if (!q && !fromRelease && !givenId && !photosFor)
     return Response.json({ error: "q required" }, { status: 400 });
 
@@ -174,15 +180,7 @@ export async function GET(req: NextRequest) {
       .slice(0, 25);
 
     const payload = { artists };
-    if (sbPix && artists.length > 0) {
-      void sbPix
-        .from("discogs_search_cache")
-        .upsert({ query: key, results: payload }, { onConflict: "query" })
-        .then(
-          () => {},
-          () => {},
-        );
-    }
+    if (artists.length > 0) await writeCatalogueCache(sbPix, key, payload);
     return Response.json(payload);
   }
 
@@ -195,7 +193,7 @@ export async function GET(req: NextRequest) {
       const { data } = await sbPeek
         .from("discogs_search_cache")
         .select("results")
-        .eq("query", `artist:rel:${fromRelease}`)
+        .eq("query", `artist:rel:v2:${fromRelease}`)
         .maybeSingle();
       id = (data?.results as { id?: number } | null)?.id ?? null;
     }
@@ -203,7 +201,7 @@ export async function GET(req: NextRequest) {
     const { data } = await sbPeek
       .from("discogs_search_cache")
       .select("results")
-      .eq("query", `artist:v3:${id}`)
+      .eq("query", `artist:v4:${id}`)
       .maybeSingle();
     return Response.json(data?.results ?? { artist: null, releases: [] });
   }
@@ -215,13 +213,15 @@ export async function GET(req: NextRequest) {
     if (wait > 0) return rateLimitedResponse(wait, { artist: null, releases: [] });
   }
   if (!ident && fromRelease) ident = await artistOfRelease(fromRelease, asker);
+  const byRelease = !givenId && Boolean(ident);
   if (!ident && q) ident = await artistByName(q, asker);
   if (!ident) return Response.json({ artist: null, releases: [] });
 
   const sb = getSupabaseAdminClient();
   /* La versión en la clave: v2 se filtró con la regla vieja (la que dejaba
-     pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco. */
-  const key = `artist:v3:${ident.id}`;
+     pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco;
+     v4 solo guarda fichas enteras, con el nombre que dice el catálogo. */
+  const key = `artist:v4:${ident.id}`;
   if (sb) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -258,10 +258,11 @@ export async function GET(req: NextRequest) {
   const [profile, discography, early] = await Promise.all([
     discogs(`/artists/${ident.id}`, asker),
     discogs(`/artists/${ident.id}/releases?sort=year&sort_order=desc&per_page=100`, asker),
-    ident.name ? mastersOf(ident.name) : Promise.resolve(null),
+    // con un id, el nombre que llega al lado no prueba nada: vale el del perfil
+    ident.name && !givenId ? mastersOf(ident.name) : Promise.resolve(null),
   ]);
   // llegado por id y sin nombre: se pregunta ya con el del perfil
-  const masters = early ?? (!ident.name && profile?.name ? await mastersOf(String(profile.name)) : null);
+  const masters = early ?? ((givenId || !ident.name) && profile?.name ? await mastersOf(String(profile.name)) : null);
   const masterFormat = new Map<number, string[]>();
   for (const m of (masters?.results ?? []) as { id?: number; format?: string[] }[]) {
     if (m.id && Array.isArray(m.format)) masterFormat.set(Number(m.id), m.format);
@@ -353,31 +354,14 @@ export async function GET(req: NextRequest) {
     releases,
   };
 
-  if (sb && fromRelease) {
-    // the pointer the peek reads: this record belongs to this artist
-    void sb
-      .from("discogs_search_cache")
-      .upsert(
-        { query: `artist:rel:${fromRelease}`, results: { id: ident.id } },
-        { onConflict: "query" },
-      )
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  // the pointer the peek reads: this record belongs to this artist — but only
+  // when the record itself said so, not the address or a search by name
+  if (byRelease) await writeCatalogueCache(sb, `artist:rel:v2:${fromRelease}`, { id: ident.id });
 
   // a medias por el límite no se guarda: volvería un mes sin sus discos (ni
-  // sin sus tipos, si la búsqueda de masters no contestó)
-  if (sb && !asker.limited && masters) {
-    void sb
-      .from("discogs_search_cache")
-      .upsert({ query: key, results: payload }, { onConflict: "query" })
-      .then(
-        () => {},
-        () => {},
-      );
-  }
+  // sin sus tipos, si la búsqueda de masters no contestó). Sin perfil tampoco:
+  // el nombre sería el que mandó quien pregunta
+  if (!asker.limited && profile && discography && masters) await writeCatalogueCache(sb, key, payload);
 
   return Response.json(payload);
 }

@@ -4,6 +4,9 @@ import { resolve } from "node:path";
 import type { Vinyl } from "@/lib/types";
 import { downloadDeezerPreview } from "@/lib/preview";
 import { DISCOGS_UA } from "@/lib/discogs";
+import { storeRelease } from "@/lib/catalogue-store";
+import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
+import { catalogueFor, rateLimitedResponse, type CatalogueFetch } from "@/lib/discogs-budget";
 
 /**
  * Read at request time, never at module scope.
@@ -125,17 +128,36 @@ async function searchItunesAlbum(
   }
 }
 
+/**
+ * Con sesión, el disco queda en el catálogo compartido desde aquí. Sin ella
+ * (o sin la clave del servidor) la ficha se devuelve igual y no se guarda.
+ */
+async function stored(vinyl: Vinyl): Promise<Vinyl> {
+  try {
+    const admin = getSupabaseAdminClient();
+    const auth = admin && (await (await getSupabaseServerClient())?.auth.getUser());
+    return admin && auth?.data.user ? await storeRelease(admin, auth.data.user.id, vinyl) : vinyl;
+  } catch {
+    return vinyl;
+  }
+}
+
 export async function POST(req: NextRequest) {
   if (!token()) {
     return Response.json({ error: "DISCOGS_TOKEN missing" }, { status: 500 });
   }
-  const { releaseId, isMaster } = await req.json();
-  if (!releaseId) return Response.json({ error: "releaseId required" }, { status: 400 });
+  const body = await req.json().catch(() => null);
+  const releaseId = Number(body?.releaseId);
+  const isMaster = Boolean(body?.isMaster);
+  // un número y nada más: esto acaba dentro de una dirección
+  if (!Number.isSafeInteger(releaseId) || releaseId <= 0)
+    return Response.json({ error: "releaseId required" }, { status: 400 });
 
-  const call = (path: string) =>
-    fetch(`https://api.discogs.com/${path}`, {
-      headers: { "User-Agent": DISCOGS_UA, Authorization: `Discogs token=${token()}` },
-    });
+  const catalogue = catalogueFor("release", req.headers);
+  const refused = (r: Exclude<CatalogueFetch, { kind: "ok" }>) =>
+    r.kind === "rate_limited"
+      ? rateLimitedResponse(r.retryAfter)
+      : Response.json({ error: "catalogue", status: r.status ?? null }, { status: r.status ?? 502 });
 
   /**
    * A master id is not a release id, and Discogs will happily serve you a
@@ -153,15 +175,14 @@ export async function POST(req: NextRequest) {
    */
   let id = releaseId;
   if (isMaster) {
-    const m = await call(`masters/${releaseId}`);
-    if (!m.ok) return Response.json({ error: `discogs master ${m.status}` }, { status: m.status });
-    const master = await m.json();
-    id = master.main_release ?? releaseId;
+    const m = await catalogue.get(`/masters/${releaseId}`);
+    if (m.kind !== "ok") return refused(m);
+    id = Number((m.data as { main_release?: number }).main_release ?? releaseId);
   }
 
-  const r = await call(`releases/${id}`);
-  if (!r.ok) return Response.json({ error: `discogs ${r.status}` }, { status: r.status });
-  const release = await r.json();
+  const r = await catalogue.get(`/releases/${id}`);
+  if (r.kind !== "ok") return refused(r);
+  const release = r.data as any;
 
   /**
    * La última puerta: aquí no entra lo que no es un disco.
@@ -282,8 +303,8 @@ export async function POST(req: NextRequest) {
     })),
   };
 
-  // The local catalogue file is a development convenience; in production the
-  // record is stored in Supabase by the caller.
+  // The local catalogue file is a development convenience; with a session the
+  // record is stored in the shared catalogue, below.
   if (canWriteToDisk) try {
     const raw = await readFile(DATA_PATH, "utf8");
     const list: Vinyl[] = JSON.parse(raw);
@@ -293,5 +314,5 @@ export async function POST(req: NextRequest) {
     }
   } catch {}
 
-  return Response.json({ vinyl });
+  return Response.json({ vinyl: await stored(vinyl) });
 }
