@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import LayerLink from "@/components/ui/LayerLink";
 import Rail from "@/components/ui/Rail";
 import Sheet from "@/components/ui/Sheet";
 import { Cover } from "@/components/ui/Avatar";
@@ -61,13 +61,15 @@ export default function CollectionDoors({
   return (
     <>
       {/* el carril sale hasta el borde de la pantalla: la cuadrícula tiene 1rem */}
-      <div className="mb-5" style={{ "--page-pad": "1rem" } as React.CSSProperties}>
+      {/* 4 px de más por arriba y por abajo: el dedo tiene 44 aunque la chapa
+          mida 36, y el carril recorta lo que se salga de él */}
+      <div className="-mt-1 mb-4" style={{ "--page-pad": "1rem" } as React.CSSProperties}>
         <Rail label="Filtros" className="flex gap-2" arrowTop="50%">
           {showArtists && (
-            <li className="shrink-0">
+            <li className="shrink-0 py-1">
               <button
                 onClick={() => setArtistsOpen(true)}
-                className="pressable flex h-9 items-center gap-1.5 rounded-full border border-line-strong px-3.5 text-sub text-content transition-colors hover:border-line-focus"
+                className="pressable hit-y flex h-9 items-center gap-1.5 rounded-full border border-line-strong px-3.5 text-sub text-content transition-colors hover:border-line-focus"
               >
                 Artistas
                 <span className="text-content-muted">{artists.length}</span>
@@ -105,9 +107,9 @@ export default function CollectionDoors({
         <ul className="py-2">
           {artists.map((a) => (
             <li key={a.slug}>
-              <Link
+              <LayerLink
                 href={`/artista/${a.slug}`}
-                onClick={() => setArtistsOpen(false)}
+                onNavigate={() => setArtistsOpen(false)}
                 className="flex items-center gap-3.5 px-5 py-2.5 transition-colors hover:bg-fill-subtle"
               >
                 <span className="w-11 shrink-0">
@@ -117,7 +119,7 @@ export default function CollectionDoors({
                 <span className="shrink-0 text-sub text-content-muted">
                   {a.count === 1 ? "1 disco" : `${a.count} discos`}
                 </span>
-              </Link>
+              </LayerLink>
             </li>
           ))}
         </ul>
@@ -128,11 +130,11 @@ export default function CollectionDoors({
 
 function Chip({ on, onClick, label, count }: { on: boolean; onClick: () => void; label: string; count: number }) {
   return (
-    <li className="shrink-0">
+    <li className="shrink-0 py-1">
       <button
         onClick={onClick}
         aria-pressed={on}
-        className={`pressable flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sub transition-colors ${
+        className={`pressable hit-y flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sub transition-colors ${
           on ? "bg-paper text-ink" : "bg-fill text-content hover:bg-fill-strong"
         }`}
       >
