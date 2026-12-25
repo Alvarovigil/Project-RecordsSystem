@@ -12,7 +12,7 @@ import RecordScreen, {
   RecordTopBar,
   useScrolledPast,
 } from "@/components/record/RecordScreen";
-import { artistFromCatalogueTitle, artistSlug } from "@/lib/artist";
+import { albumFromCatalogueTitle, artistFromCatalogueTitle, artistSlug } from "@/lib/artist";
 
 /**
  * A record from the catalogue, read rather than taken.
@@ -162,8 +162,7 @@ export default function CatalogueSheet({
      permite que esta pantalla tenga el mismo pie que la de un disco tuyo, con
      el artista como puerta a su ficha en vez de como parte del título. */
   const artist = item ? artistFromCatalogueTitle(item.title) : null;
-  const album =
-    item && artist ? item.title.slice(item.title.indexOf(" - ") + 3).trim() : (item?.title ?? "");
+  const album = item ? albumFromCatalogueTitle(item.title) : "";
   const cover = item?.cover_image ?? item?.thumb ?? "/sleeve-vacio.jpg";
 
   return (

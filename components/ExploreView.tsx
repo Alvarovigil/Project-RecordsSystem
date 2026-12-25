@@ -12,7 +12,10 @@ import {
   SkeletonFindRail,
   SkeletonPersonRail,
   SkeletonRackRail,
+  SkeletonCovers,
 } from "@/components/ui/Skeleton";
+import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
+import { countryLabel } from "@/lib/doors";
 import CatalogueNotice from "@/components/ui/CatalogueNotice";
 import WantedRail, { type WantedRow } from "@/components/explore/WantedRail";
 import FromOthersRail from "@/components/explore/FromOthersRail";
@@ -993,6 +996,13 @@ export default function ExploreView() {
                * en los que no: se ve de un vistazo qué falta y se añade sin
                * abrir nada, y tocando la portada se abre la ficha.
                */}
+              {/* todavía nada y aún buscando: el sitio de las portadas, no negro */}
+              {show("records") && total === 0 && waitingAny && (
+                <SkeletonCovers
+                  n={12}
+                  cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12"
+                />
+              )}
               {show("records") && found.length > 0 && (
                 <ResultBlock
                   title="Discos"
@@ -1052,11 +1062,16 @@ export default function ExploreView() {
                                 />
                               )}
                             </span>
+                            {/* el catálogo da «Artista - Título» en un campo:
+                                en una línea, el título no se llegaba a leer */}
                             <span className="mt-2 block truncate text-sub text-paper">
-                              {row.r.title}
+                              {albumFromCatalogueTitle(row.r.title)}
                             </span>
-                            <span className="block truncate text-caption text-content-muted">
-                              {[row.r.year, row.r.country].filter(Boolean).join(" · ")}
+                            <span className="block truncate text-sub text-content-muted">
+                              {artistFromCatalogueTitle(row.r.title)}
+                            </span>
+                            <span className="block truncate text-caption text-content-faint">
+                              {[row.r.year, countryLabel(row.r.country)].filter(Boolean).join(" · ")}
                             </span>
                           </button>
                           <button

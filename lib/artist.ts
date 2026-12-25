@@ -104,3 +104,8 @@ export function artistFromCatalogueTitle(title: string): string | null {
   const name = cleanArtist(title.slice(0, i));
   return name.length >= 2 ? name : null;
 }
+
+/** El álbum de un «Artista - Álbum»; el título entero si no hay artista que separar. */
+export function albumFromCatalogueTitle(title: string): string {
+  return artistFromCatalogueTitle(title) ? title.slice(title.indexOf(" - ") + 3).trim() : title;
+}
