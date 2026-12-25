@@ -967,7 +967,17 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
          * to know — the scene itself never hears about it.
          */
         onCreated={({ gl }) => {
-          gl.domElement.addEventListener("webglcontextlost", onContextLost, { once: true });
+          const canvas = gl.domElement;
+          canvas.addEventListener("webglcontextlost", (e) => {
+            /* Salir de la estantería también suelta el contexto: al desmontar,
+               react-three-fiber lo devuelve a propósito y este mismo aviso
+               llega medio segundo después, con el lienzo ya fuera de la
+               página. Tomarlo por una avería apagaba el 3D hasta recargar:
+               volver a Colección era una pantalla vacía, y elegir un disco en
+               la cuadrícula no abría nada. */
+            if (!canvas.isConnected) return;
+            onContextLost(e);
+          });
         }}
       >
         {/* Standing in front of a rack, or leaning over a pile. 46° is the
