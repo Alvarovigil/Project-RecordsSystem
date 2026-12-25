@@ -13,6 +13,9 @@ import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
 import { DEMO_PROFILE } from "@/lib/demo";
 import { leaveLayers } from "@/hooks/useBackToClose";
 
+/** de quién era la sesión la última vez que se supo; sin definir, aún no */
+let lastUser: string | null | undefined;
+
 /**
  * Who is using the app.
  *
@@ -39,7 +42,13 @@ export function useSession() {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       setSession(next);
       setAuthenticated(Boolean(next)); // the backend depends on being signed in
-      resetRepository();
+      /* Supabase avisa a cada suscriptor al suscribirse, y otra vez al renovar
+         el permiso o al volver a la pestaña. Reiniciar los datos en todos esos
+         casos los releía enteros por cada botón que aparecía en pantalla; solo
+         hace falta cuando la persona es otra. */
+      const who = next?.user.id ?? null;
+      if (lastUser !== undefined && lastUser !== who) resetRepository();
+      lastUser = who;
     });
     return () => {
       alive = false;
