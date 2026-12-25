@@ -75,6 +75,7 @@ const COUNTRIES: Record<string, string> = {
   "USA & Canada": "EE. UU. y Canadá",
   "USA & Europe": "EE. UU. y Europa",
   Worldwide: "Mundial",
+  Scandinavia: "Escandinavia",
   Spain: "España",
   Germany: "Alemania",
   France: "Francia",
