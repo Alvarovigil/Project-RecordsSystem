@@ -175,8 +175,15 @@ type Props = {
   fallback?: ReactNode;
 };
 
+/** la posición (en discos) y si el de delante está abierto */
+type ShelfPlace = { at: number; open: boolean };
+const START: ShelfPlace = { at: 0, open: false };
+
 type SceneProps = Omit<Props, "onUnavailable" | "fallback"> & {
-  onContextLost: (e: Event) => void;
+  /** se ha perdido el contexto: dónde estaba el estante, para volver ahí */
+  onContextLost: (at: ShelfPlace) => void;
+  /** dónde arranca: el principio, o donde estaba el lienzo que se perdió */
+  startAt?: ShelfPlace;
   /** el primer fotograma con los discos ya pintados */
   onFirstFrame?: () => void;
 };
@@ -214,6 +221,8 @@ const BACKGROUND = "#0a0a0a";
 // reveal: each sleeve fades + rises into place once its cover has decoded,
 // staggered outwards from the centre of the shelf.
 const REVEAL_MS = 560;
+/** dos contextos perdidos en este tiempo: el teléfono no puede con el 3D */
+const LOSS_WINDOW_MS = 30_000;
 const REVEAL_STAGGER_MS = 38;
 const REVEAL_STAGGER_MAX = 300;
 
@@ -238,6 +247,36 @@ const REVEAL_STAGGER_MAX = 300;
  * the text vanish exactly where it mattered.
  */
 const spineTextureCache = new Map<string, THREE.CanvasTexture>();
+
+/** cuántos estantes hay montados a la vez (la portada y la app se cruzan) */
+let shelvesMounted = 0;
+
+/**
+ * Al salir el último estante, se suelta lo que pesaba.
+ *
+ * Cada lomo es un lienzo de 4096 px de largo que se quedaba en memoria toda la
+ * sesión, y las texturas seguían apuntando a cada contexto ya cerrado. Los
+ * lomos se vuelven a dibujar al entrar; las portadas se conservan (volverían a
+ * aparecer de una en una) y solo se despegan del contexto que se va.
+ */
+function useReleaseTextures() {
+  useEffect(() => {
+    shelvesMounted += 1;
+    return () => {
+      shelvesMounted -= 1;
+      if (shelvesMounted === 0) releaseTextures();
+    };
+  }, []);
+}
+
+function releaseTextures() {
+  for (const tex of spineTextureCache.values()) tex.dispose();
+  spineTextureCache.clear();
+  // `dispose` no rompe nada si otro estante la usa: se vuelve a subir sola
+  for (const cover of TEXTURE_CACHE.values()) {
+    cover.then(({ texture }) => texture.dispose()).catch(() => {});
+  }
+}
 
 /**
  * The app's own sans, not a guess at its name.
@@ -436,6 +475,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   {
     onContextLost,
     onFirstFrame,
+    startAt = START,
     vinilos,
     onOpen,
     onActiveChange,
@@ -645,9 +685,12 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   const thickness = vertical ? 0.085 : 0.05;
 
   // scroll target in INDEX space (floating-point). At t=0, item 0 is at x=0.
-  const target = useRef(0);
-  const current = useRef(0);
-  const [active, setActive] = useState(0);
+  const target = useRef(startAt.at);
+  const current = useRef(startAt.at);
+  const [active, setActive] = useState(() => {
+    const N = Math.max(1, vinilos.length);
+    return ((startAt.at % N) + N) % N;
+  });
   /**
    * The two halves of a gesture that keeps going after the finger stops.
    *
@@ -669,9 +712,9 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   reduceMotionRef.current = reduceMotion;
 
   // open state — 0 = closed (carousel), 1 = fully opened (cover face-on)
-  const openTarget = useRef(0);
-  const openProgress = useRef(0);
-  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const openTarget = useRef(startAt.open ? 1 : 0);
+  const openProgress = useRef(startAt.open ? 1 : 0);
+  const [openIdx, setOpenIdx] = useState<number | null>(startAt.open ? active : null);
 
 
 
@@ -968,7 +1011,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
          */
         onCreated={({ gl }) => {
           const canvas = gl.domElement;
-          canvas.addEventListener("webglcontextlost", (e) => {
+          canvas.addEventListener("webglcontextlost", () => {
             /* Salir de la estantería también suelta el contexto: al desmontar,
                react-three-fiber lo devuelve a propósito y este mismo aviso
                llega medio segundo después, con el lienzo ya fuera de la
@@ -976,7 +1019,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
                volver a Colección era una pantalla vacía, y elegir un disco en
                la cuadrícula no abría nada. */
             if (!canvas.isConnected) return;
-            onContextLost(e);
+            onContextLost({ at: Math.round(target.current), open: openTarget.current > 0 });
           });
         }}
       >
@@ -1103,6 +1146,8 @@ const SafeShelf = forwardRef<VinylShelfHandle, Props>(function SafeShelf(
     setOk(false);
   };
 
+  useReleaseTextures();
+
   /**
    * Hasta el primer fotograma, la espera encima del lienzo.
    *
@@ -1114,22 +1159,68 @@ const SafeShelf = forwardRef<VinylShelfHandle, Props>(function SafeShelf(
   const [drawn, setDrawn] = useState(false);
   const onFirstFrame = useCallback(() => setDrawn(true), []);
 
+  /**
+   * Un contexto perdido de verdad se intenta recuperar una vez.
+   *
+   * iOS se lleva el 3D de una página que está en segundo plano para darle la
+   * memoria a otra app. No es que el teléfono no pueda: al volver, puede. Se
+   * monta un lienzo nuevo cuando la pantalla se ve otra vez, y si se pierde de
+   * nuevo enseguida es que no hay memoria para esto: entonces sí, la otra vista.
+   */
+  const [canvasKey, setCanvasKey] = useState(0);
+  const [recovering, setRecovering] = useState(false);
+  const lastRetry = useRef(Number.NEGATIVE_INFINITY);
+  const [startAt, setStartAt] = useState(START);
+  const onLost = (at: ShelfPlace) => {
+    if (performance.now() - lastRetry.current < LOSS_WINDOW_MS) return fail();
+    setStartAt(at);
+    setDrawn(false);
+    setRecovering(true);
+  };
+  /* Salir otra vez a otra app pone la cuenta a cero: perderlo en segundo plano
+     es lo normal en iOS, no una reincidencia. Solo cuenta perderlo a la vista. */
+  useEffect(() => {
+    const away = () => {
+      if (document.visibilityState === "hidden") lastRetry.current = Number.NEGATIVE_INFINITY;
+    };
+    document.addEventListener("visibilitychange", away);
+    return () => document.removeEventListener("visibilitychange", away);
+  }, []);
+  useEffect(() => {
+    if (!recovering) return;
+    // justo cuando falta memoria: lo del lienzo perdido se suelta antes de otro
+    if (shelvesMounted === 1) releaseTextures();
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      // la cuenta empieza al volver, no cuando se perdió en segundo plano
+      lastRetry.current = performance.now();
+      setCanvasKey((k) => k + 1);
+      setRecovering(false);
+    };
+    const t = setTimeout(resume, 60);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [recovering]);
+
   const ground = fallback ?? <div aria-hidden className="h-full w-full bg-ink" />;
   if (!ok) return <>{ground}</>;
 
   return (
     <ErrorBoundary fallback={ground} onError={fail}>
       <div className="relative h-full w-full">
-        <VinylShelf3D
-          ref={ref}
-          {...props}
-          onFirstFrame={drawn ? undefined : onFirstFrame}
-          onContextLost={(e: Event) => {
-            // without this the browser never offers the context back
-            e.preventDefault();
-            fail();
-          }}
-        />
+        {!recovering && (
+          <VinylShelf3D
+            key={canvasKey}
+            ref={ref}
+            {...props}
+            startAt={startAt}
+            onFirstFrame={drawn ? undefined : onFirstFrame}
+            onContextLost={onLost}
+          />
+        )}
         {!drawn && <div className="pointer-events-none absolute inset-0">{ground}</div>}
       </div>
     </ErrorBoundary>

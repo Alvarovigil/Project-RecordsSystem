@@ -10,7 +10,7 @@
  * became «Application error» on the landing.
  *
  * Asked once per launch and remembered, because creating a context to find
- * out costs a context — and once one has been lost in this session, the next
+ * out costs a context — and once the shelf has lost two in a row, the next
  * one is not to be trusted either: a phone that ran out of memory for
  * textures will run out again the moment the shelf is mounted.
  */
@@ -35,7 +35,7 @@ export function hasWebGL(): boolean {
   return verdict;
 }
 
-/** The context was taken away mid-session: stop offering 3D until reload. */
+/** The context keeps being taken away: stop offering 3D until reload. */
 export function markWebGLLost() {
   verdict = false;
 }
