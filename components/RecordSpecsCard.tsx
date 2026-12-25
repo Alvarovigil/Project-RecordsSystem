@@ -275,7 +275,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-5 border-b border-line py-3.5 last:border-b-0">
       <dt className="shrink-0 label text-content-faint">{label}</dt>
-      <dd className="min-w-0 truncate text-right text-body leading-snug text-paper">{value}</dd>
+      <dd className="line-clamp-2 min-w-0 text-right text-body leading-snug text-paper">{value}</dd>
     </div>
   );
 }
@@ -305,7 +305,10 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function Specs({ specs: s }: { specs: RecordSpecs }) {
   // the answer comes from outside: a field that is missing is a line that is
   // not printed, never a crash
-  const formats = (Array.isArray(s.formats) ? s.formats : []).join(", ").split(", ").filter(Boolean);
+  // una edición con dos discos repite «Vinyl · LP» por cada uno: se dice una vez
+  const formats = [
+    ...new Set((Array.isArray(s.formats) ? s.formats : []).join(", ").split(", ").filter(Boolean)),
+  ];
   const price =
     typeof s.lowestPrice !== "number"
       ? null
