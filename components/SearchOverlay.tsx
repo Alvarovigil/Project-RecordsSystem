@@ -135,7 +135,8 @@ export default function SearchOverlay({
   useEffect(() => {
     if (!open || scanning) return;
     const onKey = (e: KeyboardEvent) => {
-      if (rowCount === 0) return;
+      // con la ficha de un disco encima, las teclas son suyas
+      if (rowCount === 0 || document.body.dataset.sheetOpen) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         setCursor((i) => {
@@ -339,7 +340,7 @@ export default function SearchOverlay({
               )}
               {!loading && q.trim() && !peopleFailed && people.length === 0 && communityLists.length === 0 && (
                 <div className="py-3 text-sm text-paper/50">
-                  Nadie con ese nombre, ninguna lista con ese título.
+                  Nadie con ese nombre, ningún rack con ese título.
                 </div>
               )}
             </>

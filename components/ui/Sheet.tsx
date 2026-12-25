@@ -98,7 +98,8 @@ export default function Sheet({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && stack[stack.length - 1] === me) {
         e.preventDefault();
-        e.stopPropagation();
+        // los demás que escuchan en window tampoco: es de esta hoja
+        e.stopImmediatePropagation();
         closeRef.current();
       }
     };
