@@ -12,8 +12,12 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 
 import RetryImg from "@/components/ui/RetryImg";
+import { barcodeLength, cleanBarcode } from "@/lib/barcode";
 import { canUseCamera, haptic, openCamera } from "@/lib/platform";
+import { useDevice } from "@/hooks/useDevice";
+import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 import { useOnce } from "@/hooks/useOnce";
+
 type Match = {
   id: number;
   title: string;
@@ -160,8 +164,14 @@ export default function BarcodeScanner({
      a pasar y para qué la queremos. Un permiso que llega sin contexto se
      rechaza mucho más, y rechazado es difícil de recuperar. */
   const [primed, markPrimed] = useOnce("scanner-primer");
-  // «atrás» del sistema cierra la cámara, no la pantalla de debajo
-  useBackToClose(open, onClose);
+  /* «Prefiero escribir el código» es no a la cámara, no «ya lo he leído»: se
+     quita la explicación por esta vez y no se le pide nada al sistema. */
+  const [typeOnly, setTypeOnly] = useState(false);
+  /** cada intento de abrir la cámara: subirlo la vuelve a pedir */
+  const [cameraTry, setCameraTry] = useState(0);
+  const { standalone } = useDevice();
+  // el teclado se abre encima de la página: el campo sube con él
+  const keyboard = useKeyboardInset(open);
   // a pantalla completa: el aviso no puede caer sobre «Teclea el código»
   useFullLayer(open);
   /* La bandeja y los mandos ocupan el fondo: el aviso va encima de ellos, no
@@ -180,7 +190,8 @@ export default function BarcodeScanner({
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(tray);
-    if (tray.nextElementSibling) ro.observe(tray.nextElementSibling);
+    // con el borde: el teclado solo cambia el relleno de los mandos
+    if (tray.nextElementSibling) ro.observe(tray.nextElementSibling, { box: "border-box" });
     window.addEventListener("resize", measure);
     return () => {
       ro.disconnect();
@@ -188,6 +199,7 @@ export default function BarcodeScanner({
       root.style.removeProperty("--layer-bottom-inset");
     };
   }, [open]);
+  const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const stopFns = useRef<Array<() => void>>([]);
@@ -196,6 +208,8 @@ export default function BarcodeScanner({
   const [torchOn, setTorchOn] = useState(false);
   const [torchable, setTorchable] = useState(false);
   const [typing, setTyping] = useState(false);
+  /** lo que hay que decir de lo tecleado: corto, o ya en la bandeja */
+  const [typeNote, setTypeNote] = useState<string | null>(null);
   const [scans, setScans] = useState<Scan[]>([]);
   const [flash, setFlash] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
@@ -209,16 +223,30 @@ export default function BarcodeScanner({
    */
   const [looking, setLooking] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
+  const committingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  /** el código que se va a buscar a mano al salir, si se sale por eso */
+  const [byHand, setByHand] = useState<string | null>(null);
+  /** el sistema está decidiendo si nos deja la cámara */
+  const [opening, setOpening] = useState(false);
+  /** lo último que ha pasado, para quien no ve la pantalla */
+  const [said, setSaid] = useState({ text: "", n: 0 });
+  // con número: dos fallos iguales seguidos son dos avisos, no uno
+  const say = useCallback((text: string) => setSaid((x) => ({ text, n: x.n + 1 })), []);
   const [naming, setNaming] = useState(false);
 
   // The scan loop lives outside React's render cycle, so everything it needs to
   // decide must be readable synchronously from a ref.
   const seen = useRef<Map<string, number>>(new Map());
+  const scansRef = useRef(scans);
+  scansRef.current = scans;
   const vinilosRef = useRef(allVinilos);
   vinilosRef.current = allVinilos;
   const collectionsRef = useRef(collections);
   collectionsRef.current = collections;
+  const wantsCamera = useRef(false);
+  const standaloneRef = useRef(standalone);
+  standaloneRef.current = standalone;
   const targetChangeRef = useRef(onTargetChange);
   targetChangeRef.current = onTargetChange;
 
@@ -226,9 +254,12 @@ export default function BarcodeScanner({
   const staged = useMemo(() => scans.filter((s) => s.status === "ready"), [scans]);
 
   const patch = useCallback(
-    (key: string, next: Partial<Scan>) =>
-      setScans((s) => s.map((x) => (x.key === key ? { ...x, ...next } : x))),
-    [],
+    (key: string, next: Partial<Scan>) => {
+      const before = scansRef.current.find((x) => x.key === key);
+      if (before && next.status && next.status !== "looking") say(spoken({ ...before, ...next }));
+      setScans((s) => s.map((x) => (x.key === key ? { ...x, ...next } : x)));
+    },
+    [say],
   );
 
   /** preguntar al catálogo por un código, y dejar la respuesta en su tarjeta */
@@ -263,14 +294,27 @@ export default function BarcodeScanner({
   );
 
   const handleCode = useCallback(
-    async (raw: string) => {
-      const code = raw.replace(/\s/g, "");
-      if (code.length < 8) return;
-      // the camera reads the same sleeve 20 times a second; one scan per sleeve
-      const last = seen.current.get(code) ?? 0;
+    async (raw: string, typed = false) => {
+      const code = cleanBarcode(raw);
+      if (barcodeLength(code) !== "ok") return;
+      // the camera reads the same sleeve 20 times a second; one scan per sleeve.
+      // The clock restarts on every reading, so a sleeve held in front for ten
+      // seconds is still one scan: it has to leave the frame to count again.
+      const last = seen.current.get(code) ?? Number.NEGATIVE_INFINITY;
       const now = performance.now();
-      if (now - last < 4000) return;
       seen.current.set(code, now);
+      if (!typed && now - last < 4000) return;
+
+      // ya está en la bandeja: no hay una segunda copia que guardar. Si no se
+      // pudo consultar, volver a pasarlo es pedir que se intente otra vez.
+      const staged = scansRef.current.find((s) => s.code === code);
+      if (staged) {
+        if (["busy", "unavailable", "error"].includes(staged.status)) {
+          haptic("tick");
+          await lookup(staged.key, code);
+        } else if (typed) setTypeNote("Ese código ya está en la bandeja.");
+        return;
+      }
 
       haptic("tick");
       setFlash(true);
@@ -295,6 +339,21 @@ export default function BarcodeScanner({
     if (!open || blocked || primed !== true) return;
     let dead = false;
     setError(null);
+    setTorchOn(false);
+    setTorchable(false);
+    setOpening(true);
+    // la cámara se ha ido con la pantalla a la vista: se dice y se puede reintentar
+    const lost = () => {
+      if (dead) return;
+      stopFns.current.forEach((fn) => fn());
+      stopFns.current = [];
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setTorchable(false);
+      setTorchOn(false);
+      setError("La cámara se ha parado. Prueba otra vez o escribe el código.");
+      setTyping(true);
+    };
 
     (async () => {
       let stream: MediaStream;
@@ -304,12 +363,15 @@ export default function BarcodeScanner({
         });
       } catch (e) {
         if (!dead) {
+          setOpening(false);
           // dicho que no: decir dónde se cambia, no solo que ha fallado
           const denied = e instanceof DOMException && e.name === "NotAllowedError";
           setError(
             denied
-              ? "La cámara está bloqueada para Rackr. Actívala en los permisos del navegador, o teclea el código."
-              : "No pudimos abrir la cámara. Puedes teclear el código a mano.",
+              ? `La cámara está bloqueada. Dale permiso en los ajustes del ${
+                  standaloneRef.current ? "móvil" : "navegador"
+                } o escribe el código.`
+              : "No hemos podido abrir la cámara. Puedes escribir el código.",
           );
           setTyping(true);
         }
@@ -319,8 +381,18 @@ export default function BarcodeScanner({
       streamRef.current = stream;
       const video = videoRef.current;
       if (!video) return;
+      setOpening(false);
+      // pidió la cámara desde el campo: ahora que está, el campo se quita
+      if (wantsCamera.current) setTyping(false);
+      wantsCamera.current = false;
       video.srcObject = stream;
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        // con la app escondida lo arregla la vuelta (ver `back`)
+        if (document.visibilityState === "visible") lost();
+      });
       await video.play().catch(() => {});
+      // cerrado mientras arrancaba: lo que se monte ahora no lo para nadie
+      if (dead) return;
 
       const track = stream.getVideoTracks()[0];
       const caps = track?.getCapabilities?.() as MediaTrackCapabilities & { torch?: boolean };
@@ -344,17 +416,29 @@ export default function BarcodeScanner({
         } catch {}
       }
 
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const { BrowserMultiFormatReader, BarcodeFormat } = await import("@zxing/browser");
       if (dead) return;
-      const reader = new BrowserMultiFormatReader();
+      /* Solo los códigos que lleva un disco. Sin decírselo, cada fotograma se
+         probaba también contra QR, Aztec, PDF417…: más lento y con lecturas
+         falsas. Y seis miradas por segundo en vez de dos. */
+      const reader = new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 160 });
+      reader.possibleFormats = [
+        BarcodeFormat.EAN_13,
+        BarcodeFormat.EAN_8,
+        BarcodeFormat.UPC_A,
+        BarcodeFormat.UPC_E,
+      ];
       const controls = await reader.decodeFromVideoElement(video, (result) => {
         if (result) void handleCode(result.getText());
       });
+      // cerrado mientras arrancaba: nadie más lo va a parar
+      if (dead) return controls.stop();
       stopFns.current.push(() => controls.stop());
-    })();
+    })().catch(lost); // sin lector no hay escáner: un visor mudo es peor que un aviso
 
     return () => {
       dead = true;
+      setOpening(false);
       stopFns.current.forEach((fn) => {
         try {
           fn();
@@ -364,7 +448,31 @@ export default function BarcodeScanner({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [open, blocked, primed, handleCode]);
+  }, [open, blocked, primed, cameraTry, handleCode]);
+
+  /* Al volver de otra app, el sistema puede haber cortado la cámara: el visor
+     se quedaba en la última imagen, sin leer nada y sin decirlo. */
+  useEffect(() => {
+    if (!open) return;
+    const back = () => {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (document.visibilityState !== "visible" || !track) return;
+      if (track.readyState === "ended") setCameraTry((n) => n + 1);
+      else void videoRef.current?.play().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [open]);
+
+  /** de escribir a la cámara; si no llegó a abrirse, se pide (otra vez) */
+  const toCamera = () => {
+    setTypeNote(null);
+    setTypeOnly(false);
+    if (!primed || streamRef.current) return setTyping(false);
+    wantsCamera.current = true;
+    // con la pregunta del sistema aún en pantalla, no se hace otra
+    if (!opening) setCameraTry((n) => n + 1);
+  };
 
   /**
    * Every run starts with an empty tray, and starts pointed at your collection.
@@ -385,32 +493,85 @@ export default function BarcodeScanner({
     }
     setScans([]);
     setTyping(false);
+    setTypeNote(null);
+    setTypeOnly(false);
     setTorchOn(false);
     setEditing(null);
     setLooking(null);
     setLeaving(false);
+    setByHand(null);
+    say("");
     setNaming(false);
     setPicking(false);
     seen.current.clear();
-  }, [open, lockTarget]);
+  }, [open, lockTarget, say]);
 
-  const askToLeave = useCallback(() => {
+  const exit = (manual: string | null) => {
+    if (manual) onSearchManually(manual);
+    onClose();
+  };
+
+  const askToLeave = (manual: string | null = null) => {
+    /* A mitad de guardado no se sale: «Descartarlos» no descartaría nada y
+       «Añadirlos» los guardaría dos veces. Dura segundos, y tiene tope. */
+    if (committingRef.current) return say("Añadiendo los discos. Un momento.");
+    setByHand(manual);
     // Never drop a run on the floor. Closing with a full tray is much more
     // often a mis-tap than a decision to throw away forty scans.
-    if (scans.some((s) => s.status === "ready")) setLeaving(true);
-    else onClose();
-  }, [scans, onClose]);
+    if (scans.some(isPending)) setLeaving(true);
+    else exit(manual);
+  };
+  // la respuesta llegó con la pregunta abierta, y ya no hay nada que perder
+  const nothingLeft = !scans.some(isPending);
+  useEffect(() => {
+    if (nothingLeft) setLeaving(false);
+  }, [nothingLeft]);
+  const askRef = useRef(askToLeave);
+  askRef.current = askToLeave;
+
+  // «atrás» del sistema cierra la cámara, no la pantalla de debajo, y pregunta
+  // lo mismo que la X si hay discos sin añadir
+  useBackToClose(open, () => askRef.current());
 
   useEffect(() => {
+    if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (open && e.key === "Escape") {
+      // con una hoja encima, las teclas son de la hoja
+      if (document.body.dataset.sheetOpen) return;
+      if (e.key === "Escape") {
         e.stopPropagation();
-        askToLeave();
+        askRef.current();
       }
+      if (e.key !== "Tab") return;
+      const stops = [
+        ...(rootRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input") ?? []),
+        // el aviso («Reintentar») se pinta fuera, encima
+        ...document.querySelectorAll<HTMLElement>("[aria-live] button"),
+      ].filter((el) => el.offsetParent !== null && !el.closest("[inert]"));
+      const at = document.activeElement as HTMLElement | null;
+      const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+      if (stops.length === 0 || (at !== edge && at && stops.includes(at))) return;
+      e.preventDefault();
+      (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, askToLeave]);
+  }, [open]);
+
+  /* El foco entra con la pantalla y vuelve a donde estaba al cerrar. También
+     al irse la explicación: el botón pulsado desaparece con ella. */
+  const priming = primed === false && !typeOnly;
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement;
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, [open]);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (open && root && !root.contains(document.activeElement)) root.focus({ preventScroll: true });
+  }, [open, priming]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -429,14 +590,16 @@ export default function BarcodeScanner({
    * carries a single undo for the whole run — because a run is what you did,
    * not eighty separate things you did.
    */
-  const commit = async () => {
+  const commit = async (manual: string | null = null) => {
+    if (committingRef.current) return;
     const list = staged;
-    if (list.length === 0) return onClose();
+    if (list.length === 0) return askToLeave(manual);
     // sin cuenta, la bandeja no se guarda en ninguna parte: a entrar (ver
     // useEntryGate), y lo escaneado no se importa
     if (gate()) return;
     const listId = targetId;
     const listName = target?.name ?? "tu colección";
+    committingRef.current = true;
     setCommitting(true);
 
     const done: Array<{ vinylId: string; key: string }> = [];
@@ -452,6 +615,7 @@ export default function BarcodeScanner({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ releaseId: match.id }),
+          signal: AbortSignal.timeout?.(30_000),
         });
         const payload = await res.json();
         if (!payload.vinyl) throw new Error("no vinyl");
@@ -469,16 +633,18 @@ export default function BarcodeScanner({
       done.push({ vinylId: vinyl.id, key: s.key });
     }
 
+    committingRef.current = false;
     setCommitting(false);
     /* Lo que no se ha guardado no se pierde: el escáner sigue abierto con
        esas tarjetas en la bandeja, y «Añadir» otra vez es el reintento. Con
        veinte discos escaneados y el metro sin cobertura, cerrar era perder
        los veinte. */
-    if (failed.length === 0) onClose();
-    else {
-      const saved = new Set(done.map((d) => d.key));
-      setScans((l) => l.filter((x) => !saved.has(x.key)));
-    }
+    const saved = new Set(done.map((d) => d.key));
+    /* Tampoco lo que ha llegado mientras se guardaba, o lo que aún se está
+       buscando: se queda en la bandeja en vez de irse con la pantalla. */
+    const left = scansRef.current.some((x) => !saved.has(x.key) && isPending(x));
+    if (left) setScans((l) => l.filter((x) => !saved.has(x.key)));
+    else exit(manual);
 
     if (done.length === 0) {
       if (saveFailed) return;
@@ -548,7 +714,8 @@ export default function BarcodeScanner({
   // -------------------------------------------------------------- the camera
   // Only the newest few stay open. A tray that never collapses is a list, and a
   // list over a viewfinder is a wall — the run's total lives in the button.
-  const OPEN = 3;
+  // Con el teclado abierto solo cabe la última: las demás tapaban «Añadir».
+  const OPEN = keyboard ? 1 : 3;
   const visible = scans.slice(0, OPEN);
   const buried = Math.max(0, scans.length - OPEN);
 
@@ -559,7 +726,18 @@ export default function BarcodeScanner({
      * what is left. Overlap stops being something to tune and becomes
      * impossible.
      */
-    <div className="fixed inset-0 z-[70] flex flex-col bg-black">
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      role="dialog"
+      aria-modal="true"
+      aria-label={priming ? "Añade discos con la cámara" : "Escáner de códigos de barras"}
+      className="fixed inset-0 z-[70] flex flex-col bg-black outline-none"
+    >
+      {/* la cámara no se ve ni vibra para todo el mundo: lo leído, dicho */}
+      <p className="sr-only" role="status">
+        <span key={said.n}>{said.text}</span>
+      </p>
       <video
         ref={videoRef}
         playsInline
@@ -570,11 +748,12 @@ export default function BarcodeScanner({
 
       {/* ------------------------------------------------------------ header */}
       <div
+        inert={priming}
         className="relative z-10 flex shrink-0 items-center gap-2 bg-gradient-to-b from-black/85 to-transparent px-3 pb-10"
         style={{ paddingTop: "max(12px, var(--safe-top))" }}
       >
         <button
-          onClick={askToLeave}
+          onClick={() => askToLeave()}
           aria-label="Cerrar el escáner"
           className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/10 text-paper backdrop-blur-md"
         >
@@ -620,8 +799,9 @@ export default function BarcodeScanner({
 
       {/* -------------------------------------------------------- viewfinder */}
       <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center px-6">
+        {/* sin cámara, o escribiendo, no hay nada que encuadrar */}
         <div
-          className={`relative aspect-[9/5] w-full max-w-[300px] transition-colors duration-200 ${
+          className={`relative aspect-[9/5] w-full max-w-[300px] ${error || typing ? "hidden" : ""} transition-colors duration-200 ${
             flash ? "bg-paper/15" : ""
           }`}
         >
@@ -636,8 +816,15 @@ export default function BarcodeScanner({
           )}
           <span className="absolute inset-x-4 top-1/2 h-px bg-paper/50" />
         </div>
-        <p className="mt-5 text-center text-sub text-paper/70">
-          {error ?? "Apunta al código de barras de la contraportada"}
+        {/* fondo propio: se lee también sobre una funda blanca. Sobra en
+            cuanto hay una lectura, y se quita sin mover el marco */}
+        <p
+          role={error ? "alert" : undefined}
+          className={`mt-5 rounded-xl bg-black/55 px-3 py-1.5 text-center text-sub text-paper ${
+            !error && scans.length > 0 ? (typing ? "hidden" : "invisible") : ""
+          }`}
+        >
+          {error ?? (typing ? "Escribe los números de debajo del código" : "Apunta al código de barras de la contraportada")}
         </p>
       </div>
 
@@ -645,8 +832,8 @@ export default function BarcodeScanner({
       {/* Newest on top, floating over the camera, never pushing the viewfinder.
           Capped at three because the fourth is already history. */}
       <div ref={trayRef} className="relative z-20 shrink-0 px-3">
-        {buried > 0 && (
-          <p className="pb-2 text-center text-caption text-paper/50">y {buried} antes</p>
+        {buried > 0 && !keyboard && (
+          <p className="pb-2 text-center text-caption text-paper">y {buried} antes</p>
         )}
         <AnimatePresence initial={false}>
           {visible.map((s, i) => (
@@ -657,10 +844,7 @@ export default function BarcodeScanner({
               onDrop={() => drop(s.key)}
               onStageAnyway={() => stageAnyway(s.key)}
               onOpen={() => setLooking(s.key)}
-              onManual={() => {
-                onSearchManually(s.code);
-                onClose();
-              }}
+              onManual={() => askToLeave(s.code)}
               onRetry={() => void lookup(s.key, s.code)}
             />
           ))}
@@ -669,16 +853,26 @@ export default function BarcodeScanner({
 
       {/* ----------------------------------------------------------- controls */}
       <div
-        className="relative z-10 shrink-0 bg-gradient-to-t from-black via-black/85 to-transparent px-3 pt-8"
-        style={{ paddingBottom: "max(12px, var(--safe-bottom))" }}
+        inert={priming}
+        className={`relative z-10 shrink-0 bg-gradient-to-t from-black via-black/85 to-transparent px-3 ${keyboard ? "pt-3" : "pt-8"}`}
+        style={{ paddingBottom: keyboard ? keyboard + 12 : "max(12px, var(--safe-bottom))" }}
       >
+        {typing && typeNote && (
+          <p id="scanner-type-note" role="alert" className="mb-2 px-1 text-sub text-paper/80">
+            {typeNote}
+          </p>
+        )}
         {typing && (
           <form
             onSubmit={(e) => {
               e.preventDefault();
               const input = (e.currentTarget.elements.namedItem("code") as HTMLInputElement);
-              const value = input.value.trim();
-              if (value) void handleCode(value);
+              // no se borra lo escrito: falta un número, no todos
+              const length = barcodeLength(input.value);
+              if (length === "short") return setTypeNote("Faltan números: escribe todos los del código.");
+              if (length === "long") return setTypeNote("Sobran números: escribe solo los del código.");
+              setTypeNote(null);
+              void handleCode(input.value, true);
               input.value = "";
             }}
             className="mb-3 flex items-center gap-2 rounded-control bg-white/10 px-3 backdrop-blur-md"
@@ -687,8 +881,13 @@ export default function BarcodeScanner({
               name="code"
               autoFocus
               inputMode="numeric"
-              placeholder="Teclea el código de barras"
-              className="h-12 flex-1 bg-transparent text-body text-paper outline-none placeholder:text-paper/50"
+              autoComplete="off"
+              enterKeyHint="search"
+              aria-label="Código de barras"
+              aria-describedby={typeNote ? "scanner-type-note" : undefined}
+              onChange={() => typeNote && setTypeNote(null)}
+              placeholder="Escribe el código de barras"
+              className="h-12 flex-1 bg-transparent text-body text-paper outline-none placeholder:text-paper/60"
             />
             <button type="submit" className="pressable shrink-0 px-2 py-3 text-sub font-medium text-paper">
               Buscar
@@ -698,33 +897,51 @@ export default function BarcodeScanner({
 
         <div className="flex items-center gap-2">
           <button
-            onClick={() => setTyping((v) => !v)}
-            className="pressable h-12 flex-1 rounded-control bg-white/10 text-sub font-medium text-paper backdrop-blur-md"
+            onClick={() => (typing ? toCamera() : setTyping(true))}
+            disabled={typing && opening && !typeOnly}
+            className="pressable min-h-12 flex-1 px-2 leading-tight disabled:opacity-60 rounded-control bg-white/10 text-sub font-medium text-paper backdrop-blur-md"
           >
-            {typing ? "Volver a la cámara" : "Escribir el código"}
+            {!typing
+              ? staged.length
+                ? "Escribir"
+                : "Escribir el código"
+              : opening
+                ? "Abriendo…"
+                : error
+                  ? "Probar otra vez"
+                  : staged.length
+                    ? "Cámara"
+                    : "Usar la cámara"}
           </button>
           {/* The commit. It says the number and the destination together,
               because those are exactly the two things you are agreeing to. */}
           <button
             onClick={() => void commit()}
             disabled={committing}
-            className="pressable h-12 flex-[1.6] truncate rounded-control bg-paper text-sub font-semibold text-ink disabled:opacity-60"
+            className={`pressable min-h-12 rounded-control py-2 text-sub leading-tight disabled:opacity-60 ${
+              staged.length === 0
+                ? "flex-1 bg-white/10 font-medium text-paper backdrop-blur-md"
+                : "flex-[1.6] bg-paper px-3 font-semibold text-ink"
+            }`}
           >
-            {committing
-              ? "Añadiendo…"
-              : staged.length === 0
-                ? "Listo"
-                : `Añadir ${staged.length} a ${target?.name ?? "tu rack"}`}
+            {/* el nombre del rack es lo que se confirma: dos líneas antes que cortarlo */}
+            <span className="line-clamp-2 break-words">
+              {committing
+                ? "Añadiendo…"
+                : staged.length === 0
+                  ? "Listo"
+                  : `Añadir ${staged.length} a ${target?.name ?? "tu rack"}`}
+            </span>
           </button>
         </div>
       </div>
 
       {/* ------------------------------------------------- the first time */}
-      {primed === false && (
+      {priming && (
         <ScannerPrimer
           onStart={markPrimed}
           onType={() => {
-            markPrimed();
+            setTypeOnly(true);
             setTyping(true);
           }}
           onClose={onClose}
@@ -878,30 +1095,60 @@ export default function BarcodeScanner({
       <Sheet
         open={leaving}
         onClose={() => setLeaving(false)}
-        title={`Tienes ${staged.length} sin añadir`}
-        subtitle={`Si sales ahora no se guardan en ${target?.name ?? "tu rack"}.`}
+        title={
+          staged.length
+            ? `Tienes ${staged.length} sin añadir`
+            : scans.some((s) => s.status === "looking")
+              ? "Aún hay un disco buscándose"
+              : "Quedan códigos sin consultar"
+        }
+        subtitle={
+          staged.length
+            ? `Si sales ahora, no se ${staged.length > 1 ? "guardan" : "guarda"} en ${target?.name ?? "tu rack"}.`
+            : "Si sales ahora, se quedan sin añadir."
+        }
         size="auto"
       >
         <div className="flex flex-col gap-2 px-4 pb-4">
           <button
             onClick={() => {
               setLeaving(false);
-              void commit();
+              if (staged.length) void commit(byHand);
             }}
             className="pressable h-12 w-full rounded-control bg-content text-sub font-semibold text-surface"
           >
-            Añadirlos y salir
+            {!staged.length ? "Seguir aquí" : `${staged.length > 1 ? "Añadirlos" : "Añadirlo"} y ${byHand ? "buscar a mano" : "salir"}`}
           </button>
           <button
-            onClick={onClose}
+            onClick={() => exit(byHand)}
             className="pressable h-12 w-full rounded-control text-sub font-medium text-content-muted"
           >
-            Descartar la pasada
+            {!staged.length ? "Salir" : staged.length > 1 ? "Descartarlos" : "Descartarlo"}
           </button>
         </div>
       </Sheet>
     </div>
   );
+}
+
+/** todavía puede acabar en tu rack: irse ahora la pierde */
+const isPending = (s: Scan) => ["ready", "looking", "busy", "unavailable"].includes(s.status);
+
+const spoken = (s: Scan) => {
+  const title = scanTitle(s);
+  if (s.status === "ready") return `${title}. En la bandeja.`;
+  if (s.status === "known") return `${title}. Ya está en ${s.knownIn}.`;
+  return title;
+};
+
+/** Lo que dice una lectura: el disco, o qué ha pasado con su código. */
+function scanTitle({ results, pick, status, code }: Scan) {
+  if (results[pick]) return results[pick].title;
+  if (status === "notfound") return "Sin ficha para ese código";
+  if (status === "busy") return "El catálogo va lento. Prueba en unos segundos";
+  if (status === "unavailable") return "No hemos podido consultar el catálogo";
+  if (status === "error") return "No hemos podido leer la ficha";
+  return code;
 }
 
 /**
@@ -951,9 +1198,7 @@ function ScanCard({
         ? `Ya está en ${scan.knownIn}`
         : status === "notfound"
           ? scan.code
-          : status === "error"
-            ? "No se pudo leer la ficha"
-            : status === "busy" || status === "unavailable"
+          : status === "error" || status === "busy" || status === "unavailable"
               ? scan.code
             : [edition(match) || match?.label, others > 0 && `+${others} ediciones`]
                 .filter(Boolean)
@@ -968,12 +1213,14 @@ function ScanCard({
   // other candidates, and the technical sheet. Everything the scanner already
   // knew and had nowhere to say.
   const tappable = status === "ready" && Boolean(match);
+  // con teclado y lector de pantalla también se abre
+  const Body = tappable ? "button" : "span";
 
   return (
     <motion.div
       layout
       initial={{ opacity: 0, y: 24, scale: 0.96 }}
-      animate={{ opacity: 1 - depth * 0.22, y: 0, scale: 1 - depth * 0.035 }}
+      animate={{ opacity: 1, y: 0, scale: 1 - depth * 0.035 }}
       exit={{ opacity: 0, scale: 0.94, transition: { duration: 0.16 } }}
       transition={{ type: "spring", damping: 30, stiffness: 420 }}
       drag="x"
@@ -984,7 +1231,7 @@ function ScanCard({
       onClick={tappable ? onOpen : undefined}
       style={{ transformOrigin: "bottom center" }}
       className={`mb-2 flex touch-pan-y items-center gap-3 rounded-lg px-3 py-2.5 backdrop-blur-2xl last:mb-0 ${
-        status === "ready" ? "bg-white/[0.16]" : "bg-white/[0.10]"
+        status === "ready" ? "bg-black/70" : "bg-black/60"
       }`}
     >
       {match?.thumb ? (
@@ -1001,7 +1248,15 @@ function ScanCard({
         </span>
       )}
 
-      <span className="min-w-0 flex-1">
+      <Body
+        {...(tappable && {
+          onClick: (e: React.MouseEvent) => {
+            e.stopPropagation();
+            onOpen();
+          },
+        })}
+        className="min-w-0 flex-1 text-left"
+      >
         {/* el aviso del catálogo en dos líneas si hace falta: cortado a la
             mitad no se entiende que hay que esperar */}
         <span
@@ -1009,16 +1264,9 @@ function ScanCard({
             status === "busy" || status === "unavailable" ? "line-clamp-2" : "truncate"
           }`}
         >
-          {match?.title ??
-            (status === "notfound"
-              ? "Sin ficha para ese código"
-              : status === "busy"
-                ? "El catálogo va lento. Prueba en unos segundos."
-                : status === "unavailable"
-                  ? "No hemos podido consultar el catálogo"
-                  : scan.code)}
+          {scanTitle(scan)}
         </span>
-        <span className="mt-0.5 flex items-center gap-1 truncate text-caption text-paper/55">
+        <span className="mt-0.5 flex items-center gap-1 truncate text-caption text-paper/70">
           <span className="truncate">{line}</span>
           {tappable && (
             <svg width="7" height="7" viewBox="0 0 8 8" fill="none" aria-hidden className="shrink-0">
@@ -1026,7 +1274,7 @@ function ScanCard({
             </svg>
           )}
         </span>
-      </span>
+      </Body>
 
       {action && (
         <button
@@ -1034,7 +1282,7 @@ function ScanCard({
             e.stopPropagation();
             action.run();
           }}
-          className="pressable shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-caption font-medium text-paper"
+          className="pressable hit shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-caption font-medium text-paper"
         >
           {action.label}
         </button>
@@ -1067,7 +1315,7 @@ function ScannerPrimer({
     },
     {
       title: "Pasa todos los que quieras",
-      body: "Cada disco se queda abajo, en una pila. Al final los añades de una vez.",
+      body: "Cada disco se queda abajo, en la bandeja. Al final los añades todos de una vez.",
     },
     {
       title: "La cámara, solo para leer",
@@ -1091,24 +1339,27 @@ function ScannerPrimer({
         </button>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col justify-center px-6">
-        <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-fill text-paper">
-          <BarcodeIcon size={24} />
-        </span>
-        <h2 className="text-title font-medium text-paper">Añade discos con la cámara</h2>
-        <ol className="mt-7 space-y-5">
-          {steps.map((step, i) => (
-            <li key={step.title} className="flex gap-4">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-caption font-medium text-paper">
-                {i + 1}
-              </span>
-              <div className="min-w-0 pt-0.5">
-                <p className="text-body font-medium text-paper">{step.title}</p>
-                <p className="mt-0.5 text-sub text-content-secondary">{step.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
+      {/* con la letra grande no cabe entero: se desplaza, no se corta */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6">
+        <div className="my-auto py-4">
+          <span className="mb-6 flex h-14 w-14 items-center justify-center rounded-full bg-fill text-paper">
+            <BarcodeIcon size={24} />
+          </span>
+          <h2 className="text-title font-medium text-paper">Añade discos con la cámara</h2>
+          <ol className="mt-7 space-y-5">
+            {steps.map((step, i) => (
+              <li key={step.title} className="flex gap-4">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-fill text-caption font-medium text-paper">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 pt-0.5">
+                  <p className="text-body font-medium text-paper">{step.title}</p>
+                  <p className="mt-0.5 text-sub text-content-secondary">{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </div>
 
       <div className="flex shrink-0 flex-col gap-2 px-4">

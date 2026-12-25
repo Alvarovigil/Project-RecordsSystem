@@ -88,6 +88,7 @@ export default function MobileSearch({
   const [targetId, setTargetId] = useState(activeCollectionId);
   const [picking, setPicking] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const byHand = useRef(false);
   /** a catalogue row opened to be read, not to be taken */
   const [looking, setLooking] = useState<DiscogsResult | null>(null);
 
@@ -593,6 +594,8 @@ export default function MobileSearch({
         open={scanning}
         onClose={() => {
           setScanning(false);
+          // «Buscar a mano»: el código ya está en el campo, aquí se sigue
+          if (byHand.current) return void (byHand.current = false);
           // arriving straight into the camera and closing it means you are done,
           // not that you wanted a text field you never asked for
           if (autoScan) onClose();
@@ -605,6 +608,7 @@ export default function MobileSearch({
         onSaveToList={onSaveToList}
         onUndoAdd={onUndoAdd}
         onSearchManually={(query) => {
+          byHand.current = true;
           setScanning(false);
           setMode("vinyls");
           setQ(query);
