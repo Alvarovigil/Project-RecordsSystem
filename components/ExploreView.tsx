@@ -997,11 +997,14 @@ export default function ExploreView() {
                * abrir nada, y tocando la portada se abre la ficha.
                */}
               {/* todavía nada y aún buscando: el sitio de las portadas, no negro */}
-              {show("records") && total === 0 && waitingAny && (
-                <SkeletonCovers
-                  n={12}
-                  cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12"
-                />
+              {show("records") && found.length === 0 && (catalogue.loading || catalogue.pending) && (
+                <ResultBlock title="Discos" onAll={() => setScope("records")} showAll={false}>
+                  <SkeletonCovers
+                    n={12}
+                    cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12"
+                    gap="gap-3"
+                  />
+                </ResultBlock>
               )}
               {show("records") && found.length > 0 && (
                 <ResultBlock
