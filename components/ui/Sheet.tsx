@@ -2,10 +2,12 @@
 
 import LayerLink from "@/components/ui/LayerLink";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
 import { useDevice } from "@/hooks/useDevice";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
+import { useHydrated } from "@/hooks/useHydrated";
 
 /**
  * The one way this app shows something on top of something else.
@@ -80,13 +82,18 @@ export default function Sheet({
   // «atrás» del sistema cierra la hoja, no la pantalla de debajo
   useBackToClose(open, onClose);
 
+  /* fuera del árbol, colgada del body: abierta desde dentro de una caja con su
+     propia capa (el «…» de un perfil), la barra de pestañas tapaba sus botones.
+     El servidor no tiene body: allí, y en el primer render, no pinta nada */
+  const hydrated = useHydrated();
+
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
   });
   const [me] = useState(() => Symbol());
-  useDialogFocus(panelRef, open && !isPhone, me);
+  useDialogFocus(panelRef, open && hydrated && !isPhone, me);
 
   // Escape closes, and while anything is open the page behind must not scroll
   // — on iOS a scrolling background under a sheet is the clearest possible
@@ -117,7 +124,8 @@ export default function Sheet({
     };
   }, [open, me]);
 
-  return (
+  if (!hydrated) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div
@@ -125,8 +133,7 @@ export default function Sheet({
           aria-modal="true"
           aria-labelledby={title && !bare ? titleId : undefined}
           aria-label={!title || bare ? label : undefined}
-          // text-left: una hoja abierta desde una cabecera centrada heredaba el centrado
-          className="fixed inset-0 z-[70] flex text-left"
+          className="fixed inset-0 z-[70] flex"
           style={{ alignItems: isPhone ? "flex-end" : "center", justifyContent: "center" }}
         >
           <motion.div
@@ -189,12 +196,15 @@ export default function Sheet({
               className="relative flex max-w-[92vw] flex-col overflow-hidden bg-ink shadow-overlay outline-none ring-1 ring-inset ring-paper/[0.05]"
             >
               {!bare && <Header id={titleId} title={title} subtitle={subtitle} action={action} onClose={onClose} />}
-              {children}
+              {/* como en el teléfono: lo que no cabe se desplaza. Sin esto, de
+                  98 ediciones se veían siete */}
+              <div className="scroll-y flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
             </motion.div>
           )}
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 
