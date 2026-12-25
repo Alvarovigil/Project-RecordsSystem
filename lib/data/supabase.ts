@@ -17,7 +17,9 @@ import type { SortMode } from "@/lib/collections";
 import type {
   Collaborator,
   ActivityEvent,
+  Features,
   FriendWithRecord,
+  ImportStatus,
   LibraryRepository,
   List,
   ListVisibility,
@@ -29,7 +31,10 @@ import type {
   ProfileStats,
   Relationship,
   SavedList,
+  Outcome,
+  RecommendationSubject,
 } from "./types";
+import { RECOMMENDATION_NOTE_MAX } from "./types";
 
 /**
  * Every embed of `profiles` names its foreign key, and has to.
@@ -196,6 +201,34 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     throw res.status === 429
       ? new CatalogueBusyError(message, Number(res.headers.get("retry-after")) || 60)
       : new Error(message);
+  };
+
+  /**
+   * ¿Está esta tabla en este servidor? Cada cosa nueva llega con su migración,
+   * y hasta entonces no se enseña. Un corte de red no es una respuesta: no se
+   * apunta, y se vuelve a preguntar la próxima vez.
+   */
+  const known = new Map<string, Promise<boolean>>();
+  const hasTable = (table: string, column: string) => {
+    const asked = known.get(table);
+    if (asked) return asked;
+    const answer = Promise.resolve(sb.from(table).select(column).limit(1)).then(
+      ({ error }) => {
+        if (error && !["PGRST205", "42P01"].includes(error.code)) known.delete(table);
+        return !error;
+      },
+      () => (known.delete(table), false),
+    );
+    known.set(table, answer);
+    return answer;
+  };
+  const NOT_YET = "Esto todavía no está disponible.";
+  /** una función de la base de datos; si falla, lanza algo que se puede enseñar */
+  const call = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T> => {
+    await requireUser();
+    const { data, error } = await sb.rpc(name, args);
+    if (error) throw new Error(missingFunction(error) ? NOT_YET : (SAYS[error.code] ?? TRY_AGAIN));
+    return data as T;
   };
 
   /** una respuesta de Supabase con error es un fallo, no un silencio */
@@ -847,7 +880,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
        */
       const { data, error } = await sb.rpc("people_for_me", { max_rows: 24 });
       if (error) throw error;
-      return ((data ?? []) as any[]).map((r) => ({
+      // a quien has bloqueado no se te propone
+      const blocked = new Set((await api.blockedProfiles().catch(() => [])).map((p) => p.id));
+      return ((data ?? []) as any[]).filter((r) => !blocked.has(r.id)).map((r) => ({
         id: r.id,
         username: r.username,
         displayName: r.display_name,
@@ -1180,15 +1215,18 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .from("lists")
         .select("title, description")
         .eq("id", listId)
-        .single();
-      const name = title ?? `${source?.title ?? "Rack"} (copia)`;
+        .maybeSingle();
+      // uno «con enlace» solo se lee entero si lo tienes guardado: mejor
+      // decirlo que dejar una copia vacía
+      if (!source) throw new Error("Guarda este rack antes de copiarlo.");
+      const name = title ?? `${source.title} (copia)`;
       const { data: created, error } = await sb
         .from("lists")
         .insert({
           owner_id: userId,
           title: name,
           slug: slugify(name),
-          description: source?.description ?? "",
+          description: source.description ?? "",
           kind: "custom",
         })
         .select("*")
@@ -1295,12 +1333,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     // ---- notifications ----------------------------------------------------
     async notifications(): Promise<Notification[]> {
       const userId = await requireUser();
+      const recommends = await hasTable("recommendations", "id");
       const { data } = await sb
         .from("notifications")
         .select(
           "id, kind, actionable, read_at, created_at, list_id, " +
             "profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), " +
-            "lists(title, slug), releases(slug, title, artist, cover_url)",
+            "lists(title, slug, profiles!lists_owner_id_fkey(username)), " +
+            "releases(slug, title, artist, cover_url)" +
+            (recommends ? ", recommendations(id, note)" : ""),
         )
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
@@ -1315,6 +1356,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         listId: r.list_id ?? undefined,
         listTitle: r.lists?.title,
         listSlug: r.lists?.slug,
+        listOwner: r.lists?.profiles?.username,
+        recommendationId: r.recommendations?.id,
+        note: r.recommendations?.note || undefined,
         release: r.releases
           ? {
               slug: r.releases.slug,
@@ -1365,10 +1409,177 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .eq("id", notificationId),
       );
     },
+
+    // ---- lo que hay en este servidor --------------------------------------
+    async features(): Promise<Features> {
+      if (!(await userOrNull())) return { safety: false, recommendations: false, imports: false };
+      const [safety, recommendations, imports] = await Promise.all([
+        hasTable("blocks", "blocked_id"),
+        hasTable("recommendations", "id"),
+        hasTable("imports", "id"),
+      ]);
+      return { safety, recommendations, imports };
+    },
+
+    // ---- bloquear y denunciar ---------------------------------------------
+    async blockProfile(profileId) {
+      await call("block_user", { target: profileId });
+    },
+
+    async unblockProfile(profileId) {
+      const userId = await requireUser();
+      check(await sb.from("blocks").delete().eq("blocker_id", userId).eq("blocked_id", profileId));
+    },
+
+    async blockedProfiles() {
+      if (!(await userOrNull()) || !(await hasTable("blocks", "blocked_id"))) return [];
+      const { data, error } = await sb
+        .from("blocks")
+        .select("profiles!blocks_blocked_id_fkey(id, username, display_name, avatar_url)")
+        .order("created_at", { ascending: false });
+      check({ error });
+      return ((data ?? []) as any[]).map((r) => toShallow(r.profiles));
+    },
+
+    async report(target, id, reason, detail = "") {
+      return outcome(
+        await call<string>("report", {
+          kind: target,
+          target: id,
+          reason,
+          detail: detail.trim().slice(0, 500),
+        }),
+        {
+          limit: "Has llegado al máximo de denuncias por hoy. Prueba mañana.",
+          not_found: "Esto ya no está.",
+        },
+      );
+    },
+
+    // ---- recomendar -------------------------------------------------------
+    async recommendationTargets(subject, query = "") {
+      const rows = await call<any[]>("recommendation_targets", { ...subjectArgs(subject), query });
+      return (rows ?? []).map((r) => ({ ...toShallow(r), already: Boolean(r.already) }));
+    },
+
+    async recommend(profileId, subject, note = "") {
+      const text = note.trim();
+      if (text.length > RECOMMENDATION_NOTE_MAX)
+        return { ok: false, error: `La nota no puede pasar de ${RECOMMENDATION_NOTE_MAX} caracteres.` };
+      return outcome(
+        await call<string>("recommend", { recipient: profileId, ...subjectArgs(subject), note: text }),
+        {
+          already: "Ya se lo habías recomendado.",
+          limit: "Has llegado al máximo de recomendaciones por hoy. Prueba mañana.",
+          unavailable: "A esta persona no le puedes recomendar nada ahora mismo.",
+          not_found:
+            "listId" in subject
+              ? "Solo se pueden recomendar racks públicos, o uno tuyo con enlace."
+              : "Este disco todavía no está en Rackr. Guárdalo y prueba otra vez.",
+        },
+      );
+    },
+
+    async recommendations() {
+      if (!(await userOrNull()) || !(await hasTable("recommendations", "id"))) return [];
+      const { data, error } = await sb
+        .from("recommendations")
+        .select(
+          "id, note, created_at, " +
+            "profiles!recommendations_sender_id_fkey(id, username, display_name, avatar_url), " +
+            "releases(slug, title, artist, cover_url), " +
+            "lists(id, title, slug, profiles!lists_owner_id_fkey(username))",
+        )
+        .order("created_at", { ascending: false })
+        .limit(60);
+      check({ error });
+      return ((data ?? []) as any[]).map((r) => ({
+        id: r.id,
+        at: r.created_at,
+        from: toShallow(r.profiles),
+        note: r.note,
+        release: r.releases
+          ? {
+              slug: r.releases.slug,
+              title: r.releases.title,
+              artist: r.releases.artist,
+              cover: r.releases.cover_url,
+            }
+          : undefined,
+        list: r.lists
+          ? {
+              id: r.lists.id,
+              title: r.lists.title,
+              slug: r.lists.slug,
+              ownerHandle: r.lists.profiles?.username,
+            }
+          : undefined,
+      }));
+    },
+
+    async dismissRecommendation(id) {
+      await call("dismiss_recommendation", { target: id });
+    },
+
+    async acceptsRecommendations() {
+      const userId = await requireUser();
+      if (!(await hasTable("recommendations", "id"))) return false;
+      const { data, error } = await sb
+        .from("recommendation_settings")
+        .select("accepts")
+        .eq("user_id", userId)
+        .maybeSingle();
+      check({ error });
+      // sin fila es que no lo has tocado: sí
+      return data?.accepts ?? true;
+    },
+
+    async setAcceptsRecommendations(value) {
+      const userId = await requireUser();
+      check(await sb.from("recommendation_settings").upsert({ user_id: userId, accepts: value }));
+    },
+
+    // ---- traer tu colección -----------------------------------------------
+    previewImport: (target, discogsIds) => call("preview_import", { target, ids: discogsIds }),
+    startImport: (target, discogsIds) => call("start_import", { target, ids: discogsIds }),
+
+    async stepImport(importId) {
+      const res = await fetch("/api/import/step", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importId }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.message ?? TRY_AGAIN);
+      return body as ImportStatus;
+    },
+
+    async lastImport() {
+      if (!(await userOrNull()) || !(await hasTable("imports", "id"))) return null;
+      return call<ImportStatus | null>("last_import");
+    },
+    stopImport: (importId) => call("stop_import", { target: importId }),
+    undoImport: (importId) => call("undo_import", { target: importId }),
   };
 
   return api;
 }
+
+const TRY_AGAIN = "No se ha podido hacer. Inténtalo otra vez.";
+/** los códigos propios de la base de datos (0027–0029), en palabras */
+const SAYS: Record<string, string> = {
+  RK001: "Con esta persona no se puede.",
+  RK010: "Ya tienes una importación a medias. Termínala o párala antes de empezar otra.",
+  RK011: "Este archivo no se puede traer: no tiene discos, o tiene demasiados.",
+  RK012: "Esa importación ya no está.",
+};
+
+/** «ok» (o algo que da lo mismo) es que sí; lo demás, su frase */
+const outcome = (said: string, words: Record<string, string>): Outcome =>
+  words[said] ? { ok: false, error: words[said] } : said === "ok" || said === "already" ? { ok: true } : { ok: false, error: TRY_AGAIN };
+
+const subjectArgs = (s: RecommendationSubject) =>
+  "releaseId" in s ? { release_slug: s.releaseId, rack: null } : { release_slug: null, rack: s.listId };
 
 /** The shallow profile shape the community types pass around. */
 function toShallow(p: any) {

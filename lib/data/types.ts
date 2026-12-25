@@ -185,7 +185,9 @@ export type NotificationKind =
   | "invite"
   | "added-to-list"
   | "saved-list"
-  | "liked-list";
+  | "liked-list"
+  /** alguien a quien sigues te recomienda un disco (`release`) o un rack (`listId`) */
+  | "recommendation";
 
 export type Notification = {
   id: string;
@@ -199,7 +201,97 @@ export type Notification = {
   release?: { slug: string; title: string; artist: string; cover: string | null };
   /** requires an answer (accept / decline), not just an acknowledgement */
   actionable?: boolean;
+  /** solo en `recommendation`: para quitarla, y lo que te han escrito */
+  recommendationId?: string;
+  note?: string;
+  /** de quién es el rack: con `listSlug` hace la dirección `/u/<listOwner>/<listSlug>` */
+  listOwner?: string;
 };
+
+/* ------------------------------------------------------------------------ */
+/*  Bloquear, denunciar, recomendar, traer tu colección                      */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Qué puede hacer esta cuenta en este servidor, hoy.
+ *
+ * Cada cosa llega con su migración. Mientras no esté, o sin sesión, es `false`
+ * y la pantalla no la enseña: ni botón, ni hueco, ni «próximamente».
+ */
+export type Features = {
+  /** bloquear y denunciar */
+  safety: boolean;
+  recommendations: boolean;
+  /** traer tu colección desde un archivo */
+  imports: boolean;
+};
+
+/** `error` está escrito para enseñarlo tal cual. */
+export type Outcome = { ok: true } | { ok: false; error: string };
+
+export type ReportTarget = "profile" | "list" | "recommendation";
+export type ReportReason = "spam" | "abuse" | "sexual" | "impersonation" | "other";
+
+/** Lo que se recomienda: un disco (su id de siempre, el slug) o un rack. */
+export type RecommendationSubject = { releaseId: string } | { listId: string };
+export const RECOMMENDATION_NOTE_MAX = 200;
+
+/** Alguien a quien puedes recomendar algo: te sigue y lo admite. */
+export type RecommendationTarget = ShallowProfile & {
+  /** esto mismo ya se lo has recomendado tú */
+  already: boolean;
+};
+
+export type Recommendation = {
+  id: string;
+  at: string;
+  from: ShallowProfile;
+  note: string;
+  /** uno de los dos; si el rack ya no se puede ver, ninguno */
+  release?: { slug: string; title: string; artist: string; cover: string | null };
+  list?: { id: string; title: string; slug: string; ownerHandle: string };
+};
+
+export type ImportTarget = "collection" | "wishlist";
+
+/** Lo que va a pasar, antes de que pase. No ha escrito nada. */
+export type ImportPreview = {
+  /** discos distintos que hay en el archivo */
+  total: number;
+  /** ya los tienes (o, trayendo deseos, ya los tienes o ya los quieres) */
+  already: number;
+  /** están en Rackr: entran al momento */
+  ready: number;
+  /** hay que buscarlos uno a uno en el catálogo: esto es lo que tarda */
+  toFetch: number;
+  /** minutos que puede tardar, redondeando hacia arriba; 0 si es al momento */
+  minutes: number;
+  /** trayendo tu colección: estaban en Deseos y pasan a ser tuyos */
+  fromWishlist: number;
+  /** trayendo deseos: tu rack de Deseos se ve ahora, y pasará a ser privado */
+  makesWishlistPrivate: boolean;
+};
+
+export type ImportStatus = {
+  id: string;
+  target: ImportTarget;
+  /** `running` se puede seguir; `done` ha acabado o la has parado; `undone` está deshecha */
+  state: "running" | "done" | "undone";
+  startedAt: string;
+  total: number;
+  pending: number;
+  added: number;
+  already: number;
+  /** no eran vinilos (CD, casete…) */
+  notVinyl: number;
+  /** el catálogo no los encuentra, o ha fallado tres veces */
+  failed: number;
+  /** solo tras un paso: segundos que hay que esperar antes del siguiente */
+  retryAfter?: number;
+};
+
+/** Al deshacer: cuántos salen y cuántos se quedan porque ya los has usado. */
+export type ImportUndo = { removed: number; kept: number };
 
 export type ProfilePatch = {
   displayName?: string;
@@ -383,4 +475,44 @@ export interface LibraryRepository {
   /** the people around a profile */
   followersOf(profileId: string): Promise<Profile[]>;
   followingOf(profileId: string): Promise<Profile[]>;
+
+  // ---- lo que hay en este servidor ----------------------------------------
+  features(): Promise<Features>;
+
+  // ---- bloquear y denunciar -----------------------------------------------
+  /** corta el seguimiento y lo compartido en los dos sentidos; desbloquear no lo devuelve */
+  blockProfile(profileId: string): Promise<void>;
+  unblockProfile(profileId: string): Promise<void>;
+  /** a quién has bloqueado tú; nadie más lo sabe */
+  blockedProfiles(): Promise<ShallowProfile[]>;
+  /** denunciar dos veces lo mismo es un `ok`: ya está dicho */
+  report(target: ReportTarget, id: string, reason: ReportReason, detail?: string): Promise<Outcome>;
+
+  // ---- recomendar ---------------------------------------------------------
+  /** a quién se lo puedes recomendar; `query` filtra por nombre o usuario */
+  recommendationTargets(subject: RecommendationSubject, query?: string): Promise<RecommendationTarget[]>;
+  recommend(profileId: string, subject: RecommendationSubject, note?: string): Promise<Outcome>;
+  /** lo que te han recomendado, lo último primero */
+  recommendations(): Promise<Recommendation[]>;
+  /** la quita de tu lista y de tus avisos; quien la mandó no se entera */
+  dismissRecommendation(id: string): Promise<void>;
+  acceptsRecommendations(): Promise<boolean>;
+  setAcceptsRecommendations(value: boolean): Promise<void>;
+
+  // ---- traer tu colección -------------------------------------------------
+  /**
+   * El archivo se lee en el navegador (`readCollectionFile`, lib/import-csv) y
+   * de él solo viajan los números de los discos. Orden: `previewImport` →
+   * confirmar → `startImport` → `stepImport` hasta que `state` no sea `running`.
+   */
+  previewImport(target: ImportTarget, discogsIds: number[]): Promise<ImportPreview>;
+  /** una a la vez por cuenta: si ya hay otra a medias, lanza y lo dice */
+  startImport(target: ImportTarget, discogsIds: number[]): Promise<ImportStatus>;
+  /** avanza un trozo y dice por dónde va; repetirlo es seguro */
+  stepImport(importId: string): Promise<ImportStatus>;
+  /** la última, para retomarla al volver o deshacerla; `null` si no hay */
+  lastImport(): Promise<ImportStatus | null>;
+  /** se queda lo que ya ha entrado */
+  stopImport(importId: string): Promise<ImportStatus>;
+  undoImport(importId: string): Promise<ImportUndo>;
 }

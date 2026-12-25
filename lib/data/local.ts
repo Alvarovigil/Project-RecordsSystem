@@ -931,8 +931,32 @@ export function createLocalRepository(): LibraryRepository {
         ]);
       }
     },
+
+    // Entre personas de verdad: sin cuenta no hay nada de esto, y se esconde.
+    features: async () => ({ safety: false, recommendations: false, imports: false }),
+    blockProfile: needsAccount,
+    unblockProfile: needsAccount,
+    blockedProfiles: async () => [],
+    report: async () => ({ ok: false, error: NEEDS_ACCOUNT }),
+    recommendationTargets: async () => [],
+    recommend: async () => ({ ok: false, error: NEEDS_ACCOUNT }),
+    recommendations: async () => [],
+    dismissRecommendation: needsAccount,
+    acceptsRecommendations: async () => false,
+    setAcceptsRecommendations: needsAccount,
+    previewImport: needsAccount,
+    startImport: needsAccount,
+    stepImport: needsAccount,
+    lastImport: async () => null,
+    stopImport: needsAccount,
+    undoImport: needsAccount,
   };
 }
+
+const NEEDS_ACCOUNT = "Para esto necesitas una cuenta.";
+const needsAccount = async (): Promise<never> => {
+  throw new Error(NEEDS_ACCOUNT);
+};
 
 /**
  * Something in the inbox on the first visit.
