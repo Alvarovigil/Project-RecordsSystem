@@ -39,9 +39,7 @@ export async function POST(req: NextRequest) {
     case "hide-list":
       await sb.from("lists").update({ visibility: "private" }).eq("id", listId);
       break;
-    case "publish-list":
-      await sb.from("lists").update({ visibility: "public" }).eq("id", listId);
-      break;
+    // no hay «publicar»: enseñar un rack lo decide su dueño, y nadie más
     case "delete-list":
       await sb.from("lists").delete().eq("id", listId);
       break;
@@ -60,6 +58,15 @@ export async function POST(req: NextRequest) {
         .update({ verified: action === "verify-user" })
         .eq("id", userId);
       return back(`/admin/u/${userId}?done=${action === "verify-user" ? "verificado" : "sin-verificar"}`);
+    }
+
+    case "resolve-report": {
+      // no se borra: queda quién denunció qué y cuándo se miró
+      const { error } = await sb
+        .from("reports")
+        .update({ resolved_at: new Date().toISOString() })
+        .eq("id", String(form.get("reportId") ?? ""));
+      return back(error ? "/admin?error=denuncia#denuncias" : "/admin#denuncias");
     }
 
     case "suspend-user": {

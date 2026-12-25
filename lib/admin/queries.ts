@@ -177,3 +177,53 @@ export async function getUserDetail(id: string) {
     following: following ?? [],
   };
 }
+
+export type AdminReport = {
+  id: string;
+  kind: "profile" | "list" | "recommendation";
+  targetId: string;
+  reason: string;
+  detail: string;
+  /** lo que se veía cuando se denunció, aunque luego se haya cambiado */
+  seen: string;
+  at: string;
+  owner: { id: string; username: string };
+  /** null si quien denunció ya no tiene cuenta */
+  reporter: { id: string; username: string } | null;
+};
+
+/** Las denuncias sin resolver. `null` si este servidor aún no las tiene (0027). */
+export async function openReports(): Promise<{ total: number; items: AdminReport[] } | null> {
+  const sb = getSupabaseAdminClient();
+  if (!sb) return null;
+  const { data, count, error } = await sb
+    .from("reports")
+    .select(
+      "id, target_kind, target_id, reason, detail, seen, created_at, " +
+        "owner:profiles!reports_owner_id_fkey(id, username), " +
+        "reporter:profiles!reports_reporter_id_fkey(id, username)",
+      { count: "exact" },
+    )
+    .is("resolved_at", null)
+    .order("created_at", { ascending: false })
+    .limit(100);
+  if (error) {
+    // que falte la tabla es esperable; cualquier otra cosa no puede parecer «ninguna»
+    if (error.code === "PGRST205" || error.code === "42P01") return null;
+    throw new Error(error.message);
+  }
+  return {
+    total: count ?? 0,
+    items: (data as any[]).map((r) => ({
+      id: r.id,
+      kind: r.target_kind,
+      targetId: r.target_id,
+      reason: r.reason,
+      detail: r.detail,
+      seen: r.seen,
+      at: r.created_at,
+      owner: r.owner,
+      reporter: r.reporter,
+    })),
+  };
+}

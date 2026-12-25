@@ -168,13 +168,15 @@ export default async function AdminUser(
                     {l.kind === "custom" && (
                       <form action="/api/admin/actions" method="post" className="flex gap-2">
                         <input type="hidden" name="listId" value={l.id} />
-                        <button
-                          name="action"
-                          value={l.visibility === "public" ? "hide-list" : "publish-list"}
-                          className="mono text-[12px] uppercase tracking-[0.16em] text-paper/50 transition hover:text-paper"
-                        >
-                          {l.visibility === "public" ? "Ocultar" : "Publicar"}
-                        </button>
+                        {l.visibility !== "private" && (
+                          <button
+                            name="action"
+                            value="hide-list"
+                            className="mono text-[12px] uppercase tracking-[0.16em] text-paper/50 transition hover:text-paper"
+                          >
+                            Ocultar
+                          </button>
+                        )}
                         <button
                           name="action"
                           value="delete-list"

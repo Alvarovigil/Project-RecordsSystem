@@ -1,21 +1,24 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin/auth";
-import { getOverview, listUsers } from "@/lib/admin/queries";
+import { getOverview, listUsers, openReports, type AdminReport } from "@/lib/admin/queries";
 
 import RetryImg from "@/components/ui/RetryImg";
 export const dynamic = "force-dynamic";
 
 export default async function AdminHome(
   props: {
-    searchParams: Promise<{ q?: string }>;
+    searchParams: Promise<{ q?: string; error?: string }>;
   }
 ) {
   const searchParams = await props.searchParams;
   if (!(await isAdmin())) redirect("/admin/login");
 
-  const overview = await getOverview();
-  const users = await listUsers(searchParams.q ?? "");
+  const [overview, users, reports] = await Promise.all([
+    getOverview(),
+    listUsers(searchParams.q ?? ""),
+    openReports(),
+  ]);
 
   if (!overview) return <NoService />;
 
@@ -95,6 +98,30 @@ export default async function AdminHome(
           />
         </section>
 
+        {/* Antes que la lista de cuentas: es lo único de esta página que espera
+            una respuesta. */}
+        {reports && (
+          <section id="denuncias" className="mt-12">
+            <h2 className="mono border-b border-paper/[0.07] pb-3 text-[12px] uppercase tracking-[0.2em] text-paper/50">
+              Denuncias sin resolver · {reports.total}
+            </h2>
+            {searchParams.error === "denuncia" && (
+              <p role="alert" className="mt-3 text-[13px] text-red-400">
+                No se ha podido marcar como resuelta. Prueba otra vez.
+              </p>
+            )}
+            {reports.items.length === 0 ? (
+              <p className="py-6 text-[13px] text-paper/50">Ninguna.</p>
+            ) : (
+              <ul className="divide-y divide-paper/[0.06]">
+                {reports.items.map((r) => (
+                  <Report key={r.id} report={r} />
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
         <section className="mt-12">
           <div className="flex items-baseline justify-between border-b border-paper/[0.07] pb-3">
             <h2 className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Usuarios</h2>
@@ -158,6 +185,48 @@ export default async function AdminHome(
         </section>
       </div>
     </main>
+  );
+}
+
+const KIND: Record<AdminReport["kind"], string> = {
+  profile: "Perfil",
+  list: "Rack",
+  recommendation: "Recomendación",
+};
+const REASON: Record<string, string> = {
+  spam: "Spam",
+  abuse: "Acoso o insultos",
+  sexual: "Contenido sexual",
+  impersonation: "Se hace pasar por otra persona",
+  other: "Otro motivo",
+};
+
+function Report({ report: r }: { report: AdminReport }) {
+  return (
+    <li className="flex flex-wrap items-start justify-between gap-4 py-4">
+      <div className="min-w-0 max-w-[70ch]">
+        <p className="text-[14px]">
+          {KIND[r.kind]} de{" "}
+          <Link href={`/admin/u/${r.owner.id}`} className="underline underline-offset-4">
+            @{r.owner.username}
+          </Link>{" "}
+          · {REASON[r.reason] ?? r.reason}
+        </p>
+        <p className="mt-1 break-words text-[13px] text-paper/70">Se veía: {r.seen || "(vacío)"}</p>
+        {r.detail && <p className="mt-1 break-words text-[13px] text-paper/50">Dice: {r.detail}</p>}
+        <p className="mono mt-2 text-[12px] text-paper/30">
+          {new Date(r.at).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" })} ·{" "}
+          {r.reporter ? `denunciado por @${r.reporter.username}` : "quien denunció ya no tiene cuenta"}
+        </p>
+      </div>
+      <form action="/api/admin/actions" method="post">
+        <input type="hidden" name="action" value="resolve-report" />
+        <input type="hidden" name="reportId" value={r.id} />
+        <button className="border border-paper/20 px-4 py-2 text-[12px] text-paper/70 transition hover:border-paper/50 hover:text-paper">
+          Marcar como resuelta
+        </button>
+      </form>
+    </li>
   );
 }
 
