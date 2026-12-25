@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { blockedPeople } from "./useSocial";
 import { getRepository, type ListWithRecord, type Profile } from "@/lib/data";
 import type { Vinyl } from "@/lib/types";
 import { useWriteBlocked } from "./useSession";
@@ -277,10 +278,16 @@ export function useCatalogueSearch({
       setLoading(true);
       const repo = getRepository();
       try {
-        const [p, l] = await Promise.all([repo.searchProfiles(query), repo.searchLists(query)]);
+        // a quien has bloqueado no se le encuentra; se le desbloquea en Ajustes
+        const [p, l, blocked] = await Promise.all([
+          repo.searchProfiles(query),
+          repo.searchLists(query),
+          blockedPeople(repo),
+        ]);
         if (cancelled) return;
-        setPeople(p);
-        setCommunityLists(l);
+        const gone = new Set(blocked.map((b) => b.id));
+        setPeople(p.filter((x) => !gone.has(x.id)));
+        setCommunityLists(l.filter((x) => !gone.has(x.ownerId)));
         setPeopleFailed(false);
       } catch {
         // sin respuesta no hay «nada»: lo dice quien enseña la búsqueda

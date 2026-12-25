@@ -75,11 +75,11 @@ export default function ProfileHero({
         )}
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-5">
           <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-            <Stat n={stats?.records} label="discos" />
-            <Stat n={stats?.lists} label="racks" />
+            <Stat n={stats?.records} label={stats?.records === 1 ? "disco" : "discos"} />
+            <Stat n={stats?.lists} label={stats?.lists === 1 ? "rack" : "racks"} />
           </span>
           <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-            <Stat n={stats?.followers} label="seguidores" onClick={onPeople && (() => onPeople("followers"))} />
+            <Stat n={stats?.followers} label={stats?.followers === 1 ? "seguidor" : "seguidores"} onClick={onPeople && (() => onPeople("followers"))} />
             <Stat n={stats?.following} label="siguiendo" onClick={onPeople && (() => onPeople("following"))} />
           </span>
         </div>

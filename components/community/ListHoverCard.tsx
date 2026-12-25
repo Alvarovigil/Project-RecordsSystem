@@ -175,7 +175,7 @@ export default function ListHoverCard({
           {/* las dos medidas también aquí: la tarjeta flotante es donde se
               decide si merece la pena abrir la lista, y ese es exactamente el
               momento en que saber cuánta gente se la quedó sirve de algo */}
-          {list.saves > 0 && ` · ${list.saves} guardadas`}
+          {list.saves > 0 && ` · ${list.saves} ${list.saves === 1 ? "guardada" : "guardadas"}`}
           {list.likes > 0 && ` · ${list.likes} me gusta`}
         </p>
       </div>

@@ -254,7 +254,8 @@ export default function ListView({
             )}
             <span aria-hidden className="text-content-faint">·</span>
             <span className="text-sub text-content-muted">
-              {items?.length ?? list?.itemCount ?? 0} discos
+              {items?.length ?? list?.itemCount ?? 0}{" "}
+              {(items?.length ?? list?.itemCount) === 1 ? "disco" : "discos"}
             </span>
             {list && (
               <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />

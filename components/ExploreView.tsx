@@ -431,7 +431,9 @@ export default function ExploreView() {
           setFailed(false);
           setLists(l.filter((x) => !b.some((who) => who.id === x.ownerId)));
           setPeople(
-            p.map((x) => ({ ...x, shared: 0, mutuals: 0, followers: 0, covers: [], chosen: false })),
+            p
+              .filter((x) => !b.some((who) => who.id === x.id))
+              .map((x) => ({ ...x, shared: 0, mutuals: 0, followers: 0, covers: [], chosen: false })),
           );
           setLoading(false);
         })

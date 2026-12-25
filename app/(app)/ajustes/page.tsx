@@ -131,7 +131,13 @@ export default function SettingsPage() {
           )}
 
           <Group title="Tu perfil">
-            <Row href={`/u/${shown?.username ?? ""}`} label="Ver mi perfil" note="Como lo ve todo el mundo" />
+            {/* sin usuario todavía, el enlace iba a /u, que no existe */}
+            <Row
+              href={shown ? `/u/${shown.username}` : undefined}
+              label="Ver mi perfil"
+              note="Como lo ve todo el mundo"
+              muted={!shown}
+            />
             <Row onClick={() => setEditing(true)} label="Nombre, usuario y foto" note="Y tu bio" />
           </Group>
 

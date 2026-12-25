@@ -50,9 +50,9 @@ export default function RackInfoSheet({
   if (portrait.genre)
     facts.push({ k: "Sobre todo", v: genreLabel(portrait.genre.name) ?? portrait.genre.name, note: `${portrait.genre.share}% del rack` });
   if (portrait.decade)
-    facts.push({ k: "Su década", v: portrait.decade.label, note: `${portrait.decade.count} discos` });
+    facts.push({ k: "Su década", v: portrait.decade.label, note: `${portrait.decade.count} ${portrait.decade.count === 1 ? "disco" : "discos"}` });
   if (portrait.label)
-    facts.push({ k: "Sello que repite", v: portrait.label.name, note: `${portrait.label.count} veces` });
+    facts.push({ k: "Sello que repite", v: portrait.label.name, note: `${portrait.label.count} ${portrait.label.count === 1 ? "vez" : "veces"}` });
   if (portrait.span) facts.push({ k: "De", v: `${portrait.span.from} a ${portrait.span.to}` });
 
   return (

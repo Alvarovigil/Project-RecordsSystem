@@ -45,7 +45,7 @@ export default function ProfileCharts({
         {mine ? "Cómo suena tu estantería" : "Cómo suena su estantería"}
       </h2>
       <p className="mt-1.5 text-sub text-content-muted">
-        {records.length} discos, y a qué se parecen entre ellos.
+        {records.length === 1 ? "Un disco, de momento." : `${records.length} discos, y a qué se parecen entre ellos.`}
       </p>
 
       <div className="mt-4 grid gap-2.5 sm:grid-cols-2">

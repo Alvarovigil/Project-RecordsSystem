@@ -424,7 +424,8 @@ function ListView({
               {known.owner.displayName}
             </button>
             <span className="text-caption text-paper/50">
-              {known.itemCount} discos · {known.saves} guardadas · {known.likes} ♥ ·{" "}
+              {known.itemCount} {known.itemCount === 1 ? "disco" : "discos"} · {known.saves}{" "}
+              {known.saves === 1 ? "guardada" : "guardadas"} · {known.likes} ♥ ·{" "}
               {known.updatedAt}
             </span>
           </div>
@@ -508,7 +509,7 @@ function ProfileView({
             <h2 className="text-[20px] leading-tight text-paper">{person.displayName}</h2>
             <p className="mono mt-0.5 text-caption text-paper/50">@{person.username}</p>
             <p className="mt-3 text-caption text-paper/50">
-              {lists.length} racks · {discos} discos
+              {lists.length} {lists.length === 1 ? "rack" : "racks"} · {discos} {discos === 1 ? "disco" : "discos"}
             </p>
             <Link
               href={`/u/${person.username}`}
@@ -581,7 +582,7 @@ function ListRow({
         <span className="block truncate text-sub font-medium text-paper">{list.title}</span>
         <span className="mt-0.5 block truncate text-caption text-paper/50">
           {!hideOwner ? `${list.owner.displayName} · ` : ""}
-          {list.itemCount} discos
+          {list.itemCount} {list.itemCount === 1 ? "disco" : "discos"}
         </span>
       </span>
       <span className="shrink-0 pr-1 text-paper/20 transition group-hover:translate-x-0.5 group-hover:text-paper/50">

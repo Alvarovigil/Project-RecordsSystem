@@ -104,7 +104,7 @@ export default function ListEditSheet({
                 ? "Discos"
                 : "Quién puede verlo"
         }
-        subtitle={pane === "root" ? `${list.vinylIds.length} discos` : list.name}
+        subtitle={pane === "root" ? `${list.vinylIds.length} ${list.vinylIds.length === 1 ? "disco" : "discos"}` : list.name}
         size={pane === "records" ? "tall" : "auto"}
         width={400}
         action={
@@ -288,7 +288,13 @@ export default function ListEditSheet({
         open={deleting}
         onClose={() => setDeleting(false)}
         title={`Se borrará «${list.name}»`}
-        body={`El rack desaparece. Los ${list.vinylIds.length} discos siguen en tu colección.`}
+        body={
+          list.vinylIds.length === 0
+            ? "El rack desaparece. No tiene discos dentro."
+            : list.vinylIds.length === 1
+              ? "El rack desaparece. Su disco sigue en tu colección."
+              : `El rack desaparece. Los ${list.vinylIds.length} discos siguen en tu colección.`
+        }
         confirmLabel="Borrar el rack"
         onConfirm={() => {
           void confirmed(onDelete(list.id), "Rack borrado", ToastIcon.trash);

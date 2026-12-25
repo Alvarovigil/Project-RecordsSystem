@@ -300,7 +300,8 @@ export default function CollectionsOverlay({
 
                   {activeStats && activeStats.count > 0 && (
                     <p className="mt-2 text-[12px] text-paper/50">
-                      {activeStats.count} {activeStats.count === 1 ? "disco" : "discos"} · {activeStats.artists} artistas
+                      {activeStats.count} {activeStats.count === 1 ? "disco" : "discos"} · {activeStats.artists}{" "}
+                      {activeStats.artists === 1 ? "artista" : "artistas"}
                     </p>
                   )}
 
