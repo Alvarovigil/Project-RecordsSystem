@@ -79,6 +79,9 @@ export default function ShareSheet({
   }, [open, image, filename]);
 
   const previewUrl = useObjectUrl(file);
+  // en un ordenador sin hoja del sistema, «compartir» la imagen es bajársela:
+  // un botón que lo dice, y no dos que hacen lo mismo
+  const native = open && canShareNatively();
 
   const share = async () => {
     if (!file) return;
@@ -114,7 +117,7 @@ export default function ShareSheet({
          * reassurance: people want to know what is about to appear on their
          * story before it appears on their story.
          */}
-        <div className="mx-auto mt-2 w-full max-w-[260px] overflow-hidden rounded-[10px] bg-fill-subtle">
+        <div className="mx-auto mt-2 w-full max-w-[260px] overflow-hidden sm:max-w-[170px] rounded-[10px] bg-fill-subtle">
           <div className="relative aspect-[9/16] w-full">
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -150,16 +153,18 @@ export default function ShareSheet({
                 strokeLinecap="round"
               />
             </svg>
-            Compartir imagen
+            {native ? "Compartir imagen" : "Descargar imagen"}
           </button>
 
-          <button
-            onClick={download}
-            disabled={!file}
-            className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper disabled:opacity-35"
-          >
-            Guardar en el carrete
-          </button>
+          {native && (
+            <button
+              onClick={download}
+              disabled={!file}
+              className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper disabled:opacity-35"
+            >
+              Guardar en el carrete
+            </button>
+          )}
 
           <button
             onClick={copy}

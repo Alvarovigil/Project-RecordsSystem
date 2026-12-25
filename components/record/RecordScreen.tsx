@@ -186,6 +186,8 @@ export function RecordTopBar({
             contigo: tener que subir hasta arriba para darle al play es la
             razón por la que la gente cierra estas pantallas. */}
         <div
+          // mientras no se ve, tampoco se llega a él con el tabulador
+          inert={!scrolled}
           className={`flex min-w-0 flex-1 items-center gap-3 transition-[opacity,transform] duration-base ease-out ${
             scrolled ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-1.5 opacity-0"
           }`}
@@ -206,7 +208,7 @@ export function RecordTopBar({
               )}
             </span>
             {/* cuadrada y sin redondear, como la del reproductor: una funda es cuadrada */}
-            <span className="h-10 w-10 shrink-0 overflow-hidden bg-paper/[0.06]">
+            <span className="record-bar-cover h-10 w-10 shrink-0 overflow-hidden bg-paper/[0.06]">
               <RetryImg src={cover} alt="" className="h-full w-full object-cover" />
             </span>
           </span>
