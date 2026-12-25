@@ -35,7 +35,7 @@ export function RecordGround({ cover }: { cover: string }) {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 -top-16 h-[94svh] overflow-hidden"
+      className="record-ground ground-edge pointer-events-none absolute inset-x-0 -top-16 h-[94svh] overflow-hidden"
     >
       <RetryImg src={cover} alt="" className="h-full w-full scale-125 object-cover blur-2xl" />
       <div
@@ -89,7 +89,7 @@ export function RecordHero({
 
   return (
     <>
-      <div className="relative mx-auto mt-3 w-[76%]">
+      <div className="record-cover relative mx-auto mt-3 w-[76%]">
         <RetryImg
           src={cover}
           alt={`Portada de ${title}`}
@@ -97,9 +97,9 @@ export function RecordHero({
         />
       </div>
 
-      <div ref={sentinel} aria-hidden />
+      <div ref={sentinel} aria-hidden className="record-sentinel" />
 
-      <div className="text-center">
+      <div className="record-title text-center">
         <h2 className="mt-7 text-title font-medium leading-tight text-paper">{title}</h2>
 
         {artist &&

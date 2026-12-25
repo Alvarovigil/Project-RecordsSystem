@@ -1,19 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
+import WhoHasIt from "@/components/record/WhoHasIt";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useIsVisitor } from "@/hooks/useSession";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useDevice } from "@/hooks/useDevice";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { artistSlug } from "@/lib/artist";
+import { countryLabel } from "@/lib/doors";
 import { isWished } from "@/lib/collections";
 import { publicUrl, share as shareNative } from "@/lib/platform";
 import type { Vinyl } from "@/lib/types";
@@ -45,21 +49,33 @@ export type PublicRecord = {
  * Debajo, la ficha técnica, que ya existía para la pantalla del disco. Misma
  * cabecera que un rack, un perfil y un artista: lo que la página enseña,
  * difuminado y llevado a negro.
+ *
+ * En pantalla ancha son dos columnas (`record-page` en globals.css): la portada
+ * a la izquierda, quieta, y a la derecha lo que se lee y lo que se hace.
  */
 export default function RecordView({ record }: { record: PublicRecord }) {
   const toast = useToast();
   const visitor = useIsVisitor();
+  // tu biblioteca sale de este dispositivo; el servidor pinta sin ella
+  const hydrated = useHydrated();
+  const { isPhone, measured } = useDevice();
   const playback = usePlaybackContext();
   const { lib, collections, mine, save, wish, saving, saved, coverOf } = useCatalogueSave();
 
   const [looking, setLooking] = useState<CatalogueItem | null>(null);
   const [open, setOpen] = useState<Vinyl | null>(null);
   const [justSaved, setJustSaved] = useState(false);
+  /* Con sitio de sobra la ficha técnica se abre sola: al lado de la portada,
+     una fila plegada y nada debajo era media pantalla en negro. */
+  const [specs, setSpecs] = useState(false);
+  useEffect(() => {
+    if (measured && !isPhone) setSpecs(true);
+  }, [measured, isPhone]);
 
   /** el disco, si ya está en tu biblioteca (con cuenta) */
   const yours = useMemo(
-    () => (visitor ? null : lib.releases.find((v) => v.id === record.slug) ?? null),
-    [visitor, lib.releases, record.slug],
+    () => (visitor || !hydrated ? null : lib.releases.find((v) => v.id === record.slug) ?? null),
+    [visitor, hydrated, lib.releases, record.slug],
   );
   const wished = Boolean(yours && isWished(collections, yours.id));
   const owned = Boolean(yours) && !wished;
@@ -94,16 +110,17 @@ export default function RecordView({ record }: { record: PublicRecord }) {
     }
   };
 
-  const meta = [record.year, record.label, record.country].filter(Boolean).join(" · ");
+  const meta = [record.year, record.label, countryLabel(record.country)].filter(Boolean).join(" · ");
 
   return (
     <Page width="content">
+      <div className="record-page">
       <header
-        className="bleed-screen relative mb-6 pb-2 text-center"
+        className="record-page-head bleed-screen relative mb-6 pb-2 text-center"
         style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
       >
         {/* el fondo: la portada, difuminada y llevada a negro */}
-        <div aria-hidden className="absolute inset-0 overflow-hidden">
+        <div aria-hidden className="record-page-ground ground-edge absolute inset-0 overflow-hidden">
           {record.cover ? (
             <RetryImg src={record.cover} alt="" className="h-full w-full scale-125 object-cover blur-2xl" />
           ) : (
@@ -113,7 +130,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
         </div>
 
         <div
-          className="relative z-10 flex items-center justify-between px-gutter"
+          className="record-page-bar relative z-10 flex items-center justify-between px-gutter"
           style={{ paddingTop: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
         >
           <BackButton />
@@ -130,7 +147,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
           </button>
         </div>
 
-        <div className="relative z-10 mx-auto mt-4 w-[70%] max-w-[300px]">
+        <div className="record-page-cover relative z-10 mx-auto mt-4 w-[70%] max-w-[300px]">
           {record.cover ? (
             <RetryImg
               src={record.cover}
@@ -142,8 +159,8 @@ export default function RecordView({ record }: { record: PublicRecord }) {
           )}
         </div>
 
-        <div className="relative z-10 mx-auto mt-6 max-w-[34rem] px-gutter">
-          <h1 className="text-title font-medium text-paper">{record.title}</h1>
+        <div className="relative z-10 mx-auto mt-6 max-w-[34rem] px-gutter lg:mx-0 lg:mt-0 lg:px-0 lg:text-left">
+          <h1 className="text-title font-medium text-paper lg:text-display">{record.title}</h1>
           <Link
             href={`/artista/${artistSlug(record.artist)}`}
             className="pressable mt-1 inline-block text-body text-content-secondary transition-colors hover:text-paper"
@@ -155,13 +172,13 @@ export default function RecordView({ record }: { record: PublicRecord }) {
       </header>
 
       {/* Una acción principal, a todo el ancho en el móvil: donde va el pulgar. */}
-      <div className="mx-auto flex w-full max-w-[22rem] flex-col items-stretch gap-2.5">
+      <div className="mx-auto flex w-full max-w-[22rem] flex-col items-stretch gap-2.5 lg:mx-0 lg:mt-7">
         {owned && yours ? (
           <>
             <Button variant="primary" size="lg" block onClick={() => setOpen(yours)}>
               Abrir en tu colección
             </Button>
-            <p className="text-center text-sub text-content-muted">Ya está en {mine?.name ?? "tu colección"}.</p>
+            <p className="text-center text-sub lg:text-left text-content-muted">Ya está en {mine?.name ?? "tu colección"}.</p>
           </>
         ) : item ? (
           <>
@@ -176,7 +193,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
               {saved[item.id] ? "Guardado" : `Guardar en ${mine?.name ?? "Mi Colección"}`}
             </Button>
             {wished ? (
-              <p className="text-center text-sub text-content-muted">Lo tienes en deseos.</p>
+              <p className="text-center text-sub lg:text-left text-content-muted">Lo tienes en deseos.</p>
             ) : (
               <Button variant="ghost" size="lg" block onClick={() => setLooking(item)}>
                 Lo quiero, o en otro rack
@@ -187,10 +204,13 @@ export default function RecordView({ record }: { record: PublicRecord }) {
       </div>
 
       {record.discogsId && (
-        <section className="mx-auto mt-10 w-full max-w-[34rem]">
-          <RecordSpecsCard discogsId={record.discogsId} />
+        <section className="mx-auto mt-10 w-full max-w-[34rem] lg:mx-0">
+          <RecordSpecsCard discogsId={record.discogsId} open={specs} onOpenChange={setSpecs} />
         </section>
       )}
+
+      <WhoHasIt slug={record.slug} className="mx-auto mt-2.5 w-full max-w-[34rem] lg:mx-0" />
+      </div>
 
       <CatalogueSheet
         item={looking}

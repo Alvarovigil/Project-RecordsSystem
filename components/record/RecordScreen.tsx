@@ -47,11 +47,12 @@ export default function RecordScreen({
 
   if (!isPhone) {
     return (
-      <Sheet open={open} onClose={onClose} size="tall" bare>
+      <Sheet open={open} onClose={onClose} size="tall" bare width={960} label={label || "Disco"}>
         {/* El diálogo es una caja fija con el desbordamiento oculto, así que el
             cuerpo tiene que hacer su propio scroll: si no, todo lo que pase de
-            78vh sencillamente no se alcanza. */}
-        <div className="scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
+            78vh sencillamente no se alcanza.
+            `record-dialog` pone la ficha en dos columnas (globals.css). */}
+        <div className="record-dialog scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
       </Sheet>
     );
   }
