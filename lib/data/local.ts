@@ -736,7 +736,12 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async setCopy(releaseSlug, copy) {
-      writeLocalCopy("local", releaseSlug, copy);
+      if (!writeLocalCopy("local", releaseSlug, copy)) throw new Error("No cabe en este navegador");
+    },
+
+    // en el navegador no hay racks con enlace de nadie más
+    async rackByLink() {
+      return null;
     },
 
     async picksOf(profileId) {
@@ -752,11 +757,8 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async setPicks(releaseIds) {
-      try {
-        localStorage.setItem(PICKS_KEY, JSON.stringify(releaseIds.slice(0, 3)));
-      } catch {
-        /* sin sitio en el navegador: la elección no se guarda, y ya está */
-      }
+      // sin sitio en el navegador falla, y la hoja lo dice
+      localStorage.setItem(PICKS_KEY, JSON.stringify(releaseIds.slice(0, 3)));
     },
 
     async isUsernameAvailable(username) {

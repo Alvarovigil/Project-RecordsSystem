@@ -49,10 +49,11 @@ export default function ListEditSheet({
   /** the collection and the wishlist: renameable, but never deletable */
   isPrimary: boolean;
   myId: string;
-  onRename: (id: string, name: string) => void;
-  onDelete: (id: string) => void;
+  /** devuelven si se ha guardado; si no, quien guarda ya lo ha dicho */
+  onRename: (id: string, name: string) => Promise<boolean>;
+  onDelete: (id: string) => Promise<boolean>;
   onSetSort: (id: string, sortBy: SortMode) => void;
-  onSetVisibility: (id: string, v: ListVisibility) => void;
+  onSetVisibility: (id: string, v: ListVisibility) => Promise<boolean>;
   /** what is inside the list, in its own order */
   records: Vinyl[];
   onRemoveRecord: (listId: string, vinylId: string) => void;
@@ -72,11 +73,15 @@ export default function ListEditSheet({
 
   if (!list) return null;
 
+  /** «hecho» se dice cuando está hecho, no cuando se ha pedido */
+  const confirmed = async (write: Promise<boolean>, message: string, icon = ToastIcon.list) => {
+    if (await write) toast.show(message, { media: { icon } });
+  };
+
   const commitName = () => {
     const clean = name.trim();
     if (!clean || clean === list.name) return;
-    onRename(list.id, clean);
-    toast.show("Rack renombrado", { media: { icon: ToastIcon.list } });
+    void confirmed(onRename(list.id, clean), "Rack renombrado");
   };
 
   return (
@@ -231,9 +236,8 @@ export default function ListEditSheet({
                 label={VISIBILITY[v].label}
                 detail={visibility === v ? "✓" : undefined}
                 onClick={() => {
-                  onSetVisibility(list.id, v);
+                  void confirmed(onSetVisibility(list.id, v), VISIBILITY[v].confirm);
                   setPane("root");
-                  toast.show(VISIBILITY[v].confirm, { media: { icon: ToastIcon.list } });
                 }}
               />
             ))}
@@ -260,9 +264,8 @@ export default function ListEditSheet({
         body={`El rack desaparece. Los ${list.vinylIds.length} discos siguen en tu colección.`}
         confirmLabel="Borrar el rack"
         onConfirm={() => {
-          onDelete(list.id);
+          void confirmed(onDelete(list.id), "Rack borrado", ToastIcon.trash);
           onClose();
-          toast.show("Rack borrado", { media: { icon: ToastIcon.trash } });
         }}
       />
     </>

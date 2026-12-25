@@ -3,12 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { type SortMode, DEFAULT_ID, WISHLIST_ID, loadActiveId, saveActiveId } from "@/lib/collections";
-import { type List, type NewListInput } from "@/lib/data";
+import { type List, type ListVisibility, type NewListInput } from "@/lib/data";
 import { useRepository } from "./useRepository";
 import { repositoryKey } from "@/lib/data";
 import { readSnapshot, writeSnapshot } from "@/lib/data/snapshot";
 import { useToast } from "@/components/ui/Toast";
 import { revertOptimistic } from "@/lib/optimistic";
+import {
+  restoreMembership,
+  swapEdition,
+  undoSwapEdition,
+  type Membership,
+  type Swap,
+  type Swapped,
+} from "@/lib/swap-edition";
 import { haptic } from "@/lib/platform";
 
 /** lo que la estantería sabe de tu biblioteca en un momento dado */
@@ -74,6 +82,37 @@ function withAdded(s: LibState, release: Vinyl, listId: string): LibState {
   return { ...s, releases, items };
 }
 
+/** un disco fuera de la biblioteca y de todas las listas */
+const withoutRecord = (s: LibState, id: string): LibState => ({
+  ...s,
+  releases: s.releases.filter((v) => v.id !== id),
+  items: Object.fromEntries(Object.entries(s.items).map(([k, ids]) => [k, ids.filter((x) => x !== id)])),
+});
+
+/** un disco exactamente donde estaba */
+function withMembership(s: LibState, release: Vinyl, before: Membership): LibState {
+  if (!before.inLibrary) return withoutRecord(s, release.id);
+  return {
+    ...s,
+    releases: s.releases.some((v) => v.id === release.id) ? s.releases : [...s.releases, release],
+    items: Object.fromEntries(
+      Object.entries(s.items).map(([k, ids]) => {
+        const keep = before.lists.includes(k);
+        const has = ids.includes(release.id);
+        if (keep && !has) return [k, [...ids, release.id]];
+        if (!keep && has) return [k, ids.filter((x) => x !== release.id)];
+        return [k, ids];
+      }),
+    ),
+  };
+}
+
+/** una lista cambiada en la pantalla, y las demás igual */
+const withList = (id: string, patch: Partial<List>) => (s: LibState): LibState => ({
+  ...s,
+  lists: s.lists.map((l) => (l.id === id ? { ...l, ...patch } : l)),
+});
+
 /**
  * Your library: records, lists and everything you can do to them.
  *
@@ -107,15 +146,15 @@ export function useLibrary() {
    */
   const [ready, setReady] = useState(Boolean(seed));
 
-  const refresh = useCallback(async () => {
-    const [r, l] = await Promise.all([repo.listReleases(), repo.listLists()]);
-    setReleases(r);
-    setLists(l);
-  }, [repo]);
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  /** cada «Reintentar» de la primera carga */
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    (async () => {
+    const load = async () => {
       const [r, l] = await Promise.all([repo.listReleases(), repo.listLists()]);
       if (!alive) return;
       setReleases(r);
@@ -127,20 +166,33 @@ export function useLibrary() {
       if (!alive) return;
       setItemsByList(items);
       writeSnapshot(repositoryKey(), { releases: r, lists: l, items, at: Date.now() });
-    })();
+    };
+    load().catch(() => {
+      if (!alive) return;
+      // se queda lo que este aparato ya sabía; una estantería vacía sin decir
+      // nada parecería que has perdido los discos
+      setReady(true);
+      toastRef.current.show("No hemos podido cargar tu colección.", {
+        tone: "error",
+        action: { label: "Reintentar", onClick: () => setAttempt((n) => n + 1) },
+      });
+    });
     return () => {
       alive = false;
     };
-  }, [repo]);
+  }, [repo, attempt]);
 
   const activeList = lists.find((l) => l.id === activeListId) ?? lists[0] ?? null;
 
   /** ids of the records in a list, honouring its sort */
   const [itemsByList, setItemsByList] = useState<Record<string, string[]>>(seed?.items ?? {});
+  /* qué racks hay, no cómo se llaman: renombrar uno no cambia lo que lleva
+     dentro, y releerlo sin red dejaba la estantería a cero */
+  const listKey = lists.map((l) => l.id).join(",");
   useEffect(() => {
     // the mount above already fetched these once; this effect exists for the
     // times the set of lists changes underneath us
-    if (lists.length === 0) return;
+    if (!listKey) return;
     let alive = true;
     (async () => {
       /**
@@ -152,10 +204,12 @@ export function useLibrary() {
        * does not on a connection where each one costs a hundred milliseconds
        * of latency it does not share.
        */
-      const map = await repo.itemsOfLists(lists.map((l) => l.id));
+      const map = await repo.itemsOfLists(listKey.split(","));
       if (alive) setItemsByList(map);
-    })();
-  }, [lists, repo]);
+    })().catch(() => {
+      /* sin poder leerlos, lo que hay pintado sigue siendo lo último que se supo */
+    });
+  }, [listKey, repo]);
 
   const idsOf = useCallback((listId: string) => itemsByList[listId] ?? [], [itemsByList]);
 
@@ -165,7 +219,6 @@ export function useLibrary() {
   }, []);
 
   // ---- actions: every one refreshes from the source of truth --------------
-  const toast = useToast();
   /* lo último que se pintó, para el cambio optimista y su vuelta atrás: las
      acciones se llaman desde cierres de renders anteriores */
   const stateRef = useRef<LibState>({ releases, lists, items: itemsByList });
@@ -265,7 +318,6 @@ export function useLibrary() {
     activeListId,
     idsOf,
     activate,
-    refresh,
 
     saveToList: (release: Vinyl, listId: string) =>
       act(
@@ -296,13 +348,7 @@ export function useLibrary() {
     deleteRelease: (releaseId: string) =>
       act(
         () => repo.deleteRelease(releaseId),
-        (s) => ({
-          ...s,
-          releases: s.releases.filter((v) => v.id !== releaseId),
-          items: Object.fromEntries(
-            Object.entries(s.items).map(([k, ids]) => [k, ids.filter((x) => x !== releaseId)]),
-          ),
-        }),
+        (s) => withoutRecord(s, releaseId),
         { failed: "No se ha borrado" },
       ),
     /**
@@ -312,55 +358,41 @@ export function useLibrary() {
      * Si no, se quita de donde no estaba y se devuelve a donde sí, primero la
      * colección o los deseos (que deciden lo demás) y después los racks.
      */
-    restoreRecord: (release: Vinyl, before: { inLibrary: boolean; lists: string[] }) =>
+    restoreRecord: (release: Vinyl, before: Membership) =>
       act(
+        () => restoreMembership(repo, release, before),
+        (s) => withMembership(s, release, before),
+      ),
+    /**
+     * Cambiar un disco por otra edición, entero o nada (lib/swap-edition).
+     *
+     * Una sola acción y no una por paso: si algo falla, «Reintentar» repite el
+     * cambio completo. Con un aviso por paso, reintentar solo el último
+     * borraba la edición vieja cuando la nueva ya se había recogido.
+     */
+    swapEdition: async (swap: Swap): Promise<Swapped | null> => {
+      let done: Swapped = { movedCopy: null, keptCopy: false };
+      const ok = await act(
         async () => {
-          if (!before.inLibrary) return repo.deleteRelease(release.id);
-          /* Borrar quita la ficha de tu biblioteca (en local, de la lista de
-             discos; en Supabase, sus filas). Sin volver a crearla, devolverlo
-             a las listas no devolvía nada: en local la colección se deriva
-             de los discos y `addToList(DEFAULT_ID)` no guarda. */
-          await repo.upsertRelease(release);
-          const ls = await repo.listLists();
-          const now = await repo.itemsOfLists(ls.map((l) => l.id));
-          const had = new Set(before.lists);
-          for (const l of ls) {
-            if (!had.has(l.id) && now[l.id]?.includes(release.id)) {
-              await repo.removeFromList(l.id, release.id);
-            }
-          }
-          const kindOf = (id: string) => ls.find((l) => l.id === id)?.kind ?? "custom";
-          const order = [...before.lists].sort(
-            (a, b) => Number(kindOf(a) === "custom") - Number(kindOf(b) === "custom"),
-          );
-          for (const id of order) {
-            if (!now[id]?.includes(release.id)) await repo.addToList(id, release.id);
-          }
+          done = await swapEdition(repo, swap);
         },
         (s) =>
-          before.inLibrary
-            ? {
-                ...s,
-                releases: s.releases.some((v) => v.id === release.id)
-                  ? s.releases
-                  : [...s.releases, release],
-                items: Object.fromEntries(
-                  Object.entries(s.items).map(([k, ids]) => {
-                    const keep = before.lists.includes(k);
-                    const has = ids.includes(release.id);
-                    if (keep && !has) return [k, [...ids, release.id]];
-                    if (!keep && has) return [k, ids.filter((x) => x !== release.id)];
-                    return [k, ids];
-                  }),
-                ),
-              }
-            : {
-                ...s,
-                releases: s.releases.filter((v) => v.id !== release.id),
-                items: Object.fromEntries(
-                  Object.entries(s.items).map(([k, ids]) => [k, ids.filter((x) => x !== release.id)]),
-                ),
-              },
+          withoutRecord(
+            swap.targets.reduce((acc, id) => withAdded(acc, swap.next, id), s),
+            swap.old.id,
+          ),
+        {
+          failed: "No se ha cambiado la edición; la tuya sigue como estaba",
+          retried: () => "Edición cambiada",
+        },
+      );
+      return ok ? done : null;
+    },
+    undoSwapEdition: (swap: Swap, done: Swapped) =>
+      act(
+        () => undoSwapEdition(repo, swap, done),
+        (s) => withMembership(withMembership(s, swap.old, swap.oldBefore), swap.next, swap.nextBefore),
+        { failed: "No se ha podido deshacer" },
       ),
     /**
      * Quedarse con otra portada del mismo disco.
@@ -381,20 +413,43 @@ export function useLibrary() {
       await act(async () => {});
       return list.id;
     },
-    renameList: (listId: string, title: string) => act(() => repo.renameList(listId, title)),
+    renameList: (listId: string, title: string) =>
+      act(() => repo.renameList(listId, title), withList(listId, { title }), {
+        failed: "No se ha cambiado el nombre",
+        retried: () => "Rack renombrado",
+      }),
     deleteList: (listId: string) =>
-      act(async () => {
-        await repo.deleteList(listId);
-        if (listId === activeListId) {
-          // fall back to the collection, whatever its id is in this backend
-          const home = lists.find((l) => l.kind === "collection") ?? lists[0];
-          if (home) activate(home.id);
-        }
+      act(
+        async () => {
+          await repo.deleteList(listId);
+          if (listId === activeListId) {
+            // fall back to the collection, whatever its id is in this backend
+            const home = lists.find((l) => l.kind === "collection") ?? lists[0];
+            if (home) activate(home.id);
+          }
+        },
+        (s) => ({ ...s, lists: s.lists.filter((l) => l.id !== listId) }),
+        { failed: "No se ha borrado el rack", retried: () => "Rack borrado" },
+      ),
+    /** quién puede verlo: si falla, la pantalla dice lo que de verdad es */
+    setListVisibility: (listId: string, visibility: ListVisibility) =>
+      act(() => repo.setListVisibility(listId, visibility), withList(listId, { visibility }), {
+        failed: "No se ha cambiado quién puede verlo",
+        retried: () =>
+          visibility === "private"
+            ? "Ahora es privado"
+            : visibility === "public"
+              ? "Ahora es público"
+              : "Ahora solo se ve con el enlace",
       }),
     setListSort: (listId: string, sortBy: SortMode) =>
-      act(() => repo.setListSort(listId, sortBy)),
+      act(() => repo.setListSort(listId, sortBy), withList(listId, { sortBy }), {
+        failed: "No se ha cambiado el orden",
+      }),
     reorderList: (listId: string, from: number, to: number) =>
-      act(() => repo.reorderList(listId, from, to)),
+      act(() => repo.reorderList(listId, from, to), undefined, {
+        failed: "No se ha movido el disco",
+      }),
   };
 }
 

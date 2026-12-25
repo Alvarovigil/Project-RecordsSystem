@@ -105,15 +105,17 @@ export function readLocalCopies(scope: string): Record<string, Copy> {
   }
 }
 
-export function writeLocalCopy(scope: string, releaseId: string, copy: Copy | null) {
+/** `false` si no ha cabido: quien la mueve de sitio no debe borrar la otra */
+export function writeLocalCopy(scope: string, releaseId: string, copy: Copy | null): boolean {
   try {
     const all = readLocalCopies(scope);
     if (!copy || isEmptyCopy(copy)) delete all[releaseId];
     else all[releaseId] = cleanCopy(copy);
     if (Object.keys(all).length) localStorage.setItem(key(scope), JSON.stringify(all));
     else localStorage.removeItem(key(scope));
+    return true;
   } catch {
-    /* sin sitio en el navegador: no se guarda, y ya está */
+    return false;
   }
 }
 

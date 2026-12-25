@@ -324,6 +324,16 @@ export interface LibraryRepository {
   /** is this handle free? the answer has to arrive while you're still typing */
   isUsernameAvailable(username: string): Promise<boolean>;
 
+  /**
+   * Un rack por su dirección, para quien trae el enlace.
+   *
+   * Un rack «solo con el enlace» no sale en `listsOfProfile`, a propósito.
+   */
+  rackByLink(
+    username: string,
+    slug: string,
+  ): Promise<{ list: ListWithRecord; releases: Vinyl[] } | null>;
+
   // ---- keeping other people's lists ---------------------------------------
   /** lists made by other people that you kept, newest first */
   savedLists(): Promise<SavedList[]>;

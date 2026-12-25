@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import type { Vinyl } from "@/lib/types";
 import { coverFor } from "@/lib/cover";
 import { useRepository } from "@/hooks/useRepository";
+import { useToast } from "@/components/ui/Toast";
 import {
   getRepository,
   type FriendWithRecord,
@@ -40,6 +41,7 @@ type Props = {
  */
 export default function CommunityBridge({ vinyl, allVinilos, onOpenOwn, onSave }: Props) {
   const repo = useRepository();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [stack, setStack] = useState<View[]>([{ kind: "record" }]);
   const [follows, setFollows] = useState<string[]>([]);
@@ -94,8 +96,13 @@ export default function CommunityBridge({ vinyl, allVinilos, onOpenOwn, onSave }
 
   const toggleFollow = (kind: "profile" | "list", id: string) => {
     const isFollowing = follows.includes(id);
-    setFollows((prev) => (isFollowing ? prev.filter((x) => x !== id) : [...prev, id]));
-    void (isFollowing ? repo.unfollow(kind, id) : repo.follow(kind, id));
+    const mark = (on: boolean) =>
+      setFollows((prev) => (on ? [...prev.filter((x) => x !== id), id] : prev.filter((x) => x !== id)));
+    mark(!isFollowing);
+    (isFollowing ? repo.unfollow(kind, id) : repo.follow(kind, id)).catch(() => {
+      mark(isFollowing);
+      toast.show("No se pudo guardar. Inténtalo otra vez.", { tone: "error" });
+    });
   };
 
   const vinylById = (id: string) => allVinilos.find((v) => v.id === id);

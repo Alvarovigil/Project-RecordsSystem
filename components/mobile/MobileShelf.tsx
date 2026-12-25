@@ -134,10 +134,11 @@ export default function MobileShelf({
   onSearch: (scan?: boolean) => void;
   onPlay: (v: Vinyl) => void;
   onCreateList: (name: string, description?: string) => Promise<string>;
-  onRenameList: (id: string, name: string) => void;
-  onDeleteList: (id: string) => void;
+  /** los tres dicen si se ha guardado: la hoja solo confirma lo que es verdad */
+  onRenameList: (id: string, name: string) => Promise<boolean>;
+  onDeleteList: (id: string) => Promise<boolean>;
   onSetSort: (id: string, sortBy: SortMode) => void;
-  onSetVisibility: (id: string, v: ListVisibility) => void;
+  onSetVisibility: (id: string, v: ListVisibility) => Promise<boolean>;
   visibilityOf: (id: string) => ListVisibility;
   myId: string;
   onRemoveFromList: (v: Vinyl) => void;

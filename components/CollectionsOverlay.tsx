@@ -809,9 +809,15 @@ function EditPanel({
           <div className="text-[20px] leading-tight text-paper">{editing.name}</div>
         ) : (
           <input
+            // si el nombre no se guarda, el campo vuelve al que sigue teniendo
+            key={editing.name}
             defaultValue={editing.name}
             maxLength={RACK_NAME_MAX}
-            onBlur={(e) => onRename(editing.id, e.target.value.trim() || editing.name)}
+            onBlur={(e) => {
+              const v = e.target.value.trim();
+              if (v && v !== editing.name) onRename(editing.id, v);
+              else e.target.value = editing.name;
+            }}
             className="w-full bg-transparent border-b border-paper/[0.07] py-1 text-[20px] leading-tight text-paper outline-none focus:border-paper/60 transition"
           />
         )}

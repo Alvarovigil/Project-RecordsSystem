@@ -104,6 +104,7 @@ function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBr
     relationship: async (id) =>
       isRealId(id) ? { following: false, followsYou: false, isYou: false } : local.relationship(id),
     releasesOfList: (id) => pick(id).releasesOfList(id),
+    rackByLink: (username, slug) => remote.rackByLink(username, slug),
     collaboratorsOf: (id) => pick(id).collaboratorsOf(id),
     addedBy: (listId, releaseId) => pick(listId).addedBy(listId, releaseId),
     async coversOfLists(ids) {

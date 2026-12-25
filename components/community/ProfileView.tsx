@@ -13,6 +13,7 @@ import FollowButton from "./FollowButton";
 import PersonRow from "./PersonRow";
 import ListCard from "./ListCard";
 import EditProfileSheet from "./EditProfileSheet";
+import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { isRealId, repositoryKey } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
@@ -62,6 +63,7 @@ export default function ProfileView({
   initialProfile?: Profile | null;
 }) {
   const repo = useRepository();
+  const toast = useToast();
   const router = useRouter();
   const { rel } = useRelationship(profileId);
   const [profile, setProfile] = useState<Profile | null>(initialProfile ?? null);
@@ -540,8 +542,17 @@ export default function ProfileView({
           records={theirs ?? []}
           current={picks}
           onSave={async (ids) => {
+            try {
+              await repo.setPicks(ids);
+            } catch {
+              // la hoja sigue abierta con lo elegido: basta con volver a darle
+              toast.show("No se han guardado tus tres. Inténtalo otra vez.", { tone: "error" });
+              return false;
+            }
             setPicks(ids);
-            await repo.setPicks(ids).catch(() => {});
+            // sustituye al aviso de un intento anterior que falló
+            toast.show("Tus tres, guardados");
+            return true;
           }}
         />
       )}

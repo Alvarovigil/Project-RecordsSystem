@@ -86,13 +86,23 @@ export default function CollaboratorsSheet({
   };
 
   const remove = async (c: Collaborator) => {
+    try {
+      await repo.removeCollaborator(listId, c.profile.id);
+    } catch {
+      toast.show(`${c.profile.displayName} sigue pudiendo editar: no se ha guardado.`, { tone: "error" });
+      return;
+    }
     setPeople((prev) => prev?.filter((p) => p.profile.id !== c.profile.id) ?? prev);
-    await repo.removeCollaborator(listId, c.profile.id);
     toast.show(`${c.profile.displayName} ya no colabora`, { media: { icon: ToastIcon.person } });
   };
 
   const leave = async () => {
-    await repo.leaveList(listId);
+    try {
+      await repo.leaveList(listId);
+    } catch {
+      toast.show("No has salido del rack. Inténtalo otra vez.", { tone: "error" });
+      return;
+    }
     onClose();
     toast.show(`Has salido de ${listTitle}`, { media: { icon: ToastIcon.list } });
   };

@@ -32,7 +32,8 @@ export default function PickThreeSheet({
   records: Vinyl[];
   /** ids, en orden */
   current: string[];
-  onSave: (ids: string[]) => Promise<void> | void;
+  /** si se ha guardado; si no, la hoja se queda abierta con lo elegido */
+  onSave: (ids: string[]) => Promise<boolean>;
 }) {
   const [chosen, setChosen] = useState<string[]>(current);
   const [filter, setFilter] = useState("");
@@ -161,8 +162,7 @@ export default function PickThreeSheet({
             onClick={async () => {
               setBusy(true);
               try {
-                await onSave(chosen);
-                onClose();
+                if (await onSave(chosen)) onClose();
               } finally {
                 setBusy(false);
               }

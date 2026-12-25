@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRepository } from "./useRepository";
 import { useIsVisitor } from "./useSession";
+import { useToast } from "@/components/ui/Toast";
 import type { Notification } from "@/lib/data/types";
 
 /**
@@ -15,6 +16,7 @@ import type { Notification } from "@/lib/data/types";
  */
 export function useNotifications() {
   const repo = useRepository();
+  const toast = useToast();
   const [items, setItems] = useState<Notification[] | null>(null);
 
   const load = useCallback(() => {
@@ -30,18 +32,28 @@ export function useNotifications() {
     // optimistic: the dot must go out the instant you open the screen, or you
     // spend the whole visit wondering whether it registered
     setItems((prev) => prev?.map((n) => ({ ...n, read: true })) ?? prev);
-    await repo.markNotificationsRead();
+    // sin aviso: nadie lo ha pedido, y se vuelve a intentar al entrar otra vez
+    await repo.markNotificationsRead().catch(() => undefined);
   }, [repo]);
 
   const respond = useCallback(
     async (id: string, accept: boolean) => {
-      setItems((prev) =>
-        prev?.map((n) => (n.id === id ? { ...n, actionable: false, read: true } : n)) ?? prev,
-      );
-      await repo.respondToInvite(id, accept);
+      const mark = (actionable: boolean) =>
+        setItems((prev) =>
+          prev?.map((n) => (n.id === id ? { ...n, actionable, read: !actionable } : n)) ?? prev,
+        );
+      mark(false);
+      try {
+        await repo.respondToInvite(id, accept);
+      } catch {
+        // la pregunta sigue sin contestar: vuelve a estar delante
+        mark(true);
+        toast.show("No se ha enviado tu respuesta. Inténtalo otra vez.", { tone: "error" });
+        return;
+      }
       load();
     },
-    [repo, load],
+    [repo, load, toast],
   );
 
   return {

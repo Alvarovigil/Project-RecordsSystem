@@ -521,8 +521,36 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     return id;
   };
 
-  const handleRenameCollection = (id: string, name: string) => void lib.renameList(id, name);
-  const handleDeleteCollection = (id: string) => void lib.deleteList(id);
+  // devuelven si se ha guardado: quien confirma «hecho» espera a saberlo
+  const handleRenameCollection = (id: string, name: string) => lib.renameList(id, name);
+  const handleDeleteCollection = (id: string) => lib.deleteList(id);
+
+  /**
+   * Dejar de guardar el rack de otra persona.
+   *
+   * Está en dos listas (el teléfono lee `saved`, el escritorio `followed`) y
+   * sale de las dos ya. Si no se ha guardado, vuelve a las dos y se dice.
+   */
+  const handleForgetList = async (id: string) => {
+    const before = { saved, followed };
+    setSaved((prev) => prev.filter((l) => l.id !== id));
+    setFollowed((prev) => prev.filter((l) => l.id !== id));
+    try {
+      await repo.unsaveList(id);
+    } catch {
+      const putBack = <T extends { id: string }>(now: T[], was: T[]) => {
+        const at = was.findIndex((l) => l.id === id);
+        if (at < 0 || now.some((l) => l.id === id)) return now;
+        return [...now.slice(0, at), was[at], ...now.slice(at)];
+      };
+      setSaved((prev) => putBack(prev, before.saved));
+      setFollowed((prev) => putBack(prev, before.followed));
+      toast.show("No se ha quitado de tu colección.", {
+        tone: "error",
+        action: { label: "Reintentar", onClick: () => void handleForgetList(id) },
+      });
+    }
+  };
 
   const handleActivateCollection = (id: string) => {
     // choosing one of yours is how you come back from somebody else's
@@ -591,23 +619,28 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    */
   const handleSwapEdition = async (old: Vinyl, next: Vinyl): Promise<boolean> => {
     if (old.id === next.id) return true;
-    const before = membershipOf(old.id);
+    const oldBefore = membershipOf(old.id);
     const mine = findCollection(resolvedCollections)?.id;
-    const targets = before.lists.length ? before.lists : mine ? [mine] : [];
-    for (const listId of targets) {
-      if (!(await lib.saveToList(next, listId))) return false;
-    }
-    const copy = await repo.copyOf(old.id).catch(() => null);
-    if (copy) await repo.setCopy(next.id, copy).catch(() => undefined);
-    if (!(await lib.deleteRelease(old.id))) return false;
-    if (copy) void repo.setCopy(old.id, null).catch(() => undefined);
+    // solo en tus racks: la vieja sale de los tuyos, y en el de otra persona
+    // se quedarían las dos
+    const own = new Set(libRef.current.lists.filter((l) => !l.sharedBy).map((l) => l.id));
+    const racks = oldBefore.lists.filter((id) => own.has(id));
+    const swap = {
+      old,
+      next,
+      targets: racks.length ? racks : mine ? [mine] : [],
+      oldBefore,
+      nextBefore: membershipOf(next.id),
+    };
+    const done = await lib.swapEdition(swap);
+    if (!done) return false;
     setOpen(next);
     const where = [next.year, countryLabel(next.country)].filter(Boolean).join(" · ");
-    toast.undo(where ? `Ahora es la edición de ${where}` : "Edición cambiada", () => {
+    const changed = where ? `Ahora es la edición de ${where}` : "Edición cambiada";
+    // la nueva ya tenía su nota: que nadie crea que la otra se ha perdido
+    toast.undo(done.keptCopy ? `${changed}, con la nota que ya tenía` : changed, () => {
       void (async () => {
-        await lib.restoreRecord(old, before);
-        if (copy) await repo.setCopy(old.id, copy).catch(() => undefined);
-        await lib.deleteRelease(next.id);
+        if (!(await lib.undoSwapEdition(swap, done))) return;
         setOpen((prev) => (prev?.id === next.id ? old : prev));
       })();
     }, { media: { src: coverFor(next) } });
@@ -898,9 +931,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onRenameList={handleRenameCollection}
           onDeleteList={handleDeleteCollection}
           onSetSort={handleSetSort}
-          onSetVisibility={(id, visibility) => {
-            void repo.setListVisibility(id, visibility).then(() => void lib.refresh());
-          }}
+          onSetVisibility={lib.setListVisibility}
           visibilityOf={(id) => lib.lists.find((l) => l.id === id)?.visibility ?? "public"}
           myId={myProfileId}
           // the handler already confirms it, with the same undo a swipe deserves
@@ -911,14 +942,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onAcquire={handleAcquire}
           loading={!lib.ready}
           readOnly={readOnly}
-          onUnsaveList={(id) => {
-            // both lists of kept lists: the phone reads `saved`, the desktop
-            // panel reads `followed`, and one of them going stale is how a
-            // list you removed comes back when you rotate the phone
-            setSaved((prev) => prev.filter((l) => l.id !== id));
-            setFollowed((prev) => prev.filter((l) => l.id !== id));
-            void repo.unsaveList(id);
-          }}
+          onUnsaveList={(id) => void handleForgetList(id)}
         />
 
         <RecordSheet
@@ -1719,18 +1743,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onDeleteVinyl={handleDeleteVinylPermanently}
         onSetSort={handleSetSort}
         onReorder={handleReorderVinyl}
-        onSetVisibility={(id, visibility) => {
-          void repo.setListVisibility(id, visibility).then(() => void lib.refresh());
-        }}
+        onSetVisibility={(id, visibility) => void lib.setListVisibility(id, visibility)}
         visibilityOf={(id) => lib.lists.find((l) => l.id === id)?.visibility ?? "public"}
         myId={myProfileId}
         followed={followed}
         followedCovers={followedCovers}
         onOpenFollowed={(l: ListWithRecord) => void openForeign(l as SavedList)}
-        onUnfollowList={(id) => {
-          setFollowed((prev) => prev.filter((l) => l.id !== id));
-          void repo.unfollow("list", id);
-        }}
+        onUnfollowList={(id) => void handleForgetList(id)}
         allVinilos={allVinilos}
       />
       </div>

@@ -10,6 +10,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { withoutEchoes } from "@/lib/activity";
 import { cleanCopy, isEmptyCopy, readLocalCopies, writeLocalCopy } from "@/lib/copy";
+import { CatalogueBusyError } from "@/lib/catalogue-busy";
+import { toReleaseRow } from "@/lib/catalogue-store";
 import type { Vinyl } from "@/lib/types";
 import type { SortMode } from "@/lib/collections";
 import type {
@@ -147,10 +149,24 @@ const withOwner = (row: any): ListWithRecord => ({
 });
 
 export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository {
+  /**
+   * El uuid de un disco por su slug.
+   *
+   * El slug lleva el nombre y acaba en el número del catálogo. Si el proveedor
+   * corrige un nombre, el mismo disco llega con otro slug: el número manda, y
+   * es el disco que ya está. Sin esto, guardarlo decía que no existía.
+   */
+  const findRelease = async (slug: string) => {
+    // maybeSingle: un disco que aún no está en el catálogo no es un error (406)
+    const bySlug = await sb.from("releases").select("id").eq("slug", slug).maybeSingle();
+    const number = /-(\d{1,12})$/.exec(slug)?.[1];
+    if (bySlug.error || bySlug.data || !number) return bySlug;
+    return sb.from("releases").select("id").eq("discogs_id", Number(number)).maybeSingle();
+  };
+
   /** release slug → uuid, resolved once per call site */
   const releaseIdOf = async (slug: string) => {
-    // maybeSingle: un disco que aún no está en el catálogo no es un error (406)
-    const { data } = await sb.from("releases").select("id").eq("slug", slug).maybeSingle();
+    const { data } = await findRelease(slug);
     return data?.id as string | undefined;
   };
 
@@ -162,15 +178,52 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
    * bien. La app decía «Guardado» sin haber guardado nada.
    */
   const releaseIdForWrite = async (slug: string) => {
-    const { data, error } = await sb.from("releases").select("id").eq("slug", slug).maybeSingle();
+    const { data, error } = await findRelease(slug);
     if (error) throw new Error(error.message);
     return (data as { id: string } | null)?.id;
+  };
+
+  /** el servidor lee la ficha del catálogo y la guarda (app/api/discogs/release) */
+  const importOnServer = async (discogsId: number) => {
+    const res = await fetch("/api/discogs/release", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ releaseId: discogsId }),
+    });
+    if (res.ok) return;
+    const body = await res.json().catch(() => null);
+    const message = body?.message ?? "El catálogo no ha contestado";
+    throw res.status === 429
+      ? new CatalogueBusyError(message, Number(res.headers.get("retry-after")) || 60)
+      : new Error(message);
   };
 
   /** una respuesta de Supabase con error es un fallo, no un silencio */
   const check = ({ error }: { error: { message: string; code?: string } | null }) => {
     if (error) throw new Error(error.message);
   };
+
+  /**
+   * Una escritura que tenía que cambiar algo y no ha cambiado nada.
+   *
+   * Cuando la base de datos no te deja tocar una fila no contesta con un error:
+   * contesta «hecho», con cero filas. Para hacer privado un rack eso es decir
+   * que lo es cuando sigue siendo público. Se piden las filas y se cuentan.
+   */
+  const checkTouched = ({
+    data,
+    error,
+  }: {
+    data: unknown[] | null;
+    error: { message: string; code?: string } | null;
+  }) => {
+    check({ error });
+    if (!data?.length) throw new Error("No se ha cambiado nada");
+  };
+
+  /** la función aún no existe en esta base de datos (una migración pendiente) */
+  const missingFunction = (error: { code?: string }) =>
+    error.code === "PGRST202" || error.code === "42883";
 
   /** la tabla aún no existe en esta base de datos (una migración pendiente) */
   const missingTable = (error: { code?: string; message: string }) =>
@@ -234,10 +287,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await userOrNull();
       if (!userId) return [];
       // everything in any of my lists — the library is the union of them
-      const { data } = await sb
+      const { data, error } = await sb
         .from("releases")
         .select("*, list_items!inner(list_id, lists!inner(owner_id))")
         .eq("list_items.lists.owner_id", userId);
+      // no poder leer tu estantería no es tenerla vacía
+      check({ error });
       const seen = new Set<string>();
       const rows = ((data ?? []) as unknown as ReleaseRow[]).filter((r) =>
         seen.has(r.id) ? false : (seen.add(r.id), true),
@@ -271,16 +326,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async setReleaseCover(releaseSlug, cover) {
       const userId = await requireUser();
-      const { data: row } = await sb
-        .from("releases")
-        .select("id")
-        .eq("slug", releaseSlug)
-        .maybeSingle();
-      if (!row) return;
+      const id = await releaseIdForWrite(releaseSlug);
+      if (!id) throw new Error("El disco no está en el catálogo");
       const { error } = await sb
         .from("release_covers")
         .upsert(
-          { user_id: userId, release_id: (row as { id: string }).id, cover_url: cover },
+          { user_id: userId, release_id: id, cover_url: cover },
           { onConflict: "user_id,release_id" },
         );
       if (error) throw new Error(error.message);
@@ -291,29 +342,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       // The catalogue is shared: if the record is already there we reuse it
       // rather than making a private copy — that is what lets us answer "who
       // else has this record?".
-      const { data: existing, error: lookup } = await sb
-        .from("releases")
-        .select("id")
-        .eq("slug", release.id)
-        .maybeSingle();
-      if (lookup) throw new Error(lookup.message);
-      if (existing) return release;
+      if (await releaseIdForWrite(release.id)) return release;
 
-      const { error: inserted } = await sb.from("releases").insert({
-        slug: release.id,
-        discogs_id: release.discogsId,
-        title: release.title,
-        artist: release.artist,
-        year: release.year || null,
-        genre: release.genre || null,
-        label: release.label || null,
-        country: release.country || null,
-        cover_url: release.cover,
-        preview_url: release.previewUrl,
-        palette: release.palette,
-        tracklist: release.tracklist,
-        created_by: userId,
-      });
+      const { error: inserted } = await sb.from("releases").insert(toReleaseRow(release, userId));
+      if (inserted?.code === "42501" && release.discogsId) {
+        // desde 0024 el catálogo solo lo escribe el servidor: se le pide a él
+        await importOnServer(release.discogsId);
+        if (!(await releaseIdForWrite(release.id))) throw new Error("El disco no está en el catálogo");
+        return release;
+      }
       // 23505: otra persona lo metió a la vez; el disco está, que es lo que importa
       if (inserted && inserted.code !== "23505") throw new Error(inserted.message);
       return release;
@@ -355,6 +392,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .eq("status", "accepted"),
       ]);
 
+      check(own);
+      check(shared);
       const mine = ((own.data ?? []) as ListRow[]).map(toList);
       const theirs = ((shared.data ?? []) as any[])
         .map((row) => row.lists)
@@ -392,19 +431,37 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async renameList(listId, title) {
-      await sb.from("lists").update({ title, slug: slugify(title) }).eq("id", listId);
+      checkTouched(
+        await sb
+          .from("lists")
+          .update({ title, slug: slugify(title) })
+          .eq("id", listId)
+          .select("id"),
+      );
     },
 
     async deleteList(listId) {
-      await sb.from("lists").delete().eq("id", listId);
+      const { data, error } = await sb.from("lists").delete().eq("id", listId).select("id");
+      check({ error });
+      if (data?.length) return;
+      // cero filas: o ya estaba borrado (bien) o no te deja (no está borrado)
+      const still = await sb.from("lists").select("id").eq("id", listId).maybeSingle();
+      check(still);
+      if (still.data) throw new Error("No se ha borrado nada");
     },
 
     async setListSort(listId, sortBy) {
-      await sb.from("lists").update({ sort_by: SORT_TO_DB[sortBy] }).eq("id", listId);
+      checkTouched(
+        await sb
+          .from("lists")
+          .update({ sort_by: SORT_TO_DB[sortBy] })
+          .eq("id", listId)
+          .select("id"),
+      );
     },
 
     async setListVisibility(listId, visibility) {
-      await sb.from("lists").update({ visibility }).eq("id", listId);
+      checkTouched(await sb.from("lists").update({ visibility }).eq("id", listId).select("id"));
     },
 
     async listItems(listId) {
@@ -420,11 +477,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async itemsOfLists(listIds) {
       if (listIds.length === 0) return {};
-      const { data } = await sb
+      const { data, error } = await sb
         .from("list_items")
         .select("list_id, position, releases!inner(slug)")
         .in("list_id", listIds)
         .order("position");
+      check({ error });
       const out: Record<string, string[]> = {};
       for (const id of listIds) out[id] = [];
       for (const row of (data ?? []) as any[]) {
@@ -461,24 +519,40 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async reorderList(listId, fromIndex, toIndex) {
-      const { data } = await sb
+      const { data, error } = await sb
         .from("list_items")
         .select("release_id, position")
         .eq("list_id", listId)
         .order("position");
-      const rows = (data ?? []) as { release_id: string; position: number }[];
+      check({ error });
+      const before = (data ?? []) as { release_id: string; position: number }[];
+      const rows = [...before];
       const [moved] = rows.splice(fromIndex, 1);
+      if (!moved) return;
       rows.splice(toIndex, 0, moved);
-      await Promise.all(
-        rows.map((r, i) =>
-          sb
-            .from("list_items")
-            .update({ position: i })
-            .eq("list_id", listId)
-            .eq("release_id", r.release_id),
-        ),
-      );
-      await sb.from("lists").update({ sort_by: "custom" }).eq("id", listId);
+
+      const place = (release_id: string, position: number) =>
+        sb
+          .from("list_items")
+          .update({ position })
+          .eq("list_id", listId)
+          .eq("release_id", release_id)
+          .select("release_id");
+      const was = new Map(before.map((r) => [r.release_id, r.position]));
+      const changed = rows
+        .map((r, position) => ({ release_id: r.release_id, position }))
+        .filter((r) => was.get(r.release_id) !== r.position);
+      const results = await Promise.all(changed.map((r) => place(r.release_id, r.position)));
+      try {
+        results.forEach(checkTouched);
+      } catch (e) {
+        /* Medio orden nuevo y medio viejo no es ninguno de los dos, y
+           «Reintentar» movería otro disco: se devuelve cada uno a su sitio. */
+        await Promise.all(changed.map((r) => place(r.release_id, was.get(r.release_id)!)));
+        throw e;
+      }
+      // sin contar filas: quien colabora mueve discos, pero el rack es del dueño
+      check(await sb.from("lists").update({ sort_by: "custom" }).eq("id", listId));
     },
 
     // ---- community: the bridge, served by SQL functions -------------------
@@ -553,6 +627,39 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .eq("visibility", "public")
         .order("position");
       return ((data ?? []) as any[]).map(withOwner);
+    },
+
+    async rackByLink(username, slug) {
+      const { data, error } = await sb
+        .rpc("rack_by_link", { handle: username, rack_slug: slug })
+        .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
+        .maybeSingle();
+      if (error && !missingFunction(error)) throw new Error(error.message);
+      if (!error) {
+        if (!data) return null;
+        const items = await sb
+          .rpc("rack_items_by_link", { handle: username, rack_slug: slug })
+          .select("position, releases!inner(*)")
+          .order("position");
+        check(items);
+        const list = withOwner(data);
+        const chosen = await api._coversChosenBy(list.ownerId);
+        return {
+          list,
+          releases: ((items.data ?? []) as any[]).map((r) => {
+            const v = toVinyl(r.releases);
+            return chosen[r.releases.id] ? { ...v, cover: chosen[r.releases.id] } : v;
+          }),
+        };
+      }
+      // sin esa función todavía (0026): la dirección basta para leerlo
+      const { data: row } = await sb
+        .from("lists")
+        .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
+        .eq("profiles.username", username)
+        .eq("slug", slug)
+        .maybeSingle();
+      return row ? { list: withOwner(row), releases: await api.releasesOfList((row as any).id) } : null;
     },
 
     /**
@@ -807,20 +914,21 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async follow(kind, id) {
       const userId = await requireUser();
-      if (kind === "profile") {
-        await sb.from("follows").insert({ follower_id: userId, following_id: id });
-      } else {
-        await sb.from("list_follows").insert({ user_id: userId, list_id: id });
-      }
+      const { error } =
+        kind === "profile"
+          ? await sb.from("follows").insert({ follower_id: userId, following_id: id })
+          : await sb.from("list_follows").insert({ user_id: userId, list_id: id });
+      // ya le seguías: es lo que querías
+      if (error && error.code !== "23505") throw new Error(error.message);
     },
 
     async unfollow(kind, id) {
       const userId = await requireUser();
-      if (kind === "profile") {
-        await sb.from("follows").delete().eq("follower_id", userId).eq("following_id", id);
-      } else {
-        await sb.from("list_follows").delete().eq("user_id", userId).eq("list_id", id);
-      }
+      check(
+        kind === "profile"
+          ? await sb.from("follows").delete().eq("follower_id", userId).eq("following_id", id)
+          : await sb.from("list_follows").delete().eq("user_id", userId).eq("list_id", id),
+      );
     },
 
     async following() {
@@ -907,28 +1015,57 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       return toProfile(data);
     },
 
+    /* La tabla guarda el uuid del disco y la app lo conoce por su slug: se
+       traduce al leer y al escribir. */
     async picksOf(profileId) {
-      const { data } = await sb
+      const { data, error } = await sb
         .from("profile_picks")
-        .select("release_id, position")
+        .select("position, release_id, releases!inner(slug)")
         .eq("user_id", profileId)
         .order("position");
-      return ((data ?? []) as { release_id: string }[]).map((r) => r.release_id);
+      check({ error });
+      return ((data ?? []) as unknown as { releases: { slug: string } }[]).map((r) => r.releases.slug);
     },
 
-    async setPicks(releaseIds) {
+    async setPicks(releaseSlugs) {
       const userId = await requireUser();
-      // Se reescriben enteras: son tres, el orden es parte del dato, y
-      // reconciliar tres filas por posición es más código que borrarlas.
-      await sb.from("profile_picks").delete().eq("user_id", userId);
-      const rows = releaseIds.slice(0, 3).map((release_id, position) => ({
-        user_id: userId,
-        release_id,
-        position,
-      }));
-      if (rows.length) {
-        const { error } = await sb.from("profile_picks").insert(rows);
-        if (error) throw new Error(error.message);
+      const slugs = releaseSlugs.slice(0, 3);
+
+      // primero, saber qué se va a guardar: si esto falla no se ha tocado nada
+      const ids = new Map<string, string>();
+      if (slugs.length) {
+        const { data, error } = await sb.from("releases").select("id, slug").in("slug", slugs);
+        check({ error });
+        for (const r of (data ?? []) as { id: string; slug: string }[]) ids.set(r.slug, r.id);
+      }
+      const picked = slugs.map((slug) => {
+        const id = ids.get(slug);
+        if (!id) throw new Error("El disco no está en el catálogo");
+        return id;
+      });
+
+      // Los tres de una vez, o ninguno (migración 0023).
+      const { error } = await sb.rpc("set_my_picks", { picked });
+      if (!error) return;
+      if (!missingFunction(error)) throw new Error(error.message);
+
+      /* Sin esa función todavía: se quitan y se ponen, y si ponerlos falla se
+         devuelven los que había. */
+      const rowsOf = (list: string[]) =>
+        list.map((release_id, position) => ({ user_id: userId, release_id, position }));
+      const before = await sb
+        .from("profile_picks")
+        .select("release_id, position")
+        .eq("user_id", userId)
+        .order("position");
+      check(before);
+      check(await sb.from("profile_picks").delete().eq("user_id", userId));
+      if (!picked.length) return;
+      const added = await sb.from("profile_picks").insert(rowsOf(picked));
+      if (added.error) {
+        const old = ((before.data ?? []) as { release_id: string }[]).map((r) => r.release_id);
+        if (old.length) await sb.from("profile_picks").insert(rowsOf(old));
+        throw new Error(added.error.message);
       }
     },
 
@@ -940,7 +1077,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await userOrNull();
       if (!userId) return null;
       const local = readLocalCopies(userId);
-      const releaseId = await releaseIdOf(releaseSlug);
+      // no poder preguntar no es «no tienes copia»: eso acababa borrándola
+      const releaseId = await releaseIdForWrite(releaseSlug);
       if (!releaseId) return local[releaseSlug] ?? null;
       const { data, error } = await sb
         .from("copies")
@@ -974,7 +1112,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
             );
       if (error) {
         if (missingTable(error)) {
-          writeLocalCopy(userId, releaseSlug, clean);
+          if (!writeLocalCopy(userId, releaseSlug, clean)) throw new Error("No cabe en este navegador");
           return;
         }
         throw new Error(error.message);
@@ -1133,12 +1271,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async removeCollaborator(listId, profileId) {
-      await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", profileId);
+      check(await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", profileId));
     },
 
     async leaveList(listId) {
       const userId = await requireUser();
-      await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", userId);
+      check(await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", userId));
     },
 
     async addedBy(listId, releaseSlug) {
@@ -1190,32 +1328,42 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async markNotificationsRead() {
       const userId = await requireUser();
-      await sb
-        .from("notifications")
-        .update({ read_at: new Date().toISOString() })
-        .eq("user_id", userId)
-        .is("read_at", null);
+      check(
+        await sb
+          .from("notifications")
+          .update({ read_at: new Date().toISOString() })
+          .eq("user_id", userId)
+          .is("read_at", null),
+      );
     },
 
     async respondToInvite(notificationId, accept) {
       const userId = await requireUser();
-      const { data: n } = await sb
+      const { data: n, error } = await sb
         .from("notifications")
         .select("list_id")
         .eq("id", notificationId)
-        .single();
+        .maybeSingle();
+      check({ error });
       if (n?.list_id) {
-        await sb
+        const answered = await sb
           .from("list_collaborators")
           .update({ status: accept ? "accepted" : "declined" })
           .eq("list_id", n.list_id)
-          .eq("user_id", userId);
+          .eq("user_id", userId)
+          .select("list_id");
+        // decir que no a una invitación que ya no está es lo mismo que decir
+        // que no; decir que sí y que no cambie nada es un fallo
+        if (accept) checkTouched(answered);
+        else check(answered);
       }
       // answered means answered: it stops being a fork in the road
-      await sb
-        .from("notifications")
-        .update({ actionable: false, read_at: new Date().toISOString() })
-        .eq("id", notificationId);
+      check(
+        await sb
+          .from("notifications")
+          .update({ actionable: false, read_at: new Date().toISOString() })
+          .eq("id", notificationId),
+      );
     },
   };
 
