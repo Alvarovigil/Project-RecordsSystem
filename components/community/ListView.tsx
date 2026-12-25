@@ -68,6 +68,8 @@ export default function ListView({
   const [failed, setFailed] = useState(false);
   const [attribution, setAttribution] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
+  /** colaboras en él: puedes añadir discos, y salirte */
+  const [helping, setHelping] = useState(false);
   /** the 9:16 card, which is a different thing from inviting a collaborator */
   const [shareCard, setShareCard] = useState(false);
   /** the record whose sheet is open, wherever you found it */
@@ -101,6 +103,9 @@ export default function ListView({
     // Who put each record here — only worth asking on a shared list, where the
     // answer is the difference between "our list" and "a pile".
     const people = await repo.collaboratorsOf(found.id);
+    const editors = people.filter((p) => !p.pending && p.role === "editor");
+    const me = editors.length ? await repo.getCurrentProfile() : null;
+    setHelping(Boolean(me && editors.some((p) => p.profile.id === me.id)));
     if (people.filter((p) => !p.pending).length > 1) {
       const pairs = await Promise.all(
         releases.map(async (r) => [r.id, (await repo.addedBy(found.id, r.id))?.displayName ?? ""] as const),
@@ -269,6 +274,13 @@ export default function ListView({
                 className="pressable flex h-12 min-w-0 flex-1 max-w-[280px] items-center justify-center rounded-full bg-paper px-5 text-sub font-medium text-ink"
               >
                 Invitar a editar
+              </button>
+            ) : helping ? (
+              <button
+                onClick={() => setSharing(true)}
+                className="pressable flex h-12 min-w-0 max-w-[280px] flex-1 items-center justify-center rounded-full bg-fill px-5 text-sub font-medium text-paper hover:bg-fill-strong"
+              >
+                Colaboras en este rack
               </button>
             ) : list?.kind === "collection" && owner ? (
               /* La colección de alguien no es una lista que se guarda: es todo
@@ -465,7 +477,6 @@ export default function ListView({
           listId={list.id}
           listTitle={list.title}
           isOwner={isOwner}
-          myId={ownerId}
         />
       )}
     </Page>

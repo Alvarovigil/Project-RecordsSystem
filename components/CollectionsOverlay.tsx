@@ -10,7 +10,7 @@ import SharedMark from "@/components/ui/SharedMark";
 import Select from "@/components/ui/Select";
 import { useRepository } from "@/hooks/useRepository";
 import type { Collaborator } from "@/lib/data/types";
-import CollaboratorsSheet from "@/components/community/CollaboratorsSheet";
+import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
 import { type Collection, type SortMode, SORT_LABELS, sortedVinylIds, RACK_NAME_MAX } from "@/lib/collections";
 import { coverFor } from "@/lib/cover";
 import Avatar from "@/components/ui/Avatar";
@@ -121,6 +121,7 @@ export default function CollectionsOverlay({
   const [hovered, setHovered] = useState<{ list: ListWithRecord; el: HTMLElement } | null>(null);
   /** the list whose collaborators are open, if any */
   const [sharingId, setSharingId] = useState<string | null>(null);
+  const [leavingId, setLeavingId] = useState<string | null>(null);
 
   /**
    * Who else can write in the list on screen.
@@ -326,7 +327,7 @@ export default function CollectionsOverlay({
                       {sharedWith.length > 0 && (
                         <div className="flex items-baseline justify-between gap-4 border-b border-paper/[0.06] py-2">
                           <dt className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-                            Compartida con
+                            Compartido con
                           </dt>
                           <dd className="flex flex-wrap items-center justify-end gap-1.5">
                             {sharedWith.map((c) => (
@@ -358,8 +359,8 @@ export default function CollectionsOverlay({
                   {/* Who is in it, when there is more than one of you. */}
                   {active.sharedBy && (
                     <p className="mt-4 flex items-center gap-2 text-[12px] text-paper/50">
-                      <SharedMark title={`Compartida por ${active.sharedBy.displayName}`} />
-                      Compartida por {active.sharedBy.displayName}
+                      <SharedMark title={`Compartido por ${active.sharedBy.displayName}`} />
+                      Compartido por {active.sharedBy.displayName}
                     </p>
                   )}
 
@@ -371,7 +372,15 @@ export default function CollectionsOverlay({
                     >
                       Editar rack →
                     </button>
-                    {!isPrimaryIn(collections, active.id) && (
+                    {active.sharedBy && (
+                      <button
+                        onClick={() => setLeavingId(active.id)}
+                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                      >
+                        Salir del rack
+                      </button>
+                    )}
+                    {!active.sharedBy && !isPrimaryIn(collections, active.id) && (
                       <button
                         onClick={() => setRenaming(true)}
                         className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
@@ -379,7 +388,7 @@ export default function CollectionsOverlay({
                         Renombrar
                       </button>
                     )}
-                    {!preview && collections.length > 1 && !isPrimaryIn(collections, active.id) && (
+                    {!preview && !active.sharedBy && collections.length > 1 && !isPrimaryIn(collections, active.id) && (
                       <button
                         onClick={() => {
                           if (confirm(`Eliminar "${active.name}"?`)) onDelete(active.id);
@@ -634,6 +643,7 @@ export default function CollectionsOverlay({
                       if (e.key === "Enter" && newName.trim()) {
                         onCreate(newName.trim(), newVisibility);
                         setNewName("");
+                        setNewVisibility("public");
                       }
                     }}
                     placeholder="Rack nuevo"
@@ -643,9 +653,9 @@ export default function CollectionsOverlay({
                   <button
                     onClick={() => {
                       if (newName.trim()) {
-                        setNewVisibility("public");
                         onCreate(newName.trim(), newVisibility);
                         setNewName("");
+                        setNewVisibility("public");
                       }
                     }}
                     disabled={!newName.trim()}
@@ -654,8 +664,12 @@ export default function CollectionsOverlay({
                     Crear
                   </button>
                 </div>
+                {newName.trim() && (
+                  <div className="pt-3">
+                    <RackAudienceLine value={newVisibility} onChange={setNewVisibility} />
+                  </div>
+                )}
               </div>
-                        setNewVisibility("public");
             </div>
           )}
         </div>
@@ -664,11 +678,6 @@ export default function CollectionsOverlay({
       {/* Everything a kept list is that yours is not: whose it is, whether you
           follow them, and how to stop keeping it. Out of the row, so the row
           can be a row. */}
-                {newName.trim() && (
-                  <div className="pt-3">
-                    <RackAudienceLine value={newVisibility} onChange={setNewVisibility} />
-                  </div>
-                )}
       {/* Sharing lives in the same panel now, one press from the list it is
           about — not on a different screen behind a different button. */}
       <CollaboratorsSheet
@@ -676,8 +685,15 @@ export default function CollectionsOverlay({
         onClose={() => setSharingId(null)}
         listId={sharingId ?? ""}
         listTitle={collections.find((c) => c.id === sharingId)?.name ?? ""}
-        isOwner
+        isOwner={!collections.find((c) => c.id === sharingId)?.sharedBy}
         myId={myId}
+      />
+
+      <LeaveRack
+        open={Boolean(leavingId)}
+        onClose={() => setLeavingId(null)}
+        listId={leavingId ?? ""}
+        listTitle={collections.find((c) => c.id === leavingId)?.name ?? ""}
       />
 
       {hovered && (
@@ -814,7 +830,7 @@ function EditPanel({
     <>
       {/* title block */}
       <div className="px-6 pb-5">
-        {isPrimary ? (
+        {isPrimary || editing.sharedBy ? (
           <div className="text-[20px] leading-tight text-paper">{editing.name}</div>
         ) : (
           <input
@@ -837,16 +853,16 @@ function EditPanel({
       <div className="border-y border-paper/[0.07] px-6">
         {/* Who can see it. The wishlist stays private by nature: what you want
             to buy is nobody else's business unless you say so. */}
-        <div className={`flex items-center justify-between gap-4 border-b border-paper/[0.07] py-3 ${preview ? "hidden" : ""}`}>
+        <div className={`flex items-center justify-between gap-4 border-b border-paper/[0.07] py-3 ${preview || editing.sharedBy ? "hidden" : ""}`}>
           <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
             Visible
           </span>
           <div className="flex items-center gap-1">
             {(
               [
-                ["public", "Pública"],
+                ["public", "Público"],
                 ["unlisted", "Con enlace"],
-                ["private", "Privada"],
+                ["private", "Privado"],
               ] as const
             ).map(([value, label]) => (
               <button
@@ -871,18 +887,18 @@ function EditPanel({
         {!isPrimary && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
             <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-              Compartida con
+              Compartido con
             </span>
             <button
               onClick={onShare}
               className="text-[13px] text-paper/70 transition hover:text-paper"
             >
-              {sharedCount > 0 ? `${sharedCount} · Gestionar →` : "Invitar →"}
+              {editing.sharedBy ? "Ver quién, o salir →" : sharedCount > 0 ? `${sharedCount} · Gestionar →` : "Invitar →"}
             </button>
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-4 py-3">
+        <div className={`flex items-center justify-between gap-4 py-3 ${editing.sharedBy ? "hidden" : ""}`}>
           <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Orden</span>
           <Select
             label="Orden del rack"
@@ -900,7 +916,7 @@ function EditPanel({
         {/* section header — stays put while the list scrolls under it */}
         <div className="sticky top-0 z-10 flex items-baseline justify-between bg-[#0a0a0a] px-6 pb-2 pt-5">
           <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-            En la lista
+            En el rack
           </span>
           <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
             {orderedVinilos.length}

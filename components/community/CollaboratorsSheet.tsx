@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
+import { resetRepository } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
 import type { Collaborator } from "@/lib/data/types";
 
@@ -25,7 +26,7 @@ import type { Collaborator } from "@/lib/data/types";
  * asymmetry is what makes the feature usable, not a limitation of it.
  *
  * **Leaving is always available, and it is not the same as being removed.**
- * The owner's menu says "Quitar"; yours says "Salir de la lista". Both exist,
+ * The owner's menu says "Quitar"; yours says "Salir del rack". Both exist,
  * both are honest about who is doing what.
  *
  * Invitation is by handle, with the failure spelled out ("No encontramos a
@@ -38,14 +39,15 @@ export default function CollaboratorsSheet({
   listId,
   listTitle,
   isOwner,
-  myId,
+  myId: given,
 }: {
   open: boolean;
   onClose: () => void;
   listId: string;
   listTitle: string;
   isOwner: boolean;
-  myId: string;
+  /** si no se sabe, se pregunta */
+  myId?: string;
 }) {
   const repo = useRepository();
   const toast = useToast();
@@ -55,6 +57,19 @@ export default function CollaboratorsSheet({
   const [sending, setSending] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [removing, setRemoving] = useState<Collaborator | null>(null);
+  const [asked, setAsked] = useState("");
+  const myId = given || asked;
+  useEffect(() => {
+    if (!open || given) return;
+    let alive = true;
+    repo
+      .getCurrentProfile()
+      .then((p) => alive && setAsked(p?.id ?? ""))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [open, given, repo]);
 
   const load = useCallback(() => {
     repo
@@ -94,17 +109,6 @@ export default function CollaboratorsSheet({
     }
     setPeople((prev) => prev?.filter((p) => p.profile.id !== c.profile.id) ?? prev);
     toast.show(`${c.profile.displayName} ya no colabora`, { media: { icon: ToastIcon.person } });
-  };
-
-  const leave = async () => {
-    try {
-      await repo.leaveList(listId);
-    } catch {
-      toast.show("No has salido del rack. Inténtalo otra vez.", { tone: "error" });
-      return;
-    }
-    onClose();
-    toast.show(`Has salido de ${listTitle}`, { media: { icon: ToastIcon.list } });
   };
 
   const iCollaborate = people?.some((p) => p.profile.id === myId && p.role === "editor");
@@ -172,7 +176,7 @@ export default function CollaboratorsSheet({
                 </p>
                 <p className="truncate text-sub text-content-muted">
                   {c.role === "owner"
-                    ? "Propietaria"
+                    ? "Lo creó"
                     : c.pending
                       ? "Invitación enviada"
                       : "Puede añadir y quitar discos"}
@@ -194,7 +198,7 @@ export default function CollaboratorsSheet({
             discover it by pressing something that isn't there */}
         {isOwner && (
           <p className="border-t border-line px-5 py-3.5 text-caption leading-relaxed text-content-muted">
-            Quien colabora puede añadir y quitar discos. Renombrar, borrar la lista o invitar a más
+            Quien colabora puede añadir y quitar discos. Renombrar, borrar el rack o invitar a más
             gente sigue siendo cosa tuya.
           </p>
         )}
@@ -202,19 +206,18 @@ export default function CollaboratorsSheet({
         {!isOwner && iCollaborate && (
           <div className="border-t border-line px-5 py-4">
             <Button variant="danger" block onClick={() => setLeaving(true)}>
-              Salir de la lista
+              Salir del rack
             </Button>
           </div>
         )}
       </Sheet>
 
-      <Confirm
+      <LeaveRack
         open={leaving}
         onClose={() => setLeaving(false)}
-        title={`¿Salir de «${listTitle}»?`}
-        body="Dejarás de poder editarla. Los discos que añadiste se quedan en el rack."
-        confirmLabel="Salir"
-        onConfirm={() => void leave()}
+        onLeft={onClose}
+        listId={listId}
+        listTitle={listTitle}
       />
       <Confirm
         open={Boolean(removing)}
@@ -225,6 +228,53 @@ export default function CollaboratorsSheet({
         onConfirm={() => removing && void remove(removing)}
       />
     </>
+  );
+}
+
+/**
+ * Dejar de colaborar en un rack: la pregunta y el gesto, para todas las puertas.
+ *
+ * Quien pulsa «Salir del rack» ya ha dicho lo que quiere; pasar antes por la
+ * lista de personas era pulsarlo dos veces.
+ */
+export function LeaveRack({
+  open,
+  onClose,
+  onLeft,
+  listId,
+  listTitle,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onLeft?: () => void;
+  listId: string;
+  listTitle: string;
+}) {
+  const repo = useRepository();
+  const toast = useToast();
+
+  const leave = async () => {
+    try {
+      await repo.leaveList(listId);
+    } catch {
+      toast.show("No has salido del rack. Inténtalo otra vez.", { tone: "error" });
+      return;
+    }
+    onLeft?.();
+    // ya no es uno de tus racks: la estantería se relee sin él
+    resetRepository();
+    toast.show(`Has salido de ${listTitle}`, { media: { icon: ToastIcon.list } });
+  };
+
+  return (
+    <Confirm
+      open={open}
+      onClose={onClose}
+      title={`¿Salir de «${listTitle}»?`}
+      body="Dejarás de poder editarlo y saldrá de tu estantería. Los discos que añadiste se quedan en el rack."
+      confirmLabel="Salir"
+      onConfirm={() => void leave()}
+    />
   );
 }
 

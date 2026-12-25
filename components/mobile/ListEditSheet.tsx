@@ -5,7 +5,7 @@ import Button from "@/components/ui/Button";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
-import CollaboratorsSheet from "@/components/community/CollaboratorsSheet";
+import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
 import { SORT_LABELS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { coverFor } from "@/lib/cover";
 import type { Vinyl } from "@/lib/types";
@@ -63,6 +63,7 @@ export default function ListEditSheet({
   const [pane, setPane] = useState<"root" | "sort" | "visibility" | "records">("root");
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     if (open && list) {
@@ -72,6 +73,8 @@ export default function ListEditSheet({
   }, [open, list]);
 
   if (!list) return null;
+  /** el rack es de otra persona y colaboras: los discos sí, lo demás es suyo */
+  const theirs = list.sharedBy;
 
   /** «hecho» se dice cuando está hecho, no cuando se ha pedido */
   const confirmed = async (write: Promise<boolean>, message: string, icon = ToastIcon.list) => {
@@ -80,7 +83,7 @@ export default function ListEditSheet({
 
   const commitName = () => {
     const clean = name.trim();
-    if (!clean || clean === list.name) return;
+    if (theirs || !clean || clean === list.name) return;
     void confirmed(onRename(list.id, clean), "Rack renombrado");
   };
 
@@ -99,7 +102,7 @@ export default function ListEditSheet({
               ? "Ordenar por"
               : pane === "records"
                 ? "Discos"
-                : "Quién puede verla"
+                : "Quién puede verlo"
         }
         subtitle={pane === "root" ? `${list.vinylIds.length} discos` : list.name}
         size={pane === "records" ? "tall" : "auto"}
@@ -114,6 +117,11 @@ export default function ListEditSheet({
       >
         {pane === "root" && (
           <>
+            {theirs ? (
+              <p className="px-5 pt-4 text-sub text-content-muted">
+                {list.name}, de {theirs.displayName}. Puedes añadir y quitar discos.
+              </p>
+            ) : (
             <div className="px-5 pb-1 pt-4">
               <label className="label text-content-muted" htmlFor="list-name">
                 Nombre
@@ -128,6 +136,7 @@ export default function ListEditSheet({
                 className="mt-2 h-11 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-paper outline-none transition-colors focus:border-line-focus"
               />
             </div>
+            )}
 
             <div className="mt-3 border-t border-line py-1">
               {/* The desktop panel edits a list's contents behind a pencil that
@@ -140,22 +149,32 @@ export default function ListEditSheet({
                 detail={`${list.vinylIds.length}`}
                 onClick={() => setPane("records")}
               />
+              {!theirs && (
+              <>
               <SheetRow
                 label="Ordenar por"
                 detail={SORT_LABELS[(list.sortBy ?? "custom") as SortMode]}
                 onClick={() => setPane("sort")}
               />
               <SheetRow
-                label="Quién puede verla"
+                label="Quién puede verlo"
                 detail={VISIBILITY[visibility].short}
                 onClick={() => setPane("visibility")}
               />
-              {!isPrimary && <SheetRow label="Invitar a editar" onClick={() => setSharing(true)} />}
+              </>
+              )}
+              {!isPrimary && (
+                <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => setSharing(true)} />
+              )}
             </div>
 
             {!isPrimary && (
               <div className="border-t border-line py-1">
-                <SheetRow label="Borrar el rack" danger onClick={() => setDeleting(true)} />
+                {theirs ? (
+                  <SheetRow label="Salir del rack" danger onClick={() => setLeaving(true)} />
+                ) : (
+                  <SheetRow label="Borrar el rack" danger onClick={() => setDeleting(true)} />
+                )}
               </div>
             )}
             {isPrimary && (
@@ -172,7 +191,7 @@ export default function ListEditSheet({
           <div className="pb-2">
             {records.length === 0 ? (
               <p className="px-5 py-6 text-sub leading-relaxed text-content-muted">
-                Esta lista está vacía. Busca un disco y guárdalo aquí.
+                Este rack está vacío. Busca un disco y guárdalo aquí.
               </p>
             ) : (
               <ul className="divide-y divide-line">
@@ -253,8 +272,16 @@ export default function ListEditSheet({
         onClose={() => setSharing(false)}
         listId={list.id}
         listTitle={list.name}
-        isOwner
+        isOwner={!theirs}
         myId={myId}
+      />
+
+      <LeaveRack
+        open={leaving}
+        onClose={() => setLeaving(false)}
+        onLeft={onClose}
+        listId={list.id}
+        listTitle={list.name}
       />
 
       <Confirm
@@ -281,20 +308,20 @@ export default function ListEditSheet({
 const VISIBILITY: Record<ListVisibility, { label: string; short: string; help: string; confirm: string }> = {
   public: {
     label: "Cualquiera",
-    short: "Pública",
+    short: "Público",
     help: "Aparece en tu perfil y puede salir en Explorar.",
-    confirm: "Ahora es pública",
+    confirm: "Ahora es público",
   },
   unlisted: {
     label: "Solo con el enlace",
-    short: "Oculta",
+    short: "Con enlace",
     help: "No sale en tu perfil ni en las búsquedas, pero quien tenga el enlace entra.",
     confirm: "Ahora solo se ve con el enlace",
   },
   private: {
     label: "Solo tú",
-    short: "Privada",
-    help: "Nadie más la ve, ni con el enlace.",
-    confirm: "Ahora es privada",
+    short: "Privado",
+    help: "Nadie más lo ve, ni con el enlace.",
+    confirm: "Ahora es privado",
   },
 };
