@@ -79,7 +79,7 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
         .maybeSingle();
       const kept = hit?.results as { known?: boolean; name?: string | null } | null;
       const known = kept?.known;
-      if (typeof known === "boolean" && knownCacheFresh(known, hit!.created_at)) {
+      if (typeof known === "boolean" && knownCacheFresh(known, hit!.created_at) && (!known || kept?.name)) {
         return { verdict: known ? "known" : "unknown", name: kept?.name ?? null };
       }
     } catch {
