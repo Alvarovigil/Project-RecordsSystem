@@ -61,9 +61,10 @@ export async function runImport(repo: LibraryRepository, status: ImportStatus) {
       pause = (next.retryAfter ?? 0) * 1000;
     } catch (e) {
       if (mine !== turn) return;
-      // un «no» del servidor no se arregla insistiendo; un corte o un tope, sí
+      // un «no» del servidor no se arregla insistiendo (503: le falta algo por
+      // configurar); un corte o un tope, sí
       const code = (e as { status?: number } | null)?.status;
-      if (code && code >= 400 && code < 500 && code !== 408 && code !== 429)
+      if (code === 503 || (code && code >= 400 && code < 500 && code !== 408 && code !== 429))
         return set({ halted: true, why: (e as Error).message || null });
       if (++misses >= GIVE_UP) return set({ halted: true });
       if (misses >= 2) set({ trouble: true });
