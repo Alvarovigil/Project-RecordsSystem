@@ -19,6 +19,8 @@ import type { Recommendation } from "@/lib/data/types";
  * al volver no tienen que reaparecer mientras tanto.
  */
 const leaving = new Set<string>();
+/** la lista que está en pantalla ahora, que puede no ser la que descartó */
+const onScreen = new Set<(r: Recommendation, at: number) => void>();
 
 /** Las recomendaciones de Actividad, con lo que hace cada botón. */
 export default function ReceivedRecommendations() {
@@ -53,6 +55,15 @@ export default function ReceivedRecommendations() {
     };
   }, [repo, available]);
 
+  useEffect(() => {
+    const restore = (r: Recommendation, at: number) =>
+      setItems((prev) => (prev.some((x) => x.id === r.id) ? prev : [...prev.slice(0, at), r, ...prev.slice(at)]));
+    onScreen.add(restore);
+    return () => {
+      onScreen.delete(restore);
+    };
+  }, []);
+
   const hide = (id: string) => setItems((prev) => prev.filter((x) => x.id !== id));
 
   /** contestada: fuera de la lista, y si no se ha podido, vuelve la próxima vez */
@@ -63,8 +74,7 @@ export default function ReceivedRecommendations() {
 
   const dismiss = (r: Recommendation) => {
     const at = items.findIndex((x) => x.id === r.id);
-    const back = () =>
-      setItems((prev) => (prev.some((x) => x.id === r.id) ? prev : [...prev.slice(0, at), r, ...prev.slice(at)]));
+    const back = () => onScreen.forEach((restore) => restore(r, at));
     hide(r.id);
     leaving.add(r.id);
     toast.undo(

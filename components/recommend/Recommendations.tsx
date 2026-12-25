@@ -119,7 +119,8 @@ function Subject({ r, covers }: { r: Recommendation; covers: string[] }) {
   if (!r.release && !r.list) {
     return (
       <p className="mt-3 rounded-md bg-fill-subtle px-3.5 py-3 text-sub text-content-muted">
-        Este rack ya no está a la vista: lo han borrado o lo han hecho privado.
+        {/* sin causa: borrado, privado o un bloqueo por medio se dicen igual */}
+        Este rack no está disponible.
       </p>
     );
   }
