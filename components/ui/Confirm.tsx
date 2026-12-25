@@ -39,7 +39,7 @@ export default function Confirm({
   }, [open]);
 
   return (
-    <Sheet open={open} onClose={onClose} size="auto" width={400} bare>
+    <Sheet open={open} onClose={onClose} size="auto" width={400} bare label={title}>
       <div className="px-6 pb-6 pt-7">
         <h2 className="text-heading text-paper">{title}</h2>
         {body && <p className="mt-2 text-sub text-content-muted">{body}</p>}

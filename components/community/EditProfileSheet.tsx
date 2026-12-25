@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
+import Confirm from "@/components/ui/Confirm";
 import Avatar from "@/components/ui/Avatar";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
@@ -84,6 +85,12 @@ export default function EditProfileSheet({
     avatarUrl !== profile.avatarUrl;
   const blocked = handleState === "taken" || handleState === "invalid" || handleState === "checking" || handleState === "idle";
 
+  /* Escape o un clic fuera borraban lo escrito sin avisar. En el móvil no se
+     pregunta: ahí la hoja se arrastra para cerrarla, y ese gesto no es un
+     descuido. */
+  const [leaving, setLeaving] = useState(false);
+  const close = () => (dirty && !isPhone && !saving ? setLeaving(true) : onClose());
+
   const save = async () => {
     setSaving(true);
     try {
@@ -104,9 +111,10 @@ export default function EditProfileSheet({
   };
 
   return (
+    <>
     <Sheet
       open={open}
-      onClose={onClose}
+      onClose={close}
       title="Editar perfil"
       size="tall"
       width={880}
@@ -251,6 +259,18 @@ export default function EditProfileSheet({
       )}
       </div>
     </Sheet>
+    <Confirm
+      open={open && leaving}
+      onClose={() => setLeaving(false)}
+      title="Se perderá lo que has cambiado"
+      body="Aún no has guardado los cambios de tu perfil."
+      confirmLabel="Salir sin guardar"
+      onConfirm={() => {
+        setLeaving(false);
+        onClose();
+      }}
+    />
+    </>
   );
 }
 
