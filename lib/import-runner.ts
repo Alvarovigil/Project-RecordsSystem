@@ -15,9 +15,11 @@ export type RunState = {
   trouble: boolean;
   /** se ha rendido: hay que decirle que siga */
   halted: boolean;
+  /** lo que ha dicho el servidor al pararse, si ha dicho algo */
+  why: string | null;
 };
 
-const IDLE: RunState = { status: null, trouble: false, halted: false };
+const IDLE: RunState = { status: null, trouble: false, halted: false, why: null };
 /** intentos seguidos sin respuesta antes de dejar de insistir */
 const GIVE_UP = 8;
 
@@ -47,7 +49,7 @@ export function subscribeImport(fn: () => void) {
 export async function runImport(repo: LibraryRepository, status: ImportStatus) {
   if (state.status?.id === status.id && state.status.state === "running" && !state.halted) return;
   const mine = ++turn;
-  set({ status, trouble: false, halted: false });
+  set({ status, trouble: false, halted: false, why: null });
   let misses = 0;
   while (state.status?.state === "running") {
     let pause = 0;
@@ -57,8 +59,12 @@ export async function runImport(repo: LibraryRepository, status: ImportStatus) {
       misses = 0;
       set({ status: next, trouble: false });
       pause = (next.retryAfter ?? 0) * 1000;
-    } catch {
+    } catch (e) {
       if (mine !== turn) return;
+      // un «no» del servidor no se arregla insistiendo; un corte o un tope, sí
+      const code = (e as { status?: number } | null)?.status;
+      if (code && code >= 400 && code < 500 && code !== 408 && code !== 429)
+        return set({ halted: true, why: (e as Error).message || null });
       if (++misses >= GIVE_UP) return set({ halted: true });
       if (misses >= 2) set({ trouble: true });
       pause = Math.min(2000 * misses, 15000);

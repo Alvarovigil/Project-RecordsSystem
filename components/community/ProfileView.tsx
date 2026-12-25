@@ -11,7 +11,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { SkeletonCovers, SkeletonRackGrid } from "@/components/ui/Skeleton";
 import FollowButton from "./FollowButton";
 import SafetyMenu from "@/components/safety/SafetyMenu";
-import { useSocial } from "@/hooks/useSocial";
+import { useBlocked, useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
 import ListCard from "./ListCard";
 import EditProfileSheet from "./EditProfileSheet";
@@ -81,19 +81,7 @@ export default function ProfileView({
 
   /** si la tienes bloqueada: nadie más lo sabe, y se deshace desde aquí */
   const social = useSocial();
-  const [blocked, setBlocked] = useState(false);
-  const canBlock = social.features?.safety ?? false;
-  useEffect(() => {
-    if (!canBlock) return setBlocked(false);
-    let alive = true;
-    social.repo
-      .blockedProfiles()
-      .then((all) => alive && setBlocked(all.some((p) => p.id === profileId)))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [canBlock, social.repo, profileId]);
+  const [blocked, setBlocked] = useBlocked(profileId);
   const onBlocked = (now: boolean) => {
     setBlocked(now);
     load();

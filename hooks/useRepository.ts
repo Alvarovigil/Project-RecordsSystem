@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { getRepository, repositoryKey, subscribeRepository } from "@/lib/data";
+import { getRepository, subscribeRepository } from "@/lib/data";
 import type { LibraryRepository } from "@/lib/data/types";
 
 /**
@@ -11,10 +11,6 @@ import type { LibraryRepository } from "@/lib/data/types";
  * this, screens would keep reading the backend they happened to mount with.
  */
 export function useRepository(): LibraryRepository {
-  useSyncExternalStore(
-    subscribeRepository,
-    () => repositoryKey(),
-    () => "local",
-  );
-  return getRepository();
+  // el propio backend, no su clave: pasar de una cuenta a otra no la cambia
+  return useSyncExternalStore(subscribeRepository, getRepository, getRepository);
 }

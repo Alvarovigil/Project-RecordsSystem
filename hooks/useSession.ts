@@ -7,6 +7,7 @@ import { endSession, startGoogleSignIn } from "@/lib/auth";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { resetRepository, setAuthenticated } from "@/lib/data";
+import { forgetImport } from "@/lib/import-runner";
 import { clearSnapshots } from "@/lib/data/snapshot";
 import type { Profile } from "@/lib/data/types";
 import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
@@ -47,7 +48,10 @@ export function useSession() {
          casos los releía enteros por cada botón que aparecía en pantalla; solo
          hace falta cuando la persona es otra. */
       const who = next?.user.id ?? null;
-      if (lastUser !== undefined && lastUser !== who) resetRepository();
+      if (lastUser !== undefined && lastUser !== who) {
+        forgetImport(); // la que estuviera en marcha era de otra persona
+        resetRepository();
+      }
       lastUser = who;
     });
     return () => {

@@ -51,6 +51,8 @@ function createFlagStore({ read, write }: Flag) {
     baseline = new Set();
     loading = null;
     publish();
+    // lo que ya está en pantalla no se vuelve a suscribir: se pregunta aquí
+    if (listeners.size) load();
   });
 
   const load = () => {

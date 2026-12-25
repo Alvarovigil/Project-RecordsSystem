@@ -35,6 +35,25 @@ async function withDev(repo: LibraryRepository) {
   return dev;
 }
 
+/** si tienes bloqueada a esta persona; solo lo sabes tú */
+export function useBlocked(profileId: string) {
+  const { repo, features } = useSocial();
+  const [blocked, setBlocked] = useState(false);
+  const can = features?.safety ?? false;
+  useEffect(() => {
+    if (!can) return setBlocked(false);
+    let alive = true;
+    repo
+      .blockedProfiles()
+      .then((all) => alive && setBlocked(all.some((p) => p.id === profileId)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [can, repo, profileId]);
+  return [blocked, setBlocked] as const;
+}
+
 /**
  * Recomendar, bloquear e importar: el backend y qué sabe hacer.
  *

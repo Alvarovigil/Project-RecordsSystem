@@ -5,6 +5,7 @@ import Sheet from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import ReportSheet from "./ReportSheet";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
+import { resetRepository } from "@/lib/data";
 import { useEntryGate } from "@/hooks/useSession";
 import { useSocial } from "@/hooks/useSocial";
 import type { ReportTarget, ShallowProfile } from "@/lib/data/types";
@@ -46,6 +47,7 @@ export default function SafetyMenu({
     try {
       await repo.unblockProfile(person.id);
       onBlocked?.(false);
+      resetRepository();
       toast.show(`Has desbloqueado a ${person.displayName}`, { media: { icon: ToastIcon.person } });
     } catch {
       toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
@@ -56,6 +58,8 @@ export default function SafetyMenu({
     try {
       await repo.blockProfile(person.id);
       onBlocked?.(true);
+      // bloquear corta seguimientos, guardados y racks compartidos: todo se relee
+      resetRepository();
       // sin «Deshacer»: desbloquear no devuelve lo que el bloqueo ha cortado
       toast.show(`Has bloqueado a ${person.displayName}`, { media: { icon: ToastIcon.person } });
     } catch {

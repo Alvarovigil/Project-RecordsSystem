@@ -22,6 +22,7 @@ import ShareSheet from "@/components/ShareSheet";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { SITE_URL } from "@/lib/site";
 import { useRepository } from "@/hooks/useRepository";
+import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useBackTo } from "@/hooks/useBackTo";
 import type { ListWithRecord } from "@/lib/data/types";
@@ -75,6 +76,7 @@ export default function ListView({
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
   const { rel } = useRelationship(ownerId);
+  const [blocked, setBlocked] = useBlocked(ownerId);
   // where you came from, when it was one of ours; the owner's profile when it
   // was not — the one destination that is always true for this page
   const cameFrom = useBackTo();
@@ -302,7 +304,7 @@ export default function ListView({
             </IconButton>
 
             {!isOwner && owner && list && (
-              <SafetyMenu target="list" id={list.id} person={owner} look="button" />
+              <SafetyMenu target="list" id={list.id} person={owner} blocked={blocked} onBlocked={setBlocked} look="button" />
             )}
 
             {isOwner && (
@@ -439,9 +441,9 @@ export default function ListView({
           link={`${SITE_URL}/u/${owner.username}/${list.slug}`}
           title={`${title} · un rack de ${owner.displayName}`}
           filename={`${list.slug}.png`}
-          /* un rack privado no se le puede enseñar a nadie */
+          /* privado no se le puede enseñar a nadie; con enlace, solo quien lo hizo */
           thing={
-            list.visibility === "private"
+            list.visibility === "private" || (list.visibility === "unlisted" && !isOwner)
               ? undefined
               : {
                   subject: { listId: list.id },

@@ -152,9 +152,12 @@ export function useLibrary() {
   toastRef.current = toast;
   /** cada «Reintentar» de la primera carga */
   const [attempt, setAttempt] = useState(0);
+  /** cuándo se leyó por última vez */
+  const readAt = useRef(0);
 
   useEffect(() => {
     let alive = true;
+    readAt.current = Date.now();
     const load = async () => {
       const [r, l] = await Promise.all([repo.listReleases(), repo.listLists()]);
       if (!alive) return;
@@ -185,8 +188,17 @@ export function useLibrary() {
 
   useEffect(() => {
     const reread = () => setAttempt((n) => n + 1);
+    // al volver tras un rato, puede haber cambiado desde otra pestaña o aparato
+    const back = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) return;
+      if (Date.now() - readAt.current > 60_000) reread();
+    };
     window.addEventListener(LIBRARY_EVENT, reread);
-    return () => window.removeEventListener(LIBRARY_EVENT, reread);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.removeEventListener(LIBRARY_EVENT, reread);
+      document.removeEventListener("visibilitychange", back);
+    };
   }, []);
 
   const activeList = lists.find((l) => l.id === activeListId) ?? lists[0] ?? null;

@@ -26,7 +26,7 @@ type Read = Extract<CollectionFile, { ok: true }>;
  * que ha entrado se puede deshacer de una vez.
  */
 export default function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { repo, status, trouble, halted } = useImport();
+  const { repo, status, trouble, halted, why } = useImport();
   const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
 
@@ -79,7 +79,15 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
   const start = () =>
     guard(async () => {
       if (!file) return;
-      const s = await repo.startImport(target, file.ids);
+      let s: ImportStatus;
+      try {
+        s = await repo.startImport(target, file.ids);
+      } catch (e) {
+        // puede haber una en marcha (otra pestaña, o empezó y no llegó la respuesta): se enseña esa
+        const last = await repo.lastImport().catch(() => null);
+        if (last?.state !== "running") throw e;
+        s = last;
+      }
       setPreview(null);
       setFile(null);
       setName("");
@@ -230,7 +238,7 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
 
           {step === "running" && status && (
             <>
-              <Running status={status} trouble={trouble} halted={halted} />
+              <Running status={status} trouble={trouble} halted={halted} why={why} />
               <Foot error={error}>
                 {halted ? (
                   <Button variant="primary" size="lg" block onClick={() => void runImport(repo, status)}>
@@ -317,7 +325,17 @@ function Result({ title, body }: { title: string; body: string }) {
   );
 }
 
-function Running({ status, trouble, halted }: { status: ImportStatus; trouble: boolean; halted: boolean }) {
+function Running({
+  status,
+  trouble,
+  halted,
+  why,
+}: {
+  status: ImportStatus;
+  trouble: boolean;
+  halted: boolean;
+  why: string | null;
+}) {
   const done = status.total - status.pending;
   const pct = status.total > 0 ? Math.min(100, Math.round((done / status.total) * 100)) : 0;
   return (
@@ -340,7 +358,7 @@ function Running({ status, trouble, halted }: { status: ImportStatus; trouble: b
       </div>
       <p role="status" className="mx-auto mt-5 max-w-[36ch] text-sub text-content-muted">
         {halted
-          ? "Se ha parado: no hay respuesta. Lo que ya ha entrado está guardado."
+          ? `${why ?? "Se ha parado: no hay respuesta."} Lo que ya ha entrado está guardado.`
           : trouble
             ? "Está tardando en contestar. Seguimos intentándolo."
             : "Puedes cerrar esto y seguir por Rackr. Si sales de la app, se retoma cuando vuelvas a Ajustes."}

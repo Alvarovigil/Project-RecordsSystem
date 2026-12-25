@@ -2,11 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useSocial } from "./useSocial";
-import { forgetImport, idleImport, importState, runImport, subscribeImport } from "@/lib/import-runner";
-import type { ImportStatus, LibraryRepository } from "@/lib/data/types";
-
-/** de quién es lo que se sabe: al cambiar de sesión, se olvida */
-let knownOf: LibraryRepository | null = null;
+import { idleImport, importState, runImport, subscribeImport } from "@/lib/import-runner";
+import type { ImportStatus } from "@/lib/data/types";
 
 /**
  * Cómo va la importación, y retomarla si se quedó a medias.
@@ -22,10 +19,6 @@ export function useImport() {
 
   useEffect(() => {
     if (!available) return;
-    if (knownOf !== repo) {
-      if (knownOf) forgetImport();
-      knownOf = repo;
-    }
     let alive = true;
     repo
       .lastImport()
