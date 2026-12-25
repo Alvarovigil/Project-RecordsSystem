@@ -143,6 +143,11 @@ export default function SoundGate() {
   const lift = useRef<(() => void) | null>(null);
   /** the record whose needle was lifted: the next press puts that one on */
   const owed = useRef<number | null>(null);
+  /** which drop is the live one: an earlier needle answering late says nothing */
+  const drop = useRef(0);
+  /** when the first press landed: its double tap falls on «Pausa» (toggle) */
+  const firstPress = useRef(0);
+  const playerRef = useRef<HTMLButtonElement | null>(null);
   // the order is shuffled once, then walked: a random pick every time repeats
   // songs far more often than people expect it to
   const queue = useRef<Track[]>([]);
@@ -240,12 +245,27 @@ export default function SoundGate() {
    */
   const dropNeedle = useCallback(
     (index: number) => {
-      const audio = audioRef.current;
-      audio?.pause();
+      const turn = ++drop.current;
+      const audio = (audioRef.current ??= new Audio());
+      audio.pause();
       // the needle is already the music: the button is «Pausa» from here on
       setPlaying(true);
       owed.current = null;
-      prime();
+      // named as the needle comes down, not when the song lands: it is what
+      // turns the pill into the player, and so what lets this second be stopped
+      const list = queue.current;
+      if (list.length) {
+        cursor.current = index % list.length;
+        setCurrent(list[cursor.current]);
+        // asked for now, under the needle: `playAt` keeps the src it finds, and
+        // the warm copy of this song is let go as soon as `current` moves on
+        const src = previewSrc(list[cursor.current].previewUrl);
+        if (!audio.src.endsWith(src)) {
+          audio.preload = "auto";
+          audio.src = src;
+          audio.load();
+        }
+      }
 
       const needle = (needleRef.current ??= new Audio(NEEDLE));
       // the muted play may still be pending: from here the needle is for real,
@@ -259,7 +279,7 @@ export default function SoundGate() {
       const handOver = () => {
         // leaving the page pauses the needle, which rejects its play: without
         // this the song would start on the next page, with no button to stop it
-        if (handedOver || !alive.current) return;
+        if (handedOver || turn !== drop.current || !alive.current) return;
         handedOver = true;
         lift.current = null;
         if (queue.current.length) playAt(index, true);
@@ -284,7 +304,7 @@ export default function SoundGate() {
       // if the effect cannot play at all, the music still should
       void needle.play().catch(handOver);
     },
-    [playAt, prime],
+    [playAt],
   );
 
 
@@ -337,9 +357,12 @@ export default function SoundGate() {
     return () => audio.removeEventListener("ended", onEnd);
   }, [current, dropNeedle]);
 
+  const doubleTap = () => performance.now() - firstPress.current < 400;
+
   const toggle = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !current) {
+      firstPress.current = performance.now();
       if (!queue.current.length) {
         /**
          * The list is still on its way: wait for it, not with a needle.
@@ -372,6 +395,8 @@ export default function SoundGate() {
       return;
     }
     if (lift.current) {
+      // the second half of a double tap on «Poner música», not a change of mind
+      if (doubleTap()) return;
       lift.current();
       return;
     }
@@ -392,7 +417,17 @@ export default function SoundGate() {
     }
   }, [current, playing, dropNeedle, status, fetchList]);
 
-  const next = useCallback(() => dropNeedle(cursor.current + 1), [dropNeedle]);
+  // the pressed button is gone once the player takes its place: whoever was on
+  // it with a keyboard is left on «Pausa», not at the top of the page
+  const started = current !== null;
+  useEffect(() => {
+    if (started && firstPress.current && document.activeElement === document.body)
+      playerRef.current?.focus({ preventScroll: true });
+  }, [started]);
+
+  const next = useCallback(() => {
+    if (!doubleTap()) dropNeedle(cursor.current + 1);
+  }, [dropNeedle]);
 
   const overSheet = useOverLight("calc(100% - var(--safe-bottom) - 46px)");
 
@@ -441,6 +476,7 @@ export default function SoundGate() {
               <TrackName open={open && !overSheet}>{`${current.artist} — ${current.title}`}</TrackName>
               <span className="-mr-2 flex shrink-0 items-center">
                 <button
+                  ref={playerRef}
                   onClick={toggle}
                   aria-label={playing ? "Pausa" : "Reproducir"}
                   className="flex h-11 w-9 items-center justify-center transition hover:text-paper/60"
