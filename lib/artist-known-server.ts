@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import data from "@/data/vinilos.json";
 import type { Vinyl } from "@/lib/types";
@@ -11,12 +12,12 @@ import {
   spendClientCalls,
 } from "@/lib/discogs-budget";
 import {
-  type ArtistVerdict,
+  type ArtistKnown,
   isPlainSlug,
   knownCacheFresh,
   likePatternForSlug,
   nameFromSlug,
-  someNameMatches,
+  nameAmong,
   verdictFromCatalogue,
 } from "@/lib/artist-known";
 
@@ -34,18 +35,24 @@ import {
  * Cualquier cosa que no sea un «no» claro del catálogo — un límite, un fallo,
  * una base que no contesta, un nombre parecido — es «doubt», y la página se
  * enseña como hasta ahora.
+ *
+ * `cache`: el título de la pestaña y la página preguntan lo mismo en la misma
+ * visita, y tiene que costar una sola vez.
  */
-export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict> {
+const DOUBT: ArtistKnown = { verdict: "doubt", name: null };
+
+export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> => {
   // «artista» es el slug de relleno de un nombre sin letras latinas («!!!»,
   // 坂本龍一): no dice quién es, así que no se le puede negar a nadie
-  if (slug === "artista") return "doubt";
+  if (slug === "artista") return DOUBT;
   // una dirección desmesurada no es un nombre: ni se consulta ni se niega
-  if (slug.length > 80 || slug.split("-").filter(Boolean).length > 8) return "doubt";
-  if (findArtist(data as Vinyl[], slug)) return "known";
+  if (slug.length > 80 || slug.split("-").filter(Boolean).length > 8) return DOUBT;
+  const sample = findArtist(data as Vinyl[], slug);
+  if (sample) return { verdict: "known", name: sample.name };
 
   const sb = getSupabaseAdminClient();
   // sin base, la biblioteca vive solo en el navegador: aquí no se puede saber
-  if (!sb) return "doubt";
+  if (!sb) return DOUBT;
   const pattern = likePatternForSlug(slug);
   if (pattern) {
     try {
@@ -54,10 +61,11 @@ export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict>
         .select("artist")
         .ilike("artist", pattern)
         .limit(200);
-      if (error) return "doubt";
-      if (someNameMatches((rows ?? []).map((r) => String(r.artist ?? "")), slug)) return "known";
+      if (error) return DOUBT;
+      const name = nameAmong((rows ?? []).map((r) => String(r.artist ?? "")), slug);
+      if (name) return { verdict: "known", name };
     } catch {
-      return "doubt";
+      return DOUBT;
     }
   }
 
@@ -69,9 +77,10 @@ export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict>
         .select("results, created_at")
         .eq("query", cacheKey)
         .maybeSingle();
-      const known = (hit?.results as { known?: boolean } | null)?.known;
+      const kept = hit?.results as { known?: boolean; name?: string | null } | null;
+      const known = kept?.known;
       if (typeof known === "boolean" && knownCacheFresh(known, hit!.created_at)) {
-        return known ? "known" : "unknown";
+        return { verdict: known ? "known" : "unknown", name: kept?.name ?? null };
       }
     } catch {
       /* sin caché se sigue preguntando */
@@ -79,10 +88,10 @@ export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict>
   }
 
   // sin catálogo, sin minuto o un slug que no salió de un enlace nuestro: duda
-  if (!process.env.DISCOGS_TOKEN || !isPlainSlug(slug)) return "doubt";
-  if (catalogueWaitSeconds() > 0) return "doubt";
+  if (!process.env.DISCOGS_TOKEN || !isPlainSlug(slug)) return DOUBT;
+  if (catalogueWaitSeconds() > 0) return DOUBT;
   const who = clientKey(await headers());
-  if (clientCallWait(who) > 0) return "doubt";
+  if (clientCallWait(who) > 0) return DOUBT;
   spendClientCalls(who);
 
   const url = new URL("https://api.discogs.com/database/search");
@@ -91,17 +100,18 @@ export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict>
   url.searchParams.set("q", nameFromSlug(slug));
   // la página espera por esto: si el catálogo tarda, se enseña sin saberlo
   const r = await catalogueFetch(url, { revalidate: 3600, signal: AbortSignal.timeout(3000) });
-  if (r.kind !== "ok") return "doubt";
+  if (r.kind !== "ok") return DOUBT;
   const titles = ((r.data as { results?: { title?: string }[] })?.results ?? []).map((x) =>
     String(x.title ?? ""),
   );
   const verdict = verdictFromCatalogue(titles, slug);
+  const name = nameAmong(titles, slug);
 
   if (verdict !== "doubt") {
     void sb
       .from("discogs_search_cache")
       .upsert(
-        { query: cacheKey, results: { known: verdict === "known" }, created_at: new Date().toISOString() },
+        { query: cacheKey, results: { known: verdict === "known", name }, created_at: new Date().toISOString() },
         { onConflict: "query" },
       )
       .then(
@@ -109,5 +119,5 @@ export async function resolveArtistVerdict(slug: string): Promise<ArtistVerdict>
         () => {},
       );
   }
-  return verdict;
-}
+  return { verdict, name };
+});

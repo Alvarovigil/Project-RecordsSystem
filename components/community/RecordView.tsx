@@ -77,6 +77,9 @@ export default function RecordView({ record }: { record: PublicRecord }) {
     () => (visitor || !hydrated ? null : lib.releases.find((v) => v.id === record.slug) ?? null),
     [visitor, hydrated, lib.releases, record.slug],
   );
+  /* el nombre sale de este dispositivo: el servidor no lo sabe, y decir otro en
+     el primer render rompía el relevo de React */
+  const mineName = (hydrated && mine?.name) || "Mi Colección";
   const wished = Boolean(yours && isWished(collections, yours.id));
   const owned = Boolean(yours) && !wished;
 
@@ -178,7 +181,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
             <Button variant="primary" size="lg" block onClick={() => setOpen(yours)}>
               Abrir en tu colección
             </Button>
-            <p className="text-center text-sub lg:text-left text-content-muted">Ya está en {mine?.name ?? "tu colección"}.</p>
+            <p className="text-center text-sub lg:text-left text-content-muted">Ya está en {mineName}.</p>
           </>
         ) : item ? (
           <>
@@ -190,7 +193,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
               disabled={Boolean(saved[item.id])}
               onClick={() => void saveNow()}
             >
-              {saved[item.id] ? "Guardado" : `Guardar en ${mine?.name ?? "Mi Colección"}`}
+              {saved[item.id] ? "Guardado" : `Guardar en ${mineName}`}
             </Button>
             {wished ? (
               <p className="text-center text-sub lg:text-left text-content-muted">Lo tienes en deseos.</p>
@@ -215,7 +218,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
       <CatalogueSheet
         item={looking}
         onClose={() => setLooking(null)}
-        targetName={mine?.name ?? "Mi Colección"}
+        targetName={mineName}
         saved={Boolean(looking && saved[looking.id])}
         busy={saving === looking?.id}
         onSave={() => (looking ? save(looking) : null)}

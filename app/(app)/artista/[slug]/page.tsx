@@ -1,11 +1,22 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ArtistView from "@/components/community/ArtistView";
-import { resolveArtistVerdict } from "@/lib/artist-known-server";
+import { resolveArtist } from "@/lib/artist-known-server";
+import { titleFromSlug } from "@/lib/artist-known";
+
+/** el slug como se escribió; un % suelto se pregunta tal cual */
+function plain(slug: string) {
+  try {
+    return decodeURIComponent(slug);
+  } catch {
+    return slug;
+  }
+}
 
 export async function generateMetadata(props: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const params = await props.params;
-  const name = params.slug.replace(/-/g, " ").replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+  const slug = plain(params.slug);
+  const name = (await resolveArtist(slug)).name ?? titleFromSlug(slug);
   return {
     title: name,
     description: `Los discos de ${name} en vinilo, en Rackr Club.`,
@@ -27,12 +38,7 @@ export async function generateMetadata(props: { params: Promise<{ slug: string }
  */
 export default async function ArtistPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params;
-  let slug = params.slug;
-  try {
-    slug = decodeURIComponent(params.slug);
-  } catch {
-    /* un % suelto: se pregunta tal cual */
-  }
-  if ((await resolveArtistVerdict(slug)) === "unknown") notFound();
-  return <ArtistView slug={params.slug} />;
+  const { verdict, name } = await resolveArtist(plain(params.slug));
+  if (verdict === "unknown") notFound();
+  return <ArtistView slug={params.slug} knownName={name} />;
 }

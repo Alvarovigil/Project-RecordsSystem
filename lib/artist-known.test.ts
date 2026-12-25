@@ -8,7 +8,8 @@ import {
   isPlainSlug,
   knownCacheFresh,
   likePatternForSlug,
-  someNameMatches,
+  nameAmong,
+  titleFromSlug,
   verdictFromCatalogue,
 } from "./artist-known";
 
@@ -36,9 +37,12 @@ test("el patrón encuentra el nombre con tildes, signos y «&»", () => {
 });
 
 test("de lo que trae la base, solo vale el mismo slug", () => {
-  assert.ok(someNameMatches(["Rosalía", "Rosa León"], "rosalia"));
-  assert.ok(someNameMatches(["Nirvana (2)"], "nirvana"));
-  assert.ok(!someNameMatches(["Rosalinda"], "rosalia"));
+  assert.equal(nameAmong(["Rosa León", "Rosalía"], "rosalia"), "Rosalía");
+  assert.equal(nameAmong(["Nirvana (2)"], "nirvana"), "Nirvana");
+  assert.equal(nameAmong(["Rosalinda"], "rosalia"), null);
+  // con varias grafías, la más repetida
+  assert.equal(nameAmong(["Rosalia", "Rosalía", "Rosalía (3)"], "rosalia"), "Rosalía");
+  assert.equal(titleFromSlug("sigur-ros"), "Sigur Ros");
 });
 
 test("el catálogo: igual existe, nada parecido no, parecido es duda", () => {

@@ -39,7 +39,14 @@ import { publicUrl, share as shareNative } from "@/lib/platform";
  * parameter in the search route — and it arrives when it arrives, under a
  * skeleton, without holding up the half that was already known.
  */
-export default function ArtistView({ slug }: { slug: string }) {
+export default function ArtistView({
+  slug,
+  knownName = null,
+}: {
+  slug: string;
+  /** el nombre como se escribe; la dirección ha perdido las tildes */
+  knownName?: string | null;
+}) {
   const lib = useLibrary();
   const toast = useToast();
   const router = useRouter();
@@ -55,7 +62,7 @@ export default function ArtistView({ slug }: { slug: string }) {
   const [justSaved, setJustSaved] = useState(false);
 
   const group = useMemo(() => findArtist(lib.releases, slug), [lib.releases, slug]);
-  const name = group?.name ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const name = group?.name ?? knownName ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   // guardar y apuntar, igual que en la pantalla de un disco (hooks/useCatalogueSave)
   const { collections, mine, save, wish: wishItem, saving, saved, coverOf } = useCatalogueSave();

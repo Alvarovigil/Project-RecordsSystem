@@ -16,6 +16,9 @@ import { artistSlug, cleanArtist } from "./artist";
 
 export type ArtistVerdict = "known" | "unknown" | "doubt";
 
+/** el veredicto y, si alguien lo tiene escrito, el nombre con sus tildes */
+export type ArtistKnown = { verdict: ArtistVerdict; name: string | null };
+
 /** un slug con la forma que producen nuestros enlaces */
 export function isPlainSlug(slug: string): boolean {
   return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug);
@@ -43,9 +46,22 @@ export function likePatternForSlug(slug: string): string | null {
   return `${body}%`;
 }
 
-/** de los nombres que trajo la base, ¿alguno es este artista? */
-export function someNameMatches(names: string[], slug: string): boolean {
-  return names.some((n) => artistSlug(cleanArtist(n)) === slug);
+/**
+ * De los nombres que trajo la base, el de este artista, tal y como se escribe.
+ *
+ * El slug pierde las tildes, así que «rosalia» no sabe que es Rosalía: el
+ * nombre solo puede salir de quien lo tiene escrito. Con varias grafías, la
+ * más repetida.
+ */
+export function nameAmong(names: string[], slug: string): string | null {
+  const seen = new Map<string, number>();
+  for (const n of names) {
+    const clean = cleanArtist(n);
+    if (artistSlug(clean) === slug) seen.set(clean, (seen.get(clean) ?? 0) + 1);
+  }
+  let best: string | null = null;
+  for (const [n, times] of seen) if (best === null || times > seen.get(best)!) best = n;
+  return best;
 }
 
 /**
@@ -62,6 +78,11 @@ export function verdictFromCatalogue(titles: string[], slug: string): ArtistVerd
     (s) => s.startsWith(`${slug}-`) || slug.startsWith(`${s}-`) || s.includes(slug),
   );
   return near ? "doubt" : "unknown";
+}
+
+/** un nombre a partir de su slug, cuando no hay otro: sin tildes, y se nota */
+export function titleFromSlug(slug: string): string {
+  return nameFromSlug(slug).replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 }
 
 /** cuánto vale lo guardado: un sí, un mes; un no, un día (puede entrar mañana) */
