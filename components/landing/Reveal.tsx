@@ -77,19 +77,23 @@ export function RevealLines({
   id,
   className = "",
 }: {
-  as?: "h2" | "h3" | "p";
-  lines: { text: React.ReactNode; className?: string }[];
+  as?: "h2" | "h3" | "div";
+  /** `as` on a line: that one alone is a heading, not the whole block */
+  lines: { text: React.ReactNode; className?: string; as?: "h1" }[];
   id?: string;
   className?: string;
 }) {
-  const { ref, state, instant } = useArrival<HTMLHeadingElement>();
+  const { ref, state, instant } = useArrival<HTMLHeadingElement & HTMLDivElement>();
   return (
     <Tag ref={ref} id={id} className={`${state} ${className}`}>
-      {lines.map((l, i) => (
-        <span key={i} className={`land-line ${l.className ?? ""}`}>
-          <span style={instant ? undefined : { transitionDelay: `${i * 80}ms` }}>{l.text}</span>
-        </span>
-      ))}
+      {lines.map((l, i) => {
+        const Line = l.as ?? "span";
+        return (
+          <Line key={i} className={`land-line ${l.className ?? ""}`}>
+            <span style={instant ? undefined : { transitionDelay: `${i * 80}ms` }}>{l.text}</span>
+          </Line>
+        );
+      })}
     </Tag>
   );
 }

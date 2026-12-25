@@ -32,10 +32,13 @@ export default function Manifesto() {
     >
       <div className="mx-auto flex max-w-[42.75rem] flex-col items-center gap-12">
         <RevealLines
-          as="p"
+          as="div"
           className="text-land-h3 text-[var(--land-muted)]"
           lines={[
-            { text: "Rackr Club es un sitio para coleccionistas de vinilos." },
+            // the page's one h1: the cover above is a mark and an index, and this
+            // is the sentence that says what Rackr is. Only this line: with the
+            // turning endings inside, it read as a list of loose phrases
+            { as: "h1", text: "Rackr Club es un sitio para coleccionistas de vinilos." },
             { text: "Ordena tus discos. Mira los de los demás." },
             {
               text: (
