@@ -40,6 +40,7 @@ import { rackOfCollection, rackOfList } from "@/lib/rack";
 import { coverFor } from "@/lib/cover";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import { listTitleFor } from "@/lib/list-title";
+import { shareOfRack } from "@/lib/share-rack";
 import { findCollection, findWishlist } from "@/lib/collections";
 import LightLab, { DEFAULT_RIG, useLightLab } from "./LightLab";
 import { useRepository } from "@/hooks/useRepository";
@@ -719,7 +720,7 @@ export default function MobileShelf({
             />
             <SheetRow
               label="Compartir"
-              detail="Imagen para historias"
+              detail={listMenu.visibility === "public" ? "Imagen para historias" : undefined}
               onClick={() => {
                 setSharingList(listMenu);
                 setListMenu(null);
@@ -739,7 +740,7 @@ export default function MobileShelf({
         <ShareSheet
           open
           onClose={() => setSharingList(null)}
-          image={`/api/share/list?user=${encodeURIComponent(sharingList.owner.username)}&list=${encodeURIComponent(sharingList.slug)}`}
+          {...shareOfRack(sharingList)}
           link={`${SITE_URL}/u/${sharingList.owner.username}/${sharingList.slug}`}
           title={`${sharingList.title} · un rack de ${sharingList.owner.displayName}`}
           filename={`${sharingList.slug}.png`}

@@ -28,6 +28,7 @@ import { useBackTo } from "@/hooks/useBackTo";
 import type { ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { listTitleFor } from "@/lib/list-title";
+import { shareOfRack } from "@/lib/share-rack";
 
 import RetryImg from "@/components/ui/RetryImg";
 /**
@@ -453,7 +454,7 @@ export default function ListView({
         <ShareSheet
           open={shareCard}
           onClose={() => setShareCard(false)}
-          image={`/api/share/list?user=${encodeURIComponent(owner.username)}&list=${encodeURIComponent(list.slug)}`}
+          {...shareOfRack({ ...list, owner })}
           link={`${SITE_URL}/u/${owner.username}/${list.slug}`}
           title={`${title} · un rack de ${owner.displayName}`}
           filename={`${list.slug}.png`}

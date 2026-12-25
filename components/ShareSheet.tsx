@@ -33,6 +33,7 @@ export default function ShareSheet({
   open,
   onClose,
   image,
+  note,
   link,
   title,
   filename,
@@ -40,8 +41,13 @@ export default function ShareSheet({
 }: {
   open: boolean;
   onClose: () => void;
-  /** the 9:16 card, generated on demand */
-  image: string;
+  /**
+   * The 9:16 card, generated on demand. Sin ella solo se comparte el enlace:
+   * un rack que no es público no tiene imagen.
+   */
+  image?: string;
+  /** a quién le abre el enlace, cuando no es a cualquiera */
+  note?: string;
   /** where the card points, for the copy row */
   link: string;
   /** what is being shared, said in the share dialog */
@@ -72,7 +78,7 @@ export default function ShareSheet({
    * only place iOS will open a share sheet at all.
    */
   useEffect(() => {
-    if (!open || asked.current === image) return;
+    if (!open || !image || asked.current === image) return;
     asked.current = image;
     setFailed(false);
     // la de otro disco no puede quedarse puesta mientras llega esta
@@ -106,14 +112,16 @@ export default function ShareSheet({
   const native = open && canShareNatively();
 
   const share = async () => {
-    if (!file) return;
+    if (image && !file) return;
     setBusy(true);
     try {
       // sin hoja del sistema (escritorio), la imagen se descarga: es lo que
       // se quería llevarse
       if (!canShareNatively()) return download();
       // con imagen si el sistema la acepta; si no, el enlace (lib/platform)
-      const result = await shareNative({ title, url: link, text: `${title} · ${link}`, files: [file] });
+      const result = await shareNative(
+        file ? { title, url: link, text: `${title} · ${link}`, files: [file] } : { title, url: link },
+      );
       if (result === "copied") toast.show("Enlace copiado");
     } finally {
       setBusy(false);
@@ -131,7 +139,7 @@ export default function ShareSheet({
 
   return (
     <>
-    <Sheet open={open} onClose={onClose} title="Compartir" size="tall">
+    <Sheet open={open} onClose={onClose} title="Compartir" size={image ? "tall" : "auto"}>
       <div className="scroll-y min-h-0 flex-1 overflow-y-auto px-5 pb-8">
         {/**
          * The card itself, at the shape it will be shared in.
@@ -140,7 +148,9 @@ export default function ShareSheet({
          * reassurance: people want to know what is about to appear on their
          * story before it appears on their story.
          */}
-        {failed ? (
+        {!image ? (
+          note && <p className="mx-auto mt-4 w-full max-w-[340px] text-sub text-content-secondary">{note}</p>
+        ) : failed ? (
           <div className="mx-auto mt-2 flex w-full max-w-[340px] items-center justify-between gap-4 rounded-md bg-fill-subtle py-2 pl-4 pr-2">
             <p role="alert" className="text-sub text-content-secondary">No se ha podido crear la imagen</p>
             <Button size="sm" variant="ghost" onClick={() => setTries((n) => n + 1)}>
@@ -173,9 +183,10 @@ export default function ShareSheet({
               A alguien de Rackr
             </button>
           )}
+          {(image || native) && (
           <button
             onClick={share}
-            disabled={!file || busy}
+            disabled={(image && !file) || busy}
             className="pressable flex h-12 w-full items-center justify-center gap-2 rounded-full bg-paper text-body font-medium text-ink disabled:opacity-35"
           >
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -193,10 +204,11 @@ export default function ShareSheet({
                 strokeLinecap="round"
               />
             </svg>
-            {native ? "Compartir imagen" : "Descargar imagen"}
+            {!image ? "Compartir enlace" : native ? "Compartir imagen" : "Descargar imagen"}
           </button>
+          )}
 
-          {native && (
+          {image && native && (
             <button
               onClick={download}
               disabled={!file}
@@ -208,7 +220,11 @@ export default function ShareSheet({
 
           <button
             onClick={copy}
-            className="pressable flex h-12 w-full items-center justify-center rounded-full text-body text-content-secondary transition-colors hover:text-paper"
+            className={
+              image || native
+                ? "pressable flex h-12 w-full items-center justify-center rounded-full text-body text-content-secondary transition-colors hover:text-paper"
+                : "pressable flex h-12 w-full items-center justify-center rounded-full bg-paper text-body font-medium text-ink"
+            }
           >
             Copiar enlace
           </button>
