@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron, NewRackRow } from "@/components/community/RackRow";
 import PersonRow from "@/components/community/PersonRow";
@@ -12,10 +12,14 @@ import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSearch, type DiscogsResult } from "@/hooks/useCatalogueSearch";
-import { useEntryGate } from "@/hooks/useSession";
+import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import BarcodeScanner, { useCanScan } from "@/components/BarcodeScanner";
+import type { ListVisibility } from "@/lib/data/types";
+import OwnedSheet from "@/components/OwnedSheet";
+import { countryLabel } from "@/lib/doors";
+import { addsSomething, alreadyIn, asksFirst, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import { findWishlist } from "@/lib/collections";
 import type { Collection } from "@/lib/collections";
 import type { Vinyl } from "@/lib/types";
@@ -23,6 +27,10 @@ import CatalogueNotice from "@/components/ui/CatalogueNotice";
 import CatalogueSheet from "@/components/CatalogueSheet";
 
 import RetryImg from "@/components/ui/RetryImg";
+
+/** lo que pasa con un guardado: su promesa, o la lista donde ya estaba */
+type Saving = { done?: Promise<boolean> | void; held?: Collection | null };
+
 /**
  * Adding a record, on a phone.
  *
@@ -71,7 +79,7 @@ export default function MobileSearch({
   localVinilos: Vinyl[];
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
   onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
-  onCreateList: (name: string) => Promise<string>;
+  onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   onRemoveFromList: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
   onUndoAdd: (vinylId: string, listId: string) => void;
@@ -94,6 +102,17 @@ export default function MobileSearch({
 
   const search = useCatalogueSearch({ query: q, mode, localVinilos, allVinilos });
   const gate = useEntryGate();
+  // sin cuenta, la estantería es de ejemplo: no hay nada «tuyo» que avisar
+  const visitor = useIsVisitor();
+  const owned = useMemo(
+    () => indexOwned(open && !visitor ? collections : [], allVinilos),
+    [open, visitor, collections, allVinilos],
+  );
+  /** la fila que se parece a algo tuyo, en espera de que decidas */
+  const [asking, setAsking] = useState<{ item: DiscogsResult; wish: boolean } | null>(null);
+  const askingMatch =
+    asking &&
+    seenFrom(findOwned(asking.item, owned), collections.find((c) => c.id === targetId));
   const rackCovers = useRackCovers(search.communityLists);
 
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
@@ -123,6 +142,13 @@ export default function MobileSearch({
   if (!open) return null;
 
   const target = collections.find((c) => c.id === targetId);
+  const wishlist = findWishlist(collections);
+  /** si se parece a algo tuyo, se enseña antes de guardarlo; devuelve si ha preguntado */
+  const ask = (item: DiscogsResult, wish = false) => {
+    const stop = asksFirst(findOwned(item, owned), (wish ? wishlist?.id : targetId) ?? "");
+    if (stop) setAsking({ item, wish });
+    return stop;
+  };
   /** el catálogo no ha podido contestar (429 o caído): no es «nada», es «no sé» */
   const catalogueFailed = search.degraded === "rate-limit" || search.degraded === "down";
   /* «Nada para…» solo cuando la frase se ha preguntado de verdad y ha vuelto
@@ -146,16 +172,27 @@ export default function MobileSearch({
     (search.pending || search.loading) &&
     search.addable.length === 0;
 
+  /** de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya */
+  const saveUnlessHeld = (vin: Vinyl, listId: string, saving: Saving) => {
+    saving.held = visitor ? null : alreadyIn(vin.id, listId, collections);
+    if (!saving.held) saving.done = onSaveToList(vin, listId);
+  };
+  const saidHeld = (r: DiscogsResult, saving: Saving) => {
+    if (!saving.held) return false;
+    search.forgetSave(`d${r.id}`);
+    toast.show(`Ya está en ${saving.held.name}`);
+    return true;
+  };
+
   /** apuntar un disco que no tienes, sin meterlo en la colección */
   const wishCatalogue = async (r: DiscogsResult) => {
     if (gate({ buscar: q })) return;
     const list = findWishlist(collections);
     if (!list) return;
-    const saving: { done?: Promise<boolean> | void } = {};
-    const v = await search.addFromCatalogue(r, list.id, (vin, l) => {
-      saving.done = onSaveToList(vin, l);
-    });
+    const saving: Saving = {};
+    const v = await search.addFromCatalogue(r, list.id, (vin, l) => saveUnlessHeld(vin, l, saving));
     if (!v) return toast.show("No se pudo apuntar ese disco.", { tone: "error" });
+    if (saidHeld(r, saving)) return;
     // si no se guardó, el aviso de error con «Reintentar» ya está en pantalla
     if ((await saving.done) === false) return search.forgetSave(`d${r.id}`);
     toast.show(`${v.title} añadido a ${list.name}`, { media: { src: r.thumb } });
@@ -168,15 +205,14 @@ export default function MobileSearch({
     /* La promesa del guardado, cogida al vuelo: `addFromCatalogue` llama a
        `onSaveToList` sin esperarlo, y el aviso no puede salir antes de saber
        si se guardó. */
-    const saving: { done?: Promise<boolean> | void } = {};
+    const saving: Saving = {};
     const listId = targetId;
-    const v = await search.addFromCatalogue(r, listId, (vin, l) => {
-      saving.done = onSaveToList(vin, l);
-    });
+    const v = await search.addFromCatalogue(r, listId, (vin, l) => saveUnlessHeld(vin, l, saving));
     if (!v)
       return toast.show(search.lastError.current ?? "No se pudo añadir ese disco.", {
         tone: "error",
       });
+    if (saidHeld(r, saving)) return null;
     if ((await saving.done) === false) {
       // el «+» vuelve a estar disponible: no se ha guardado
       search.forgetSave(`d${r.id}`);
@@ -468,6 +504,7 @@ export default function MobileSearch({
               <ul className="divide-y divide-line">
                 {search.addable.map((r) => {
                   const done = Boolean(search.savedIn[`d${r.id}`]);
+                  const mine = done ? null : seenFrom(findOwned(r, owned), target);
                   return (
                     <li key={r.id} className="flex items-center gap-3 py-3">
                       {/* The row reads, the button keeps. Until now the "+"
@@ -482,12 +519,18 @@ export default function MobileSearch({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-body text-paper">{r.title}</span>
                           <span className="block truncate text-sub text-content-muted">
-                            {[r.year, r.country, r.format?.join(", ")].filter(Boolean).join(" · ")}
+                            {[r.year, countryLabel(r.country), r.format?.join(", ")].filter(Boolean).join(" · ")}
                           </span>
+                          {mine && (
+                            <span className="line-clamp-2 break-words text-sub font-medium text-content">
+                              {ownedLine(mine, r.isMaster)}
+                            </span>
+                          )}
                         </span>
                       </button>
                       <button
-                        onClick={() => void saveCatalogue(r)}
+                        onClick={() => ask(r) || void saveCatalogue(r)}
+                        aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
                         disabled={search.adding === r.id || done}
                         aria-label={`Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
                         className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-paper disabled:opacity-40"
@@ -562,14 +605,38 @@ export default function MobileSearch({
           ))}
           <NewRackRow
             hint="Y guardar aquí lo que encuentres"
-            onCreate={async (name) => {
-              const id = await onCreateList(name);
+            askWho
+            onCreate={async (name, visibility) => {
+              const id = await onCreateList(name, visibility);
               setTargetId(id);
               setPicking(false);
             }}
           />
         </div>
       </Sheet>
+
+      <OwnedSheet
+        match={askingMatch}
+        item={asking?.item ?? null}
+        onClose={() => setAsking(null)}
+        adding
+        onAdd={
+          asking && askingMatch && addsSomething(askingMatch, asking.wish ? wishlist : target)
+            ? () => {
+                const { item, wish } = asking;
+                setAsking(null);
+                if (wish) return void wishCatalogue(item);
+                // desde la ficha, después de guardar se va al disco, como siempre
+                const fromSheet = looking?.id === item.id;
+                void saveCatalogue(item).then((v) => {
+                  if (!v || !fromSheet) return;
+                  onJumpTo(v, true);
+                  onClose();
+                });
+              }
+            : undefined
+        }
+      />
 
       <CatalogueSheet
         item={looking}
@@ -578,12 +645,15 @@ export default function MobileSearch({
         buscar={q}
         saved={Boolean(looking && search.savedIn[`d${looking.id}`])}
         busy={search.adding === looking?.id}
-        onSave={() => (looking ? saveCatalogue(looking) : null)}
+        onSave={() => {
+          if (!looking || ask(looking)) return null;
+          return saveCatalogue(looking);
+        }}
         onSaved={(v) => {
           onJumpTo(v, true);
           onClose();
         }}
-        onWish={() => looking && void wishCatalogue(looking)}
+        onWish={() => looking && (ask(looking, true) || void wishCatalogue(looking))}
         collections={collections}
         coverOf={(id) => allVinilos.find((v) => v.id === id)?.cover ?? null}
         onAddToList={(listId, v) => onSaveToList(v, listId)}
