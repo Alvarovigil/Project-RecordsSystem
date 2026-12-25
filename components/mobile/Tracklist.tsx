@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Card from "@/components/ui/Card";
-import type { Track, Vinyl } from "@/lib/types";
+import { placeTracks } from "@/lib/tracklist";
+import type { Vinyl } from "@/lib/types";
 
 /**
  * The tracklist, as the object rather than as a table.
@@ -24,37 +25,6 @@ import type { Track, Vinyl } from "@/lib/types";
  * database-like thing left on this screen. See /api/preview/album: one lookup
  * per record, cached forever, matched by title.
  */
-
-type Parsed = { disc: number; side: string; track: Track; index: number };
-
-/**
- * Where a track sits, from the only clue there is.
- *
- * Discogs writes positions three ways and this app has to read all of them.
- * "1A1" says disc and side outright. "A1" and "C1" say only the side — and on
- * a double LP the sides run A B C D across two discs, so the letter is the
- * disc: A and B are the first record, C and D the second. Anything else — a
- * bare number, an empty string on a heading row — belongs to whatever came
- * before it.
- */
-function parse(tracks: Track[]): Parsed[] {
-  let disc = 1;
-  let side = "";
-  return tracks.map((track, index) => {
-    const p = (track.position ?? "").trim();
-    const numbered = p.match(/^(\d+)\s*[-–.]?\s*([A-Za-z])/);
-    const lettered = p.match(/^([A-Za-z])\s*\d/);
-    if (numbered) {
-      disc = Number(numbered[1]);
-      side = numbered[2].toUpperCase();
-    } else if (lettered) {
-      side = lettered[1].toUpperCase();
-      const nth = side.charCodeAt(0) - 64; // A = 1
-      disc = Math.max(1, Math.ceil(nth / 2));
-    }
-    return { disc, side, track, index };
-  });
-}
 
 /** the number a listener reads: "A1" → 1, "1B3" → 3, otherwise its order */
 function trackNumber(position: string, fallback: number) {
@@ -85,7 +55,7 @@ export default function Tracklist({
   /** a synthetic record for one track, so the player needs to know nothing new */
   onPlayTrack: (v: Vinyl) => void;
 }) {
-  const parsed = useMemo(() => parse(vinyl.tracklist ?? []), [vinyl.tracklist]);
+  const parsed = useMemo(() => placeTracks(vinyl.tracklist ?? []), [vinyl.tracklist]);
   const discs = useMemo(
     () => Array.from(new Set(parsed.map((p) => p.disc))).sort((a, b) => a - b),
     [parsed],
@@ -124,20 +94,30 @@ export default function Tracklist({
   const onThisDisc = parsed.filter((p) => p.disc === disc);
   const sides = Array.from(new Set(onThisDisc.map((p) => p.side).filter(Boolean)));
   const playableCount = previews
-    ? onThisDisc.filter((p) => previews[norm(p.track.title)]).length
+    ? onThisDisc.filter((p) => !p.heading && previews[norm(p.track.title)]).length
     : 0;
 
   return (
     <Card padded={false}>
       <header className="flex items-center justify-between gap-3 px-5 pb-1">
-        <h3 className="text-body font-medium text-paper">
-          {many ? `Vinilo ${at + 1} de ${discs.length}` : "Canciones"}
-          {playableCount > 0 && (
-            <span className="ml-2 whitespace-nowrap text-caption font-normal text-content-faint">
-              {playableCount} para escuchar
-            </span>
+        <div className="min-w-0">
+          <h3 className="text-body font-medium text-paper">
+            {many ? `Vinilo ${at + 1} de ${discs.length}` : "Canciones"}{" "}
+            {playableCount > 0 && (
+              <span className="ml-2 whitespace-nowrap text-caption font-normal text-content-faint">
+                {playableCount} para escuchar
+              </span>
+            )}
+          </h3>
+          {/* Qué se puede escuchar aquí, dicho una vez. Sin esto, una lista sin
+              fragmentos y una lista que todavía está cargando se ven igual: doce
+              títulos que no responden. */}
+          {previews !== null && playableCount === 0 && (
+            <p className="mt-0.5 text-caption text-content-muted">
+              {many ? "Sin fragmentos en este vinilo" : "Sin fragmentos para este disco"}
+            </p>
           )}
-        </h3>
+        </div>
         {many && (
           // 8px between the two: their 44px hit layers meet without overlapping
           <div className="flex items-center gap-2">
@@ -149,27 +129,27 @@ export default function Tracklist({
             />
           </div>
         )}
-        {/* Qué se puede escuchar aquí, dicho una vez. Sin esto, una lista sin
-            fragmentos y una lista que todavía está cargando se ven igual: doce
-            títulos que no responden. */}
-        {previews !== null && playableCount === 0 && (
-          <p className="mt-1 px-0 text-caption text-content-faint">Sin fragmentos para este disco</p>
-        )}
       </header>
 
       <div className="mt-3">
         {(sides.length ? sides : [""]).map((side, si) => {
           const rows = onThisDisc.filter((p) => (side ? p.side === side : true));
+          const songs = rows.filter((p) => !p.heading).length;
           return (
             <div key={side || si} className={si > 0 ? "mt-5" : ""}>
               {side && (
-                <h4 className="flex items-baseline gap-2 px-5 pb-1.5 label text-content-faint">
-                  Cara {side}
-                  <span>{rows.length}</span>
+                <h4 className="px-5 pb-1.5 label text-content-faint">
+                  {`Cara ${side} · ${songs === 1 ? "1 canción" : `${songs} canciones`}`}
                 </h4>
               )}
               <ol>
-                {rows.map(({ track, index }) => {
+                {rows.map(({ track, index, heading }) => {
+                  if (heading)
+                    return (
+                      <li key={index} className="px-5 pb-1 pt-3 text-sub text-content-secondary">
+                        {track.title}
+                      </li>
+                    );
                   const preview = previews?.[norm(track.title)];
                   const id = `${vinyl.id}#${index}`;
                   const current = nowPlayingId === id;
