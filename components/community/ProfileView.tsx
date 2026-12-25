@@ -4,12 +4,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Link from "next/link";
-import Avatar, { Cover } from "@/components/ui/Avatar";
+import { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
 import { SkeletonCovers, SkeletonRackGrid } from "@/components/ui/Skeleton";
 import FollowButton from "./FollowButton";
+import SafetyMenu from "@/components/safety/SafetyMenu";
+import { useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
 import ListCard from "./ListCard";
 import EditProfileSheet from "./EditProfileSheet";
@@ -21,13 +23,13 @@ import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/dat
 import type { Vinyl } from "@/lib/types";
 import { standoutsOf } from "@/lib/collection-portrait";
 import { InCommon, Standouts } from "./ProfileShowcase";
+import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
 import PickThreeSheet from "./PickThreeSheet";
 import { cleanArtist } from "@/lib/artist";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { coverFor } from "@/lib/cover";
 import Loading from "@/components/ui/Loading";
-import Verified from "@/components/ui/Verified";
 
 import RetryImg from "@/components/ui/RetryImg";
 import BackButton from "@/components/ui/BackButton";
@@ -76,6 +78,35 @@ export default function ProfileView({
   const [editing, setEditing] = useState(false);
 
   const isYou = rel?.isYou ?? false;
+
+  /** si la tienes bloqueada: nadie más lo sabe, y se deshace desde aquí */
+  const social = useSocial();
+  const [blocked, setBlocked] = useState(false);
+  const canBlock = social.features?.safety ?? false;
+  useEffect(() => {
+    if (!canBlock) return setBlocked(false);
+    let alive = true;
+    social.repo
+      .blockedProfiles()
+      .then((all) => alive && setBlocked(all.some((p) => p.id === profileId)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [canBlock, social.repo, profileId]);
+  const onBlocked = (now: boolean) => {
+    setBlocked(now);
+    load();
+  };
+  const unblock = async () => {
+    try {
+      await social.repo.unblockProfile(profileId);
+      onBlocked(false);
+      toast.show(`Has desbloqueado a ${profile?.displayName ?? "esta persona"}`);
+    } catch {
+      toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
+    }
+  };
 
   const load = useCallback(() => {
     Promise.all([
@@ -135,6 +166,27 @@ export default function ProfileView({
    */
   const [theirs, setTheirs] = useState<Vinyl[] | null>(null);
   const [timesFiled, setTimesFiled] = useState<Map<string, number>>(new Map());
+
+  /** los que solo están en deseos: no los tiene, así que no cuentan en sus cifras */
+  const [wished, setWished] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      // la lista de deseos propia suele ser privada y no sale en el perfil
+      const all = isYou ? await repo.listLists() : (lists ?? []);
+      const wish = all.find((l) => l.kind === "wishlist");
+      const home = all.find((l) => l.kind === "collection");
+      if (!wish) return new Set<string>();
+      const [w, h] = await Promise.all([repo.releasesOfList(wish.id), home ? repo.releasesOfList(home.id) : []]);
+      const has = new Set(h.map((v) => v.id));
+      return new Set(w.map((v) => v.id).filter((id) => !has.has(id)));
+    })()
+      .catch(() => new Set<string>())
+      .then((ids) => alive && setWished(ids));
+    return () => {
+      alive = false;
+    };
+  }, [repo, isYou, lists]);
 
   const listKey = (lists ?? []).slice(0, 8).map((l) => l.id).join(",");
   useEffect(() => {
@@ -211,8 +263,10 @@ export default function ProfileView({
     [theirs, mineIds],
   );
 
+  const owned = useMemo(() => (theirs ?? []).filter((v) => !wished.has(v.id)), [theirs, wished]);
+
   /** lo último que ha entrado, que es lo que hace que alguien vuelva */
-  const latest = useMemo(() => (theirs ?? []).slice(-12).reverse(), [theirs]);
+  const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
 
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
   const [tab, setTab] = useState<"perfil" | "coleccion" | "racks">("perfil");
@@ -254,77 +308,36 @@ export default function ProfileView({
             style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
           />
         )}
-
-        <div className="relative h-[26svh] max-h-[230px] w-full overflow-hidden">
-          {backdrop ? (
-            <RetryImg
-              src={backdrop}
-              alt=""
-              className="h-full w-full scale-125 object-cover blur-2xl"
-            />
-          ) : (
-            <div className="h-full w-full bg-fill-subtle" />
-          )}
+        {rel && !isYou && profile && (
           <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(to bottom," +
-                "rgba(10,10,10,0.45) 0%," +
-                "rgba(10,10,10,0.30) 30%," +
-                "rgba(10,10,10,0.48) 55%," +
-                "rgba(10,10,10,0.80) 76%," +
-                "rgba(10,10,10,0.95) 90%," +
-                "#0a0a0a 100%)",
-            }}
-          />
-        </div>
-
-        <div className="relative -mt-[86px] px-5 text-center sm:px-6">
-          <div className="mx-auto w-[132px]">
-            <Avatar
-              name={profile?.displayName ?? "?"}
-              handle={profile?.username}
-              src={profile?.avatarUrl}
-              size="xl"
+            className="absolute right-gutter z-10"
+            style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
+          >
+            <SafetyMenu
+              target="profile"
+              id={profileId}
+              person={profile}
+              blocked={blocked}
+              onBlocked={onBlocked}
+              look="glass"
             />
           </div>
+        )}
 
-          <h1 className="mt-3.5 flex items-center justify-center gap-2 text-title font-medium text-paper">
-            <span className="truncate">{profile?.displayName ?? "…"}</span>
-            {profile?.verified && (
-              <span className="shrink-0 text-accent">
-                <Verified size={18} />
-              </span>
-            )}
-          </h1>
-          <p className="mono mt-1 truncate text-sub text-content-muted">
-            @{profile?.username ?? ""}
-          </p>
-
-          {profile?.bio && (
-            <p className="mx-auto mt-3 max-w-[46ch] text-sub leading-relaxed text-content-secondary">
-              {profile.bio}
-            </p>
-          )}
-
-          {/* Las cifras siguen siendo la navegación hacia la gente — nadie
-              busca un menú llamado «seguidores» — pero ya no abren la pantalla:
-              ahora son el pie de lo que hay arriba y no su titular. */}
-          {/* En dos parejas que no se separan: a 360 px las cuatro no siempre
-              caben, y al partirse dejaban «0 siguiendo» sola en otra línea.
-              Si no caben, se parten en dos y dos — lo tuyo y la gente. */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-5">
-            <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-              <Stat n={stats?.records} label="discos" />
-              <Stat n={stats?.lists} label="racks" />
-            </span>
-            <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-              <Stat n={stats?.followers} label="seguidores" onClick={() => setPeople("followers")} />
-              <Stat n={stats?.following} label="siguiendo" onClick={() => setPeople("following")} />
-            </span>
-          </div>
-
+        {/* Las cifras siguen siendo la navegación hacia la gente: nadie busca
+            un menú llamado «seguidores». */}
+        <ProfileHero
+          profile={{
+            displayName: profile?.displayName ?? "",
+            username: profile?.username ?? "",
+            avatarUrl: profile?.avatarUrl ?? null,
+            bio: profile?.bio ?? "",
+            verified: profile?.verified,
+          }}
+          backdrop={backdrop}
+          stats={stats}
+          onPeople={setPeople}
+        >
           {/**
            * Un solo botón en el tuyo.
            *
@@ -360,6 +373,10 @@ export default function ProfileView({
                   </svg>
                 </Link>
               </>
+            ) : blocked ? (
+              <Button variant="secondary" block onClick={() => void unblock()}>
+                Desbloquear
+              </Button>
             ) : (
               <FollowButton
                 profileId={profileId}
@@ -368,7 +385,8 @@ export default function ProfileView({
               />
             )}
           </div>
-        </div>
+          {blocked && <p className="mt-3 text-sub text-content-muted">La tienes bloqueada.</p>}
+        </ProfileHero>
       </header>
 
       {/**
@@ -425,7 +443,7 @@ export default function ProfileView({
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 
-          <ProfileCharts records={theirs ?? []} mine={isYou} />
+          <ProfileCharts records={owned} mine={isYou} />
 
           {latest.length > 0 && (
             <section className="pb-10">
@@ -596,21 +614,6 @@ export default function ProfileView({
 function mergeById(a: Vinyl[], b: Vinyl[]) {
   const seen = new Set(a.map((v) => v.id));
   return [...a, ...b.filter((v) => !seen.has(v.id))];
-}
-
-function Stat({ n, label, onClick }: { n?: number; label: string; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className="text-body font-semibold text-paper">{n ?? "—"}</span>{" "}
-      <span className="text-sub text-content-muted">{label}</span>
-    </>
-  );
-  if (!onClick) return <span>{body}</span>;
-  return (
-    <button onClick={onClick} className="pressable hit transition-opacity hover:opacity-70">
-      {body}
-    </button>
-  );
 }
 
 function ListGrid({

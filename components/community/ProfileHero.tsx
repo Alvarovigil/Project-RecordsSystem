@@ -18,12 +18,18 @@ export default function ProfileHero({
   backdrop,
   stats,
   preview = false,
+  onPeople,
+  children,
 }: {
   profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "bio" | "verified">;
   backdrop: string | null;
   stats: ProfileStats | null;
   /** dentro del formulario: un poco más bajo, y el nombre no es el título de nada */
   preview?: boolean;
+  /** abrir su gente desde las cifras */
+  onPeople?: (which: "followers" | "following") => void;
+  /** lo que se puede hacer con esta persona, debajo de las cifras */
+  children?: React.ReactNode;
 }) {
   const Name = preview ? "p" : "h1";
   return (
@@ -67,26 +73,33 @@ export default function ProfileHero({
             {profile.bio}
           </p>
         )}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-          <span className="flex items-center gap-x-5 whitespace-nowrap">
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-5">
+          <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
             <Stat n={stats?.records} label="discos" />
             <Stat n={stats?.lists} label="racks" />
           </span>
-          <span className="flex items-center gap-x-5 whitespace-nowrap">
-            <Stat n={stats?.followers} label="seguidores" />
-            <Stat n={stats?.following} label="siguiendo" />
+          <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
+            <Stat n={stats?.followers} label="seguidores" onClick={onPeople && (() => onPeople("followers"))} />
+            <Stat n={stats?.following} label="siguiendo" onClick={onPeople && (() => onPeople("following"))} />
           </span>
         </div>
+        {children}
       </div>
     </>
   );
 }
 
-function Stat({ n, label }: { n?: number; label: string }) {
-  return (
-    <span>
+function Stat({ n, label, onClick }: { n?: number; label: string; onClick?: () => void }) {
+  const body = (
+    <>
       <span className="text-body font-semibold text-paper">{n ?? "—"}</span>{" "}
       <span className="text-sub text-content-muted">{label}</span>
-    </span>
+    </>
+  );
+  if (!onClick) return <span>{body}</span>;
+  return (
+    <button onClick={onClick} className="pressable hit transition-opacity hover:opacity-70">
+      {body}
+    </button>
   );
 }
