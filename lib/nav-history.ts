@@ -17,13 +17,13 @@
  * thing that happens on a page.
  */
 
-const KEY = "rackr.nav.v1";
+export const NAV_KEY = "rackr.nav.v1";
 const MAX = 6;
 
 function read(): string[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = sessionStorage.getItem(NAV_KEY);
     return raw ? (JSON.parse(raw) as string[]) : [];
   } catch {
     return [];
@@ -38,7 +38,7 @@ export function recordVisit(path: string) {
   // back from a list you refreshed would land on the same list.
   if (trail[trail.length - 1] === path) return;
   try {
-    sessionStorage.setItem(KEY, JSON.stringify([...trail, path].slice(-MAX)));
+    sessionStorage.setItem(NAV_KEY, JSON.stringify([...trail, path].slice(-MAX)));
   } catch {
     /* private mode: the back link falls back to its default, which is fine */
   }

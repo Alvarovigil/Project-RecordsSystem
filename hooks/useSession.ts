@@ -8,7 +8,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { resetRepository, setAuthenticated } from "@/lib/data";
 import { forgetImport } from "@/lib/import-runner";
-import { clearSnapshots } from "@/lib/data/snapshot";
+import { forgetDevice } from "@/lib/forget-device";
 import type { Profile } from "@/lib/data/types";
 import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
 import { DEMO_PROFILE } from "@/lib/demo";
@@ -49,6 +49,8 @@ export function useSession() {
          hace falta cuando la persona es otra. */
       const who = next?.user.id ?? null;
       if (lastUser !== undefined && lastUser !== who) {
+        // se ha salido en otra pestaña, o ha entrado otra persona
+        if (lastUser) void forgetDevice();
         forgetImport(); // la que estuviera en marcha era de otra persona
         resetRepository();
       }
@@ -112,7 +114,7 @@ export function useSession() {
     await endSession(supabase);
     // the cached library goes with the session: nobody should open this phone
     // and find the last person's collection painted for a second
-    clearSnapshots();
+    await forgetDevice();
     setAuthenticated(false);
     resetRepository();
     // una carga entera a propósito: que no quede nada de la sesión en memoria

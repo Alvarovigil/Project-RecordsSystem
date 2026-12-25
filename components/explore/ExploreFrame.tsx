@@ -1,3 +1,4 @@
+import { RECENTS_KEY } from "@/lib/site";
 import type React from "react";
 import { Page, Section } from "@/components/app/AppShell";
 import { SkeletonFindRail, SkeletonRackRail } from "@/components/ui/Skeleton";
@@ -34,7 +35,7 @@ export const RACKS = {
   note: "Montados con criterio, no carpetas.",
 } as const;
 
-export const RECENTS_KEY = "vinilos.recent-searches.v1";
+export { RECENTS_KEY };
 
 /**
  * La barra del buscador.

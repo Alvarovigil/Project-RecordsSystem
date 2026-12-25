@@ -90,6 +90,9 @@ export function writeSnapshot(key: string, snap: Snapshot) {
 
 /** signing out must not leave the next person looking at somebody else's shelf */
 export function clearSnapshots() {
+  // una escritura a medio esperar la volvería a dejar
+  if (pending) clearTimeout(pending);
+  pending = null;
   mem.clear();
   if (typeof window === "undefined") return;
   try {
