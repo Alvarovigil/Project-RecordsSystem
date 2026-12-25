@@ -1,63 +1,46 @@
-import { ImageResponse } from "next/og";
-import { ogFonts } from "@/lib/og/font";
+import { ogCard, OG_SIZE, OG_TYPE } from "@/lib/og/card";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
-export const alt = "Perfil en Rackr";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+export const alt = "Un perfil en Rackr Club";
+export const size = OG_SIZE;
+export const contentType = OG_TYPE;
 
-/** A shared profile arrives with the person's name and what they've built. */
+/** A shared profile arrives with the person's name and their latest sleeves. */
 export default async function Image(props: { params: Promise<{ username: string }> }) {
-  const params = await props.params;
+  const { username } = await props.params;
   const supabase = await getSupabaseServerClient();
   const { data: profile } = (await supabase
     ?.from("profiles")
-    .select("id, display_name, bio")
-    .eq("username", params.username)
+    .select("id, username, display_name, bio")
+    .eq("username", username)
     .maybeSingle()) ?? { data: null };
 
-  const { count } = profile
-    ? await supabase!
-        .from("lists")
-        .select("*", { count: "exact", head: true })
-        .eq("owner_id", profile.id)
-        .eq("visibility", "public")
-    : { count: 0 };
+  if (!profile) return ogCard({ title: "Un perfil en Rackr Club", missing: true });
 
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "space-between",
-          background: "#0a0a0a",
-          color: "#f5f3ef",
-          padding: 72,
-          fontFamily: "sans-serif",
-        }}
-      >
-        <span style={{ fontSize: 22, letterSpacing: 6, textTransform: "uppercase", opacity: 0.45 }}>
-          Rackr · perfil
-        </span>
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <span style={{ fontSize: 72, lineHeight: 1.05, letterSpacing: -2 }}>
-            {profile?.display_name ?? params.username}
-          </span>
-          <span style={{ fontSize: 30, opacity: 0.5 }}>@{params.username}</span>
-          {profile?.bio ? (
-            <span style={{ fontSize: 28, opacity: 0.55, maxWidth: 900 }}>
-              {profile.bio.slice(0, 120)}
-            </span>
-          ) : null}
-        </div>
-        <span style={{ fontSize: 26, opacity: 0.45 }}>
-          {count ?? 0} {count === 1 ? "rack público" : "racks públicos"}
-        </span>
-      </div>
-    ),
-    { ...size, fonts: await ogFonts() },
-  );
+  const { data: collection } = await supabase!
+    .from("lists")
+    .select("id, item_count")
+    .eq("owner_id", profile.id)
+    .eq("kind", "collection")
+    .eq("visibility", "public")
+    .limit(1)
+    .maybeSingle();
+
+  const { data: items } = collection
+    ? await supabase!
+        .from("list_items")
+        .select("releases(cover_url)")
+        .eq("list_id", collection.id)
+        .order("added_at", { ascending: false })
+        .limit(4)
+    : { data: null };
+
+  const count = collection?.item_count ?? 0;
+  return ogCard({
+    title: profile.display_name || profile.username,
+    subtitle: `@${profile.username}`,
+    note: profile.bio,
+    foot: count ? `${count} ${count === 1 ? "disco" : "discos"}` : null,
+    covers: ((items ?? []) as any[]).map((i) => i.releases?.cover_url),
+  });
 }
