@@ -467,7 +467,7 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
                 Tu página ya está en el aire
               </h2>
               <p className="mt-2 text-sub leading-relaxed text-content-muted">
-                Ahí se ven tus discos y tus listas. Pásasela a quien quieras.
+                Ahí se ven tus discos y tus racks. Pásasela a quien quieras.
               </p>
               <p className="mono mt-5 w-full select-all break-all rounded-control bg-fill-subtle px-4 py-3 text-sub text-paper">
                 {shownUrl(claimed)}
@@ -499,7 +499,7 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
               Tienes {pending} {pending === 1 ? "disco" : "discos"} en este navegador
             </p>
             <p className="mt-2 text-sub leading-relaxed text-content-muted">
-              Los subimos a tu cuenta con sus listas, y así los ves desde cualquier sitio.
+              Los subimos a tu cuenta con sus racks, y así los ves desde cualquier sitio.
               Tu copia local se queda como está.
             </p>
             {/* The same pair of controls as the step before it: one full-width
