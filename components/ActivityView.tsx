@@ -166,7 +166,7 @@ export default function ActivityView() {
       ) : groups.length === 0 ? (
         <EmptyState
           title="Todavía no se mueve nada"
-          body="Sigue a alguien o guarda un rack y aquí aparecerá lo que van añadiendo, los racks que publican y quién se fija en las tuyas. Es la parte del producto que no funciona en solitario."
+          body="Sigue a alguien o guarda un rack y aquí aparecerá lo que van añadiendo, los racks que publican y quién se fija en los tuyos."
           action={{ label: "Buscar gente", href: "/explorar" }}
           secondary={{ label: "Ver mi colección", href: "/coleccion" }}
         />
