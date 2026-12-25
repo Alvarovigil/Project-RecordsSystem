@@ -137,6 +137,12 @@ export default function SoundGate() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const needleRef = useRef<HTMLAudioElement | null>(null);
+  /** the needle is playing muted only to earn the right to play later (toggle) */
+  const blessing = useRef(false);
+  /** while the needle comes down: lifts it again, and the song never starts */
+  const lift = useRef<(() => void) | null>(null);
+  /** the record whose needle was lifted: the next press puts that one on */
+  const owed = useRef<number | null>(null);
   // the order is shuffled once, then walked: a random pick every time repeats
   // songs far more often than people expect it to
   const queue = useRef<Track[]>([]);
@@ -170,15 +176,20 @@ export default function SoundGate() {
 
     const audio = (audioRef.current ??= new Audio());
     const src = previewSrc(track.previewUrl);
-    // Never reassign the src it already holds: that throws away the buffer we
-    // spent the whole gate preloading, and the gap comes straight back.
+    // Never reassign the src it already holds: that throws away the buffer `prime`
+    // has been filling, and the gap comes straight back.
     if (!audio.src.endsWith(src)) audio.src = src;
     audio.currentTime = 0;
-    if (fade) fadeIn(audio, VOLUME, 1100);
-    else audio.volume = VOLUME;
+    if (fade) {
+      // from the first sound, not from the press: on a slow line the song can
+      // land after the ramp is over, and it would come in at full volume
+      audio.volume = 0;
+      audio.addEventListener("playing", () => fadeIn(audio, VOLUME, 1100), { once: true });
+    } else audio.volume = VOLUME;
     audio.play().then(
       () => setPlaying(true),
-      () => setPlaying(false),
+      // cut off by the next needle, it is not this song's place to say so
+      () => !lift.current && setPlaying(false),
     );
   }, []);
 
@@ -197,6 +208,25 @@ export default function SoundGate() {
   );
 
   /**
+   * The first song, fetched when somebody goes for the button.
+   *
+   * It used to come down with the page: more than a megabyte for everybody,
+   * for music most people never put on. Reaching for the pill — pointer over
+   * it, a finger landing, the focus arriving — is early enough, and the
+   * needle's own second and a bit covers what is left of the wait.
+   */
+  const prime = useCallback(() => {
+    if (!queue.current.length) return;
+    const needle = (needleRef.current ??= new Audio(NEEDLE));
+    needle.preload = "auto";
+    const audio = (audioRef.current ??= new Audio());
+    if (audio.src) return;
+    audio.preload = "auto";
+    audio.src = previewSrc(queue.current[cursor.current].previewUrl);
+    audio.load();
+  }, []);
+
+  /**
    * Drop the needle, and let the song rise underneath its tail.
    *
    * Not "play the effect, then play the song": the two overlap. The music
@@ -211,20 +241,36 @@ export default function SoundGate() {
   const dropNeedle = useCallback(
     (index: number) => {
       const audio = audioRef.current;
-      if (audio) {
-        audio.pause();
-        setPlaying(false);
-      }
+      audio?.pause();
+      // the needle is already the music: the button is «Pausa» from here on
+      setPlaying(true);
+      owed.current = null;
+      prime();
 
       const needle = (needleRef.current ??= new Audio(NEEDLE));
+      // the muted play may still be pending: from here the needle is for real,
+      // and its late answer must not stop it
+      blessing.current = false;
+      needle.muted = false;
       needle.currentTime = 0;
       needle.volume = 0.9;
 
       let handedOver = false;
       const handOver = () => {
-        if (handedOver) return;
+        // leaving the page pauses the needle, which rejects its play: without
+        // this the song would start on the next page, with no button to stop it
+        if (handedOver || !alive.current) return;
         handedOver = true;
+        lift.current = null;
         if (queue.current.length) playAt(index, true);
+      };
+
+      lift.current = () => {
+        handedOver = true;
+        lift.current = null;
+        owed.current = index;
+        needle.pause();
+        setPlaying(false);
       };
 
       needle.ontimeupdate = () => {
@@ -238,7 +284,7 @@ export default function SoundGate() {
       // if the effect cannot play at all, the music still should
       void needle.play().catch(handOver);
     },
-    [playAt],
+    [playAt, prime],
   );
 
 
@@ -247,17 +293,6 @@ export default function SoundGate() {
     if (!tracks.length) return;
     shuffle(tracks);
 
-    // Both files are fetched while the door is still shut. A preview is a
-    // network round trip; waiting for it after the effect ends is exactly the
-    // silence we are trying to avoid.
-    const needle = (needleRef.current ??= new Audio(NEEDLE));
-    needle.preload = "auto";
-    needle.load();
-
-    const audio = (audioRef.current ??= new Audio());
-    audio.preload = "auto";
-    audio.src = previewSrc(queue.current[0].previewUrl);
-    audio.load();
   }, [tracks, shuffle]);
 
   // After the queue effect on purpose: effects run in the order they are
@@ -317,15 +352,14 @@ export default function SoundGate() {
          */
         const needle = (needleRef.current ??= new Audio(NEEDLE));
         needle.muted = true;
-        void needle.play().then(
-          () => {
-            needle.pause();
-            needle.muted = false;
-          },
-          () => {
-            needle.muted = false;
-          },
-        );
+        blessing.current = true;
+        const blessed = () => {
+          if (!blessing.current) return;
+          blessing.current = false;
+          needle.pause();
+          needle.muted = false;
+        };
+        void needle.play().then(blessed, blessed);
         void (audioRef.current ??= new Audio()).play().catch(() => {});
         setWaiting(true);
         // after «Sin música ahora», a press is a second try, not a dead end
@@ -337,13 +371,26 @@ export default function SoundGate() {
       dropNeedle(cursor.current);
       return;
     }
-    if (audio.paused) {
-      void audio.play().then(() => setPlaying(true));
+    if (lift.current) {
+      lift.current();
+      return;
+    }
+    if (owed.current !== null) {
+      dropNeedle(owed.current);
+      return;
+    }
+    // still loading, it is not «paused» but the button says «Reproducir»: a
+    // press then asks for the song, it does not cancel it
+    if (audio.paused || !playing) {
+      void audio.play().then(
+        () => setPlaying(true),
+        () => !lift.current && setPlaying(false),
+      );
     } else {
       audio.pause();
       setPlaying(false);
     }
-  }, [current, dropNeedle, status, fetchList]);
+  }, [current, playing, dropNeedle, status, fetchList]);
 
   const next = useCallback(() => dropNeedle(cursor.current + 1), [dropNeedle]);
 
@@ -420,6 +467,9 @@ export default function SoundGate() {
              */
             <button
               onClick={toggle}
+              onPointerEnter={prime}
+              onPointerDown={prime}
+              onFocus={prime}
               aria-busy={waiting}
               aria-label={label}
               className="pressable flex min-h-[44px] items-center gap-2 rounded-full px-4 uppercase"
