@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { coverFor } from "@/lib/cover";
+import CollectionDoors, { useGenreFilter } from "@/components/mobile/CollectionDoors";
 
 import RetryImg from "@/components/ui/RetryImg";
 type Props = {
@@ -50,8 +51,10 @@ function SoundBars({ animated }: { animated: boolean }) {
 }
 
 /**
- * Flat 5-column contact-sheet view of the collection: cover + title/artist
- * underneath. The record that sounds is marked and everything else dims, so
+ * Flat contact-sheet view of the collection: cover + title/artist underneath,
+ * in as many columns as keep a sleeve at about 200px whatever the window. The
+ * same doors as the phone's grid on top: genres filter here, «Artistas» opens
+ * the list. The record that sounds is marked and everything else dims, so
  * the grid answers "what am I listening to?" at a glance.
  */
 export default function VinylGrid({
@@ -62,10 +65,15 @@ export default function VinylGrid({
   onSelect,
   onPlay,
 }: Props) {
+  const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
   return (
-    <div className="absolute inset-0 z-0 overflow-y-auto">
-      <div className="grid grid-cols-5 gap-x-6 gap-y-10 px-8 pb-40 pt-32">
-        {vinilos.map((v) => {
+    /* sin z propio: la hoja de «Artistas» sale de aquí dentro y tiene que
+       quedar por encima de la barra y del reproductor */
+    <div className="absolute inset-0 overflow-y-auto">
+      <div className="px-gutter pb-40 pt-24">
+      <CollectionDoors vinilos={vinilos} genre={genre} onGenre={setGenre} doors={doors} />
+      <div className="grid grid-cols-4 gap-x-6 gap-y-10 pt-3 lg:grid-cols-5 2xl:grid-cols-6 min-[1800px]:grid-cols-7">
+        {shown.map((v) => {
           const sounding = playingId === v.id;
           return (
             <div key={v.id} id={`grid-${v.id}`} className="group relative">
@@ -137,6 +145,7 @@ export default function VinylGrid({
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );
