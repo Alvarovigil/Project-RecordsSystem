@@ -125,7 +125,7 @@ export default function SafetyMenu({
         open={asking}
         onClose={() => setAsking(false)}
         title={`¿Bloquear a ${person.displayName}?`}
-        body="Dejaréis de seguiros y de compartir racks, y desbloquear no lo devuelve. No le avisaremos. Lo que tengas público se puede seguir viendo sin cuenta."
+        body="Dejaréis de seguiros y de compartir racks. Desbloquear no lo recupera. No le avisaremos. Lo que tengas público se puede seguir viendo sin cuenta."
         confirmLabel="Bloquear"
         onConfirm={() => void block()}
       />

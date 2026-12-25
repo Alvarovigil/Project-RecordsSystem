@@ -549,7 +549,7 @@ export default function CollectionsOverlay({
                 })}
                 {visibleCollections.length === 0 && (
                   <li className="px-4 py-3 text-[12px] text-paper/50">
-                    Ninguna lista con ese nombre
+                    Ningún rack con ese nombre
                   </li>
                 )}
               </ul>

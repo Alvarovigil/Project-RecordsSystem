@@ -167,8 +167,8 @@ export default function ActivityView() {
         </div>
       ) : groups.length === 0 ? (
         <EmptyState
-          title="Todavía no se mueve nada"
-          body="Sigue a alguien o guarda un rack y aquí aparecerá lo que van añadiendo, los racks que publican y quién se fija en los tuyos."
+          title="Aquí verás lo que hace la gente a la que sigues"
+          body="Lo que añaden, los racks que publican y quién se fija en los tuyos."
           action={{ label: "Buscar gente", href: "/explorar" }}
           secondary={{ label: "Ver mi colección", href: "/coleccion" }}
         />

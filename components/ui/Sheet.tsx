@@ -125,7 +125,8 @@ export default function Sheet({
           aria-modal="true"
           aria-labelledby={title && !bare ? titleId : undefined}
           aria-label={!title || bare ? label : undefined}
-          className="fixed inset-0 z-[70] flex"
+          // text-left: una hoja abierta desde una cabecera centrada heredaba el centrado
+          className="fixed inset-0 z-[70] flex text-left"
           style={{ alignItems: isPhone ? "flex-end" : "center", justifyContent: "center" }}
         >
           <motion.div

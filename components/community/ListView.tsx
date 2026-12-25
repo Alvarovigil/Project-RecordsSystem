@@ -292,9 +292,7 @@ export default function ListView({
               owner && (
                 <SaveListButton
                   listId={list.id}
-                  listTitle={title}
                   ownerName={owner.displayName}
-                  ownerHandle={owner.username}
                 />
               )
             )}
@@ -348,7 +346,7 @@ export default function ListView({
             body={
               isOwner
                 ? "Abre tu colección y arrastra discos a este rack, o guárdalos desde el buscador."
-                : "Quien la hizo no ha añadido nada por ahora. Guárdala y te enterarás cuando lo haga."
+                : "Quien lo hizo no ha añadido nada por ahora. Guárdalo y te enterarás cuando lo haga."
             }
             action={
               isOwner

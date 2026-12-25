@@ -134,14 +134,14 @@ export default function RecommendSheet({
     setBusy(true);
     setError(null);
     const sent: RecommendationTarget[] = [];
-    const failed: (SendFailure & { id: string })[] = [];
+    const failed: (SendFailure & { id: string; retry?: boolean })[] = [];
     try {
       // un disco abierto desde el buscador puede no estar en Rackr todavía
       if (thing.record) {
         try {
           await repo.upsertRelease(thing.record);
         } catch {
-          setError("No ha salido. Tu nota sigue aquí: inténtalo otra vez.");
+          setError("No se ha enviado. Inténtalo otra vez.");
           return;
         }
       }
@@ -152,12 +152,12 @@ export default function RecommendSheet({
           if (r.ok) sent.push(person);
           else failed.push({ id: person.id, person, error: r.error });
         } catch {
-          failed.push({ id: person.id, person, error: "No ha salido. Tu nota sigue aquí: inténtalo otra vez." });
+          failed.push({ id: person.id, person, error: "Inténtalo otra vez.", retry: true });
         }
       }
       // a quien ya le ha llegado no se le puede mandar dos veces
       setPeople((prev) => prev?.map((p) => (sent.some((x) => x.id === p.id) ? { ...p, already: true } : p)) ?? prev);
-      const why = failureText(sent.length, failed);
+      const why = failureText(sent, failed);
       if (!why) {
         drafts.delete(key);
         toast.show(`Enviado a ${namesShort(sent)}`, { media: { icon: ToastIcon.person } });
@@ -165,7 +165,8 @@ export default function RecommendSheet({
         onSent?.();
         return;
       }
-      const left = failed.map((f) => f.id);
+      // solo sigue marcado quien se puede reintentar: a quien ha dicho que no, no
+      const left = failed.filter((f) => f.retry).map((f) => f.id);
       setChosen(left);
       remember({ to: left });
       setError(why);
@@ -205,8 +206,8 @@ export default function RecommendSheet({
           <div className="px-5 pb-8">
             <EmptyState
               compact
-              title="Todavía no hay nadie a quien enviárselo"
-              body="Solo puedes recomendar a quien te sigue y acepta recomendaciones. Mientras tanto, manda el enlace por donde quieras."
+              title="Aún no puedes enviárselo a nadie"
+              body="Solo a quien te sigue y acepta recomendaciones. Mientras tanto, manda el enlace."
               action={{ label: "Copiar enlace", onClick: () => void copyLink() }}
             />
           </div>
@@ -248,7 +249,7 @@ export default function RecommendSheet({
                   onChange={(e) => setFilter(e.target.value)}
                   placeholder="Filtrar"
                   aria-label="Filtrar a quien te sigue"
-                  className="h-8 w-32 rounded-full bg-fill-subtle px-3 text-caption text-paper outline-none placeholder:text-content-faint"
+                  className="h-11 w-36 rounded-full bg-fill-subtle px-3 text-caption text-paper outline-none placeholder:text-content-faint"
                 />
               )}
             </div>

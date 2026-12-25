@@ -108,7 +108,7 @@ export default function Recommendations({
       </ul>
       {items.length > shown.length && (
         <Button variant="ghost" block className="mt-2" onClick={() => setAll(true)}>
-          Ver las {items.length}
+          Ver las {items.length} recomendaciones
         </Button>
       )}
     </section>

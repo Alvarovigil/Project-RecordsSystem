@@ -626,7 +626,7 @@ export default function MobileShelf({
                 Mixed into your own with a badge, you lose track of which
                 shelves you actually built. */}
             <p className="border-t border-line px-5 pb-2 pt-4 label text-content-muted">
-              Guardadas de otra gente
+              Guardados de otra gente
             </p>
             {/* The same card as your own lists, and it opens the same way:
                 onto this shelf, not out to a web page. A kept list IS a shelf

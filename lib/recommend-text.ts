@@ -25,16 +25,25 @@ export function namesShort(people: Pick<ShallowProfile, "displayName">[]): strin
 
 export type SendFailure = { person: Pick<ShallowProfile, "displayName">; error: string };
 
+/** así empieza lo que el servidor dice de una persona concreta: se pone su nombre */
+const ONE = "A esta persona";
+const sayFailure = ({ person, error }: SendFailure) =>
+  error.startsWith(ONE)
+    ? `A ${person.displayName}${error.slice(ONE.length)}`
+    : `${person.displayName}: ${error}`;
+
 /**
  * Lo que se dice cuando a alguien no le ha llegado. Si a todos les ha pasado
  * lo mismo (sin conexión, el tope del día) se dice una vez, no cinco.
  */
-export function failureText(sent: number, failed: SendFailure[]): string | null {
+export function failureText(sent: Pick<ShallowProfile, "displayName">[], failed: SendFailure[]): string | null {
   if (failed.length === 0) return null;
-  const head = sent > 0 ? `Enviado a ${sent}. ` : "No se ha enviado. ";
+  const head = sent.length > 0 ? `Enviado a ${namesShort(sent)}. ` : "No se ha enviado. ";
   const same = failed.every((f) => f.error === failed[0].error);
-  if (same && failed.length > 1) return `${head}${namesShort(failed.map((f) => f.person))}: ${failed[0].error}`;
-  return head + failed.map((f) => `${f.person.displayName}: ${f.error}`).join(" ");
+  // no le ha llegado a nadie y por lo mismo: sobra repetir a quién
+  if (same && sent.length === 0 && !failed[0].error.startsWith(ONE)) return head + failed[0].error;
+  if (same && failed.length > 1 && !failed[0].error.startsWith(ONE)) return `${head}${namesShort(failed.map((f) => f.person))}: ${failed[0].error}`;
+  return head + failed.map(sayFailure).join(" ");
 }
 
 /** el número del catálogo que lleva la dirección de un disco, al final */

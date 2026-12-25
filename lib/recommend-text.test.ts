@@ -13,14 +13,14 @@ test("los nombres, como se dirían", () => {
 });
 
 test("se dice a quién no le ha llegado, y lo repetido una sola vez", () => {
-  assert.equal(failureText(2, []), null);
-  assert.equal(failureText(1, [{ person: p("B"), error: "No puede." }]), "Enviado a 1. B: No puede.");
+  assert.equal(failureText([p("A")], []), null);
+  assert.equal(failureText([p("A")], [{ person: p("B"), error: "A esta persona no." }]), "Enviado a A. A B no.");
   assert.equal(
-    failureText(0, [
+    failureText([], [
       { person: p("A"), error: "Sin conexión." },
       { person: p("B"), error: "Sin conexión." },
     ]),
-    "No se ha enviado. A y B: Sin conexión.",
+    "No se ha enviado. Sin conexión.",
   );
 });
 

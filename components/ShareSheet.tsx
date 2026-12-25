@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import RecommendSheet from "@/components/recommend/RecommendSheet";
 import { useSocial } from "@/hooks/useSocial";
@@ -58,6 +59,7 @@ export default function ShareSheet({
   const { features } = useSocial();
   const [recommending, setRecommending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const asked = useRef<string | null>(null);
 
@@ -77,7 +79,8 @@ export default function ShareSheet({
     setFile(null);
     let alive = true;
     let settled = false;
-    fetch(image)
+    // sin respuesta no hay ni imagen ni «Reintentar»: a los 20 s se da por perdida
+    fetch(image, { signal: AbortSignal.timeout(20_000) })
       .then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         const blob = await r.blob();
@@ -95,7 +98,7 @@ export default function ShareSheet({
       // cerrada a medias: al reabrir se vuelve a pedir
       if (!settled) asked.current = null;
     };
-  }, [open, image, filename]);
+  }, [open, image, filename, tries]);
 
   const previewUrl = useObjectUrl(file);
   // en un ordenador sin hoja del sistema, «compartir» la imagen es bajársela:
@@ -137,6 +140,14 @@ export default function ShareSheet({
          * reassurance: people want to know what is about to appear on their
          * story before it appears on their story.
          */}
+        {failed ? (
+          <div className="mx-auto mt-2 flex w-full max-w-[340px] items-center justify-between gap-4 rounded-md bg-fill-subtle py-2 pl-4 pr-2">
+            <p role="alert" className="text-sub text-content-secondary">No se ha podido crear la imagen</p>
+            <Button size="sm" variant="ghost" onClick={() => setTries((n) => n + 1)}>
+              Reintentar
+            </Button>
+          </div>
+        ) : (
         <div className="mx-auto mt-2 w-full max-w-[260px] overflow-hidden sm:max-w-[170px] rounded-[10px] bg-fill-subtle">
           <div className="relative aspect-[9/16] w-full">
             {previewUrl ? (
@@ -145,18 +156,19 @@ export default function ShareSheet({
             ) : (
               <div className="flex h-full w-full items-center justify-center">
                 <span className="text-caption text-content-faint">
-                  {failed ? "No se ha podido crear" : "Creando la imagen…"}
+                  Creando la imagen…
                 </span>
               </div>
             )}
           </div>
         </div>
+        )}
 
         <div className="mx-auto mt-6 w-full max-w-[340px] space-y-2.5">
           {thing && features?.recommendations && (
             <button
               onClick={() => setRecommending(true)}
-              className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper transition-colors hover:border-line-focus"
+              className="pressable flex h-12 w-full items-center justify-center rounded-full border border-line-strong text-body text-paper transition-colors hover:border-line-focus"
             >
               A alguien de Rackr
             </button>
@@ -164,7 +176,7 @@ export default function ShareSheet({
           <button
             onClick={share}
             disabled={!file || busy}
-            className="pressable flex h-12 w-full items-center justify-center gap-2 rounded-control bg-paper text-body font-medium text-ink disabled:opacity-35"
+            className="pressable flex h-12 w-full items-center justify-center gap-2 rounded-full bg-paper text-body font-medium text-ink disabled:opacity-35"
           >
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
               <path
@@ -188,7 +200,7 @@ export default function ShareSheet({
             <button
               onClick={download}
               disabled={!file}
-              className="pressable flex h-12 w-full items-center justify-center rounded-control border border-line-strong text-body text-paper disabled:opacity-35"
+              className="pressable flex h-12 w-full items-center justify-center rounded-full border border-line-strong text-body text-paper disabled:opacity-35"
             >
               {isPhone || isTablet ? "Guardar en el carrete" : "Descargar imagen"}
             </button>
@@ -196,7 +208,7 @@ export default function ShareSheet({
 
           <button
             onClick={copy}
-            className="pressable flex h-12 w-full items-center justify-center rounded-control text-body text-content-secondary transition-colors hover:text-paper"
+            className="pressable flex h-12 w-full items-center justify-center rounded-full text-body text-content-secondary transition-colors hover:text-paper"
           >
             Copiar enlace
           </button>
