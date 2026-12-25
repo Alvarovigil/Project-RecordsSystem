@@ -46,6 +46,22 @@
       "type": "image/png"
     }
   ],
+  "screenshots": [
+    {
+      "src": "/screenshots/estanteria.jpg",
+      "sizes": "720x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Tus vinilos en una estantería"
+    },
+    {
+      "src": "/screenshots/cuadricula.jpg",
+      "sizes": "720x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Todos tus discos, por género y artista"
+    }
+  ],
   "shortcuts": [
     {
       "name": "Escanear un disco",

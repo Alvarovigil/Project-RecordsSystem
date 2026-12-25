@@ -264,7 +264,7 @@ function AppHeader() {
           Tu colección de vinilos, en la pantalla de inicio
         </p>
         <p className="mt-2 text-caption text-content-faint">
-          Gratis · Sin tienda · Sin cuenta para empezar
+          Gratis · Sin tienda de aplicaciones
         </p>
       </span>
     </header>
