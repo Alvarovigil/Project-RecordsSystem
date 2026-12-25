@@ -273,8 +273,8 @@ function ToastCard({
         stacked ? "flex-wrap gap-x-3 gap-y-1" : "gap-3"
       } ${wrapped || stacked ? "rounded-capsule" : "rounded-full"} border py-2 pl-2 pr-3 shadow-toast backdrop-blur-2xl ${
         toast.tone === "error"
-          ? "border-danger/20 bg-danger-surface/85"
-          : "border-line-overlay bg-surface-overlay/85"
+          ? "border-danger/20 bg-danger-surface/95"
+          : "border-line-overlay bg-surface-overlay/95"
       }`}
     >
       <Thumb media={toast.media} error={toast.tone === "error"} />

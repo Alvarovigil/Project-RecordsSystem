@@ -29,9 +29,10 @@ export default {
           surface: "rgb(var(--danger-surface-rgb) / <alpha-value>)",
         },
         surface: {
-          DEFAULT: "var(--surface)",
-          raised: "var(--surface-raised)",
-          overlay: "var(--surface-overlay)",
+          // en canales: con un color entero, `bg-surface-raised/95` no pintaba nada
+          DEFAULT: "rgb(var(--ink-rgb) / <alpha-value>)",
+          raised: "rgb(var(--surface-raised-rgb) / <alpha-value>)",
+          overlay: "rgb(var(--surface-overlay-rgb) / <alpha-value>)",
           sunken: "var(--surface-sunken)",
           pill: "var(--surface-pill)",
         },

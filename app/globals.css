@@ -41,8 +41,10 @@
   /* Elevation by value, not by shadow: on a near-black ground a shadow says
      nothing, and a lighter plane says "this is on top" immediately. */
   --surface: var(--ink);
-  --surface-raised: #101010;
-  --surface-overlay: #141414;
+  --surface-raised-rgb: 16 16 16; /* #101010 */
+  --surface-raised: rgb(var(--surface-raised-rgb));
+  --surface-overlay-rgb: 20 20 20; /* #141414 */
+  --surface-overlay: rgb(var(--surface-overlay-rgb));
   --surface-sunken: #060606;
   /* the floating pill the app uses for an acknowledgement (toast with undo) */
   --surface-pill: #1b1b1b;
