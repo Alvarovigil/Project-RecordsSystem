@@ -11,13 +11,18 @@ import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/
  * (`lib/recognise.ts`) y contesta; desde «Sonando», con `?desde=sonando`.
  *
  * El fragmento se reenvía al servicio que reconoce y se olvida: ni se guarda
- * ni se apunta. Lo único que queda es cuánto va gastado (0032 y 0033). Si no se
- * puede contar, no se pregunta.
+ * ni se apunta. Lo único que queda es cuánto va gastado (0032, y 0033 con
+ * AudD). Si no se puede contar, no se pregunta.
  */
 export const maxDuration = 30;
 
-/** AudioTag cuenta segundos de sonido: gratis hasta tres horas al mes, y aquí cinco minutos menos */
-const TAG = { perDay: 300, perMonth: 10_500 };
+/**
+ * AudioTag cuenta segundos de sonido: gratis hasta tres horas al mes (10.800), y
+ * aquí cinco minutos menos. Todo va a la misma cuenta (0032); «Sonando» deja de
+ * preguntar antes, cuando entre todos se llega a `sonando`, y el resto queda
+ * para el buscador. El día de una persona, cuarenta canciones, es de los dos.
+ */
+const TAG = { perDay: 600, perMonth: 10_500, sonando: 7_000 };
 /**
  * AudD cuenta consultas: mil al mes en el plan, y las de más se cobran. Aquí,
  * menos, por lo que se gaste en desarrollo. En 31 días seguidos, así que da
@@ -40,9 +45,10 @@ async function allowance(
   who: string,
   { sonando, audd, seconds, spend }: { sonando: boolean; audd: boolean; seconds: number; spend: boolean },
 ): Promise<Allowance | null> {
-  const { perDay, perMonth } = audd ? AUDD : TAG;
+  const { perDay, perMonth } = audd ? AUDD : { ...TAG, perMonth: sonando ? TAG.sonando : TAG.perMonth };
   const cost = audd ? CALL : charged(seconds);
-  const { data, error } = sonando
+  // la cuenta aparte de «Sonando» (0033) es solo para AudD
+  const { data, error } = sonando && audd
     ? await admin.rpc("recognition_sonando", {
         who,
         seconds: cost,
@@ -100,7 +106,7 @@ export async function GET() {
   if (!who) return reply(false, false);
   const room = async (sonando: boolean) =>
     (await allowance(admin, who, { sonando, audd: Boolean(audd), seconds: 12, spend: false })) === "ok";
-  const [on, sonando] = await Promise.all([room(false), audd ? room(true) : false]);
+  const [on, sonando] = await Promise.all([room(false), room(true)]);
   return reply(on, sonando);
 }
 
@@ -110,8 +116,7 @@ export async function POST(req: Request) {
   const key = audd?.token ?? process.env.AUDIOTAG_API_KEY;
   // en pruebas, en local: ni sesión ni cuenta, que es la de producción
   const admin = audd?.trial ? null : getSupabaseAdminClient();
-  // «Sonando» solo pregunta a AudD: el otro falla demasiado y su cupo es pequeño
-  if (!key || (!admin && !audd?.trial) || (sonando && !audd)) return say("sin-clave", NOT_YET, 503);
+  if (!key || (!admin && !audd?.trial)) return say("sin-clave", NOT_YET, 503);
   const who = admin && (await whoAsks());
   if (admin && !who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
 
@@ -154,7 +159,7 @@ export async function POST(req: Request) {
     const heard = await (audd ? identifyAudd(bytes, seconds, audd.token) : identify(bytes, key));
     console.info(note(heard ? `acierto, confianza ${heard.sure}` : "no la conoce"));
     if (!heard) return Response.json({ kind: "none" } satisfies RecogniseReply);
-    const { title, artist, live, at = 0, length = null, isrc = null } = heard;
+    const { title, artist, live, at = null, length = null, isrc = null } = heard;
     const [original, mine] = await Promise.all([
       live ?? originalAlbum(title, artist),
       admin && who ? ownedBy(admin, who, artist) : [],

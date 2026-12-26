@@ -14,10 +14,7 @@ export type Song = {
   artist: string;
   /** uno tuyo donde sale, o el original; vacío si no se sabe */
   album: string;
-  /**
-   * Por qué segundo de la canción iba al empezar a grabar; null si no se sabe.
-   * El buscador publicado no lo sabe y dice siempre 0: solo vale en «Sonando».
-   */
+  /** por qué segundo de la canción iba al empezar a grabar; null si no se sabe */
   at: number | null;
   /** lo que dura, en segundos, si se sabe */
   length: number | null;
@@ -87,7 +84,8 @@ export type Step = "again" | "asking";
  * treinta: hay que dejar el micro abierto hasta `asking` o hasta que conteste.
  * Sin él, una sola escucha de doce segundos.
  *
- * Con `from: "sonando"` lleva su propia cuenta, y siempre es una sola escucha.
+ * Con `from: "sonando"` deja de preguntar antes que el buscador, para no dejarlo
+ * sin cupo, y siempre es una sola escucha.
  */
 export async function recognise(
   stream: MediaStream,

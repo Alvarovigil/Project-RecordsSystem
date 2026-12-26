@@ -8,7 +8,7 @@ import { seconds } from "@/lib/track-sound";
  *
  * Su prueba gratis no es para producción, así que en desarrollo basta la clave,
  * y publicado hace falta además AUDD_PAID_PLAN=1: se pone al contratar el plan,
- * y entonces va en lugar del de `recognise-server` y se enciende «Sonando».
+ * y entonces va en lugar del de `recognise-server`.
  */
 export type Audd = { token: string; trial: boolean };
 
