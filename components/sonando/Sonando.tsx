@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
 import Button from "@/components/ui/Button";
@@ -18,7 +18,7 @@ import { songKey } from "@/lib/track-sound";
 import { SoundMeter } from "@/lib/sound-meter";
 import type { Vinyl } from "@/lib/types";
 import { PLAIN, VISUALS, type VisualId } from "@/lib/visuals";
-import { inksFrom, inksOf } from "@/lib/visuals/color";
+import { cornerVeil, inksFrom, inksOf } from "@/lib/visuals/color";
 import type { OnStage, Sound, Visual } from "@/lib/visuals/types";
 
 /**
@@ -81,6 +81,16 @@ const round =
 
 /** hay bandas sonoras con títulos de un párrafo */
 const shorten = (t: string) => (t.length > 110 ? `${t.slice(0, 108).trimEnd()}…` : t);
+
+/**
+ * El título junto al hueco de la portada: apaisado, en la columna de su
+ * izquierda; de pie, en lo que queda por encima (globals.css). Una palabra
+ * larga no se parte: se hace todo más pequeño.
+ */
+const titleRoom = (lead: string) => {
+  const word = Math.max(7, ...lead.split(/\s+/).map((w) => w.length));
+  return { "--word": word, "--long": lead.length > 60 ? 0.55 : lead.length > 30 ? 0.72 : 1 } as CSSProperties;
+};
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -290,6 +300,9 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
   const inks = useRef(inksOf([]));
 
   const stage = useStage(vinyl, at, VISUALS.some((v) => v.id === look && "stage" in v));
+  /** la portada con el hueco en medio */
+  const cut = look === "galleta" && lost <= 2;
+  const veil = useMemo(() => (cut ? cornerVeil(stage.cover) : 1), [cut, stage.cover]);
   const onStage = useRef<OnStage>(stage);
   useEffect(() => {
     onStage.current = stage;
@@ -529,11 +542,16 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
       {/* el título se lee sobre cualquier dibujo */}
       <div
         aria-hidden
-        className={`pointer-events-none absolute inset-0 transition-opacity duration-1000 ${shown ? "" : "opacity-60"}`}
-        style={{
-          background:
-            "radial-gradient(75% 85% at 0% 0%, rgb(10 10 10 / 0.72), rgb(10 10 10 / 0.42) 45%, transparent), linear-gradient(rgb(10 10 10 / 0.3), transparent 40%)",
-        }}
+        className={`pointer-events-none absolute inset-0 transition-opacity duration-1000 ${cut ? "" : shown ? "" : "opacity-60"}`}
+        style={
+          cut
+            ? // la portada se ve tal cual: solo su esquina, y más cuanto más clara
+              { opacity: veil, background: "radial-gradient(farthest-side at 0% 0%, rgb(10 10 10 / 0.62), rgb(10 10 10 / 0.4) 32%, rgb(10 10 10 / 0.14) 62%, transparent)", inset: "0 auto auto 0", width: "max(46vw, 92vmin)", height: "max(52vh, 70vmin)" }
+            : {
+                background:
+                  "radial-gradient(75% 85% at 0% 0%, rgb(10 10 10 / 0.72), rgb(10 10 10 / 0.42) 45%, transparent), linear-gradient(rgb(10 10 10 / 0.3), transparent 40%)",
+              }
+        }
       />
 
       <div className="pointer-events-none absolute inset-x-0 top-0 px-[max(var(--gutter),3.4vw)] pt-[max(var(--safe-top),4.6vh)]">
@@ -544,7 +562,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
           {label ?? (shown && playing ? "Sonando" : null)}
         </p>
         {/* uno encima del otro mientras se funden: nunca queda el hueco vacío */}
-        <div aria-live="polite" className="relative mt-3">
+        <div aria-live="polite" className={`relative mt-3 ${cut ? "sonando-cut" : ""}`} style={cut ? titleRoom(lead) : undefined}>
           <AnimatePresence initial={false} mode="popLayout">
             {shown ? (
               <motion.div
@@ -556,9 +574,9 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
                 {/* un título largo se hace más pequeño en vez de recortarse: con las
                     líneas tan juntas, el recorte se comía las letras que bajan */}
                 <h2
-                  className={`text-balance font-medium leading-[0.95] tracking-[-0.045em] ${lead.length > 48 ? "max-w-[22ch]" : "max-w-[15ch]"}`}
+                  className={`text-balance font-medium leading-[0.95] tracking-[-0.045em] ${cut ? "" : lead.length > 48 ? "max-w-[22ch]" : "max-w-[15ch]"}`}
                   style={{
-                    fontSize: `clamp(2.25rem, ${lead.length > 48 ? "3.9vmax" : lead.length > 26 ? "5.4vmax" : "7.6vmax"}, 9rem)`,
+                    fontSize: cut ? `var(--lead)` : `clamp(2.25rem, ${lead.length > 48 ? "3.9vmax" : lead.length > 26 ? "5.4vmax" : "7.6vmax"}, 9rem)`,
                   }}
                 >
                   {lead}
@@ -566,7 +584,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
                 <p className="mt-4 text-[clamp(1.0625rem,1.5vmax,1.75rem)] leading-tight tracking-[-0.015em] text-paper/85">
                   {flip === "flip" ? `Sigue con «${songs[turned]?.title}»` : cleanArtist(shown.vinyl.artist)}
                   {!flip && named && ![named.title, cleanArtist(shown.vinyl.artist)].includes(shown.vinyl.title) && (
-                    <span className="block text-paper/60">{shown.vinyl.title}</span>
+                    <span className={`block ${cut ? "text-paper/80" : "text-paper/60"}`}>{shown.vinyl.title}</span>
                   )}
                 </p>
               </motion.div>

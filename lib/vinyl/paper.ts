@@ -63,7 +63,11 @@ function compose(g: CanvasRenderingContext2D, r: number, { print, inks, seed }: 
   const onBand: RGB = light(band) > 0.42 ? [14, 13, 12] : PAPER;
   g.fillStyle = css(paper);
   g.fillRect(-r, -r, r * 2, r * 2);
-  if (layout === 0) {
+  // una en blanco va sin adornos
+  const plain = !print.title && !print.artist;
+  if (plain) {
+    // solo el papel
+  } else if (layout === 0) {
     g.fillStyle = css(band);
     g.fillRect(-r, -r, r * 2, r * 0.52);
   } else if (layout === 1) {

@@ -4,28 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { loadLabel } from "@/hooks/useDisc";
 import { cleanArtist } from "@/lib/artist";
 import { largeCover, realCover } from "@/lib/cover";
+import { loadImage as load, sharperCover } from "@/lib/cover-sharper";
 import type { Vinyl } from "@/lib/types";
 import { discFor, labelsOf } from "@/lib/vinyl/find";
 import { labelCanvas, paperInks } from "@/lib/vinyl/paper";
 import { seedOf, tintOf } from "@/lib/vinyl/paint";
 import { faceAt, facesOf, printOf } from "@/lib/vinyl/print";
 import { inksFrom, inksOf } from "@/lib/visuals/color";
+import { CUT } from "@/lib/visuals/label";
 import type { OnStage } from "@/lib/visuals/types";
 
-async function load(src: string): Promise<HTMLImageElement | null> {
-  try {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.src = src;
-    await img.decode();
-    return img;
-  } catch {
-    return null;
-  }
-}
-
 /** lo que mide en pantalla, en píxeles de verdad */
-const across = () => Math.round(Math.min(1400, Math.min(innerWidth, innerHeight) * 0.62 * Math.min(1.5, devicePixelRatio || 1)));
+const across = () => Math.round(Math.min(1400, Math.min(innerWidth, innerHeight) * CUT * 1.1 * Math.min(2, devicePixelRatio || 1)));
 
 /** sin nada puesto, una de prueba: papel en blanco y el nombre de la casa */
 const testPressing = () =>
@@ -48,6 +38,12 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
   const front = useRef<string | null>(null);
   const away = useRef({ cover: false, label: false });
 
+  const faces = vinyl ? facesOf(vinyl.tracklist ?? []) : [];
+  const face = faceAt(faces, song);
+  // la canción importa solo si no hay lista: es lo único que se imprime
+  const key = vinyl ? `${vinyl.id}:${face}:${faces.length > 1 ? "" : vinyl.tracklist?.[0]?.title ?? ""}` : "";
+  const latest = useRef({ vinyl, faces, face });
+  latest.current = { vinyl, faces, face };
   const src = vinyl && realCover(vinyl);
   useEffect(() => {
     if (!on) return void (away.current.cover = true);
@@ -61,18 +57,18 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
       if (!alive) return;
       front.current = src;
       setCover(img);
+      // a pantalla completa, una de seiscientos píxeles se ve blanda
+      const need = Math.max(innerWidth, innerHeight) * Math.min(2, devicePixelRatio || 1);
+      const { vinyl } = latest.current;
+      if (!img || !vinyl || img.naturalWidth >= Math.min(1400, need)) return;
+      const sharp = await sharperCover(src, img, cleanArtist(vinyl.artist), vinyl.title);
+      if (alive && sharp) setCover(sharp);
     })();
     return () => {
       alive = false;
     };
   }, [src, on]);
 
-  const faces = vinyl ? facesOf(vinyl.tracklist ?? []) : [];
-  const face = faceAt(faces, song);
-  // la canción importa solo si no hay lista: es lo único que se imprime
-  const key = vinyl ? `${vinyl.id}:${face}:${faces.length > 1 ? "" : vinyl.tracklist?.[0]?.title ?? ""}` : "";
-  const latest = useRef({ vinyl, faces, face });
-  latest.current = { vinyl, faces, face };
   useEffect(() => {
     if (!on) return void (away.current.label = true);
     const { vinyl, faces, face } = latest.current;
@@ -92,7 +88,9 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
       const front = realCover(vinyl);
       const inks = front ? await inksFrom(front) : inksOf([]);
       const who = { title: vinyl.title, artist: cleanArtist(vinyl.artist) };
-      const seed = seedOf(String(vinyl.discogsId ?? vinyl.id));
+      // la del aro en el borde, aquí no: tras el hueco parece que no llega a llenarlo
+      const drawn = seedOf(String(vinyl.discogsId ?? vinyl.id));
+      const seed = drawn % 3 === 1 ? drawn + 1 : drawn;
       const own = { label: vinyl.label, catno: null, year: String(vinyl.year || ""), tracks: vinyl.tracklist ?? [] };
       const quick = () => labelCanvas(across(), { print: printOf(who, own, face), inks: paperInks(inks, null), seed });
       // al dar la vuelta al mismo disco se espera a la otra cara, sin pasar por esta
