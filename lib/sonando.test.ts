@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { after, songsOf } from "./sonando";
+import { after, bareTitle, songsOf } from "./sonando";
 
 const t = (position: string, title: string, duration = "") => ({ position, title, duration });
 
@@ -20,4 +20,17 @@ test("sin caras conocidas, el disco va seguido", () => {
   const s = songsOf({ tracklist: [t("1", "Uno"), t("2", "Dos")] });
   assert.equal(after(s, 0), "next");
   assert.equal(after([], 0), "end");
+});
+
+test("el título, sin la edición", () => {
+  const cases = {
+    "Dreams - 2004 Remaster": "Dreams",
+    "Help! - Remastered 2009": "Help!",
+    "Feel Good Inc.": "Feel Good Inc.",
+    "Angie (2009 Remaster)": "Angie",
+    "Don't Stop 'Til You Get Enough - Single Version": "Don't Stop 'Til You Get Enough",
+    "Live - Forever": "Live - Forever",
+    "(I Can't Get No) Satisfaction": "(I Can't Get No) Satisfaction",
+  };
+  for (const [long, short] of Object.entries(cases)) assert.equal(bareTitle(long), short);
 });

@@ -9,24 +9,30 @@ const RANGE = 42;
 /**
  * Lo que suena, en barras.
  *
- * Oye por el micro o por un fragmento, y reparte el sonido en bandas como lo
- * hace el oído: cada barra es el mismo salto de tono, no los mismos hercios.
+ * Oye por el micro y reparte el sonido en bandas como lo hace el oído: cada
+ * barra es el mismo salto de tono, no los mismos hercios.
  * El volumen se ajusta solo, porque un tocadiscos al fondo del salón llega
  * veinte veces más flojo que uno al lado del portátil.
  *
- * El sonido no sale de aquí: ni se graba ni se manda a ningún sitio.
+ * Aquí el sonido ni se graba ni se manda a ningún sitio. Quien quiera saber qué
+ * canción es tiene el mismo micro en `input` (lib/recognise manda unos segundos).
  */
 export class SoundMeter {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private stream: MediaStream | null = null;
-  private audio: HTMLAudioElement | null = null;
   private freq = new Float32Array(0);
   private wave = new Float32Array(0);
   private loudest = -40;
   private turn = 0;
 
-  private async open() {
+  /** el micro, abierto; para escucharlo, no para cerrarlo */
+  get input(): MediaStream | null {
+    return this.stream;
+  }
+
+  /** falla si la persona dice que no, o si no hay micro. `onLost`: lo han quitado */
+  async listen(onLost: () => void): Promise<void> {
     this.stop();
     const turn = this.turn;
     const ctx = new AudioContext();
@@ -39,49 +45,34 @@ export class SoundMeter {
     this.wave = new Float32Array(1024);
     this.loudest = -40;
     this.analyser = analyser;
-    await ctx.resume();
-    return { ctx, analyser, turn };
-  }
-
-  /** falla si la persona dice que no, o si no hay micro */
-  async listen(): Promise<void> {
-    const { ctx, analyser, turn } = await this.open();
     const stream = await openMicrophone();
     // cerraron mientras el navegador preguntaba: el micro no se queda abierto
     if (turn !== this.turn) return stream.getTracks().forEach((t) => t.stop());
     this.stream = stream;
+    const track = stream.getAudioTracks()[0];
+    track?.addEventListener("ended", () => this.stream === stream && onLost());
     ctx.createMediaStreamSource(stream).connect(analyser);
-  }
-
-  /** `src` tiene que ser de esta web: de fuera, el navegador no deja medirlo */
-  async sample(src: string, onEnd: () => void): Promise<void> {
-    const { ctx, analyser, turn } = await this.open();
-    if (turn !== this.turn) return;
-    const audio = new Audio(src);
-    this.audio = audio;
-    const node = ctx.createMediaElementSource(audio);
-    node.connect(analyser);
-    analyser.connect(ctx.destination);
-    audio.addEventListener("ended", () => this.audio === audio && onEnd());
-    await audio.play();
-  }
-
-  /** por dónde va el fragmento; con el micro no se sabe */
-  get position(): { at: number; length: number } | null {
-    const a = this.audio;
-    return a && a.duration > 0 ? { at: a.currentTime, length: a.duration } : null;
+    // una llamada o el bloqueo de pantalla lo dejan mudo sin avisar: se intenta
+    // despertar, y si no vuelve se dice
+    const well = () => ctx.state === "running" && !track?.muted;
+    const wake = () => {
+      if (this.ctx !== ctx) return document.removeEventListener("visibilitychange", wake);
+      if (document.hidden || well()) return;
+      void ctx.resume().catch(() => {});
+      setTimeout(() => this.ctx === ctx && !document.hidden && !well() && onLost(), 4000);
+    };
+    ctx.addEventListener("statechange", wake);
+    track?.addEventListener("mute", wake);
+    document.addEventListener("visibilitychange", wake);
+    // con el micro concedido ya no hace falta otro toque para que arranque
+    wake();
   }
 
   stop() {
     this.turn++;
     this.stream?.getTracks().forEach((t) => t.stop());
-    if (this.audio) {
-      this.audio.pause();
-      this.audio.removeAttribute("src");
-      this.audio.load();
-    }
     void this.ctx?.close().catch(() => {});
-    this.ctx = this.analyser = this.stream = this.audio = null;
+    this.ctx = this.analyser = this.stream = null;
   }
 
   /** rellena `bars` de 0 a 1 y dice si de verdad está sonando algo */

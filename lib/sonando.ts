@@ -35,3 +35,10 @@ export function after(songs: Song[], at: number): "next" | "flip" | "end" {
   if (at >= songs.length - 1) return "end";
   return songs[at].side === songs[at + 1].side ? "next" : "flip";
 }
+
+/** «Dreams - 2004 Remaster» es «Dreams»: en un cartel no se pone la edición */
+export const bareTitle = (title: string) =>
+  title
+    .replace(/\s+[-–—]\s+[^-–—]*\b(remaster(ed)?|version|versión|mono|stereo|edit|mix|live|en directo)\b.*$/i, "")
+    .replace(/\s*[([][^)\]]*\b(remaster(ed)?|deluxe|anniversary|expanded)\b[^)\]]*[)\]]/gi, "")
+    .trim() || title;

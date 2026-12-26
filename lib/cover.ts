@@ -49,6 +49,17 @@ function escapeXml(s: string) {
     .replace(/'/g, "&apos;");
 }
 
+/** la suya, o nada: de una canción reconocida puede no haber ni portada ni colores */
+export const realCover = (vinyl: Vinyl): string | null =>
+  vinyl.cover || vinyl.palette.length ? coverFor(vinyl) : null;
+
+/**
+ * La misma portada, más grande si su sitio la tiene: la medida va en el nombre
+ * del fichero. Las que no son de ahí se quedan como están.
+ */
+export const largeCover = (src: string) =>
+  src.replace(/(mzstatic\.com.*?(?:\/|%2F))\d+x\d+bb/i, (_, before) => `${before}2000x2000bb`);
+
 /**
  * Lo que se espera antes de cada reintento de una portada que no ha llegado.
  *
