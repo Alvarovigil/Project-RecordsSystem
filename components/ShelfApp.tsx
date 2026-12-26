@@ -71,7 +71,11 @@ import RetryImg from "@/components/ui/RetryImg";
  */
 const VinylShelf = dynamic(() => import("@/components/VinylShelf3D"), { ssr: false });
 /** la pantalla para dejar puesta mientras suena un disco */
-const Sonando = dynamic<SonandoProps>(() => import("@/components/sonando/Sonando"), { ssr: false });
+const Sonando = dynamic<SonandoProps>(
+  // PROVISIONAL: en desarrollo, con música de prueba (components/sonando/Prueba.tsx)
+  () => (process.env.NODE_ENV === "development" ? import("@/components/sonando/Prueba") : import("@/components/sonando/Sonando")),
+  { ssr: false },
+);
 
 /**
  * Whether this launch has already shown its opening screen.
