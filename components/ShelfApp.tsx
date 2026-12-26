@@ -37,6 +37,7 @@ import {
 } from "@/lib/collections";
 import type { SonandoProps } from "@/components/sonando/Sonando";
 import ArtistCard from "@/components/record/ArtistCard";
+import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
@@ -126,7 +127,7 @@ const collectionsOf = (lists: List[], idsOf: (id: string) => string[]): Collecti
   }));
 
 /** how much of the window the spec sheet takes when it is open */
-const SPECS_VW = 50;
+const SPECS_VW = PANEL_VW;
 
 export default function ShelfApp({ authenticated = false }: { authenticated?: boolean }) {
   // set synchronously, before any data hook reads the backend
@@ -1404,100 +1405,37 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
       </div>
 
-      {/**
-       * The spec sheet, as half the window.
-       *
-       * It used to be a square laid over the sleeve, which meant reading the
-       * pressing details and looking at the record were the same half-second
-       * apart as reading them with your eyes shut. Discogs data is a long
-       * column — tracklist, formats, credits, catalogue numbers — and a
-       * square the size of a cover is the one shape that cannot hold a long
-       * column: everything past the fourth line was a scroll inside a box
-       * inside a shelf that also wanted the wheel.
-       *
-       * Half the window, with the record sliding over to make room, gives the
-       * column its height and keeps the artwork in the same glance. Under the
-       * top bar's z-index, not over it: the bar is the way out of here.
-       */}
+      {/* la ficha, en media ventana (record/RecordPanel) */}
       <AnimatePresence>
         {shifted && open && (
-          <motion.aside
-            key={`specs-${open.id}`}
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            aria-label="Canciones y ficha técnica"
-            style={{ width: `${SPECS_VW}vw` }}
-            /* Over the top bar (z-40), not under it. Half a window of reading
-               with the view switch and the search field floating on top of it
-               is two screens fighting for the same corner — and the sheet now
-               carries its own way out, so nothing up there is needed while it
-               is open. */
-            className="absolute right-0 top-0 z-[45] h-full border-l border-paper/10 bg-ink/80 backdrop-blur-2xl"
-          >
-            {/* the shelf turns the wheel into rotation unless a scroller says
-                otherwise — without this the column simply refuses to move */}
-            {/**
-             * A way out on the panel itself.
-             *
-             * There were two already — the capsule under the sleeve turns
-             * into "Cerrar la ficha", and Escape takes the half-window back —
-             * and neither is where a hand looks. You are reading a column on
-             * the right; the control that dismisses it belongs at the top of
-             * that column, not eighteen inches away under the artwork you
-             * stopped looking at.
-             *
-             * Its own row rather than floating over the text: a button laid
-             * on top of a scroller sits on whatever happens to scroll under
-             * it, and the first thing under it here is a heading.
-             *
-             * No room kept for the top bar, either — the sheet covers it, so
-             * the 88px that used to be held at the top was a gap reserved for
-             * furniture that is not there.
-             */}
-            <div className="flex h-full flex-col">
-              <div className="shrink-0 px-6 pt-6">
-                <button
-                  onClick={() => setSpecsOpen(false)}
-                  aria-label="Cerrar el panel"
-                  className="hit pressable flex h-9 w-9 items-center justify-center rounded-full bg-fill-subtle text-paper/50 transition hover:bg-fill hover:text-paper"
-                >
-                  <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                    <path d="M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-              <div data-scrollable className="scroll-y min-h-0 flex-1 overflow-y-auto px-10 pb-10 pt-4">
-                <div className="space-y-2.5">
-                  <ArtistCard
-                    artist={open.artist}
-                    discogsId={open.discogsId}
-                    cover={coverFor(open)}
-                    owned={
-                      foreign
-                        ? 0
-                        : lib.releases.filter(
-                            (v) =>
-                              artistSlug(v.artist) === artistSlug(open.artist) &&
-                              !isWished(resolvedCollections, v.id),
-                          ).length
-                    }
-                  />
-                  <Tracklist vinyl={open} spread />
-                  <RecordSpecsContent discogsId={open.discogsId} open />
-                </div>
-                {/* lo tuyo, debajo de lo del catálogo, igual que en el teléfono */}
-                {!foreign &&
-                  resolvedCollections.some((c) => c.vinylIds.includes(open.id)) &&
-                  !isWished(resolvedCollections, open.id) && (
-                    <div className="mt-2.5">
-                      <CopyCard releaseSlug={open.id} onChangeEdition={() => setEditionsFor(open)} />
-                    </div>
-                  )}
-              </div>
+          <RecordPanel key={`specs-${open.id}`} label="Canciones y ficha técnica" onClose={() => setSpecsOpen(false)}>
+            <div className="space-y-2.5">
+              <ArtistCard
+                artist={open.artist}
+                discogsId={open.discogsId}
+                cover={coverFor(open)}
+                owned={
+                  foreign
+                    ? 0
+                    : lib.releases.filter(
+                        (v) =>
+                          artistSlug(v.artist) === artistSlug(open.artist) &&
+                          !isWished(resolvedCollections, v.id),
+                      ).length
+                }
+              />
+              <Tracklist vinyl={open} spread />
+              <RecordSpecsContent discogsId={open.discogsId} open />
             </div>
-          </motion.aside>
+            {/* lo tuyo, debajo de lo del catálogo, igual que en el teléfono */}
+            {!foreign &&
+              resolvedCollections.some((c) => c.vinylIds.includes(open.id)) &&
+              !isWished(resolvedCollections, open.id) && (
+                <div className="mt-2.5">
+                  <CopyCard releaseSlug={open.id} onChangeEdition={() => setEditionsFor(open)} />
+                </div>
+              )}
+          </RecordPanel>
         )}
       </AnimatePresence>
 
