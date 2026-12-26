@@ -298,11 +298,9 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
       ? asked
         ? "Permite el micro para escuchar"
         : null
-      : phase === "waiting"
-        ? "Pon música"
-        : phase === "listening"
-          ? "Escuchando"
-          : null;
+      : phase !== "known"
+        ? "Escuchando"
+        : null;
   const chrome = `transition-opacity duration-700 ease-out ${resting ? "pointer-events-none opacity-0" : "opacity-100"}`;
   const onPlain = useCallback(() => setPlain(true), []);
 
@@ -408,7 +406,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
           </AnimatePresence>
         </div>
 
-        {/* a la espera y escuchando: la misma frase en el mismo sitio */}
+        {/* a la espera y escuchando: la misma frase, que no se mueve al empezar la música */}
         <div className="sonando-center pointer-events-none absolute" data-cut={(cut && !problem) || undefined}>
           <div aria-hidden className={`sonando-halo absolute transition-opacity duration-1000 ${phrase || problem ? "" : "opacity-0"}`} />
           <div className="sonando-drift relative grid justify-items-center text-center">
