@@ -18,6 +18,8 @@ export type Whole = { peaks: Peaks; clipAt: number; length: number };
 export type Event =
   | { kind: "quiet" }
   | { kind: "music" }
+  /** lo que suena parece gente hablando, o ha dejado de parecerlo */
+  | { kind: "talk"; on: boolean }
   /** suena esta: por dónde va del fragmento, y cuánto le queda si se la sabe entera */
   | { kind: "heard"; song: string; at: number; left: number | null }
   /** deja de encajar: puede que ya sea otra. Si era falsa alarma, llega otro `heard` */
@@ -106,6 +108,7 @@ export class Listener {
   /** la última vez que se supo qué sonaba, en muestras */
   private sureAt = 0;
   private playing = false;
+  private talk = false;
   /** callado el tiempo de un hueco entre canciones */
   private gone = true;
   private take: Take | null = null;
@@ -137,7 +140,7 @@ export class Listener {
     this.hush = new Hush();
     this.since = this.fresh = this.touched = 0;
     this.before = this.current = this.take = null;
-    this.playing = false;
+    this.playing = this.talk = false;
     this.gone = this.ended = true;
   }
 
@@ -161,6 +164,8 @@ export class Listener {
       this.playing = true;
       this.tell({ kind: "music" });
     }
+    const talk = this.hush.talk ?? false;
+    if (talk !== this.talk) this.tell({ kind: "talk", on: (this.talk = talk) });
     if (quiet >= GAP) {
       if (!this.gone) this.stop(quiet);
       if (quiet >= BETWEEN && !this.ended) {

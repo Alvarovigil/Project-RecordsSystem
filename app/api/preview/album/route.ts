@@ -33,7 +33,8 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]/g, "");
 
 /** los fragmentos, y si salen del disco entero o de canciones sueltas suyas */
-type Heard = { tracks: Record<string, string>; whole: boolean };
+type Heard = { tracks: Record<string, string>; whole: boolean; /** el disco entero, en orden */ songs?: Listed[] };
+type Listed = { title: string; seconds: number };
 type Found = {
   wrapperType?: string;
   collectionId?: number;
@@ -41,6 +42,7 @@ type Found = {
   artistName?: string;
   trackName?: string;
   previewUrl?: string;
+  trackTimeMillis?: number;
 };
 
 const ask = async (path: string): Promise<Found[]> => {
@@ -93,8 +95,13 @@ async function hear(artist: string, album: string): Promise<Heard> {
   }
   if (pick?.collectionId) {
     const all = await ask(`lookup?id=${pick.collectionId}&entity=song&limit=200`);
-    const tracks = byTitle(all.filter((r) => r.wrapperType === "track"));
-    if (Object.keys(tracks).length > 0) return { tracks, whole: true };
+    const listed = all.filter((r) => r.wrapperType === "track");
+    const tracks = byTitle(listed);
+    // sin los videoclips, que van al final
+    const songs = listed.flatMap(({ trackName: title, previewUrl, trackTimeMillis = 0 }) =>
+      title && previewUrl && tracks[norm(title)] === previewUrl ? [{ title, seconds: Math.round(trackTimeMillis / 1000) }] : [],
+    );
+    if (Object.keys(tracks).length > 0) return { tracks, whole: true, songs };
   }
   return { tracks: byTitle(songs.filter(theirs)), whole: false };
 }
@@ -105,8 +112,11 @@ export async function GET(req: NextRequest) {
   /* `listen=1`: no la lista, sino algo que suene. Contesta con el primer
      fragmento, y con un 404 si no hay ninguno (ver lib/catalogue-sound). */
   const listen = req.nextUrl.searchParams.get("listen") === "1";
-  const answer = ({ tracks, whole }: Heard, extra = {}) => {
-    if (!listen) return Response.json({ tracks, whole, ...extra });
+  /* `songs=1`: además, los títulos en orden y lo que dura cada uno, para un disco
+     del que solo se sabe el nombre (lib/sonando-stranger) */
+  const named = req.nextUrl.searchParams.get("songs") === "1";
+  const answer = ({ tracks, whole, songs = [] }: Heard, extra = {}) => {
+    if (!listen) return Response.json({ tracks, whole, ...(named && { songs }), ...extra });
     // el corte que da nombre al disco, si está; si no, el que haya
     // canciones sueltas del artista no son este disco: antes nada que otra cosa
     const first = whole ? tracks[norm(album ?? "")] ?? Object.values(tracks)[0] : undefined;
@@ -126,7 +136,8 @@ export async function GET(req: NextRequest) {
   const key = `tracks:v3:${JSON.stringify([artist, album]).toLowerCase()}`;
   const sb = getSupabaseAdminClient();
   const known = await readCatalogueCache<Heard>(sb, key, 30 * DAY_MS);
-  if (known) return answer(known, { cached: true });
+  // lo guardado antes de tener los títulos se vuelve a preguntar cuando hacen falta
+  if (known && !(named && known.whole && !known.songs)) return answer(known, { cached: true });
 
   // no gasta catálogo, pero cada pregunta nueva deja una fila
   const wait = clientRequestWait("preview", clientKey(req.headers));

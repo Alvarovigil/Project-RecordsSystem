@@ -45,7 +45,13 @@ export type Found = {
   /** por dónde va de su fragmento, y cuánto le queda si se la sabe entera */
   inClip: number;
   left: number | null;
+  /** no se sabe qué viene detrás: al acabar, deja de saberse qué suena */
+  alone?: boolean;
 };
+
+/** ¿se sabe qué suena? Con solo el disco, únicamente si la siguiente se reconocerá aquí */
+export const isSure = ({ now, dim }: Shown, learned: (vinyl: Vinyl, at: number) => boolean) =>
+  now !== null && !dim && (!now.vague || learned(now.vinyl, now.at) || learned(now.vinyl, now.at + 1));
 
 export class Scene {
   shown: Shown = { phase: "waiting", now: null, dim: false };
@@ -58,6 +64,8 @@ export class Scene {
   private asking: number | null = null;
   private reach: Reach | null = null;
   private heardAt = 0;
+  /** cuándo acaba, si alguien lo ha dicho */
+  private ends = 0;
   /** se han reconocido dos seguidas en su orden: están poniendo la cara entera */
   private inOrder = false;
 
@@ -79,7 +87,7 @@ export class Scene {
     this.shown = { ...this.shown, dim: true };
   }
 
-  heard({ vinyl, at, inClip, left }: Found, t: number) {
+  heard({ vinyl, at, inClip, left, alone }: Found, t: number) {
     const { now } = this.shown;
     const songs = songsOf(vinyl);
     const same = now?.vinyl.id === vinyl.id && now.at === at;
@@ -87,14 +95,33 @@ export class Scene {
     if (same && now.vague && left === null && inClip > 30) return;
     if (this.last && !(this.last.vinyl.id === vinyl.id && this.last.at === at))
       this.inOrder = this.last.vinyl.id === vinyl.id && this.last.at + 1 === at && after(songs, this.last.at) === "next";
-    this.reach = reachOf(songs, at, inClip, (i) => this.learned(vinyl, i));
-    // si se sabe cuándo acaba, no hay que calcular a ojo
-    if (left !== null) this.reach = { ...this.reach, sure: left, likely: left + 2 };
-    this.heardAt = t;
+    // si ya se sabía cuándo acaba, esto solo confirma que sigue
+    if (!(same && left === null && this.ends > t)) {
+      this.reach = reachOf(songs, at, inClip, (i) => this.learned(vinyl, i));
+      // si se sabe cuándo acaba, no hay que calcular a ojo
+      if (left !== null) this.reach = { ...this.reach, sure: left, likely: left + 2 };
+      // de fuera, y sin ir dos seguidas del mismo disco: detrás puede venir cualquiera
+      if (alone && !this.inOrder)
+        this.reach = { sure: this.reach.sure, likely: Infinity, lost: left === null ? Math.max(this.reach.likely, 20) : left + 3 };
+      this.ends = left === null ? 0 : t + left;
+      this.heardAt = t;
+    }
     this.noticed = this.asking = null;
     const vague = songs.length === 0;
     this.last = same && now.vague === vague ? now : { vinyl, at, vague };
     this.shown = { phase: "known", now: this.last, dim: false };
+  }
+
+  /** del mismo disco se sabe ahora más: se cambia sin que se note. `placeOf`, el puesto de una canción en la lista nueva */
+  widen(vinyl: Vinyl, placeOf: (title: string) => number) {
+    const wider = (p: Playing | null) => {
+      if (p?.vinyl.id !== vinyl.id) return p;
+      const at = placeOf(songsOf(p.vinyl)[p.at]?.title ?? "");
+      return at < 0 ? p : { ...p, vinyl, at };
+    };
+    const { last } = this;
+    this.last = wider(last);
+    this.shown = { ...this.shown, now: this.shown.now === last ? this.last : wider(this.shown.now) };
   }
 
   tick(t: number): Shown {
@@ -120,10 +147,10 @@ export class Scene {
 
   /** nadie ha confirmado que siga la misma */
   private giveUp(t: number) {
-    const { vinyl, at, vague } = this.shown.now!;
+    const { vinyl, at } = this.shown.now!;
     const songs = songsOf(vinyl);
     // van dos en su orden y toca otra de la misma cara: el disco sigue siendo ese
-    if (!this.inOrder || vague || after(songs, at) !== "next") return this.empty("listening");
+    if (!this.inOrder || after(songs, at) !== "next") return this.empty("listening");
     this.inOrder = false;
     this.reach = reachOf(songs, at + 1, 0, (i) => this.learned(vinyl, i));
     this.heardAt = t;
