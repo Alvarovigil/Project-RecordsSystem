@@ -15,7 +15,9 @@ import Link from "next/link";
 /* La altura sale del token (--band-h, en rem): con la letra al 130 % la banda
    crece con ella y el texto cabe en dos líneas en vez de cortarse. */
 const BAND_H = "var(--band-h)";
-const PHONE = "(max-width: 767px), (pointer: coarse)";
+/* el lado corto, como en useDevice: una tablet lleva la barra del ordenador, y
+   la banda se la tapaba entera */
+const PHONE = "(max-width: 767px), (pointer: coarse) and (max-height: 767px)";
 
 export default function DemoBand() {
   return (
