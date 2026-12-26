@@ -17,6 +17,7 @@ import BarcodeScanner, { BarcodeIcon, useCanScan } from "./BarcodeScanner";
 import CatalogueSheet from "./CatalogueSheet";
 import CatalogueNotice from "./ui/CatalogueNotice";
 import OwnedSheet from "./OwnedSheet";
+import { HeardSong, LISTEN_HINT, MicIcon, SongSheet, useSongSearch } from "./SongSearch";
 import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSearch, type DiscogsResult as SearchResult } from "@/hooks/useCatalogueSearch";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
@@ -54,6 +55,34 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
     <div className="mono px-2 pb-2 pt-4 text-[12px] uppercase tracking-[0.2em] text-paper/50">
       {children}
     </div>
+  );
+}
+
+/** otra forma de llegar a un disco sin escribir */
+function WayIn({
+  title,
+  note,
+  onClick,
+  children,
+}: {
+  title: string;
+  note: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="mt-1 flex w-full items-center gap-3 border border-dashed border-paper/15 px-3 py-3 text-left transition hover:border-paper/35 hover:bg-paper/[0.03]"
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-paper/20 text-paper/70">
+        {children}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[14px] text-paper/90">{title}</span>
+        <span className="mono mt-0.5 block text-[12px] uppercase tracking-[0.16em] text-paper/50">{note}</span>
+      </span>
+    </button>
   );
 }
 
@@ -96,10 +125,18 @@ export default function SearchOverlay({
     loading,
     adding,
     savedIn,
+    searchNow,
     addFromCatalogue,
     noteSave,
     forgetSave,
   } = useCatalogueSearch({ query: q, mode, localVinilos, allVinilos });
+  const showSong = (query: string) => {
+    setMode("vinyls");
+    setQ(query);
+    // o el foco volvería al micro, y el siguiente Intro escucharía otra vez
+    inputRef.current?.focus();
+  };
+  const song = useSongSearch(open, q, showSong, searchNow);
   const [scanning, setScanning] = useState(false);
   const canScan = useCanScan();
   /** a catalogue row opened to be read, not to be taken */
@@ -334,6 +371,16 @@ export default function SearchOverlay({
               <BarcodeIcon />
             </button>
           )}
+          {song.available && mode !== "people" && (
+            <button
+              onClick={() => void song.start()}
+              title={`Buscar por sonido. ${LISTEN_HINT}`}
+              aria-label="Buscar por sonido"
+              className="flex h-9 w-9 items-center justify-center text-paper/50 transition hover:text-paper"
+            >
+              <MicIcon />
+            </button>
+          )}
           <kbd className="mono inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-[3px] border border-paper/20 text-[12px] text-paper/50">
             Esc
           </kbd>
@@ -350,23 +397,18 @@ export default function SearchOverlay({
 
         <div data-scrollable className="mt-3 max-h-[60vh] overflow-y-auto overscroll-contain">
           {mode === "vinyls" && !q.trim() && canScan && (
-            <button
-              onClick={openScanner}
-              className="mt-1 flex w-full items-center gap-3 border border-dashed border-paper/15 px-3 py-3 text-left transition hover:border-paper/35 hover:bg-paper/[0.03]"
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-paper/20 text-paper/70">
-                <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden>
-                  <path d="M4.6 4v10M7 4v10M9.6 4v10M13.4 4v10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
-                </svg>
-              </span>
-              <span className="min-w-0">
-                <span className="block text-[14px] text-paper/90">Escanear el código de barras</span>
-                <span className="mono mt-0.5 block text-[12px] uppercase tracking-[0.16em] text-paper/50">
-                  Uno detrás de otro, sin salir de la cámara
-                </span>
-              </span>
-            </button>
+            <WayIn title="Escanear el código de barras" note="Uno detrás de otro, sin salir de la cámara" onClick={openScanner}>
+              <svg width="15" height="15" viewBox="0 0 18 18" fill="none" aria-hidden>
+                <path d="M4.6 4v10M7 4v10M9.6 4v10M13.4 4v10" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+              </svg>
+            </WayIn>
           )}
+          {mode === "vinyls" && !q.trim() && song.available && (
+            <WayIn title="Buscar por sonido" note={LISTEN_HINT} onClick={() => void song.start()}>
+              <MicIcon size={15} />
+            </WayIn>
+          )}
+          {mode === "vinyls" && song.heard && <HeardSong song={song.heard} />}
           {mode === "vinyls" && (
             <div className="px-2 pb-1 pt-2">
               <CatalogueNotice
@@ -386,7 +428,21 @@ export default function SearchOverlay({
           )}
           {/* con el catálogo sin contestar no es «sin resultados»: lo dice el aviso de arriba */}
           {mode === "vinyls" && !loading && rowCount === 0 && q.trim() && degraded !== "down" && degraded !== "rate-limit" && (
-            <div className="text-paper/50 text-sm py-3">Sin resultados</div>
+            <div className="text-paper/50 text-sm py-3">
+              Sin resultados
+              {song.widen && (
+                <>
+                  .{" "}
+                  <button
+                    type="button"
+                    onClick={song.widen.search}
+                    className="hit text-paper underline underline-offset-4"
+                  >
+                    Ver discos de {song.widen.artist}
+                  </button>
+                </>
+              )}
+            </div>
           )}
 
           {/* people and lists */}
@@ -624,6 +680,8 @@ export default function SearchOverlay({
           onClose();
         }}
       />
+
+      <SongSheet search={song} buscar={q} />
 
       <OwnedSheet
         match={askingMatch}

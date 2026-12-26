@@ -19,6 +19,7 @@ import { useFullLayer } from "@/hooks/useFullLayer";
 import BarcodeScanner, { useCanScan } from "@/components/BarcodeScanner";
 import type { ListVisibility } from "@/lib/data/types";
 import OwnedSheet from "@/components/OwnedSheet";
+import { HeardSong, LISTEN_HINT, MicIcon, SongSheet, useSongSearch } from "@/components/SongSearch";
 import { countryLabel } from "@/lib/doors";
 import { addsSomething, alreadyIn, asksFirst, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import { findWishlist } from "@/lib/collections";
@@ -105,6 +106,16 @@ export default function MobileSearch({
   const [looking, setLooking] = useState<DiscogsResult | null>(null);
 
   const search = useCatalogueSearch({ query: q, mode, localVinilos, allVinilos });
+  const showSong = (query: string) => {
+    setMode("vinyls");
+    setQ(query);
+  };
+  const song = useSongSearch(open, q, showSong, search.searchNow);
+  const listen = () => {
+    // sin el teclado: la hoja y los resultados necesitan el sitio
+    inputRef.current?.blur();
+    void song.start();
+  };
   const gate = useEntryGate();
   // sin cuenta, la estantería es de ejemplo: no hay nada «tuyo» que avisar
   const visitor = useIsVisitor();
@@ -338,23 +349,18 @@ export default function MobileSearch({
         {/* ----------------------------------------------------- the results */}
         <div className="scroll-y flex-1 px-4" style={{ paddingBottom: "calc(var(--safe-bottom) + 24px)" }}>
           {mode === "vinyls" && !q.trim() && canScan && (
-            <button
-              onClick={() => setScanning(true)}
-              className="pressable mt-4 flex w-full items-center gap-3.5 rounded-control border border-dashed border-line-strong px-4 py-4 text-left"
-            >
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-line-strong text-paper">
-                <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
-                  <path d="M4.6 4v10M7 4v10M9.6 4v10M13.4 4v10" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                </svg>
-              </span>
-              <span className="min-w-0">
-                <span className="block text-body font-medium text-paper">Escanear el código</span>
-                <span className="mt-0.5 block text-sub text-content-muted">
-                  Uno detrás de otro, sin salir de la cámara
-                </span>
-              </span>
-            </button>
+            <WayIn title="Escanear el código" note="Uno detrás de otro, sin salir de la cámara" onClick={() => setScanning(true)}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+                <path d="M4.6 4v10M7 4v10M9.6 4v10M13.4 4v10" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            </WayIn>
           )}
+          {mode === "vinyls" && !q.trim() && song.available && (
+            <WayIn title="Buscar por sonido" note={LISTEN_HINT} onClick={listen}>
+              <MicIcon />
+            </WayIn>
+          )}
+          {mode === "vinyls" && song.heard && <HeardSong song={song.heard} onAgain={listen} />}
 
           {!q.trim() && !canScan && (
             <p className="mt-6 text-sub text-content-muted">
@@ -385,7 +391,9 @@ export default function MobileSearch({
                     : "Ningún nombre ni ningún rack con eso."
                 }
                 action={
-                  canScan && mode === "vinyls"
+                  mode === "vinyls" && song.widen
+                    ? { label: `Ver discos de ${song.widen.artist}`, onClick: song.widen.search }
+                    : canScan && mode === "vinyls"
                     ? { label: "Escanear el código", onClick: () => setScanning(true) }
                     : { label: "Borrar búsqueda", onClick: () => setQ("") }
                 }
@@ -638,6 +646,8 @@ export default function MobileSearch({
         </div>
       </Sheet>
 
+      <SongSheet search={song} buscar={q} />
+
       <OwnedSheet
         match={askingMatch}
         item={asking?.item ?? null}
@@ -706,6 +716,34 @@ export default function MobileSearch({
         }}
       />
     </>
+  );
+}
+
+/** otra forma de llegar a un disco sin escribir */
+function WayIn({
+  title,
+  note,
+  onClick,
+  children,
+}: {
+  title: string;
+  note: string;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className="pressable mt-4 flex w-full items-center gap-3.5 rounded-control border border-dashed border-line-strong px-4 py-4 text-left"
+    >
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-line-strong text-paper">
+        {children}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-body font-medium text-paper">{title}</span>
+        <span className="mt-0.5 block text-sub text-content-muted">{note}</span>
+      </span>
+    </button>
   );
 }
 

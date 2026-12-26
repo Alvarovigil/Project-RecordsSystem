@@ -312,7 +312,7 @@ export function useCatalogueSearch({
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
   const localResults =
     mode === "vinyls" && query.trim()
-      ? localVinilos.filter((v) => norm(`${v.title} ${v.artist}`).includes(norm(query.trim())))
+      ? localVinilos.filter((v) => norm(`${v.title} ${v.artist} ${v.title}`).includes(norm(query.trim())))
       : [];
 
   // A catalogue hit for something already on your shelf would be a second copy

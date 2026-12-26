@@ -160,7 +160,7 @@ export function useIsVisitor() {
  */
 export function useEntryGate() {
   const { available, loading, user } = useSession();
-  const router = useRouter();
+  const enter = useEnter();
   /* `back.buscar`: la frase del buscador desde el que se llama. Viaja en la
      dirección (`?buscar=`), así «atrás» y el `next` de /entrar vuelven a
      abrirlo con ella (F8). */
@@ -172,14 +172,25 @@ export function useEntryGate() {
     // otherwise go through the door and bounce back. The tap is simply
     // dropped; the session lands in a moment and the next one counts.
     if (loading) return true;
+    enter(back);
+    return true;
+  }, [available, loading, user, enter]);
+}
+
+/**
+ * A la puerta, sin mirar si aquí parece que hay sesión: para cuando es el
+ * servidor quien dice que ya no la hay.
+ */
+export function useEnter() {
+  const router = useRouter();
+  return useCallback((back?: { buscar?: string }) => {
     // se llama desde dentro de una capa (el escáner): primero salen sus
     // entradas, o la vuelta atrás del cierre se traga la navegación
     leaveLayers(() => {
       keepSearchInAddress(back?.buscar);
       router.push(entryHref());
     });
-    return true;
-  }, [available, loading, user, router]);
+  }, [router]);
 }
 
 /**
