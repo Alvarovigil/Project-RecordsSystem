@@ -177,6 +177,15 @@ export function openMicrophone(): Promise<MediaStream> {
   });
 }
 
+/** Cómo está el permiso del micro; null si el navegador no lo dice. */
+export async function microphonePermission(): Promise<PermissionStatus | null> {
+  try {
+    return await navigator.permissions.query({ name: "microphone" as PermissionName });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * ¿Hay que ir con cuidado con los datos? Ahorro de datos puesto, o el móvil sin
  * wifi. Hay navegadores que no lo dicen: en esos, no.

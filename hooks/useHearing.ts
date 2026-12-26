@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Ear, inOrder, lately, type Recognised } from "@/lib/ear";
 import { findOwned, sameArtist } from "@/lib/find-owned";
-import { canUseMicrophone } from "@/lib/platform";
+import { awaitMicrophone } from "@/lib/mic-wait";
+import { canUseMicrophone, microphonePermission } from "@/lib/platform";
 import { recognise, RecogniseError, whereToAsk, type Song } from "@/lib/recognise";
 import { songsOf } from "@/lib/sonando";
 import { Asking } from "@/lib/sonando-asking";
@@ -27,6 +28,8 @@ export type Hearing = Shown & {
   mic: "opening" | "on" | "off";
   /** por qué no hay micro, en palabras */
   problem: string | null;
+  /** el permiso ya está dado: si aún se está abriendo, no se espera a nadie */
+  allowed: boolean;
   /** lo que no se reconoce aquí se pregunta fuera */
   outside: boolean;
   /** suena algo desde hace rato, y no se encuentra qué es */
@@ -76,6 +79,7 @@ export function useHearing(
 ): Hearing {
   const [mic, setMic] = useState<Hearing["mic"]>("opening");
   const [problem, setProblem] = useState<string | null>(null);
+  const [allowed, setAllowed] = useState(false);
   const [outside, setOutside] = useState(false);
   const [missing, setMissing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -117,7 +121,9 @@ export function useHearing(
     [sync],
   );
 
+  const waiting = useRef<() => void>(() => {});
   const listen = useCallback(async () => {
+    waiting.current();
     setProblem(null);
     if (!canUseMicrophone()) {
       setMic("off");
@@ -134,12 +140,22 @@ export function useHearing(
       setMic("off");
       setProblem(why);
     };
+    // si acaba contestando, se sigue como si nada
+    const settled = (waiting.current = awaitMicrophone(microphonePermission(), {
+      granted: () => setAllowed(true),
+      stuck: () => setProblem("El micro no responde. Cierra el navegador del todo y vuelve a abrirlo."),
+    }));
     try {
       await meter.listen(() => off("Se ha desconectado el micro."));
+      settled();
       if (!meter.open) return;
+      setProblem(null);
       scene.current.ready(seconds());
       setMic("on");
     } catch (e) {
+      settled();
+      // lo han vuelto a intentar: manda el último
+      if (waiting.current !== settled) return;
       const name = (e as DOMException)?.name;
       off(
         name === "NotFoundError"
@@ -153,7 +169,10 @@ export function useHearing(
   // el toque que abre esta pantalla ya es pedirlo
   useEffect(() => {
     void listen();
-    return () => meterRef.current?.stop();
+    return () => {
+      waiting.current();
+      meterRef.current?.stop();
+    };
   }, [listen]);
 
   /** sin nadie a quien preguntar, hay que saberse la colección */
@@ -352,5 +371,5 @@ export function useHearing(
     [sound],
   );
 
-  return { ...shown, last, mic, problem, outside, missing, analyse, busy, listen: () => void listen(), read };
+  return { ...shown, last, mic, problem, allowed, outside, missing, analyse, busy, listen: () => void listen(), read };
 }

@@ -132,7 +132,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   const played = usePlayed(who);
   const { add } = played;
   const late = useCallback((v: Vinyl, at: number, when: number) => add(playedOf(v, at, when)), [add]);
-  const { phase, now, dim, last, mic, problem, outside, missing, analyse, busy, listen, read } = useHearing(first, vinilos, who, late);
+  const { phase, now, dim, last, mic, problem, allowed, outside, missing, analyse, busy, listen, read } = useHearing(first, vinilos, who, late);
   const { hover } = useDevice();
   const still = useReducedMotion();
   const roomy = useRoomy();
@@ -301,7 +301,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   const asked = useLate(mic === "opening", 900);
   const phrase = problem
     ? null
-    : mic === "opening"
+    : mic === "opening" && !allowed
       ? asked
         ? "Permite el micro para escuchar"
         : null
