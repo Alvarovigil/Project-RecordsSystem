@@ -245,6 +245,9 @@ export default function Onboarding({ onDone }: { onDone?: () => void }) {
 
   return (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bienvenida"
       className={
         isPhone
           ? "fixed inset-0 z-[70] bg-surface"

@@ -1460,6 +1460,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         // button in this row. Search is now the bar's own, in the same corner
         // on every screen; the shelf only says what search means here.
         onSearch={() => openSearch()}
+        typeToSearch={hydrated && !searchOpen && !collectionsOpen}
         right={
           <div className="flex items-center gap-5">
           {/* view switch: 3D shelf ↔ grid */}

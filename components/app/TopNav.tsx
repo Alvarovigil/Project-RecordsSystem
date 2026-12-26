@@ -1,12 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useSession } from "@/hooks/useSession";
 import { useUnreadCount } from "@/hooks/useNotifications";
 import { useDevice } from "@/hooks/useDevice";
+import { holdTyping, startsTyping } from "@/lib/type-ahead";
+
+/** el campo de una pantalla que ya es un buscador (Explorar) */
+const pageSearch = () => document.querySelector<HTMLInputElement>("[data-page-search]");
+
+const isTyping = (el: Element | null) =>
+  el instanceof HTMLElement &&
+  (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
 
 /**
  * The same bar everywhere, including over the 3D shelf.
@@ -24,6 +33,7 @@ export default function TopNav({
   transparent = false,
   right,
   onSearch,
+  typeToSearch = true,
 }: {
   transparent?: boolean;
   /** surface-specific controls, sharing the row instead of stacking bars */
@@ -37,6 +47,8 @@ export default function TopNav({
    * like it had none.
    */
   onSearch?: () => void;
+  /** falso mientras la pantalla tiene algo encima y las teclas son suyas */
+  typeToSearch?: boolean;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -74,6 +86,9 @@ export default function TopNav({
 
   const search = () => {
     if (onSearch) return onSearch();
+    // ya en Explorar no hay a dónde ir: el campo está delante
+    const field = pageSearch();
+    if (field) return field.focus();
     router.push("/explorar?buscar=1");
   };
 
@@ -82,12 +97,35 @@ export default function TopNav({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const el = document.activeElement as HTMLElement | null;
-      const typing =
-        el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
-      if (typing || document.body.dataset.sheetOpen) return;
+      if (isTyping(document.activeElement) || document.body.dataset.sheetOpen) return;
       e.preventDefault();
       search();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  /**
+   * Escribir en la nada es buscar.
+   *
+   * Solo en las pantallas principales: en Ajustes o en un perfil, una tecla
+   * suelta no puede sacarte de donde estás.
+   */
+  const typeable = typeToSearch && (Boolean(onSearch) || /^\/(actividad|explorar)\/?$/.test(pathname));
+  useEffect(() => {
+    if (!typeable) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || !startsTyping(e)) return;
+      if (isTyping(document.activeElement) || document.body.dataset.sheetOpen) return;
+      // un menú o un diálogo abierto se queda con sus teclas
+      if (document.querySelector('[role="dialog"],[role="listbox"],[role="menu"],[data-picker]')) return;
+      // pintado ya mismo, para que el campo esté enfocado antes de que el
+      // navegador escriba la tecla: la mete él, tildes incluidas
+      flushSync(search);
+      if (isTyping(document.activeElement)) return;
+      // el campo aún no ha llegado: lo que se escriba le espera
+      e.preventDefault();
+      holdTyping(e.key);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

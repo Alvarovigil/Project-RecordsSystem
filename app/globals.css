@@ -1005,6 +1005,7 @@ input[type="search"]::-webkit-search-decoration {
    movimientos del dedo sin dejar cancelarlos y la hoja no se puede cerrar
    tirando de ella (ver PhoneSheet). Que no se arrastre la página lo hace el
    fondo de la hoja, que es lo único que queda para tocar. */
+body[data-search-open],
 body[data-sheet-open] {
   overflow: hidden;
   touch-action: auto;

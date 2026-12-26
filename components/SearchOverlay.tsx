@@ -22,6 +22,7 @@ import { useCatalogueSearch, type DiscogsResult as SearchResult } from "@/hooks/
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useSaveGuard, type ReadLibrary } from "@/hooks/useSaveGuard";
 
+import { takeTyping } from "@/lib/type-ahead";
 import RetryImg from "@/components/ui/RetryImg";
 type Props = {
   open: boolean;
@@ -116,7 +117,10 @@ export default function SearchOverlay({
       setScanning(true);
     } else if (open) {
       if (initialQuery) setQ(initialQuery);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const held = takeTyping();
+      if (held) setQ((q) => q + held);
+      // sin esperar: quien abre escribiendo ya va por la segunda letra
+      inputRef.current?.focus();
     } else {
       // clearing the query is enough: the hook derives every result set from
       // it, so there is nothing else left holding yesterday's search
@@ -244,6 +248,33 @@ export default function SearchOverlay({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose, scanning]);
 
+  /**
+   * Con el buscador abierto, lo de detrás está quieto.
+   *
+   * La marca en <body> es la que mira la estantería, que escucha la rueda y
+   * las flechas de toda la ventana. Y la rueda fuera de la lista (o de lado,
+   * que la lista no tiene) no hace nada: sin esto el navegador la tomaría por
+   * «página anterior».
+   */
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!open || !root) return;
+    document.body.dataset.searchOpen = "1";
+    const onWheel = (e: WheelEvent) => {
+      const on = e.target as Element;
+      // ctrl + rueda es el zoom del navegador; el escáner lleva lo suyo
+      if (e.ctrlKey || on.closest('[role="dialog"]')) return;
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+      if (sideways || !on.closest("[data-scrollable]")) e.preventDefault();
+    };
+    root.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      delete document.body.dataset.searchOpen;
+      root.removeEventListener("wheel", onWheel);
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
@@ -257,7 +288,7 @@ export default function SearchOverlay({
      * pictures, which is what tells you the shelf is still there without
      * asking you to look at it.
      */
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-ink/85 pt-[12vh] backdrop-blur-2xl">
+    <div ref={rootRef} className="fixed inset-0 z-50 flex items-start justify-center bg-ink/85 pt-[12vh] backdrop-blur-2xl">
       <div
         className="absolute inset-0"
         onClick={onClose}
@@ -321,7 +352,7 @@ export default function SearchOverlay({
           </span>
         </div>
 
-        <div data-scrollable className="mt-3 max-h-[60vh] overflow-y-auto">
+        <div data-scrollable className="mt-3 max-h-[60vh] overflow-y-auto overscroll-contain">
           {mode === "vinyls" && !q.trim() && canScan && (
             <button
               onClick={openScanner}

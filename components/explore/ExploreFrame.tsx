@@ -89,6 +89,7 @@ export function SearchField({
         {...input}
         enterKeyHint="search"
         type="search"
+        data-page-search
         autoCapitalize="none"
         autoCorrect="off"
         aria-label="Buscar discos, racks o personas"

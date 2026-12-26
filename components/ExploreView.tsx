@@ -47,6 +47,7 @@ import {
   SearchField,
 } from "@/components/explore/ExploreFrame";
 import Rail from "@/components/ui/Rail";
+import { takeTyping } from "@/lib/type-ahead";
 import { isColdStartOn } from "@/lib/launch";
 /** the sample shelf is nobody's, so for a visitor nothing counts as owned */
 const NOTHING: Set<string> = new Set();
@@ -341,7 +342,11 @@ export default function ExploreView() {
 
   // arriving from the bar's search puts the cursor where you expect it
   useEffect(() => {
-    if (params.get("buscar")) inputRef.current?.focus();
+    if (!params.get("buscar")) return;
+    // lo que se ha ido escribiendo mientras llegaba esta pantalla
+    const held = takeTyping();
+    if (held) setQuery((q) => q + held);
+    inputRef.current?.focus();
   }, [params]);
 
   useEffect(() => {

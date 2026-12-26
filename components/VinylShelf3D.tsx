@@ -797,7 +797,14 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       snapTimer = setTimeout(snapToNearest, 90);
     };
 
+    // con el buscador o una hoja encima, la estantería no se entera de nada
+    const covered = () => {
+      const { searchOpen, sheetOpen } = document.body.dataset;
+      return Boolean(searchOpen || sheetOpen);
+    };
+
     const onWheel = (e: WheelEvent) => {
+      if (covered()) return;
       const t = e.target as HTMLElement | null;
       if (!t) return;
       const tag = t.tagName;
@@ -923,7 +930,9 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     window.addEventListener("pointercancel", onUp);
 
     const onKey = (e: KeyboardEvent) => {
-      if (openTarget.current > 0) return;
+      if (openTarget.current > 0 || covered()) return;
+      // en un campo, las flechas mueven el cursor del texto
+      if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName ?? "")) return;
       const fwd = vertical ? "ArrowDown" : "ArrowRight";
       const back = vertical ? "ArrowUp" : "ArrowLeft";
       if (e.key === fwd) target.current = clampToList(Math.round(target.current) + 1);
