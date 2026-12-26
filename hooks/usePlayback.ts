@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import { previewSrc } from "@/lib/audio";
+import { isCatalogueSound } from "@/lib/catalogue-sound";
 import { coverFor } from "@/lib/cover";
 import { setNowPlaying as announce, setPlaybackState } from "@/lib/platform";
 
@@ -29,6 +30,8 @@ export type Playback = {
   nowPlaying: Vinyl | null;
   playing: boolean;
   loading: boolean;
+  /** el último que no tenía nada que escuchar (objeto nuevo cada vez) */
+  silent: { title: string } | null;
   /** paused by the user, as opposed to stalled or finished */
   pausedByUser: boolean;
   play: (v: Vinyl) => void;
@@ -43,6 +46,7 @@ export function usePlayback(): Playback {
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pausedByUser, setPausedByUser] = useState(false);
+  const [silent, setSilent] = useState<{ title: string } | null>(null);
 
   useEffect(() => () => releaseAudio(audioRef.current), []);
 
@@ -58,8 +62,15 @@ export function usePlayback(): Playback {
       setLoading(false);
     });
     audio.addEventListener("error", () => {
+      if (audioRef.current !== audio) return;
       setPlaying(false);
       setLoading(false);
+      // un disco del catálogo sin fragmento: no se queda puesto en silencio
+      if (isCatalogueSound(v)) {
+        audioRef.current = null;
+        setNowPlaying(null);
+        setSilent({ title: v.title });
+      }
     });
     audioRef.current = audio;
     setNowPlaying(v);
@@ -152,5 +163,5 @@ export function usePlayback(): Playback {
     if (nowPlaying) setPlaybackState(playing ? "playing" : "paused");
   }, [nowPlaying, playing]);
 
-  return { nowPlaying, playing, loading, pausedByUser, play, toggle, toggleCurrent, stop };
+  return { nowPlaying, playing, loading, silent, pausedByUser, play, toggle, toggleCurrent, stop };
 }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { loadSpecs } from "@/lib/specs-client";
 import { AnimatePresence, motion } from "framer-motion";
 import Card from "@/components/ui/Card";
+import { formatWords } from "@/lib/format-words";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import type { RecordSpecs } from "@/lib/types";
 
@@ -32,10 +33,13 @@ import type { RecordSpecs } from "@/lib/types";
  */
 export default function RecordSpecsCard({
   discogsId,
+  album = false,
   open: controlledOpen,
   onOpenChange,
 }: {
   discogsId: number | null;
+  /** el álbum, no esta edición: la ficha es la de su vinilo */
+  album?: boolean;
   /** the shelf drives it, because opening it rearranges the column around it */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -99,7 +103,7 @@ export default function RecordSpecsCard({
             className="overflow-hidden"
           >
             <div className="mt-2.5">
-              <RecordSpecsContent discogsId={discogsId} open={open} />
+              <RecordSpecsContent discogsId={discogsId} album={album} open={open} />
             </div>
           </motion.div>
         )}
@@ -119,9 +123,11 @@ export default function RecordSpecsCard({
  */
 export function RecordSpecsContent({
   discogsId,
+  album = false,
   open,
 }: {
   discogsId: number | null;
+  album?: boolean;
   open: boolean;
 }) {
   const [specs, setSpecs] = useState<RecordSpecs | null>(null);
@@ -152,7 +158,7 @@ export function RecordSpecsContent({
     let alive = true;
     setState("loading");
     // la misma respuesta que ya pidió la chapa del aniversario (lib/specs-client)
-    void loadSpecs(discogsId).then((answer) => {
+    void loadSpecs(discogsId, album).then((answer) => {
       if (!alive) return;
       if ("specs" in answer) {
         setSpecs(answer.specs);
@@ -166,7 +172,7 @@ export function RecordSpecsContent({
     return () => {
       alive = false;
     };
-  }, [open, discogsId]);
+  }, [open, discogsId, album]);
 
   return (
     <>
@@ -290,7 +296,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  *
  * So the question for every line is not "is it true" but "would somebody
  * holding this sleeve ever look for it". Almost nothing survives that: gone
- * the run-out groove, the credits, the edition notes, the pressing plant, the
+ * the run-out groove, the full credits, the edition notes, the pressing plant, the
  * styles, and the barcode you scanned to get here.
  *
  * **Gone too: the photographs of the object.** They were the pleasure of this
@@ -305,20 +311,39 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function Specs({ specs: s }: { specs: RecordSpecs }) {
   // the answer comes from outside: a field that is missing is a line that is
   // not printed, never a crash
-  // una edición con dos discos repite «Vinyl · LP» por cada uno: se dice una vez
-  const formats = [
-    ...new Set((Array.isArray(s.formats) ? s.formats : []).join(", ").split(", ").filter(Boolean)),
-  ];
-  const price =
-    typeof s.lowestPrice !== "number"
-      ? null
-      : s.forSale
-        ? `${s.forSale} a la venta, desde ${Math.round(s.lowestPrice)} €`
-        : `Desde ${Math.round(s.lowestPrice)} €`;
-  const num = (n: number | null) => (typeof n === "number" ? n.toLocaleString("es-ES") : null);
+  const formats = formatWords(Array.isArray(s.formats) ? s.formats : []);
+  const num = (n: number | null) =>
+    typeof n === "number" ? n.toLocaleString("es-ES", { useGrouping: "always" }) : null;
+  /* Lo que se pregunta en una tienda, y en grande: por cuánto sale, cuánta
+     gente lo tiene o lo busca, y qué nota le ponen. */
+  const figures = [
+    typeof s.lowestPrice === "number" && {
+      value: `${Math.round(s.lowestPrice)} €`,
+      says: s.forSale ? `el más barato de ${num(s.forSale)} a la venta` : "el más barato",
+    },
+    num(s.have) && { value: num(s.have), says: "lo tienen" },
+    num(s.want) && { value: num(s.want), says: "lo buscan" },
+    typeof s.rating === "number" &&
+      (s.ratingCount ?? 0) >= 5 && {
+        value: s.rating.toLocaleString("es-ES", { maximumFractionDigits: 1 }),
+        says: `sobre 5, ${num(s.ratingCount)} votos`,
+      },
+  ].filter((f): f is { value: string; says: string } => Boolean(f));
+  const by = (role: string) =>
+    (Array.isArray(s.credits) ? s.credits : []).find((c) => c.role === role)?.names.join(", ");
 
   return (
-    <Card>
+    <Card title="Esta edición">
+      {figures.length > 0 && (
+        <dl className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-x-4 gap-y-5 border-b border-line pb-5">
+          {figures.map((f) => (
+            <div key={f.says} className="flex min-w-0 flex-col-reverse justify-end">
+              <dt className="mt-1 text-caption leading-snug text-content-muted">{f.says}</dt>
+              <dd className="text-title font-medium leading-none text-paper">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       <dl>
         {formats.length > 0 && <Row label="Formato" value={formats.join(" · ")} />}
         {s.released && <Row label="Publicada" value={releaseDate(String(s.released))} />}
@@ -327,10 +352,11 @@ function Specs({ specs: s }: { specs: RecordSpecs }) {
         {/* The one specialist field that stays: it is the only thing here that
             identifies one pressing out of forty, which is what you read out to
             a shop before paying original money for a repress. */}
-        {s.catno && <Row label="Referencia" value={<span className="mono">{s.catno}</span>} />}
-        {num(s.have) && <Row label="Lo tienen" value={num(s.have)} />}
-        {num(s.want) && <Row label="Lo quieren" value={num(s.want)} />}
-        {price && <Row label="Se vende" value={price} />}
+        {s.catno && !/^none$/i.test(s.catno) && (
+          <Row label="Referencia" value={<span className="mono">{s.catno}</span>} />
+        )}
+        {by("Producción") && <Row label="Producción" value={by("Producción")} />}
+        {by("Masterizado") && <Row label="Masterizado" value={by("Masterizado")} />}
       </dl>
     </Card>
   );

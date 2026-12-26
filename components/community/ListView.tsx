@@ -4,11 +4,12 @@ import BackButton from "@/components/ui/BackButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
-import Avatar, { Cover } from "@/components/ui/Avatar";
+import Avatar from "@/components/ui/Avatar";
 import { IconButton } from "@/components/record/RecordHero";
 import { useRouter } from "next/navigation";
 import EmptyState from "@/components/ui/EmptyState";
-import { SkeletonCovers } from "@/components/ui/Skeleton";
+import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
+import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
 import SaveListButton from "./SaveListButton";
 import FollowButton from "./FollowButton";
 import ListMetrics from "./ListMetrics";
@@ -78,6 +79,8 @@ export default function ListView({
   const lib = useLibrary();
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
+  const sound = useTileSound();
+  const corner = useTileSave(lib);
   const { rel } = useRelationship(ownerId);
   const [blocked, setBlocked] = useBlocked(ownerId);
   // where you came from, when it was one of ours; the owner's profile when it
@@ -345,7 +348,7 @@ export default function ListView({
             action={{ label: "Reintentar", onClick: retry }}
           />
         ) : items === null ? (
-          <SkeletonCovers n={10} cols="grid-cols-3 sm:grid-cols-5" />
+          <SkeletonRecordGrid width="content" />
         ) : items.length === 0 ? (
           <EmptyState
             title={isOwner ? "Este rack todavía está vacío" : "Aquí no hay discos todavía"}
@@ -363,70 +366,22 @@ export default function ListView({
             }
           />
         ) : (
-          <ul className="grid grid-cols-2 gap-x-4 gap-y-7 sm:grid-cols-4 lg:grid-cols-5">
-            {items.map((v) => {
-              const sounding = nowPlaying?.id === v.id;
-              return (
-                <li key={v.id} className="group relative">
-                  {/**
-                   * The same tile as the collection's grid, because it is the
-                   * same object. A record on somebody else's list was a
-                   * picture with a caption — you could not play it, open it or
-                   * take it. But what you want when you see a record you like
-                   * on a stranger's shelf is exactly what you want on your
-                   * own, and the answer should not depend on whose page you
-                   * happen to be standing on.
-                   */}
-                  <button
-                    onClick={() => setOpen(v)}
-                    className="block w-full text-left"
-                    aria-label={`${v.artist} — ${v.title}`}
-                  >
-                    <span
-                      className={`relative block aspect-square w-full overflow-hidden bg-fill-subtle outline-offset-2 transition ${
-                        sounding ? "outline outline-1 outline-paper/70" : ""
-                      }`}
-                    >
-                      <Cover vinyl={v} alt={v.title} />
-                    </span>
-                  </button>
-
-                  {v.previewUrl && (
-                    <button
-                      onClick={() => (sounding ? audio.toggleCurrent() : audio.play(v))}
-                      aria-label={sounding && playing ? `Pausar ${v.title}` : `Escuchar ${v.title}`}
-                      className={`pressable hit absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full border border-line-strong bg-ink/70 text-paper backdrop-blur-sm transition focus:opacity-100 ${
-                        sounding ? "opacity-100" : "reveal-on-hover"
-                      }`}
-                    >
-                      {sounding && playing ? (
-                        <svg width="10" height="10" viewBox="0 0 14 14" fill="none">
-                          <rect x="3" y="2" width="3" height="10" fill="currentColor" />
-                          <rect x="8" y="2" width="3" height="10" fill="currentColor" />
-                        </svg>
-                      ) : (
-                        <svg width="10" height="10" viewBox="0 0 14 14" fill="none">
-                          <path d="M3 2 L12 7 L3 12 Z" fill="currentColor" />
-                        </svg>
-                      )}
-                    </button>
-                  )}
-
-                  <button onClick={() => setOpen(v)} className="block w-full text-left" tabIndex={-1}>
-                    <span className="mt-2 block truncate text-sub text-paper">{v.title}</span>
-                    <span className="block truncate text-caption text-content-muted">{v.artist}</span>
-                  </button>
-
-                  {/* attribution only where it means something: on a shared list */}
-                  {attribution[v.id] && (
-                    <p className="mt-1 truncate text-caption text-content-faint">
-                      lo puso {attribution[v.id]}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          <RecordGrid width="content">
+            {items.map((v, i) => (
+              <RecordTile
+                key={v.id}
+                vinyl={v}
+                title={v.title}
+                subtitle={v.artist}
+                eager={i < 5}
+                onOpen={() => setOpen(v)}
+                {...sound.of(v)}
+                corner={isOwner ? null : corner(v)}
+                /* attribution only where it means something: on a shared list */
+                note={attribution[v.id] ? `lo puso ${attribution[v.id]}` : null}
+              />
+            ))}
+          </RecordGrid>
         )}
       </div>
 

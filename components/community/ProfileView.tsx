@@ -8,7 +8,9 @@ import { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
-import { SkeletonCovers, SkeletonRackGrid } from "@/components/ui/Skeleton";
+import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
+import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
+import { SkeletonRackGrid } from "@/components/ui/Skeleton";
 import FollowButton from "./FollowButton";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
@@ -16,6 +18,8 @@ import PersonRow from "./PersonRow";
 import ListCard from "./ListCard";
 import EditProfileSheet from "./EditProfileSheet";
 import { useToast } from "@/components/ui/Toast";
+import { useLibrary } from "@/hooks/useLibrary";
+import { usePlaybackContext } from "@/lib/playback-context";
 import { useRepository } from "@/hooks/useRepository";
 import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
@@ -78,6 +82,9 @@ export default function ProfileView({
   const [editing, setEditing] = useState(false);
 
   const isYou = rel?.isYou ?? false;
+  const sound = useTileSound();
+  const audio = usePlaybackContext();
+  const corner = useTileSave(useLibrary());
 
   /** si la tienes bloqueada: nadie más lo sabe, y se deshace desde aquí */
   const social = useSocial();
@@ -467,7 +474,7 @@ export default function ProfileView({
       {tab === "coleccion" && (
         <section className="pb-12">
           {theirs === null ? (
-            <SkeletonCovers n={12} cols="grid-cols-3 sm:grid-cols-5" gap="gap-3" />
+            <SkeletonRecordGrid width="content" />
           ) : theirs.length === 0 ? (
             <EmptyState
               title={isYou ? "Tu colección está vacía" : "Todavía no ha enseñado ningún disco"}
@@ -483,22 +490,20 @@ export default function ProfileView({
               }
             />
           ) : (
-            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-6">
+            <RecordGrid width="content">
               {theirs.map((v, i) => (
-                <li key={v.id}>
-                  <button
-                    onClick={() => setOpenRecord(v)}
-                    className="pressable block w-full text-left"
-                  >
-                    <Cover src={coverFor(v)} eager={i < 9} className="aspect-square w-full rounded-[3px]" />
-                    <span className="mt-2 block truncate text-caption text-paper">{v.title}</span>
-                    <span className="block truncate text-caption text-content-muted">
-                      {cleanArtist(v.artist)}
-                    </span>
-                  </button>
-                </li>
+                <RecordTile
+                  key={v.id}
+                  vinyl={v}
+                  title={v.title}
+                  subtitle={cleanArtist(v.artist)}
+                  eager={i < 5}
+                  onOpen={() => setOpenRecord(v)}
+                  {...sound.of(v)}
+                  corner={isYou ? null : corner(v)}
+                />
               ))}
-            </ul>
+            </RecordGrid>
           )}
         </section>
       )}
@@ -575,8 +580,8 @@ export default function ProfileView({
         canEdit={false}
         collections={[]}
         activeListId=""
-        playing={false}
-        onTogglePlay={() => {}}
+        playing={audio.playing && audio.nowPlaying?.id === openRecord?.id}
+        onTogglePlay={(v) => audio.toggle(v)}
         onAddTo={() => {}}
         onRemoveFromActive={() => {}}
         onDelete={() => {}}

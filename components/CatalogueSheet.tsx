@@ -4,8 +4,10 @@ import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { useEffect, useState } from "react";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
+import CatalogueTracks from "@/components/record/CatalogueTracks";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
 import { CrateIcon, IconButton, RecordGround, RecordHero } from "@/components/record/RecordHero";
+import { loadSpecs } from "@/lib/specs-client";
 import SaveSheet from "@/components/mobile/SaveSheet";
 import type { Collection } from "@/lib/collections";
 import type { Vinyl } from "@/lib/types";
@@ -68,6 +70,8 @@ export type CatalogueItem = {
   genre?: string;
   thumb?: string;
   cover_image?: string;
+  /** es el álbum y no una edición concreta: vale la suya en vinilo */
+  album?: boolean;
   format?: string[];
 };
 
@@ -164,7 +168,35 @@ export default function CatalogueSheet({
      el artista como puerta a su ficha en vez de como parte del título. */
   const artist = item ? artistFromCatalogueTitle(item.title) : null;
   const album = item ? albumFromCatalogueTitle(item.title) : "";
-  const cover = item?.cover_image ?? item?.thumb ?? "/sleeve-vacio.jpg";
+  /**
+   * Nunca una miniatura estirada.
+   *
+   * Hay filas que solo traen la de 150 píxeles (la bandeja del escáner, algún
+   * sencillo). Se enseña esa mientras tanto y la grande la sustituye cuando ya
+   * está descargada: viene en la ficha técnica, que se pide de todas formas.
+   */
+  const [sharp, setSharp] = useState<{ id: number; src: string } | null>(null);
+  const wholeAlbum = Boolean(item?.album);
+  const smallOnly = item && !item.cover_image ? item.id : null;
+  useEffect(() => {
+    if (smallOnly === null) return;
+    let alive = true;
+    void loadSpecs(smallOnly, wholeAlbum).then((answer) => {
+      const src = "specs" in answer ? answer.specs.cover : null;
+      if (!alive || !src) return;
+      const img = new Image();
+      img.onload = () => alive && setSharp({ id: smallOnly, src });
+      img.src = src;
+    });
+    return () => {
+      alive = false;
+    };
+  }, [smallOnly, wholeAlbum]);
+  const cover =
+    item?.cover_image ??
+    (sharp && sharp.id === item?.id ? sharp.src : null) ??
+    item?.thumb ??
+    "/sleeve-vacio.jpg";
 
   return (
     <RecordScreen
@@ -252,9 +284,11 @@ export default function CatalogueSheet({
               </div>
 
               <div className="mt-6">
+                <CatalogueTracks key={`t${item.id}`} item={item} artist={artist ?? ""} title={album} />
                 <RecordSpecsCard
                   key={item.id}
                   discogsId={item.id}
+                  album={item.album}
                   open={specs}
                   onOpenChange={setSpecs}
                 />

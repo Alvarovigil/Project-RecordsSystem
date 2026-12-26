@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCols, type GridWidth } from "@/components/record/grid-cols";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /**
@@ -92,40 +93,15 @@ export function SkeletonLine({
  * when a screen's layout changes, its skeleton is next to it in the diff.
  */
 
-/** the phone's collection: two columns, title and artist under each sleeve */
-export function SkeletonGrid({ n = 6 }: { n?: number }) {
+/** la cuadrícula de discos (RecordGrid), vacía: sus columnas y sus dos líneas */
+export function SkeletonRecordGrid({ n = 10, width }: { n?: number; width?: GridWidth }) {
   return (
-    <ul aria-hidden className="grid grid-cols-2 gap-x-4 gap-y-7">
+    <ul aria-hidden className={recordCols(width)}>
       {Array.from({ length: n }).map((_, i) => (
         <li key={i}>
-          <Skeleton className="aspect-square w-full" />
-          <SkeletonText className="mt-2.5" w={i % 2 ? "58%" : "76%"} />
-          <SkeletonText className="mt-1.5" w={i % 3 ? "40%" : "52%"} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * A rack's records, and an artist's: the wider grids, which are not the phone's
- * two columns and must not pretend to be.
- */
-export function SkeletonCovers({
-  n = 10,
-  cols = "grid-cols-3 sm:grid-cols-5",
-  gap = "gap-x-4 gap-y-6",
-}: {
-  n?: number;
-  cols?: string;
-  gap?: string;
-}) {
-  return (
-    <ul aria-hidden className={`grid ${cols} ${gap}`}>
-      {Array.from({ length: n }).map((_, i) => (
-        <li key={i}>
-          <Skeleton className="aspect-square w-full" />
-          <SkeletonText className="mt-2.5" w={i % 2 ? "64%" : "82%"} />
+          <Skeleton className="aspect-square w-full" radius={0} />
+          <SkeletonLine className="mt-3 text-sub leading-tight" w={i % 2 ? "64%" : "82%"} />
+          <SkeletonLine className="mt-1 text-micro" w="44%" />
         </li>
       ))}
     </ul>
@@ -280,15 +256,6 @@ export function SkeletonActivity({ n = 4 }: { n?: number }) {
       </ul>
     </div>
   );
-}
-
-/**
- * The one that existed before any of these, kept because four screens import
- * it — and now shaped like what they actually draw rather than like a grid
- * that belonged to none of them.
- */
-export function CoverGridSkeleton({ count = 6 }: { count?: number }) {
-  return <SkeletonCovers n={count} cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-6" />;
 }
 
 /**

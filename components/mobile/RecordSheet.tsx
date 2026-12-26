@@ -70,10 +70,6 @@ export default function RecordSheet({
   coverOf,
   onCreateList,
   onChangeCover,
-  nowPlayingId,
-  playLoading = false,
-  anyPlaying = false,
-  onPlayTrack,
   canEdit = true,
   pickOnOpen = false,
   onSwapEdition,
@@ -107,21 +103,6 @@ export default function RecordSheet({
   onCreateList?: (name: string, visibility?: ListVisibility) => Promise<string> | string;
   /** quedarse con otra portada: la que de verdad tiene en las manos */
   onChangeCover?: (v: Vinyl, cover: string) => void;
-  /** which record — or which track of it — is sounding right now */
-  nowPlayingId?: string;
-  /** el fragmento pedido aún se está abriendo */
-  playLoading?: boolean;
-  /**
-   * Si suena algo, sea lo que sea.
-   *
-   * `playing` dice si suena *este disco*, y un tema suelto no es este disco —
-   * es un disco sintético con su propio id. Con esa bandera el medidor de la
-   * canción que estaba sonando no se movía nunca. La lista necesita las dos
-   * cosas: qué suena (`nowPlayingId`) y si está sonando o en pausa.
-   */
-  anyPlaying?: boolean;
-  /** play one track: a synthetic record, so the player learns nothing new */
-  onPlayTrack?: (v: Vinyl) => void;
   canEdit?: boolean;
   /** llega desde el catálogo recién guardado: la hoja de racks se despliega */
   pickOnOpen?: boolean;
@@ -659,13 +640,7 @@ export default function RecordSheet({
 
               {/* One disc at a time, its sides under it, and the titles
                   playable — see Tracklist. */}
-              <Tracklist
-                vinyl={vinyl}
-                nowPlayingId={nowPlayingId}
-                playing={anyPlaying}
-                loading={playLoading}
-                onPlayTrack={onPlayTrack ?? (() => {})}
-              />
+              <Tracklist vinyl={vinyl} />
 
               {whoAt === "bottom" && whoCard}
 

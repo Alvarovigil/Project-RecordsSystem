@@ -1,5 +1,5 @@
 import { Page } from "@/components/app/AppShell";
-import { SkeletonCovers } from "@/components/ui/Skeleton";
+import { SkeletonRecordGrid } from "@/components/ui/Skeleton";
 
 /**
  * El hueco de la ficha de un artista, mientras Next trae la ruta.
@@ -33,7 +33,7 @@ export default function LoadingArtist() {
         </div>
       </div>
 
-      <SkeletonCovers n={12} cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-6" gap="gap-x-4 gap-y-7" />
+      <SkeletonRecordGrid n={14} />
     </Page>
   );
 }

@@ -12,7 +12,6 @@ import {
   SkeletonFindRail,
   SkeletonPersonRail,
   SkeletonRackRail,
-  SkeletonCovers,
 } from "@/components/ui/Skeleton";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
 import { countryLabel } from "@/lib/doors";
@@ -47,6 +46,8 @@ import {
   SearchField,
 } from "@/components/explore/ExploreFrame";
 import Rail from "@/components/ui/Rail";
+import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
+import { useTileSound } from "@/hooks/useRecordTiles";
 import { takeTyping } from "@/lib/type-ahead";
 import { isColdStartOn } from "@/lib/launch";
 /** the sample shelf is nobody's, so for a visitor nothing counts as owned */
@@ -101,6 +102,7 @@ export default function ExploreView() {
   const lib = useLibrary();
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
+  const sound = useTileSound();
   const toast = useToast();
   const router = useRouter();
   const params = useSearchParams();
@@ -1016,11 +1018,7 @@ export default function ExploreView() {
               {/* todavía nada y aún buscando: el sitio de las portadas, no negro */}
               {show("records") && found.length === 0 && (catalogue.loading || catalogue.pending) && (
                 <ResultBlock title="Discos" onAll={() => setScope("records")} showAll={false}>
-                  <SkeletonCovers
-                    n={12}
-                    cols="grid-cols-3 sm:grid-cols-4 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12"
-                    gap="gap-3"
-                  />
+                  <SkeletonRecordGrid n={12} />
                 </ResultBlock>
               )}
               {show("records") && found.length > 0 && (
@@ -1029,94 +1027,49 @@ export default function ExploreView() {
                   onAll={() => setScope("records")}
                   showAll={scope === "all"}
                 >
-                  <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-8 xl:grid-cols-10 2xl:grid-cols-12">
-                    {(scope === "all" ? found.slice(0, 12) : found.slice(0, 48)).map((row) =>
-                      row.kind === "mine" ? (
-                        <li key={row.v.id} className="relative">
-                          <button
-                            onClick={() => {
+                  <RecordGrid>
+                    {(scope === "all" ? found.slice(0, 12) : found.slice(0, 48)).map((row) => {
+                      if (row.kind === "mine")
+                        return (
+                          <RecordTile
+                            key={row.v.id}
+                            vinyl={row.v}
+                            title={row.v.title}
+                            subtitle={row.v.artist}
+                            onOpen={() => {
                               remember(query);
                               setOpenRecord(row.v);
                             }}
-                            className="pressable block w-full text-left"
-                          >
-                            <Cover vinyl={row.v} alt={row.v.title} />
-                            <span className="mt-2 block truncate text-sub text-paper">
-                              {row.v.title}
-                            </span>
-                            <span className="block truncate text-sub text-content-muted">
-                              {row.v.artist}
-                            </span>
-                          </button>
-                          <span
-                            aria-label="En tu colección"
-                            className="pointer-events-none absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-ink/70 text-paper backdrop-blur-md"
-                          >
-                            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                              <path
-                                d="M2.5 7.4 L5.6 10.5 L11.5 3.8"
-                                stroke="currentColor"
-                                strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
-                        </li>
-                      ) : (
-                        <li key={`d${row.r.id}`} className="relative">
-                          <button
-                            onClick={() => {
-                              remember(query);
-                              setLooking(row.r);
-                            }}
-                            className="pressable block w-full text-left"
-                          >
-                            <span className="block aspect-square w-full overflow-hidden rounded-[3px] bg-fill-subtle">
-                              {row.r.thumb && (
-                                <RetryImg
-                                  src={row.r.cover_image ?? row.r.thumb}
-                                  alt=""
-                                  loading="lazy"
-                                  className="h-full w-full object-cover"
-                                />
-                              )}
-                            </span>
-                            {/* el catálogo da «Artista - Título» en un campo:
-                                en una línea, el título no se llegaba a leer */}
-                            <span className="mt-2 block truncate text-sub text-paper">
-                              {albumFromCatalogueTitle(row.r.title)}
-                            </span>
-                            <span className="block truncate text-sub text-content-muted">
-                              {artistFromCatalogueTitle(row.r.title)}
-                            </span>
-                            <span className="block truncate text-caption text-content-faint">
-                              {[row.r.year, countryLabel(row.r.country)].filter(Boolean).join(" · ")}
-                            </span>
-                          </button>
-                          <button
-                            onClick={() => void saveRow(row.r)}
-                            disabled={catalogue.adding === row.r.id}
-                            aria-label={`Guardar ${row.r.title}`}
-                            className="pressable hit absolute right-1.5 top-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-ink/70 text-paper backdrop-blur-md transition-colors hover:bg-ink/90 disabled:opacity-50"
-                          >
-                            {catalogue.adding === row.r.id ? (
-                              <span className="h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
-                            ) : (
-                              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                                <path
-                                  d="M7 2 V12 M2 7 H12"
-                                  stroke="currentColor"
-                                  strokeWidth="1.7"
-                                  strokeLinecap="round"
-                                />
-                              </svg>
-                            )}
-                          </button>
-                        </li>
-                      ),
-                    )}
-                  </ul>
+                            {...sound.of(row.v)}
+                            corner={{ kind: "owned" }}
+                          />
+                        );
+                      const { r } = row;
+                      // el catálogo da «Artista - Título» en un solo campo
+                      const title = albumFromCatalogueTitle(r.title);
+                      const artist = artistFromCatalogueTitle(r.title) ?? "";
+                      return (
+                        <RecordTile
+                          key={`d${r.id}`}
+                          src={r.cover_image ?? r.thumb}
+                          title={title}
+                          subtitle={artist}
+                          note={[r.year, countryLabel(r.country)].filter(Boolean).join(" · ")}
+                          onOpen={() => {
+                            remember(query);
+                            setLooking(r);
+                          }}
+                          {...sound.ofItem(r, artist, title)}
+                          corner={{
+                            kind: "save",
+                            label: `Guardar ${title} en ${lib.activeList?.title ?? "Mi Colección"}`,
+                            busy: catalogue.adding === r.id,
+                            onClick: () => void saveRow(r),
+                          }}
+                        />
+                      );
+                    })}
+                  </RecordGrid>
                 </ResultBlock>
               )}
 

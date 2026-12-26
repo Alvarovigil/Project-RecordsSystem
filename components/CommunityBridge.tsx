@@ -16,6 +16,9 @@ import {
 } from "@/lib/data";
 
 import RetryImg from "@/components/ui/RetryImg";
+import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
+import { useTileSound } from "@/hooks/useRecordTiles";
+
 type View =
   | { kind: "record" }
   | { kind: "list"; id: string }
@@ -395,6 +398,7 @@ function ListView({
   onSave: (v: Vinyl) => void;
 }) {
   const repo = useRepository();
+  const sound = useTileSound();
   const [items, setItems] = useState<Vinyl[] | null>(null);
 
   useEffect(() => {
@@ -442,37 +446,27 @@ function ListView({
       {items === null ? (
         <Empty text="Cargando…" />
       ) : (
-        <ul className="grid grid-cols-3 gap-x-4 gap-y-6 px-7 pb-8 sm:grid-cols-5">
+        <RecordGrid width="content" className="px-7 pb-8">
           {items.map((v) => {
             const owned = ownedIds.includes(v.id);
             return (
-              <li key={v.id} className="group">
-                <div
-                  className={`relative aspect-square w-full overflow-hidden bg-paper/[0.04] ${
-                    v.id === currentId ? "outline outline-1 outline-paper/30 outline-offset-2" : ""
-                  }`}
-                >
-                  <RetryImg
-                    src={coverFor(v)}
-                    alt=""
-                    loading="lazy"
-                    className="h-full w-full object-cover opacity-90 transition group-hover:opacity-100"
-                  />
-                  <button
-                    onClick={() => (owned ? onOpenOwn(v) : onSave(v))}
-                    className="reveal-on-hover absolute inset-0 flex items-end justify-center bg-gradient-to-t from-ink/85 via-transparent to-transparent p-2 transition"
-                  >
-                    <span className="mono text-[12px] uppercase tracking-[0.16em] text-paper">
-                      {owned ? "Ver en mi colección" : "Guardar"}
-                    </span>
-                  </button>
-                </div>
-                <div className="mt-2 truncate text-[12px] text-paper/85">{v.title}</div>
-                <div className="truncate text-[12px] text-paper/50">{v.artist}</div>
-              </li>
+              <RecordTile
+                key={v.id}
+                vinyl={v}
+                title={v.title}
+                subtitle={v.artist}
+                active={v.id === currentId}
+                onOpen={() => (owned ? onOpenOwn(v) : onSave(v))}
+                {...sound.of(v)}
+                corner={
+                  owned
+                    ? { kind: "owned" }
+                    : { kind: "save", label: `Guardar ${v.title}`, onClick: () => onSave(v) }
+                }
+              />
             );
           })}
-        </ul>
+        </RecordGrid>
       )}
     </>
   );

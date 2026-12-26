@@ -1,0 +1,232 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import type { Vinyl } from "@/lib/types";
+import { coverFor, paletteCoverDataUri } from "@/lib/cover";
+import RetryImg from "@/components/ui/RetryImg";
+import { SkeletonRecordGrid } from "@/components/ui/Skeleton";
+import { recordCols, type GridWidth } from "./grid-cols";
+
+/**
+ * La cuadrícula de discos. La única.
+ *
+ * Había cinco: la de tu colección, la de un rack, la de un perfil, la de un
+ * artista y la del buscador, cada una con su tamaño de funda, su letra y sus
+ * botones. Un disco es el mismo objeto esté donde esté, así que se ve igual,
+ * se escucha igual y se guarda desde el mismo sitio. Lo que cambie aquí cambia
+ * en todas partes; una pantalla nueva con discos en cuadrícula usa esto.
+ *
+ * Lo que se pasa de lado (los carriles de Explorar) es otra pieza: `Rail`.
+ */
+export default function RecordGrid({
+  width = "full",
+  className = "",
+  children,
+}: {
+  width?: GridWidth;
+  className?: string;
+  children: ReactNode;
+}) {
+  return <ul className={`${recordCols(width)} ${className}`}>{children}</ul>;
+}
+
+export { SkeletonRecordGrid };
+
+/** lo que ofrece la esquina de abajo: guardarlo, o decir que ya es tuyo */
+export type TileCorner =
+  | { kind: "save"; label: string; onClick: () => void; busy?: boolean }
+  /** un sí que se pulsa: «ya lo tengo», desde los deseos */
+  | { kind: "confirm"; label: string; onClick: () => void }
+  | { kind: "owned" };
+
+export function RecordTile({
+  id,
+  vinyl,
+  src,
+  title,
+  subtitle,
+  note,
+  label,
+  onOpen,
+  onPlay,
+  sounding = false,
+  playing = false,
+  loading = false,
+  dim = false,
+  active = false,
+  corner,
+  eager = false,
+}: {
+  /** para poder traerlo a la vista */
+  id?: string;
+  /** el disco, si lo hay: su funda dibujada es la red si la portada no llega */
+  vinyl?: Vinyl;
+  src?: string | null;
+  title: string;
+  subtitle?: string | null;
+  /** una tercera línea, solo donde dice algo («lo puso Ana») */
+  note?: string | null;
+  /** cómo se lee la portada en voz alta */
+  label?: string;
+  onOpen: () => void;
+  /** sin esto no hay nada que escuchar y no sale el botón */
+  onPlay?: () => void;
+  /** es el que está puesto, suene o esté en pausa */
+  sounding?: boolean;
+  playing?: boolean;
+  loading?: boolean;
+  /** suena otro: este se aparta */
+  dim?: boolean;
+  /** el que estaba en el centro de la estantería */
+  active?: boolean;
+  corner?: TileCorner | null;
+  eager?: boolean;
+}) {
+  const [shown, setShown] = useState(false);
+  const cover = src ?? (vinyl ? coverFor(vinyl) : null) ?? "/sleeve-vacio.jpg";
+  const round =
+    "pressable hit absolute flex h-8 w-8 items-center justify-center rounded-full border border-paper/25 bg-ink/70 text-paper backdrop-blur-sm transition focus-visible:opacity-100";
+
+  return (
+    <li id={id} className="group relative min-w-0">
+      <div className="relative">
+        <button
+          onClick={onOpen}
+          className="block w-full text-left"
+          aria-label={label ?? (subtitle ? `${subtitle} — ${title}` : title)}
+        >
+          <span
+            className={`relative block aspect-square w-full overflow-hidden bg-paper/[0.03] outline-offset-2 transition ${
+              sounding
+                ? "outline outline-1 outline-paper/70"
+                : active
+                  ? "outline outline-1 outline-paper/25"
+                  : ""
+            }`}
+          >
+            <RetryImg
+              src={cover}
+              alt=""
+              fallback={vinyl ? paletteCoverDataUri(vinyl) : "/sleeve-vacio.jpg"}
+              loading={eager ? "eager" : "lazy"}
+              decoding="async"
+              onLoad={() => setShown(true)}
+              onError={() => setShown(true)}
+              // una portada en caché puede estar lista antes de que React escuche
+              ref={(el) => {
+                if (el?.complete && el.naturalWidth > 0) setShown(true);
+              }}
+              className={`h-full w-full object-cover transition-[opacity,transform] duration-500 ease-out ${
+                shown
+                  ? `${dim ? "opacity-45" : "opacity-90"} scale-100 group-hover:opacity-100`
+                  : "scale-[1.02] opacity-0"
+              }`}
+            />
+            {sounding && (
+              <span className="absolute bottom-2 left-2 flex items-center gap-1.5 bg-ink/70 px-2 py-1 text-paper backdrop-blur-sm">
+                <SoundBars animated={playing} />
+              </span>
+            )}
+          </span>
+        </button>
+
+        {/* al lado del botón de la portada y no dentro: un botón dentro de otro
+            no se alcanza con el lector de pantalla */}
+        {onPlay && (
+          <button
+            onClick={onPlay}
+            aria-label={sounding && playing ? `Pausar ${title}` : `Escuchar ${title}`}
+            className={`${round} right-2 top-2 ${sounding ? "opacity-100" : "reveal-on-hover"}`}
+          >
+            {sounding && loading ? (
+              <Spinner />
+            ) : sounding && playing ? (
+              <svg width="10" height="10" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <rect x="3" y="2" width="3" height="10" fill="currentColor" />
+                <rect x="8" y="2" width="3" height="10" fill="currentColor" />
+              </svg>
+            ) : (
+              <svg width="10" height="10" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M3 2 L12 7 L3 12 Z" fill="currentColor" />
+              </svg>
+            )}
+          </button>
+        )}
+
+        {corner?.kind === "owned" ? (
+          <span
+            role="img"
+            aria-label="En tu colección"
+            title="En tu colección"
+            className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-ink/70 text-paper backdrop-blur-sm"
+          >
+            <Tick />
+          </span>
+        ) : corner ? (
+          <button
+            onClick={corner.onClick}
+            disabled={corner.kind === "save" && corner.busy}
+            aria-label={corner.label}
+            title={corner.label}
+            className={`${round} bottom-2 right-2 ${
+              corner.kind === "confirm" || corner.busy ? "opacity-100" : "reveal-on-hover"
+            }`}
+          >
+            {corner.kind === "confirm" ? (
+              <Tick />
+            ) : corner.busy ? (
+              <Spinner />
+            ) : (
+              <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+                <path d="M7 2 V12 M2 7 H12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      <button onClick={onOpen} className="block w-full text-left" tabIndex={-1} aria-hidden>
+        <span
+          className={`mt-3 block truncate text-sub leading-tight transition ${
+            sounding ? "text-paper" : "text-paper/90"
+          }`}
+        >
+          {title}
+        </span>
+        <span className="mt-1 block truncate text-micro uppercase tracking-[0.14em] text-paper/50">
+          {subtitle || "\u00a0"}
+        </span>
+      </button>
+      {note && <p className="mt-1 truncate text-caption text-content-faint">{note}</p>}
+    </li>
+  );
+}
+
+function Tick() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
+      <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Spinner() {
+  return (
+    <span aria-hidden className="h-3 w-3 animate-spin rounded-full border-[1.5px] border-current border-t-transparent" />
+  );
+}
+
+/** Three bars that only move while audio is actually running. */
+function SoundBars({ animated }: { animated: boolean }) {
+  return (
+    <span className="flex h-3 items-end gap-[2px]" aria-hidden>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className={`w-[2px] bg-current ${animated ? "sound-bar" : ""}`}
+          style={{ height: animated ? undefined : "40%", animationDelay: `${i * 0.16}s` }}
+        />
+      ))}
+    </span>
+  );
+}

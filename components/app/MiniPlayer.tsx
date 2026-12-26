@@ -10,6 +10,11 @@ import RecordSheet from "@/components/mobile/RecordSheet";
 import { useLibrary } from "@/hooks/useLibrary";
 import type { Vinyl } from "@/lib/types";
 
+import CatalogueSheet from "@/components/CatalogueSheet";
+import { useCatalogueSave } from "@/hooks/useCatalogueSave";
+import { useToast } from "@/components/ui/Toast";
+import { isCatalogueSound, itemOfSound } from "@/lib/catalogue-sound";
+import { recordIdOf } from "@/lib/track-sound";
 import RetryImg from "@/components/ui/RetryImg";
 /**
  * The player that follows you around.
@@ -23,7 +28,12 @@ import RetryImg from "@/components/ui/RetryImg";
  * only for the people who happen to be playing something.
  */
 export default function MiniPlayer() {
-  const { nowPlaying, playing, loading, toggleCurrent } = usePlaybackContext();
+  const { nowPlaying, playing, loading, silent, toggleCurrent } = usePlaybackContext();
+  const toast = useToast();
+  useEffect(() => {
+    if (silent) toast.show(`No hay fragmento de ${silent.title}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [silent]);
   const pathname = usePathname();
   const { isPhone } = useDevice();
   /** the record whose sheet the strip opened */
@@ -96,12 +106,14 @@ export default function MiniPlayer() {
 
         {/* on a phone the whole strip is the link back to the record; a
             separate text link would be a 9px target next to a 44px one */}
+        {!isCatalogueSound(nowPlaying) && (
         <Link
           href="/coleccion"
           className="hit mono hidden shrink-0 text-micro uppercase tracking-[0.16em] text-paper/50 transition hover:text-paper sm:block"
         >
           Ver en mi colección
         </Link>
+        )}
       </div>
 
       {/**
@@ -112,13 +124,40 @@ export default function MiniPlayer() {
        * would be a request nobody asked for. Mounting the launcher on demand
        * means the fetch happens when the sheet does.
        */}
-      {open && <PlayingSheet vinyl={open} onClose={() => setOpen(null)} />}
+      {open &&
+        (isCatalogueSound(open) ? (
+          <CatalogueSound vinyl={open} onClose={() => setOpen(null)} />
+        ) : (
+          <PlayingSheet vinyl={open} onClose={() => setOpen(null)} />
+        ))}
     </div>
   );
 }
 
-function PlayingSheet({ vinyl, onClose }: { vinyl: Vinyl; onClose: () => void }) {
+/** suena uno que aún no es tuyo: su ficha es la del catálogo */
+function CatalogueSound({ vinyl, onClose }: { vinyl: Vinyl; onClose: () => void }) {
+  const { mine, save, saving, saved } = useCatalogueSave();
+  const item = itemOfSound(vinyl);
+  return (
+    <CatalogueSheet
+      item={item}
+      onClose={onClose}
+      targetName={mine?.name ?? "Mi Colección"}
+      saved={Boolean(saved[item.id])}
+      busy={saving === item.id}
+      onSave={() => save(item)}
+    />
+  );
+}
+
+function PlayingSheet({ vinyl: sound, onClose }: { vinyl: Vinyl; onClose: () => void }) {
   const lib = useLibrary();
+  // suena una canción: la ficha es la de su disco
+  const id = recordIdOf(sound.id);
+  const vinyl =
+    id === sound.id
+      ? sound
+      : lib.releases.find((v) => v.id === id) ?? { ...sound, id, title: sound.album ?? sound.title };
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
   return (

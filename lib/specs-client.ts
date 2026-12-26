@@ -10,12 +10,13 @@ import type { RecordSpecs } from "@/lib/types";
  */
 export type SpecsAnswer = { specs: RecordSpecs } | { error: "limit" | "error" };
 
-const asked = new Map<number, Promise<SpecsAnswer>>();
+const asked = new Map<string, Promise<SpecsAnswer>>();
 
-export function loadSpecs(discogsId: number): Promise<SpecsAnswer> {
-  const known = asked.get(discogsId);
+export function loadSpecs(discogsId: number, album = false): Promise<SpecsAnswer> {
+  const key = `${discogsId}${album ? "&album=1" : ""}`;
+  const known = asked.get(key);
   if (known) return known;
-  const p: Promise<SpecsAnswer> = fetch(`/api/discogs/specs?id=${discogsId}`)
+  const p: Promise<SpecsAnswer> = fetch(`/api/discogs/specs?id=${key}`)
     .then(async (r) => {
       if (r.status === 429) return { error: "limit" } as const;
       if (!r.ok) return { error: "error" } as const;
@@ -24,9 +25,9 @@ export function loadSpecs(discogsId: number): Promise<SpecsAnswer> {
     })
     .catch(() => ({ error: "error" }) as const)
     .then((answer) => {
-      if ("error" in answer) asked.delete(discogsId);
+      if ("error" in answer) asked.delete(key);
       return answer;
     });
-  asked.set(discogsId, p);
+  asked.set(key, p);
   return p;
 }

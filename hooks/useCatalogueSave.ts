@@ -42,7 +42,7 @@ export function useCatalogueSave() {
     const res = await fetch("/api/discogs/release", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ releaseId: item.id }),
+      body: JSON.stringify({ releaseId: item.id, album: item.album }),
     });
     const payload = await res.json();
     if (!payload.vinyl) throw new Error(payload.message ?? "no vinyl");

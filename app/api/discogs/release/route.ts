@@ -3,6 +3,7 @@ import { writeFile, readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Vinyl } from "@/lib/types";
 import { vinylFromRelease } from "@/lib/catalogue-release";
+import { onVinyl } from "@/lib/on-vinyl";
 import { storeRelease } from "@/lib/catalogue-store";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 import { catalogueFor, rateLimitedResponse, type CatalogueFetch } from "@/lib/discogs-budget";
@@ -78,7 +79,10 @@ export async function POST(req: NextRequest) {
   // Vercel's filesystem is read-only: there we serve the artwork through our
   // own image proxy instead of keeping a copy on disk.
   const canWriteToDisk = !process.env.VERCEL;
-  const read = await vinylFromRelease(id, r.data, canWriteToDisk);
+  // pidió el álbum y su edición principal no es un disco: la suya en vinilo
+  const pick = isMaster || body?.album ? await onVinyl(catalogue, id, r.data) : { id, release: r.data, failed: undefined };
+  if (pick.failed) return refused(pick.failed);
+  const read = await vinylFromRelease(pick.id, pick.release, canWriteToDisk);
   if (read.kind === "not-a-record") {
     return Response.json(
       {

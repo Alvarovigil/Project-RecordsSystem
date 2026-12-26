@@ -1,3 +1,5 @@
+import { tracksOf } from "@/lib/tracklist";
+import { isRecord } from "@/lib/on-vinyl";
 import { writeFile, mkdir, access } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Vinyl } from "@/lib/types";
@@ -141,9 +143,7 @@ export async function vinylFromRelease(
   const formats: string[] = (release.formats ?? []).flatMap(
     (f: { name?: string; descriptions?: string[] }) => [f.name, ...(f.descriptions ?? [])],
   );
-  const fmt = formats.filter(Boolean).join(" ");
-  const isRecord = /(Vinyl|\bLP\b|7"|10"|12"|Shellac|Flexi|Acetate)/i.test(fmt);
-  if (fmt && !isRecord) return { kind: "not-a-record", format: formats[0] ?? "otro formato" };
+  if (!isRecord(release)) return { kind: "not-a-record", format: formats[0] ?? "otro formato" };
 
   // build a Vinyl entry — strip Discogs' (N) disambiguators
   const cleanName = (s: string) => s.replace(/\s\(\d+\)/g, "").trim();
@@ -225,11 +225,7 @@ export async function vinylFromRelease(
     discogsId: id,
     cover: coverPath,
     previewUrl,
-    tracklist: (release.tracklist ?? []).map((t: any) => ({
-      position: t.position || "",
-      title: t.title || "",
-      duration: t.duration || "",
-    })),
+    tracklist: tracksOf(release),
   };
 
   return { kind: "ok", vinyl };

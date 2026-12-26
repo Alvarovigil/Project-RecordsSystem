@@ -6,6 +6,7 @@ import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
+import CatalogueTracks from "@/components/record/CatalogueTracks";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
 import WhoHasIt from "@/components/record/WhoHasIt";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
@@ -228,6 +229,7 @@ export default function RecordView({ record }: { record: PublicRecord }) {
 
       {record.discogsId && (
         <section className="mx-auto mt-10 w-full max-w-[34rem] lg:mx-0">
+          {item && <CatalogueTracks item={item} artist={record.artist} title={record.title} />}
           <RecordSpecsCard discogsId={record.discogsId} open={specs} onOpenChange={setSpecs} />
         </section>
       )}

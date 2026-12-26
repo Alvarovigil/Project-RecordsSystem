@@ -34,6 +34,9 @@ import {
   type Collection,
   type SortMode,
 } from "@/lib/collections";
+import ArtistCard from "@/components/record/ArtistCard";
+import Tracklist from "@/components/mobile/Tracklist";
+import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import Loading from "@/components/ui/Loading";
 import { leaveLayers } from "@/hooks/useBackToClose";
@@ -706,7 +709,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     setSpecsOpen(false);
   }, [open?.id]);
 
-  const shifted = specsOpen && Boolean(open?.discogsId);
+  /** hay algo que contar en el panel: la edición o, al menos, las canciones */
+  const hasPanel = Boolean(open && (open.discogsId || open.tracklist?.length));
+  const shifted = specsOpen && hasPanel;
 
   /**
    * Guardar un disco, apuntando antes dónde estaba.
@@ -750,6 +755,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const audio = usePlaybackContext();
   const toast = useToast();
   const { nowPlaying, playing } = audio;
+  /** el disco que suena, aunque sea por una de sus canciones */
+  const soundingId = nowPlaying ? recordIdOf(nowPlaying.id) : undefined;
   const loadingPreview = audio.loading;
   const playPreview = audio.play;
   const shelfRef = useRef<VinylShelfHandle>(null);
@@ -851,24 +858,24 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // front of you. While it PLAYS, browsing never touches it.
   useEffect(() => {
     if (!nowPlaying || playing || loadingPreview || !audio.pausedByUser) return;
-    if (view !== "shelf" || !active || active.id === nowPlaying.id) return;
+    if (view !== "shelf" || !active || active.id === soundingId) return;
     audio.stop();
-  }, [active, nowPlaying, playing, loadingPreview, audio, view]);
+  }, [active, nowPlaying, soundingId, playing, loadingPreview, audio, view]);
 
   // if the record that sounds leaves the current collection, stop
   useEffect(() => {
-    if (nowPlaying && !vinilos.some((v) => v.id === nowPlaying.id)) audio.stop();
-  }, [vinilos, nowPlaying, audio]);
+    if (soundingId && !vinilos.some((v) => v.id === soundingId)) audio.stop();
+  }, [vinilos, soundingId, audio]);
 
   // The transport always acts on one record: the one centred in the shelf, or
   // — in the grid, where nothing is "in front" — the one that sounds.
   const transportTarget = view === "grid" ? nowPlaying ?? vinilos[0] ?? null : active;
   const activeIsSounding =
-    playing && !!transportTarget && nowPlaying?.id === transportTarget.id;
+    playing && !!transportTarget && soundingId === recordIdOf(transportTarget.id);
   // you scrolled away from what's sounding: the two actions (pause THAT one /
   // play THIS one) stop being the same action, so the transport splits in two
   const soundingElsewhere =
-    view === "shelf" && !!nowPlaying && nowPlaying.id !== active?.id;
+    view === "shelf" && !!nowPlaying && soundingId !== active?.id;
   // A skip moves the shelf AND the playback, so they are briefly out of sync
   // while the shelf travels. Waiting a beat before showing the extra control
   // keeps it from blinking on every Next/Previous.
@@ -891,7 +898,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     else audio.toggle(transportTarget);
   };
 
-  const togglePlay = () => audio.toggle(transportTarget);
+  // si lo que suena es una canción de este disco, el espacio la pausa a ella
+  const togglePlay = () =>
+    nowPlaying && transportTarget && soundingId === recordIdOf(transportTarget.id)
+      ? audio.toggleCurrent()
+      : audio.toggle(transportTarget);
 
   // Transport skip: plays the record next to the one that SOUNDS (falling back
   // to the one on screen if nothing has played yet), and brings the shelf along
@@ -901,7 +912,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     const N = vinilos.length;
     if (N === 0) return;
     const from = nowPlaying ?? transportTarget ?? active;
-    const fromIdx = from ? vinilos.findIndex((v) => v.id === from.id) : -1;
+    const fromIdx = from ? vinilos.findIndex((v) => v.id === recordIdOf(from.id)) : -1;
     for (let step = 1; step <= N; step++) {
       const idx = ((fromIdx + dir * step) % N + N) % N;
       const candidate = vinilos[idx];
@@ -978,12 +989,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           // a kept list open on the shelf names itself, and says whose it is
           activeName={foreign ? foreign.list.title : activeCollection?.name ?? "Mi Colección"}
           savedLists={saved}
-          nowPlayingId={nowPlaying?.id}
           isPlaying={playing}
           onOpen={setOpen}
           onActivate={handleActivateCollection}
           onSearch={(scan) => openSearch(scan)}
-          onPlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : playPreview(v))}
+          onPlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
           onCreateList={handleCreateCollection}
           onRenameList={handleRenameCollection}
           onDeleteList={handleDeleteCollection}
@@ -1007,8 +1017,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onClose={() => setOpen(null)}
           collections={resolvedCollections}
           activeListId={activeCollectionId}
-          playing={playing && nowPlaying?.id === open?.id}
-          onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : playPreview(v))}
+          playing={playing && soundingId === open?.id}
+          onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
           onAddTo={(listId, v) => handleSaveToList(v, listId)}
           onRemoveFromActive={(v) => handleRemoveVinylFromActive(v.id)}
           onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
@@ -1020,7 +1030,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onDelete={(v) => handleDeleteVinylPermanently(v.id)}
           pickOnOpen={pickOnOpen}
           onSwapEdition={handleSwapEdition}
-          nowPlayingId={nowPlaying?.id}
           /* La pantalla abierta enseña el disco que se le pasó, no el que
              está en la biblioteca: sin esto la portada cambiaba por debajo y
              la ficha seguía con la vieja hasta cerrarla y volver a abrirla —
@@ -1036,13 +1045,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               if (ok) toast.show("Portada cambiada", { media: { src: cover } });
             });
           }}
-          playLoading={loadingPreview}
-          anyPlaying={playing}
-          /* Un tema se reproduce como si fuera un disco: mismo reproductor,
-             otra fuente. Y `toggle` y no `play`, porque volver a pulsar el
-             que ya suena es pausarlo — con `play` se rebobinaba, que es la
-             respuesta a una pregunta que nadie había hecho. */
-          onPlayTrack={(track) => audio.toggle(track)}
         />
 
         <MobileSearch
@@ -1140,12 +1142,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <VinylGrid
           vinilos={vinilos}
           activeId={active?.id}
-          playingId={nowPlaying?.id}
+          playingId={soundingId}
           isPlaying={playing}
           genreRef={gridGenreRef}
           reveal={reveal}
           onPlay={(v: Vinyl) => {
-            if (nowPlaying?.id === v.id) togglePlay();
+            if (soundingId === v.id) togglePlay();
             else playPreview(v);
           }}
           onSelect={(v) => {
@@ -1259,7 +1261,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                   lines of type stacked over it and a fourth in the same voice
                   was scenery. Filled while the sheet is out: the button is
                   also the tell for which of the two states you are in. */}
-              {open.discogsId && (
+              {hasPanel && (
                 <button
                   onClick={() => setSpecsOpen((v) => !v)}
                   aria-expanded={specsOpen}
@@ -1275,7 +1277,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                       : "bg-paper/[0.14] text-paper/90 hover:bg-paper/25"
                   }`}
                 >
-                  {specsOpen ? "Cerrar la ficha" : "Ficha técnica"}
+                  {specsOpen ? "Cerrar" : "Canciones y ficha"}
                 </button>
               )}
               <button
@@ -1356,14 +1358,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
        * top bar's z-index, not over it: the bar is the way out of here.
        */}
       <AnimatePresence>
-        {specsOpen && open?.discogsId && (
+        {shifted && open && (
           <motion.aside
             key={`specs-${open.id}`}
             initial={{ x: "100%" }}
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-            aria-label="Ficha técnica"
+            aria-label="Canciones y ficha técnica"
             style={{ width: `${SPECS_VW}vw` }}
             /* Over the top bar (z-40), not under it. Half a window of reading
                with the view switch and the search field floating on top of it
@@ -1396,7 +1398,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               <div className="shrink-0 px-6 pt-6">
                 <button
                   onClick={() => setSpecsOpen(false)}
-                  aria-label="Cerrar la ficha técnica"
+                  aria-label="Cerrar el panel"
                   className="hit pressable flex h-9 w-9 items-center justify-center rounded-full bg-fill-subtle text-paper/50 transition hover:bg-fill hover:text-paper"
                 >
                   <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -1405,12 +1407,29 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 </button>
               </div>
               <div data-scrollable className="scroll-y min-h-0 flex-1 overflow-y-auto px-10 pb-10 pt-4">
-                <RecordSpecsContent discogsId={open.discogsId} open />
+                <div className="space-y-2.5">
+                  <ArtistCard
+                    artist={open.artist}
+                    discogsId={open.discogsId}
+                    cover={coverFor(open)}
+                    owned={
+                      foreign
+                        ? 0
+                        : lib.releases.filter(
+                            (v) =>
+                              artistSlug(v.artist) === artistSlug(open.artist) &&
+                              !isWished(resolvedCollections, v.id),
+                          ).length
+                    }
+                  />
+                  <Tracklist vinyl={open} spread />
+                  <RecordSpecsContent discogsId={open.discogsId} open />
+                </div>
                 {/* lo tuyo, debajo de lo del catálogo, igual que en el teléfono */}
                 {!foreign &&
                   resolvedCollections.some((c) => c.vinylIds.includes(open.id)) &&
                   !isWished(resolvedCollections, open.id) && (
-                    <div className="mt-8">
+                    <div className="mt-2.5">
                       <CopyCard releaseSlug={open.id} onChangeEdition={() => setEditionsFor(open)} />
                     </div>
                   )}
@@ -1755,10 +1774,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           transition={{ duration: 0.35, ease: "easeOut" }}
           onClick={() => {
             if (view === "grid") {
-              setReveal({ id: nowPlaying.id });
+              setReveal({ id: recordIdOf(nowPlaying.id) });
               return;
             }
-            const idx = vinilos.findIndex((v) => v.id === nowPlaying.id);
+            const idx = vinilos.findIndex((v) => v.id === soundingId);
             if (idx >= 0) shelfRef.current?.goTo(idx);
           }}
           aria-label="Ir al disco que suena"
@@ -1814,7 +1833,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
       {/* Demo mode says so, once, quietly. Everything works — it just lives in
           this browser, and that is worth knowing before you build a shelf. */}
-      {!authenticated && <DemoNotice />}
+      {!authenticated && !(open && view === "shelf") && <DemoNotice />}
 
       <SearchOverlay
         open={searchOpen}

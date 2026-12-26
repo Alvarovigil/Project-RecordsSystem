@@ -17,6 +17,8 @@ export type Vinyl = {
   cover: string | null;
   previewUrl: string | null;
   tracklist: Track[];
+  /** el disco, cuando lo que suena es una de sus canciones (lib/track-sound) */
+  album?: string;
 };
 
 /**
@@ -43,8 +45,11 @@ export type RecordSpecs = {
   /** the same credits by person — how a sleeve prints them */
   people: { name: string; roles: string[] }[];
   /** back, gatefold, inner sleeves, label scans; never the front */
+  /** la portada de esta edición, grande */
+  cover?: string | null;
   images: { thumb: string; full: string; wide: boolean }[];
   notes: string | null;
+  tracklist?: Track[];
   have: number | null;
   want: number | null;
   rating: number | null;

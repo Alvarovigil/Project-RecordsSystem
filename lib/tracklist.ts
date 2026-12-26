@@ -1,5 +1,13 @@
 import type { Track } from "./types";
 
+/** las canciones de una edición, como las guarda la app */
+export const tracksOf = (release: { tracklist?: Partial<Track>[] }): Track[] =>
+  (release.tracklist ?? []).map((t) => ({
+    position: t.position || "",
+    title: t.title || "",
+    duration: t.duration || "",
+  }));
+
 export type PlacedTrack = {
   disc: number;
   side: string;

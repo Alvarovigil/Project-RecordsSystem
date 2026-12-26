@@ -4,12 +4,11 @@ import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
-import { Cover } from "@/components/ui/Avatar";
 import EmptyState from "@/components/ui/EmptyState";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import FadeImage from "@/components/ui/FadeImage";
 import RetryImg from "@/components/ui/RetryImg";
-import Skeleton, { Reveal, SkeletonLine, useDeadline } from "@/components/ui/Skeleton";
+import { Reveal, SkeletonLine, useDeadline } from "@/components/ui/Skeleton";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useLibrary } from "@/hooks/useLibrary";
@@ -21,7 +20,8 @@ import { getArtist, type ArtistRelease } from "@/lib/artist-cache";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
 import type { Vinyl } from "@/lib/types";
 import BackButton from "@/components/ui/BackButton";
-import Rail from "@/components/ui/Rail";
+import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
+import { useTileSound } from "@/hooks/useRecordTiles";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { publicUrl, share as shareNative } from "@/lib/platform";
 
@@ -65,6 +65,7 @@ export default function ArtistView({
   const name = group?.name ?? knownName ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   // guardar y apuntar, igual que en la pantalla de un disco (hooks/useCatalogueSave)
+  const sound = useTileSound();
   const { collections, mine, save, wish: wishItem, saving, saved, coverOf } = useCatalogueSave();
 
   /**
@@ -132,12 +133,12 @@ export default function ArtistView({
 
   /**
    * La discografía por tipos: álbumes, EP, sencillos, directos,
-   * recopilatorios — un carril cada uno, con su cuenta.
+   * recopilatorios — una sección cada uno, con su cuenta.
    *
    * Un solo montón de sesenta portadas mezclaba el disco que define a un
    * artista con el sencillo promocional de su tercer corte. El tipo sale del
    * formato que da el catálogo (lib/artist-kind); lo que no dice nada va a
-   * «Otros», y si no se ha podido clasificar ninguno queda un único carril
+   * «Otros», y si no se ha podido clasificar ninguno queda una única sección
    * «Discografía», que es lo que había. Un tipo vacío no se enseña.
    */
   const shelves = useMemo(() => {
@@ -401,20 +402,22 @@ export default function ArtistView({
       <Reveal ready={ready} skeleton={<SkeletonShelves />}>
         {owned.length > 0 && (
           /**
-           * Lo tuyo primero, y con la misma forma que el resto: un carril.
+           * Lo tuyo primero, y con la misma forma que el resto.
            * Debajo, lo que te falta, partido por tipos.
            */
           <Shelf title="En tu colección" count={owned.length}>
             {owned.map((v, i) => (
-              <li key={v.id} className="w-rail-cover shrink-0 snap-start">
-                <RecordTile
-                  src={coverFor(v)}
-                  eager={i < 4}
-                  title={v.title}
-                  meta={v.year ? String(v.year) : ""}
-                  onClick={() => setOpen(v)}
-                />
-              </li>
+              <RecordTile
+                key={v.id}
+                vinyl={v}
+                title={v.title}
+                subtitle={v.year ? String(v.year) : ""}
+                label={v.title}
+                eager={i < 5}
+                onOpen={() => setOpen(v)}
+                {...sound.of(v)}
+                corner={{ kind: "owned" }}
+              />
             ))}
           </Shelf>
         )}
@@ -439,17 +442,32 @@ export default function ArtistView({
             )}
             {shelves.map((g) => (
               <Shelf key={g.id} title={g.label} count={g.items.length}>
-                {g.items.map((r) => (
-                  <li key={r.id} className="w-rail-cover shrink-0 snap-start">
+                {g.items.map((r) => {
+                  const title = r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "");
+                  const who = portrait?.name || name;
+                  return (
                     <RecordTile
+                      key={r.id}
                       src={sleeveOf(r)}
-                      title={r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "")}
-                      meta={[r.year, r.country].filter(Boolean).join(" · ")}
-                      saved={Boolean(saved[r.id])}
-                      onClick={() => setLooking(r)}
+                      title={title}
+                      subtitle={[r.year, r.country].filter(Boolean).join(" · ")}
+                      label={title}
+                      // con su artista: la ficha lo enseña y lleva a él
+                      onOpen={() => setLooking({ ...r, title: `${who} - ${title}` })}
+                      {...sound.ofItem(r, who, title)}
+                      corner={
+                        saved[r.id]
+                          ? { kind: "owned" }
+                          : {
+                              kind: "save",
+                              label: `Guardar ${title} en ${mine?.name ?? "Mi Colección"}`,
+                              busy: saving === r.id,
+                              onClick: () => void save(r),
+                            }
+                      }
                     />
-                  </li>
-                ))}
+                  );
+                })}
               </Shelf>
             ))}
           </div>
@@ -504,7 +522,7 @@ export default function ArtistView({
 }
 
 /**
- * Un carril de la página: su título con la cuenta, y las portadas debajo.
+ * Una sección de la página: su título con la cuenta, y la cuadrícula debajo.
  *
  * Todos miden igual — tu colección y cada tipo de la discografía —, así que el
  * ritmo de la página lo fija este componente y no cada sección a mano.
@@ -526,44 +544,8 @@ function Shelf({
           ({count})
         </span>
       </h2>
-      <Rail label={title} arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-1">
-        {children}
-      </Rail>
+      <RecordGrid className="mt-4">{children}</RecordGrid>
     </section>
-  );
-}
-
-/** una funda con su título y su línea de datos, la misma en todos los carriles */
-function RecordTile({
-  src,
-  title,
-  meta,
-  eager = false,
-  saved = false,
-  onClick,
-}: {
-  src: string;
-  title: string;
-  meta: string;
-  eager?: boolean;
-  saved?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button onClick={onClick} className="pressable block w-full text-left">
-      <span className="relative block">
-        <Cover src={src} eager={eager} className="aspect-square w-full rounded-[3px]" />
-        {saved && (
-          <span className="absolute bottom-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ink/75 text-paper backdrop-blur-xl">
-            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-              <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </span>
-        )}
-      </span>
-      <span className="mt-2.5 block truncate text-sub font-medium text-paper">{title}</span>
-      <span className="mt-0.5 block truncate text-caption text-content-muted">{meta || "\u00a0"}</span>
-    </button>
   );
 }
 
@@ -580,25 +562,15 @@ function sleeveOf(r: CatalogueItem) {
   return url && !/spacer\.gif/i.test(url) ? url : "/sleeve-vacio.jpg";
 }
 
-/** el hueco de dos carriles, con su título, a la medida de los de verdad */
+/** el hueco de una sección, con su título, a la medida de las de verdad */
 function SkeletonShelves() {
   return (
-    <div aria-hidden>
-      {[0, 1].map((k) => (
-        <section key={k} className="pb-10">
-          <SkeletonLine className="text-heading" w={k ? "8rem" : "11rem"} />
-          <ul className="rail rail-page mt-4 flex gap-3.5 overflow-hidden pb-1">
-            {Array.from({ length: 7 }).map((_, i) => (
-              <li key={i} className="w-rail-cover shrink-0">
-                <Skeleton className="aspect-square w-full" />
-                <SkeletonLine className="mt-2.5 text-sub" w={i % 2 ? "64%" : "82%"} />
-                <SkeletonLine className="mt-0.5 text-caption" w="40%" />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </div>
+    <section aria-hidden className="pb-10">
+      <SkeletonLine className="text-heading" w="8rem" />
+      <div className="mt-4">
+        <SkeletonRecordGrid n={14} />
+      </div>
+    </section>
   );
 }
 

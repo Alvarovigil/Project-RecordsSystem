@@ -3,6 +3,8 @@ import { writeCatalogueCache } from "@/lib/catalogue-cache";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { artistSlug } from "@/lib/artist";
 import { releaseKind } from "@/lib/artist-kind";
+import { bigCovers } from "@/lib/artist-covers";
+import { throughOurCover } from "@/lib/cover";
 import {
   catalogueFetch,
   catalogueWaitSeconds,
@@ -201,7 +203,7 @@ export async function GET(req: NextRequest) {
     const { data } = await sbPeek
       .from("discogs_search_cache")
       .select("results")
-      .eq("query", `artist:v4:${id}`)
+      .eq("query", `artist:v6:${id}`)
       .maybeSingle();
     return Response.json(data?.results ?? { artist: null, releases: [] });
   }
@@ -220,8 +222,9 @@ export async function GET(req: NextRequest) {
   const sb = getSupabaseAdminClient();
   /* La versión en la clave: v2 se filtró con la regla vieja (la que dejaba
      pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco;
-     v4 solo guarda fichas enteras, con el nombre que dice el catálogo. */
-  const key = `artist:v4:${ident.id}`;
+     v4 solo guarda fichas enteras, con el nombre que dice el catálogo;
+     v5 trae la portada grande además de la miniatura. */
+  const key = `artist:v6:${ident.id}`;
   if (sb) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -264,9 +267,21 @@ export async function GET(req: NextRequest) {
   // llegado por id y sin nombre: se pregunta ya con el del perfil
   const masters = early ?? ((givenId || !ident.name) && profile?.name ? await mastersOf(String(profile.name)) : null);
   const masterFormat = new Map<number, string[]>();
-  for (const m of (masters?.results ?? []) as { id?: number; format?: string[] }[]) {
+  /* La discografía solo trae miniaturas de 150 píxeles, y estiradas en la
+     ficha se veían a cuadros. La misma búsqueda de masters trae la portada a
+     600; para lo que no esté en ella, la oficial, por título (bigCovers). */
+  const masterCover = new Map<number, string>();
+  for (const m of (masters?.results ?? []) as {
+    id?: number;
+    format?: string[];
+    cover_image?: string;
+  }[]) {
     if (m.id && Array.isArray(m.format)) masterFormat.set(Number(m.id), m.format);
+    if (m.id && m.cover_image && !m.cover_image.includes("spacer.gif"))
+      masterCover.set(Number(m.id), m.cover_image);
   }
+  // sin ficha, el nombre es el que mandó quien pregunta: con ese no se busca
+  const official = profile?.name ? await bigCovers(String(profile.name)) : () => undefined;
 
   /**
    * Their records, not everything their name is printed on.
@@ -305,6 +320,11 @@ export async function GET(req: NextRequest) {
       const vinyl = /(Vinyl|\bLP\b|7"|10"|12"|Shellac|Flexi|Acetate)/i.test(f);
       return vinyl || !digital;
     })
+    // el concierto en Blu-ray es un master como cualquier disco: ese no se queda
+    .filter((r) => {
+      const f = (r.type === "master" ? masterFormat.get(Number(r.id)) : undefined)?.join(",") ?? "";
+      return !/(Blu-ray|DVD|VHS|Laserdisc|Betamax)/i.test(f) || /(Vinyl|LP|CD|File)/i.test(f);
+    })
     .filter((r) => {
       const key = norm(String(r.title));
       if (!key || seen.has(key)) return false;
@@ -315,6 +335,8 @@ export async function GET(req: NextRequest) {
       // a master's own id is not a release id; the page needs the one that can
       // actually be imported
       id: r.type === "master" && r.main_release ? Number(r.main_release) : Number(r.id),
+      // y su edición principal puede ser la digital: ver lib/on-vinyl
+      album: r.type === "master" || undefined,
       title: String(r.title),
       year: r.year,
       format: r.format ? String(r.format).split(",")[0].trim() || undefined : undefined,
@@ -323,7 +345,11 @@ export async function GET(req: NextRequest) {
         r.type === "master" ? masterFormat.get(Number(r.id)) : r.format,
         String(r.title),
       ),
-      thumb: r.thumb || undefined,
+      thumb: throughOurCover(r.thumb),
+      cover_image: throughOurCover(
+        (r.type === "master" ? masterCover.get(Number(r.id)) : undefined) ??
+          official(String(r.title)),
+      ),
     }))
     .slice(0, 60);
 

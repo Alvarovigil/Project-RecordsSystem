@@ -67,4 +67,4 @@ export default function EmptyState({
  * second implementation in this module with a pulse of its own — two
  * skeletons blinking differently depending on which screen you were on.
  */
-export { default as Skeleton, CoverGridSkeleton } from "./Skeleton";
+export { default as Skeleton } from "./Skeleton";

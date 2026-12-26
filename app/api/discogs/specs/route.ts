@@ -1,8 +1,11 @@
 import { NextRequest } from "next/server";
 import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
+import { throughOurCover } from "@/lib/cover";
 import { discogsToken } from "@/lib/discogs";
 import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { tracksOf } from "@/lib/tracklist";
+import { onVinyl } from "@/lib/on-vinyl";
 import type { RecordSpecs } from "@/lib/types";
 
 /**
@@ -90,20 +93,27 @@ export async function GET(req: NextRequest) {
   // un número y nada más: esto acaba dentro de una dirección
   if (!id || !/^\d{1,12}$/.test(id)) return Response.json({ error: "id required" }, { status: 400 });
 
-  const key = `specs:v1:${id}`;
+  const album = req.nextUrl.searchParams.get("album") === "1";
+  const key = `specs:v3:${id}${album ? ":album" : ""}`;
   const sb = getSupabaseAdminClient();
   const known = await readCatalogueCache<RecordSpecs>(sb, key, DAY_MS);
   if (known) return Response.json({ specs: known, cached: true });
 
   if (!discogsToken()) return Response.json({ error: "sin-token" }, { status: 503 });
 
-  const found = await catalogueFor("specs", req.headers).get(`/releases/${id}`, 86400);
+  const catalogue = catalogueFor("specs", req.headers);
+  const found = await catalogue.get(`/releases/${id}`, 86400);
   // 429 travels as itself, so the card can say it is a rate limit rather
   // than inventing a generic failure
   if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter);
   if (found.kind !== "ok")
     return Response.json({ error: "catalogue" }, { status: found.status ?? 502 });
-  const release = found.data as any;
+  const pick = album ? await onVinyl(catalogue, Number(id), found.data) : null;
+  if (pick?.failed)
+    return pick.failed.kind === "rate_limited"
+      ? rateLimitedResponse(pick.failed.retryAfter)
+      : Response.json({ error: "catalogue" }, { status: pick.failed.status ?? 502 });
+  const release = (pick?.release ?? found.data) as any;
 
   const identifier = (type: RegExp) =>
     (release.identifiers ?? []).find((i: any) => type.test(i.type ?? ""));
@@ -140,6 +150,10 @@ export async function GET(req: NextRequest) {
       full: `/api/cover?url=${encodeURIComponent(i.uri)}`,
       wide: (i.width ?? 0) > (i.height ?? 0) * 1.4,
     }));
+
+  // la de delante, a su tamaño: para quien llega con una miniatura
+  const front =
+    (release.images ?? []).find((i: any) => i.type === "primary")?.uri ?? release.images?.[0]?.uri;
 
   const credits = ROLES.map(({ match, label: role }) => {
     const names = (release.extraartists ?? [])
@@ -186,8 +200,10 @@ export async function GET(req: NextRequest) {
     matrix: identifier(/matrix/i)?.value ?? null,
     credits,
     images,
+    cover: throughOurCover(front) ?? null,
     people: people.slice(0, 8),
     notes: notes(release.notes),
+    tracklist: tracksOf(release),
     have: release.community?.have ?? null,
     want: release.community?.want ?? null,
     rating: release.community?.rating?.average ?? null,

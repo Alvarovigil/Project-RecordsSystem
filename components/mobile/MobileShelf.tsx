@@ -12,7 +12,8 @@ import ListEditSheet from "./ListEditSheet";
 import EmptyState from "@/components/ui/EmptyState";
 import Coachmark from "@/components/ui/Coachmark";
 import CollectionDoors, { useGenreFilter } from "./CollectionDoors";
-import { SkeletonGrid } from "@/components/ui/Skeleton";
+import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
+import { useTileSound } from "@/hooks/useRecordTiles";
 import Loading from "@/components/ui/Loading";
 import { useToast } from "@/components/ui/Toast";
 import { useCanScan } from "@/components/BarcodeScanner";
@@ -100,7 +101,6 @@ export default function MobileShelf({
   activeListId,
   activeName,
   savedLists,
-  nowPlayingId,
   isPlaying,
   onOpen,
   onActivate,
@@ -129,7 +129,6 @@ export default function MobileShelf({
   activeListId: string;
   activeName: string;
   savedLists: SavedList[];
-  nowPlayingId?: string;
   isPlaying: boolean;
   onOpen: (v: Vinyl) => void;
   onActivate: (listId: string) => void;
@@ -539,7 +538,6 @@ export default function MobileShelf({
         <CoverGrid
           vinilos={vinilos}
           onOpen={onOpen}
-          nowPlayingId={nowPlayingId}
           onAcquire={!readOnly && isWishlist ? onAcquire : undefined}
           loading={loading}
         />
@@ -798,19 +796,18 @@ export default function MobileShelf({
 function CoverGrid({
   vinilos,
   onOpen,
-  nowPlayingId,
   onAcquire,
   loading = false,
 }: {
   vinilos: Vinyl[];
   onOpen: (v: Vinyl) => void;
-  nowPlayingId?: string;
   /** only ever passed for the wishlist: a tick that means "compré este" */
   onAcquire?: (v: Vinyl) => void;
   /** the library has not answered yet — draw the shape of it, not a void */
   loading?: boolean;
 }) {
   const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
+  const sound = useTileSound();
   const pad = {
     paddingTop: "calc(var(--safe-top) + 118px)",
     paddingBottom: "calc(var(--tabbar-h) + var(--player-h) + 24px)",
@@ -827,7 +824,7 @@ function CoverGrid({
   if (loading && vinilos.length === 0) {
     return (
       <div data-scrollable className="scroll-y h-screen-d px-4" style={pad}>
-        <SkeletonGrid n={8} />
+        <SkeletonRecordGrid n={8} />
       </div>
     );
   }
@@ -847,58 +844,28 @@ function CoverGrid({
   return (
     <div data-scrollable className="scroll-y h-screen-d px-4" style={pad}>
       <CollectionDoors vinilos={vinilos} genre={genre} onGenre={setGenre} doors={doors} />
-      <ul className="grid grid-cols-2 gap-x-4 gap-y-7">
+      <RecordGrid>
         {shown.map((v, i) => (
-          <li key={v.id} className="relative">
-            <button
-              onClick={() => onOpen(v)}
-              aria-label={`Abrir ${v.title}, de ${v.artist}`}
-              className="pressable block w-full text-left"
-            >
-              <span className="relative block">
-                <Cover
-                  vinyl={v}
-                  src={coverFor(v)}
-                  eager={i < 6}
-                  className="aspect-square w-full rounded-[3px]"
-                />
-                {v.id === nowPlayingId && (
-                  <span
-                    aria-label="Sonando"
-                    className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent"
-                  />
-                )}
-              </span>
-              <span className="mt-2 block truncate text-sub font-medium text-paper">{v.title}</span>
-              <span className="block truncate text-caption text-content-muted">{v.artist}</span>
-            </button>
-            {/**
-             * Going down the wishlist is the one pass where the same
-             * decision repeats — you got these three, you did not get
-             * those. Opening each record to say so is four taps for a
-             * one-bit answer, so the answer lives on the cover.
-             *
-             * Al lado del botón de la portada y no dentro: un botón dentro de
-             * otro no se puede alcanzar bien con el lector de pantalla. La
-             * capa transparente mide lo mismo que la portada y lo coloca en
-             * su esquina.
-             */}
-            {onAcquire && (
-              <span className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
-                <button
-                  onClick={() => onAcquire(v)}
-                  aria-label={`Ya tengo ${v.title}`}
-                  className="pressable hit pointer-events-auto absolute bottom-1.5 right-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-ink/72 text-paper/90 backdrop-blur-xl"
-                >
-                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                    <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-              </span>
-            )}
-          </li>
+          <RecordTile
+            key={v.id}
+            vinyl={v}
+            title={v.title}
+            subtitle={v.artist}
+            label={`Abrir ${v.title}, de ${v.artist}`}
+            eager={i < 6}
+            onOpen={() => onOpen(v)}
+            {...sound.of(v)}
+            /* Going down the wishlist is the one pass where the same decision
+               repeats — you got these three, you did not get those — so the
+               answer lives on the cover. */
+            corner={
+              onAcquire
+                ? { kind: "confirm", label: `Ya tengo ${v.title}`, onClick: () => onAcquire(v) }
+                : null
+            }
+          />
         ))}
-      </ul>
+      </RecordGrid>
     </div>
   );
 }

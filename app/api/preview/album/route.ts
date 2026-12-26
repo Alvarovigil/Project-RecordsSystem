@@ -32,57 +32,110 @@ const norm = (s: string) =>
     .replace(/\s*[([].*?[)\]]\s*/g, " ")
     .replace(/[^a-z0-9]/g, "");
 
+/** los fragmentos, y si salen del disco entero o de canciones sueltas suyas */
+type Heard = { tracks: Record<string, string>; whole: boolean };
+type Found = {
+  wrapperType?: string;
+  collectionId?: number;
+  collectionName?: string;
+  artistName?: string;
+  trackName?: string;
+  previewUrl?: string;
+};
+
+const ask = async (path: string): Promise<Found[]> => {
+  const r = await fetch(`https://itunes.apple.com/${path}`, { signal: AbortSignal.timeout(5000) });
+  return r.ok ? ((await r.json()).results ?? []) : [];
+};
+
+/** título → fragmento; los videoclips se quedan fuera, que aquí no suenan */
+function byTitle(songs: Found[]): Record<string, string> {
+  const tracks: Record<string, string> = {};
+  for (const s of songs) {
+    const title = norm(s.trackName ?? "");
+    if (title && s.previewUrl && !/^https:\/\/video-ssl\./i.test(s.previewUrl) && !tracks[title])
+      tracks[title] = s.previewUrl;
+  }
+  return tracks;
+}
+
+/**
+ * El disco, por tres caminos y en orden de confianza.
+ *
+ * Buscar álbumes se deja discos enteros: «Currents» no sale, y sí el de sus
+ * remezclas, que es lo que sonaba. Buscando canciones aparece. Y si el disco no
+ * está de ninguna manera, valen las canciones del mismo artista: se emparejan
+ * por título con la lista, así que la que suena es la que se ha pulsado.
+ */
+async function hear(artist: string, album: string): Promise<Heard> {
+  // sin tildes: con ellas hay búsquedas que vuelven vacías
+  const term = encodeURIComponent(
+    `${artist} ${album}`.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+  );
+  const target = norm(album);
+  const who = norm(artist);
+  const theirs = (c: Found) => norm(c.artistName ?? "").includes(who);
+  const exact = (c: Found) => theirs(c) && norm(c.collectionName ?? "") === target;
+  const near = (c: Found) =>
+    theirs(c) &&
+    Boolean(target) &&
+    norm(c.collectionName ?? "").startsWith(target) &&
+    !/remix|b-sides|live|karaoke|instrumental|tribute|- single/i.test(c.collectionName ?? "");
+
+  const albums = await ask(`search?term=${term}&entity=album&limit=10`);
+  let pick = albums.find(exact);
+  let songs: Found[] = [];
+  if (!pick) {
+    songs = await ask(`search?term=${term}&entity=song&limit=100`);
+    pick = songs.find(exact) ?? albums.find(near) ?? songs.find(near);
+  }
+  if (pick?.collectionId) {
+    const all = await ask(`lookup?id=${pick.collectionId}&entity=song&limit=200`);
+    const tracks = byTitle(all.filter((r) => r.wrapperType === "track"));
+    if (Object.keys(tracks).length > 0) return { tracks, whole: true };
+  }
+  return { tracks: byTitle(songs.filter(theirs)), whole: false };
+}
+
 export async function GET(req: NextRequest) {
   const artist = req.nextUrl.searchParams.get("artist")?.trim().slice(0, 200);
   const album = req.nextUrl.searchParams.get("album")?.trim().slice(0, 200);
-  if (!artist || !album) return Response.json({ tracks: {} });
+  /* `listen=1`: no la lista, sino algo que suene. Contesta con el primer
+     fragmento, y con un 404 si no hay ninguno (ver lib/catalogue-sound). */
+  const listen = req.nextUrl.searchParams.get("listen") === "1";
+  const answer = ({ tracks, whole }: Heard, extra = {}) => {
+    if (!listen) return Response.json({ tracks, ...extra });
+    // el corte que da nombre al disco, si está; si no, el que haya
+    // canciones sueltas del artista no son este disco: antes nada que otra cosa
+    const first = whole ? tracks[norm(album ?? "")] ?? Object.values(tracks)[0] : undefined;
+    return first
+      ? new Response(null, {
+          status: 307,
+          headers: {
+            Location: `/api/preview?url=${encodeURIComponent(first)}`,
+            "Cache-Control": "private, max-age=3600",
+          },
+        })
+      : new Response(null, { status: 404 });
+  };
+  if (!artist || !album) return answer({ tracks: {}, whole: false });
 
-  const key = `tracks:v2:${JSON.stringify([artist, album]).toLowerCase()}`;
+  // v3: la v2 guardó, para algunos discos, los fragmentos de otro parecido
+  const key = `tracks:v3:${JSON.stringify([artist, album]).toLowerCase()}`;
   const sb = getSupabaseAdminClient();
-  const known = await readCatalogueCache<Record<string, string>>(sb, key, 30 * DAY_MS);
-  if (known) return Response.json({ tracks: known, cached: true });
+  const known = await readCatalogueCache<Heard>(sb, key, 30 * DAY_MS);
+  if (known) return answer(known, { cached: true });
 
   // no gasta catálogo, pero cada pregunta nueva deja una fila
   const wait = clientRequestWait("preview", clientKey(req.headers));
   if (wait > 0) return rateLimitedResponse(wait, { tracks: {} });
 
-  const tracks: Record<string, string> = {};
+  let heard: Heard = { tracks: {}, whole: false };
   try {
-    const term = encodeURIComponent(`${artist} ${album}`);
-    const r = await fetch(
-      `https://itunes.apple.com/search?term=${term}&entity=album&limit=10`,
-    );
-    if (!r.ok) return Response.json({ tracks });
-    const found = (await r.json()).results ?? [];
-
-    const target = norm(album);
-    const wantArtist = norm(artist);
-    const pick =
-      found.find(
-        (c: { collectionName?: string; artistName?: string }) =>
-          norm(c.collectionName ?? "") === target &&
-          norm(c.artistName ?? "").includes(wantArtist),
-      ) ??
-      found.find((c: { collectionName?: string }) =>
-        norm(c.collectionName ?? "").includes(target),
-      );
-    if (!pick?.collectionId) return Response.json({ tracks });
-
-    const songsRes = await fetch(
-      `https://itunes.apple.com/lookup?id=${pick.collectionId}&entity=song&limit=200`,
-    );
-    if (!songsRes.ok) return Response.json({ tracks });
-    const songs = ((await songsRes.json()).results ?? []).filter(
-      (r: { wrapperType?: string }) => r.wrapperType === "track",
-    );
-    for (const s of songs) {
-      if (s.trackName && s.previewUrl) tracks[norm(s.trackName)] = s.previewUrl;
-    }
+    heard = await hear(artist, album);
   } catch {
-    return Response.json({ tracks });
+    return answer(heard);
   }
-
-  if (Object.keys(tracks).length > 0) await writeCatalogueCache(sb, key, tracks);
-
-  return Response.json({ tracks });
+  if (Object.keys(heard.tracks).length > 0) await writeCatalogueCache(sb, key, heard);
+  return answer(heard);
 }
