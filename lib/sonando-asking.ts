@@ -1,9 +1,13 @@
 /**
  * Cuándo preguntar fuera qué canción suena.
  *
- * El oído de este dispositivo va siempre primero y es gratis; cada pregunta de
- * fuera se paga. Así que se pregunta una vez por canción, y una segunda y última
- * si no la conocen. Después, nada hasta que se note un cambio.
+ * Es el camino principal, pero cada pregunta cuenta. Así que se pregunta una vez
+ * por canción, y una segunda y última si no la conocen. Después, nada hasta que
+ * se note un cambio. Lo que el oído de este dispositivo reconoce, o se deduce del
+ * orden del disco, no se pregunta.
+ *
+ * Hay dos maneras más: comprobar por detrás la que se enseña, una vez, si hace
+ * rato que nadie la confirma; y cuando alguien pulsa «Analizar canción».
  *
  * Se graba desde que empieza a sonar y se decide mientras: si antes de los doce
  * segundos el oído la reconoce, se calla, cambia o parece una conversación, se
@@ -26,8 +30,12 @@ const PATIENCE = 3;
 const RESTS = [120, 300, 600];
 /** en una sesión; el servidor tiene además el suyo */
 export const MOST = 30;
+/** sonando esto sin saber qué es, se dice */
+const LOST = 25;
+/** lo que se espera a que suene algo después de pulsar */
+const WAIT = 30;
 
-type Song = { id: number; since: number; sent: number; flying: boolean; again: number; solved: boolean; missed: boolean };
+type Song = { id: number; since: number; sent: number; flying: boolean; again: number; solved: boolean; missed: boolean; checked: boolean; lost: boolean };
 export type Answer = "song" | "none" | "failed";
 
 export class Asking {
@@ -40,7 +48,15 @@ export class Asking {
   private known = false;
   private talk = false;
   private away = false;
-  private over = false;
+  /** no se puede preguntar: aún no se sabe, no está disponible, o se ha llegado al tope */
+  private over = true;
+  private key = "";
+  private checking = false;
+  /** han pulsado, y cuándo */
+  private forced: number | null = null;
+  private again = false;
+  /** la que se preguntó por haber pulsado */
+  private pressed: Song | null = null;
   private song: Song = fresh(0, 0);
   private recording: number | null = null;
   private inARow = 0;
@@ -56,8 +72,12 @@ export class Asking {
   }
 
   /** ya se sabe qué suena, o se ha dejado de saber: entonces puede ser otra */
-  knows(yes: boolean, t: number) {
-    if (yes === this.known) return;
+  knows(yes: boolean, t: number, key = "") {
+    if (yes) this.forced = null;
+    // de una a otra sin dejar de saberse
+    if (yes && this.known && key !== this.key) this.next(t);
+    else if (yes === this.known) return;
+    this.key = key;
     this.known = yes;
     if (yes) this.solve(this.song);
     else this.next(t);
@@ -71,9 +91,46 @@ export class Asking {
   hidden(yes: boolean) {
     this.away = yes;
   }
+  /** hace rato que nadie confirma la que se enseña */
+  check(yes: boolean) {
+    this.checking = yes && !this.song.checked;
+  }
+  allow() {
+    this.over = false;
+  }
   /** no se puede preguntar más: no está disponible, o se ha llegado al tope */
   stop() {
     this.over = true;
+  }
+  get on() {
+    return !this.over;
+  }
+
+  /** «Analizar canción»: se escucha desde ahora, se haya preguntado o no. Una cada vez */
+  force(t: number) {
+    if (this.busy) return;
+    this.forced = t;
+    this.again = this.recording !== null;
+  }
+  /** ¿se preguntó por esta porque han pulsado? */
+  isPressed(song: Song) {
+    return this.pressed === song;
+  }
+  get busy() {
+    return this.forced !== null || Boolean(this.pressed?.flying);
+  }
+  /** se está en ello: falta la respuesta de lo que suena ahora */
+  get pending() {
+    return this.forced !== null || this.recording !== null || this.song.flying;
+  }
+
+  /** suena música desde hace rato y no se sabe qué es, ni aquí ni fuera */
+  missing(t: number): boolean {
+    const { song } = this;
+    if (this.known || song.solved) return false;
+    if (this.playing && !this.talk && !this.pending && t - song.since >= LOST && (this.over || song.sent > 0 || t < this.restUntil || this.sent >= MOST))
+      song.lost = true;
+    return song.lost;
   }
 
   /** la canción de ahora, para saber de cuál es la respuesta cuando llegue */
@@ -81,21 +138,40 @@ export class Asking {
     return this.song;
   }
 
-  /** `listen`: empieza a grabar. `drop`: tira lo que llevas, no se manda */
-  tick(t: number): "listen" | "drop" | null {
+  /**
+   * `listen`: empieza a grabar. `drop`: tira lo que llevas, no se manda. `miss`:
+   * han pulsado, no se puede preguntar fuera y aquí tampoco ha salido.
+   */
+  tick(t: number): "listen" | "drop" | "miss" | null {
     const { song } = this;
     const quiet = this.playing ? 0 : t - this.flipped;
     if (quiet >= GAP && !this.ended) {
       this.ended = true;
       this.settle(song, t, true);
     }
-    const can = quiet < BREAK && !this.known && !this.talk && !this.away && !this.over;
+    if (this.forced !== null && !this.playing && t - Math.max(this.forced, this.flipped) > WAIT) this.forced = null;
+    const can =
+      quiet < BREAK && (this.forced !== null || ((!this.known || this.checking) && !this.talk && !this.away && !this.over));
     if (this.recording !== null) {
+      if (this.again) {
+        this.again = false;
+        this.recording = null;
+        return "drop";
+      }
       // cumplidos los doce ya ha salido, pase lo que pase
       if (t - this.recording >= CLIP) {
         this.recording = null;
+        const { forced } = this;
+        this.forced = null;
+        if (forced !== null) this.pressed = song;
+        if (this.over) {
+          if (forced === null) return "drop";
+          song.lost = true;
+          return "miss";
+        }
         this.sent++;
         song.sent++;
+        song.checked ||= this.checking;
         song.flying = true;
         song.again = t + AGAIN;
         return null;
@@ -105,8 +181,11 @@ export class Asking {
       return "drop";
     }
     const most = this.inARow >= PATIENCE ? 1 : 2;
-    if (!can || !this.playing || song.flying || song.solved || song.sent >= most || this.sent >= MOST) return null;
-    if (t < song.since + LEAD || t < song.again || t < this.restUntil) return null;
+    if (!can || !this.playing || song.flying) return null;
+    if (this.forced === null) {
+      if (this.sent >= MOST) return null;
+      if (!this.checking && (song.solved || song.sent >= most || t < song.since + LEAD || t < song.again || t < this.restUntil)) return null;
+    }
     this.recording = t;
     return "listen";
   }
@@ -117,11 +196,13 @@ export class Asking {
    */
   answer(song: Song, what: Answer, t: number): "show" | "late" | "skip" {
     song.flying = false;
+    const checked = song.checked && song.solved;
     if (what !== "song") {
+      if (this.pressed === song) song.lost = true;
       this.settle(song, t, song !== this.song);
       return "skip";
     }
-    if (song.solved) return "skip";
+    if (song.solved && !checked) return "skip";
     this.solve(song);
     return song === this.song && !this.ended ? "show" : "late";
   }
@@ -146,4 +227,4 @@ export class Asking {
   }
 }
 
-const fresh = (id: number, since: number): Song => ({ id, since, sent: 0, flying: false, again: 0, solved: false, missed: false });
+const fresh = (id: number, since: number): Song => ({ id, since, sent: 0, flying: false, again: 0, solved: false, missed: false, checked: false, lost: false });

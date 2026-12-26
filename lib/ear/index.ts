@@ -51,8 +51,10 @@ export type Hearing = {
 const MONTH = 30 * 86_400_000;
 /** un disco sin fragmentos hoy puede tenerlos la semana que viene */
 const WEEK = 7 * 86_400_000;
-/** entre un disco nuevo y otro: la lista de fragmentos tiene tope por minuto */
-const PACE = 7000;
+/** entre un disco nuevo y otro, si nadie ha preguntado aún por él: eso tiene tope por minuto */
+const PACE = 5000;
+/** descargas a la vez; con medida, de una en una */
+const LANES = 4;
 /** lo que se espera por una descarga antes de darla por perdida */
 const PATIENCE = 45_000;
 const LAST = "rackr:sonando:oidos";
@@ -143,6 +145,11 @@ export class Ear {
     this.tell({ kind: "mic", port, rate }, [port]);
   }
 
+  /** que lo compruebe de nuevo, con lo que suene desde ahora */
+  again() {
+    this.tell({ kind: "again" });
+  }
+
   /** ¿se sabe cómo suena esta canción? */
   knows(vinyl: Vinyl, index: number): boolean {
     for (const clip of this.known)
@@ -160,18 +167,21 @@ export class Ear {
     this.worker.terminate();
   }
 
-  /** primero lo ya aprendido, de golpe; después lo que falte, disco a disco */
-  async study(records: Vinyl[]) {
+  /**
+   * Primero lo ya aprendido, de golpe; después lo que falte, disco a disco. De
+   * los que no están entre los `few` primeros no se baja nada.
+   */
+  async study(records: Vinyl[], few = Infinity) {
     if (typeof OfflineAudioContext === "undefined") return;
     const { signal } = this.over;
-    this.front ??= records[0]?.id ?? null;
+    this.front = records[0]?.id ?? this.front;
     const left: Vinyl[] = [];
-    for (const v of records) {
+    for (const [i, v] of records.entries()) {
       const kept = await clipsKept(nameOf(v));
       if (signal.aborted) return;
       const fresh = kept && Date.now() - kept.when < (Object.keys(kept.clips).length ? MONTH : WEEK);
       const missing = kept ? await this.recall(v, kept) : [];
-      if (!fresh || missing.length > 0) left.push(v);
+      if (i < few && (!fresh || missing.length > 0)) left.push(v);
       if (signal.aborted) return;
     }
     // lo que se pide después va antes: es lo que suena ahora
@@ -181,15 +191,22 @@ export class Ear {
       await this.calm(v);
       if (signal.aborted) return;
       const from = performance.now();
-      const clips = await this.look(v);
+      const found = await this.look(v);
       if (signal.aborted) return;
-      if (clips)
-        for (const clip of await this.recall(v, clips)) {
+      if (!found) {
+        await pause(PACE, signal);
+        continue;
+      }
+      const missing = await this.recall(v, found.clips);
+      const lane = async () => {
+        for (let clip = missing.shift(); clip; clip = missing.shift()) {
           await this.calm(v);
           if (signal.aborted) return;
           await this.learn(clip);
         }
-      await pause(PACE - (performance.now() - from), signal);
+      };
+      await Promise.all(Array.from({ length: dataMode() === "free" ? LANES : 1 }, lane));
+      if (found.asked) await pause(PACE - (performance.now() - from), signal);
     }
     this.queue = null;
   }
@@ -229,8 +246,8 @@ export class Ear {
     return mine.filter((_, i) => !prints[i]);
   }
 
-  /** qué fragmentos tiene un disco; null si ahora no se puede saber */
-  private async look(v: Vinyl): Promise<Clips | null> {
+  /** qué fragmentos tiene un disco, y si ha habido que ir a buscarlos; null si ahora no se puede saber */
+  private async look(v: Vinyl): Promise<{ clips: Clips; asked: boolean } | null> {
     const { signal } = this.over;
     const later = (seconds: number) => pause(seconds * 1000, signal);
     const q = new URLSearchParams({ artist: v.artist, album: v.title });
@@ -251,7 +268,7 @@ export class Ear {
         }
         const clips: Clips = { clips: said.tracks ?? {}, whole: Boolean(said.whole), when: Date.now() };
         void keepClips(nameOf(v), clips);
-        return clips;
+        return { clips, asked: !said.cached };
       } catch {
         return null;
       }

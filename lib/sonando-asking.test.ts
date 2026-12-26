@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Asking, CLIP, MOST } from "./sonando-asking";
 import { isSure, Scene } from "./sonando-scene";
+import { songsOf } from "./sonando";
 import type { Vinyl } from "./types";
 
 /*
@@ -20,8 +21,17 @@ type Room = {
   own?: boolean;
   hidden?: (t: number) => boolean;
   asking?: Asking;
+  /** contestan solo el nombre: ni por dónde va ni lo que dura */
+  vague?: boolean;
+  /** cuándo pulsan «Analizar canción» */
+  presses?: number[];
 };
 
+const fresh = () => {
+  const asking = new Asking();
+  asking.allow();
+  return asking;
+};
 const LONG = 240;
 const album = (n: number): Vinyl =>
   ({
@@ -32,7 +42,7 @@ const album = (n: number): Vinyl =>
   }) as Vinyl;
 const loose = (song: number) => ({ ...album(1), id: `fuera:${song}`, tracklist: [{ position: "", title: `Otra ${song}`, duration: "4:00" }] }) as Vinyl;
 
-function listen({ pieces, until, outside = () => "song", own = false, hidden = () => false, asking = new Asking() }: Room) {
+function listen({ pieces, until, outside = () => "song", own = false, hidden = () => false, asking = fresh(), vague = false, presses = [] }: Room) {
   const mine = album(20);
   const learned = (v: Vinyl) => v === mine;
   const scene = new Scene(learned);
@@ -43,6 +53,11 @@ function listen({ pieces, until, outside = () => "song", own = false, hidden = (
   /** una grabación que cruza de una canción a otra y sale */
   let crossed = 0;
   let wrong = 0;
+  const seen: [number, string][] = [];
+  /** segundos enseñando otra */
+  let stray = 0;
+  const others = new Map<number, Vinyl>();
+  const vinylOf = (song: number) => (own ? mine : (others.get(song) ?? others.set(song, loose(song)).get(song)!));
   const heard = new Set<number>();
   for (let i = 0; i <= until * 5; i++) {
     const t = i / 5;
@@ -54,11 +69,20 @@ function listen({ pieces, until, outside = () => "song", own = false, hidden = (
       scene.heard({ vinyl: mine, at: now.song, inClip: 5, left: null }, t);
     }
     for (const f of flying.splice(0).filter((f) => f.at > t || (reply(f, t), false))) flying.push(f);
-    const shown = scene.tick(t);
+    if (presses.includes(t)) {
+      scene.doubt(t);
+      asking.force(t);
+    }
+    const shown = scene.tick(t, asking);
+    const { now: on } = shown;
+    const say = on ? `${on.vinyl.id} ${on.vague ? "?" : songsOf(on.vinyl)[on.at].title}${shown.dim ? " tenue" : ""}` : shown.phase;
+    if (say !== seen.at(-1)?.[1]) seen.push([Math.round(t), say]);
+    if (on && !on.vague && !shown.dim && now && on.vinyl !== vinylOf(now.song)) stray += 0.2;
     asking.sound(Boolean(now), t);
     asking.talking(Boolean(now?.talk) && t - now!.from > 7);
     asking.hidden(hidden(t));
-    asking.knows(isSure(shown, learned), t);
+    asking.knows(isSure(shown, learned), t, on ? `${on.vinyl.id}/${on.at}` : "");
+    asking.check(scene.stale(t));
     const before = asking.sent;
     const next = asking.tick(t);
     if (recording && asking.sent > before) {
@@ -74,13 +98,15 @@ function listen({ pieces, until, outside = () => "song", own = false, hidden = (
     const n = (nth.get(f.song) ?? 0) + 1;
     nth.set(f.song, n);
     const said = outside(f.song, n);
-    if (asking.answer(f.about, said, t) !== "show") return;
+    const what = asking.answer(f.about, said, t);
+    if (said !== "song" && asking.isPressed(f.about) && f.about === asking.now) scene.settle(t);
+    if (what !== "show") return;
     const now = pieces.find((p) => t >= p.from && t < p.to);
     if (now?.song !== f.song) wrong++;
-    const left = Math.max(15, now ? now.to - t : 0);
-    scene.heard(own ? { vinyl: mine, at: f.song, inClip: 15, left } : { vinyl: loose(f.song), at: 0, inClip: 15, left, alone: true }, t);
+    const left = vague ? null : Math.max(15, now ? now.to - t : 0);
+    scene.heard(own ? { vinyl: mine, at: f.song, inClip: 15, left } : { vinyl: vinylOf(f.song), at: 0, inClip: 15, left, about: 180, alone: true }, t);
   }
-  return { asked: asking.sent, times, crossed, wrong };
+  return { asked: asking.sent, times, crossed, wrong, seen, stray: Math.round(stray) };
 }
 
 const HOUR = 3600;
@@ -93,16 +119,25 @@ test("una hora de un disco propio ya oído entero: ninguna", () => {
   assert.equal(listen({ pieces: inARow(15, 2, { clip: 0 }), until: HOUR, own: true }).asked, 0);
 });
 
-test("la primera vez que se pone un disco propio: dos, y con ellas ya se sigue la cara", () => {
-  // solo se conoce un trozo de en medio, y a los trece segundos aún no ha pasado;
-  // con dos seguidas en su orden, la tercera se da por ese disco hasta que se reconozca
-  assert.equal(listen({ pieces: inARow(15, 2, { clip: 90 }), until: HOUR, own: true }).asked, 2);
+/** lo mismo, después de estos segundos de silencio */
+const later = (pieces: Piece[], s: number) => pieces.map((p) => ({ ...p, from: p.from + s, to: p.to + s }));
+
+test("se pone un disco propio y se oye una hora: una pregunta en total", () => {
+  const { asked, times, stray } = listen({ pieces: later(inARow(15, 2, { clip: 90 }), 8), until: HOUR, own: true });
+  assert.deepEqual([asked, times, stray], [1, [21], 0]);
+  // aunque solo digan el nombre: cuándo empezó y lo que dura ya se sabe
+  assert.equal(listen({ pieces: later(inARow(15, 2, { clip: 90 }), 8), until: HOUR, own: true, vague: true }).asked, 1);
 });
 
-test("una hora de música ajena: una por canción, con hueco o sin él", () => {
+test("si ya sonaba al abrir no se sabe si es un disco: dos, y una comprobación", () => {
+  const { asked, stray } = listen({ pieces: inARow(15, 2, { clip: 90 }), until: HOUR, own: true });
+  assert.deepEqual([asked, stray], [3, 0]);
+});
+
+test("una hora de canciones sueltas: una por cada una, y dos comprobaciones de que no se ha saltado", () => {
   for (const gap of [2, 0]) {
     const { asked, crossed, wrong } = listen({ pieces: inARow(15, gap), until: HOUR });
-    assert.deepEqual([asked, crossed, wrong], [15, 0, 0], `hueco ${gap}`);
+    assert.deepEqual([asked, crossed, wrong], [17, 0, 0], `hueco ${gap}`);
   }
 });
 
@@ -124,25 +159,25 @@ test("una hora de silencio: ninguna", () => {
   assert.equal(listen({ pieces: [], until: HOUR }).asked, 0);
 });
 
-test("saltando de canción cada pocos segundos: ninguna; y al quedarse en una, una", () => {
+test("saltando de canción cada pocos segundos: ninguna; y al quedarse en una, una y su comprobación", () => {
   const jumps = Array.from({ length: 60 }, (_, song) => ({ from: song * 9, to: song * 9 + 7.8, song }));
   assert.equal(listen({ pieces: jumps, until: 540 }).asked, 0);
-  assert.equal(listen({ pieces: [...jumps, { from: 541, to: 780, song: 99 }], until: 780 }).asked, 1);
+  assert.equal(listen({ pieces: [...jumps, { from: 541, to: 780, song: 99 }], until: 780 }).asked, 2);
 });
 
 test("lo grabado se tira si se calla a mitad, y se empieza de nuevo sin haber gastado", () => {
-  const { times, crossed } = listen({ pieces: [{ from: 0, to: 9, song: 0 }, { from: 10.5, to: 200, song: 1 }], until: 200 });
+  const { times, crossed } = listen({ pieces: [{ from: 0, to: 9, song: 0 }, { from: 10.5, to: 200, song: 1 }], until: 110 });
   assert.deepEqual([times, crossed], [[24], 0]);
 });
 
 test("con la pantalla tapada no se pregunta; al volver, sí", () => {
-  const { times } = listen({ pieces: [{ from: 0, to: 300, song: 0 }], until: 300, hidden: (t) => t < 100 });
+  const { times } = listen({ pieces: [{ from: 0, to: 300, song: 0 }], until: 200, hidden: (t) => t < 100 });
   assert.deepEqual(times, [112]);
 });
 
 test("en una sesión hay un tope, y si no se puede preguntar no se pregunta más", () => {
   assert.equal(listen({ pieces: inARow(60, 2), until: 60 * 242 }).asked, MOST);
-  const asking = new Asking();
+  const asking = fresh();
   asking.stop();
   assert.equal(listen({ pieces: inARow(5, 2), until: 1200, asking }).asked, 0);
 });
@@ -152,7 +187,7 @@ test("un fallo cuenta como una de las dos", () => {
 });
 
 test("la respuesta que llega cuando ya suena otra es solo para el historial", () => {
-  const asking = new Asking();
+  const asking = fresh();
   asking.sound(true, 0);
   asking.tick(1);
   const first = asking.now;
@@ -166,11 +201,102 @@ test("la respuesta que llega cuando ya suena otra es solo para el historial", ()
 });
 
 test("si el oído de aquí llega antes, la respuesta sobra", () => {
-  const asking = new Asking();
+  const asking = fresh();
   asking.sound(true, 0);
   asking.tick(1);
   const { now } = asking;
   asking.tick(1 + CLIP);
   asking.knows(true, 14);
   assert.equal(asking.answer(now, "song", 16), "skip");
+});
+
+/* --------------------------------------------------------- caso a caso */
+const names = (seen: [number, string][]) => seen.map(([, what]) => what);
+
+test("la misma canción tras una pausa: se atenúa, se comprueba y vuelve, sin vaciar la pantalla", () => {
+  const { asked, seen } = listen({ pieces: [{ from: 0, to: 100, song: 0 }, { from: 103, to: 180, song: 0 }], until: 180 });
+  assert.equal(asked, 2);
+  assert.deepEqual(names(seen), ["listening", "fuera:0 Otra 0", "fuera:0 Otra 0 tenue", "fuera:0 Otra 0"]);
+});
+
+test("otra canción tras una pausa: entra en cuanto contestan, sin pasar por el vacío", () => {
+  const { asked, seen } = listen({ pieces: [{ from: 0, to: 100, song: 0 }, { from: 103, to: 180, song: 1 }], until: 180 });
+  assert.equal(asked, 2);
+  assert.deepEqual(names(seen), ["listening", "fuera:0 Otra 0", "fuera:0 Otra 0 tenue", "fuera:1 Otra 1"]);
+  assert.ok(seen.at(-1)![0] <= 103 + 17);
+});
+
+test("un salto en seco que nadie nota: se descubre a los noventa segundos, con una sola", () => {
+  const { asked, times, seen } = listen({ pieces: [{ from: 0, to: 60, song: 0 }, { from: 60, to: 230, song: 1 }], until: 200, vague: true });
+  assert.deepEqual([asked, times], [2, [13, 118]]);
+  assert.deepEqual(names(seen), ["listening", "fuera:0 Otra 0", "fuera:1 Otra 1"]);
+});
+
+test("si no contestan nada, el nombre viejo se va y vuelve «Escuchando»", () => {
+  const { asked, seen } = listen({
+    pieces: [{ from: 0, to: 100, song: 0 }, { from: 103, to: 300, song: 1 }],
+    until: 300,
+    outside: (song) => (song ? "none" : "song"),
+  });
+  assert.equal(asked, 3);
+  assert.deepEqual(names(seen), ["listening", "fuera:0 Otra 0", "fuera:0 Otra 0 tenue", "listening"]);
+});
+
+test("«Analizar canción» pregunta desde ese momento, aunque ya se hubiera agotado", () => {
+  const none = { pieces: [{ from: 0, to: 230, song: 0 }], until: 230, outside: () => "none" as const };
+  assert.deepEqual(listen(none).times, [13, 48]);
+  // tres veces seguidas es una
+  assert.deepEqual(listen({ ...none, presses: [100, 101, 105] }).times, [13, 48, 112]);
+});
+
+test("al analizar la que ya se sabe: se atenúa y vuelve; y si no la encuentran, se queda", () => {
+  for (const outside of [() => "song" as const, (_: number, nth: number) => (nth === 1 ? ("song" as const) : ("none" as const))]) {
+    const { times, seen } = listen({ pieces: [{ from: 0, to: 230, song: 0 }], until: 100, presses: [60], outside });
+    assert.deepEqual(times, [13, 72]);
+    assert.deepEqual(names(seen), ["listening", "fuera:0 Otra 0", "fuera:0 Otra 0 tenue", "fuera:0 Otra 0"]);
+  }
+});
+
+test("al analizar en silencio no se gasta: espera a que suene, y si no suena se deja", () => {
+  assert.deepEqual(listen({ pieces: [{ from: 30, to: 60, song: 0 }], until: 60, presses: [10] }).times, [42]);
+  const asking = fresh();
+  asking.force(0);
+  asking.tick(29);
+  assert.ok(asking.busy);
+  asking.tick(31);
+  assert.ok(!asking.busy);
+});
+
+test("sin poder preguntar fuera, analizar escucha doce segundos aquí y lo dice", () => {
+  const asking = new Asking();
+  asking.sound(true, 0);
+  assert.ok(!asking.missing(20));
+  asking.force(5);
+  assert.equal(asking.tick(5), "listen");
+  assert.ok(!asking.on);
+  assert.equal(asking.tick(17), "miss");
+  assert.ok(asking.missing(17.2) && !asking.busy);
+  assert.equal(asking.sent, 0);
+});
+
+test("a los veinticinco segundos sin saberlo se dice, y se calla en cuanto se sabe", () => {
+  const asking = new Asking();
+  asking.sound(true, 0);
+  assert.ok(!asking.missing(24));
+  assert.ok(asking.missing(25));
+  asking.knows(true, 40);
+  assert.ok(!asking.missing(41));
+  // y con gente hablando, no
+  const other = new Asking();
+  other.sound(true, 0);
+  other.talking(true);
+  assert.ok(!other.missing(60));
+});
+
+test("la tarde de la prueba: un disco propio, otro de fuera y vuelta al primero", () => {
+  const side = (from: number, first: number, n: number): Piece[] =>
+    Array.from({ length: n }, (_, i) => ({ from: from + i * (LONG + 2), to: from + i * (LONG + 2) + LONG, song: first + i, clip: 90 }));
+  const a = side(8, 0, 4);
+  const { asked, stray } = listen({ pieces: [...a, ...side(1036, 0, 4)], until: 2010, own: true });
+  assert.deepEqual([asked, stray], [2, 0]);
 });

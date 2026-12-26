@@ -7,6 +7,10 @@ import type { OnStage, Sound, Visual } from "@/lib/visuals/types";
 
 const BANDS = 112;
 
+/** callado estos segundos, el dibujo va más despacio: puede quedarse horas así */
+const IDLE = 20;
+const SLOW = 90;
+
 /**
  * El dibujo de «Sonando»: monta el visual elegido, funde uno en otro al cambiar
  * y le da en cada fotograma el sonido y los colores. Llena la caja en la que esté.
@@ -129,11 +133,14 @@ export default function Drawing({
     let since = 0;
     /** el tiempo de los dibujos se para despacio cuando se calla */
     let flow = 0;
+    let idle = 0;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
+      if (idle > IDLE && now - before < SLOW) return;
       const dt = Math.min(0.1, (now - before) / 1000);
       before = now;
       sound.playing = latest.current.read(raw, dt);
+      idle = sound.playing ? 0 : idle + dt;
 
       // sube de golpe y cae con peso
       for (let i = 0; i < BANDS; i++)

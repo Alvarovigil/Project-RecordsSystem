@@ -107,3 +107,17 @@ test("media canción no se aprende", () => {
   const { play } = ears();
   assert.equal(when(play(room(2), one.slice(0, 45 * RATE), room(3)), "whole"), Infinity);
 });
+
+test("a comprobarla de nuevo, no vale lo que ya se había oído", () => {
+  const { l, play } = ears();
+  play(one.slice(20 * RATE, 35 * RATE));
+  l.again();
+  // sigue siendo ella: lo dice, pero con cuatro segundos nuevos
+  const same = when(play(one.slice(35 * RATE, 43 * RATE)), "heard", "uno");
+  assert.ok(same > 3.9 && same < 6, String(same));
+  l.again();
+  // y si justo ha cambiado, la vieja ya no se confirma
+  const other = play(two.slice(22 * RATE, 40 * RATE));
+  assert.equal(when(other, "heard", "uno"), Infinity);
+  assert.ok(when(other, "heard", "dos") < 9, String(when(other, "heard", "dos")));
+});

@@ -15,7 +15,9 @@ export type ToEar =
   /** un fragmento entero, para sacarle la huella */
   | { kind: "learn"; song: string; length: number; sound: Float32Array[]; rate: number }
   /** huellas ya guardadas */
-  | { kind: "know"; songs: Known[] };
+  | { kind: "know"; songs: Known[] }
+  /** lo oído hasta ahora no cuenta */
+  | { kind: "again" };
 export type FromEar = { kind: "learned"; song: string; peaks: Peaks } | Event;
 
 const post = (message: FromEar) => postMessage(message);
@@ -32,6 +34,7 @@ onmessage = ({ data }: MessageEvent<ToEar>) => {
       listener.learn(song, peaks, length);
       if (whole) listener.learnWhole(song, whole);
     }
+  else if (data.kind === "again") listener.again();
   else if (data.kind === "learn") {
     const [left, ...others] = data.sound;
     for (const other of others) for (let i = 0; i < left.length; i++) left[i] += other[i];

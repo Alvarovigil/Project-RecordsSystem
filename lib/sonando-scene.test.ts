@@ -102,3 +102,35 @@ test("de la que se sabe entera, el nombre dura hasta el final", () => {
   scene.heard({ vinyl: one, at: 0, inClip: 0, left: 180 }, 60);
   assert.deepEqual(pass(scene, 60, 245), [[242.1, "uno ?"]]);
 });
+
+test("un disco puesto desde el principio: en el hueco que toca entra la siguiente, sin que nadie la diga", () => {
+  const scene = new Scene();
+  scene.ready(0);
+  scene.sound(true, 8);
+  scene.heard({ vinyl: one, at: 0, inClip: 15, left: null }, 23);
+  scene.sound(false, 249);
+  pass(scene, 249, 251);
+  assert.ok(scene.shown.dim);
+  scene.sound(true, 251);
+  assert.deepEqual([scene.shown.now?.at, scene.shown.dim], [1, false]);
+  // otra más, y después de la última de la cara, ya no se supone nada
+  scene.sound(false, 491);
+  pass(scene, 491, 493);
+  scene.sound(true, 493);
+  assert.equal(scene.shown.now?.at, 2);
+  scene.sound(false, 733);
+  pass(scene, 733, 735);
+  scene.sound(true, 735);
+  assert.ok(scene.shown.dim);
+});
+
+test("el hueco que no cae donde toca no es el final: nada se supone", () => {
+  const scene = new Scene();
+  scene.ready(0);
+  scene.sound(true, 8);
+  scene.heard({ vinyl: one, at: 0, inClip: 15, left: null }, 23);
+  scene.sound(false, 120);
+  pass(scene, 120, 122);
+  scene.sound(true, 122);
+  assert.deepEqual([scene.shown.now?.at, scene.shown.dim], [0, true]);
+});

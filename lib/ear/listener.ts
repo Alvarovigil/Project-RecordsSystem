@@ -144,6 +144,14 @@ export class Listener {
     this.gone = this.ended = true;
   }
 
+  /** a comprobarlo de nuevo, solo con lo que se oiga desde ahora */
+  again() {
+    this.heard.fill(0);
+    this.since = this.fresh = this.touched = 0;
+    this.before = this.take = null;
+    if (this.current) this.current.misses = 0;
+  }
+
   private get now() {
     return this.total / RATE;
   }
