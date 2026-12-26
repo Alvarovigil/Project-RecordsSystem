@@ -338,18 +338,14 @@ export default function SearchOverlay({
             Esc
           </kbd>
         </div>
-        {/* one destination for everything you save here, plus the keyboard
-            hint — adding a run of records shouldn't need the mouse */}
-        <div className={`mt-3 flex items-center justify-between gap-4 ${mode === "people" ? "hidden" : ""}`}>
+        {/* one destination for everything you save here */}
+        <div className={`mt-3 ${mode === "people" ? "hidden" : ""}`}>
           <DestinationBar
             collections={collections}
             targetId={targetId}
             onTargetChange={setTargetId}
             onCreateList={onCreateList}
           />
-          <span className="mono hidden text-micro uppercase tracking-[0.18em] text-content-faint sm:block">
-            ↑↓ moverse · ↵ {rows[cursor]?.kind === "local" ? "ir al disco" : "guardar"}
-          </span>
         </div>
 
         <div data-scrollable className="mt-3 max-h-[60vh] overflow-y-auto overscroll-contain">
