@@ -10,11 +10,11 @@ import { useFullLayer } from "@/hooks/useFullLayer";
 import { useStage } from "@/hooks/useStage";
 import { cleanArtist } from "@/lib/artist";
 import { realCover } from "@/lib/cover";
-import { findOwned } from "@/lib/find-owned";
-import { answered, failed, START, started, told, wants } from "@/lib/listening";
+import { Ear, inOrder, lately, type Progress, type Recognised } from "@/lib/ear";
+import { reachOf, type Reach } from "@/lib/ear/side";
 import { canFullscreen, canUseMicrophone, keepAwake, setFullscreen } from "@/lib/platform";
-import { recognise, recogniseAvailable, RecogniseError, type Song as Heard } from "@/lib/recognise";
-import { after, bareTitle, songsOf } from "@/lib/sonando";
+import { after, songsOf } from "@/lib/sonando";
+import { songKey } from "@/lib/track-sound";
 import { SoundMeter } from "@/lib/sound-meter";
 import type { Vinyl } from "@/lib/types";
 import { PLAIN, VISUALS, type VisualId } from "@/lib/visuals";
@@ -33,11 +33,13 @@ import type { OnStage, Sound, Visual } from "@/lib/visuals/types";
  * Pasa por estos estados, siempre de uno a otro fundiendo:
  * - **neutro**: no suena nada. El dibujo, quieto.
  * - **escuchando**: suena algo y no se sabe qué. Se mueve, y lo dice bajito.
- * - **reconocida**: el nombre, los colores y la galleta.
+ * - **reconocida**: el nombre, los colores y la galleta. Cuando ya no es seguro
+ *   que siga esa canción, solo el disco, hasta que se reconozca otra.
  * - tras un silencio largo, vuelve al neutro.
  *
- * El nombre lo pone quien reconoce (lib/recognise) o quien elige el disco a
- * mano; nunca sale por defecto el de un disco que no está sonando.
+ * El nombre lo pone el oído (lib/ear), que compara con los discos de la colección
+ * sin sacar el sonido de aquí, o quien elige el disco a mano; nunca sale por
+ * defecto el de un disco que no está sonando.
  */
 
 export type SonandoProps = {
@@ -50,14 +52,12 @@ export type SonandoProps = {
 
 /** lo que suena */
 type Now = {
-  /** de la colección, o uno hecho con lo que se ha reconocido */
   vinyl: Vinyl;
   /** su puesto en la lista de canciones */
   at: number;
-  owned: boolean;
   by: "ear" | "hand";
-  /** lo ha oído, o lo supone porque era la siguiente del disco */
-  sure: boolean;
+  /** del disco se está seguro; de la canción, ya no */
+  vague: boolean;
 };
 
 /** segundos sin tocar nada hasta que se despeja */
@@ -68,30 +68,9 @@ const CHOICE = "rackr:sonando:visual";
 const QUIET = 5;
 /** y para olvidar lo que sonaba; si hay que dar la vuelta al disco, se espera más */
 const LONG = 45;
+/** entre dos canciones de un disco hay al menos esto */
+const PAUSE = 1.2;
 const LONG_FLIP = 240;
-/** pasado este tiempo de más, lo que suena ya no es la canción reconocida */
-const OVERDUE = 120;
-/** de una canción que no dice cuánto dura */
-const LASTS = 300;
-
-/** una canción que no está en la colección, con la forma de un disco */
-const unowned = (song: Heard): Vinyl => ({
-  id: `oido:${song.artist}:${song.album || song.title}`,
-  title: bareTitle(song.album || song.title),
-  artist: song.artist,
-  cover: song.cover,
-  tracklist: [{ position: "", title: bareTitle(song.title), duration: song.length ? clock(song.length) : "" }],
-  year: 0,
-  genre: "",
-  label: "",
-  country: "",
-  palette: [],
-  discogsId: null,
-  previewUrl: null,
-});
-
-const seconds = () => performance.now() / 1000;
-
 const Icon = ({ d }: { d: string }) => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
     <path d={d} stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -105,16 +84,20 @@ const shorten = (t: string) => (t.length > 110 ? `${t.slice(0, 108).trimEnd()}�
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
+/** ¿es la última cara del disco? */
+const lastSide = ({ vinyl, at }: Now) => {
+  const songs = songsOf(vinyl);
+  return songs.at(-1)?.side === songs[at]?.side;
+};
+
 export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps) {
   const [now, setNow] = useState<Now | null>(null);
   /** elegido a mano y callado un buen rato: el título se va, y vuelve con la música */
   const [asleep, setAsleep] = useState(false);
   const [mic, setMic] = useState<"opening" | "on" | "off">("opening");
   const [playing, setPlaying] = useState(false);
-  /** hay quien reconozca: algo de sonido sale de aquí */
-  const [sends, setSends] = useState(false);
-  /** y ahora mismo puede: no ha llegado al tope */
-  const [knows, setKnows] = useState(false);
+  /** cuántos discos se sabe ya cómo suenan */
+  const [study, setStudy] = useState<Progress>({ done: 0, all: 0, ready: false, sparing: false });
   const [flip, setFlip] = useState<"flip" | "end" | null>(null);
   const [time, setTime] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
@@ -149,7 +132,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
         setMic("off");
         setProblem("Se ha desconectado el micro.");
       });
-      if (mine.input) setMic("on");
+      if (mine.open) setMic("on");
     } catch (e) {
       mine.stop();
       setMic("off");
@@ -183,11 +166,19 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
     setAsleep(false);
     setNow(next);
   };
-  const goTo = (index: number) => now && put({ ...now, at: index, sure: now.by === "hand" });
+  /** la que viene; si lo dice el oído, es la cara lo que se sabe, no la canción */
+  const goTo = (index: number) => {
+    if (!now) return;
+    heardAt.current = performance.now();
+    if (now.by === "ear") reach.current = reachOf(songs, index, 0, (i) => ear.current?.knows(now.vinyl, i) ?? false);
+    put({ ...now, at: index, vague: now.by === "ear" });
+  };
+  /** la primera de la cara siguiente */
+  const turned = songs.findIndex((s, i) => i > at && s.side !== songs[at]?.side);
   /** la siguiente; si se acaba la cara, primero hay que darle la vuelta */
   const step = useRef<() => void>(() => {});
   step.current = () => {
-    if (flip === "flip") return goTo(at + 1);
+    if (flip === "flip") return goTo(turned);
     if (flip === "end") return goTo(0);
     const what = after(songs, at);
     if (what === "next") return goTo(at + 1);
@@ -195,65 +186,70 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
   };
 
   /* ---------------------------------------------------- qué suena */
-  const plan = useRef(START);
-  const able = useRef(false);
-  const asking = useRef<AbortController | null>(null);
+  const ear = useRef<Ear | null>(null);
+  /** hasta dónde llega lo que se sabe desde la última vez que se reconoció */
+  const reach = useRef<Reach | null>(null);
+  /** cuándo se reconoció algo por última vez: con la pestaña tapada, el bucle no cuenta */
+  const heardAt = useRef(0);
+  /** el disco que se ha corregido a mano */
+  const refused = useRef<string | null>(null);
+  const hearing = useRef<(heard: Recognised) => void>(() => {});
+  hearing.current = ({ places, at: inClip }) => {
+    // el que se acaba de quitar a mano no vuelve mientras siga sonando
+    const left = places.filter((p) => p.vinyl.id !== refused.current);
+    if (left.length === 0) return;
+    // la misma grabación puede estar en varios discos: antes, el que ya está puesto
+    let place = left.find((p) => p.vinyl.id === now?.vinyl.id);
+    if (!place && now && now.vinyl.artist === left[0].vinyl.artist) {
+      const { vinyl, index } = left[0];
+      const title = songsOf(vinyl)[index]?.title;
+      const mine = title ? songsOf(now.vinyl).findIndex((s) => songKey(s.title) === songKey(title)) : -1;
+      if (mine >= 0) place = { vinyl: now.vinyl, index: mine, whole: false };
+    }
+    const { vinyl, index } = place ?? left.find((p) => p.whole) ?? left[0];
+    // puesto a mano, y es verdad: sigue con su reloj
+    if (now?.by === "hand" && !flip && now.vinyl.id === vinyl.id && now.at === index) return;
+    const songs = songsOf(vinyl);
+    const same = now?.by === "ear" && !flip && now.vinyl.id === vinyl.id && now.at === index;
+    // se ha oído su final cuando ya se daba por acabada: no vuelve
+    if (same && now.vague && inClip > 30) return;
+    reach.current = reachOf(songs, index, inClip, (i) => ear.current?.knows(vinyl, i) ?? false);
+    heardAt.current = performance.now();
+    ear.current?.remember(vinyl);
+    const vague = songs.length === 0;
+    if (same && now.vague === vague) elapsed.current = 0;
+    else put({ vinyl, at: index, by: "ear", vague });
+  };
+  const opened = useRef({ first, vinilos });
   useEffect(() => {
-    let alive = true;
-    void recogniseAvailable().then((on) => {
-      if (!alive) return;
-      able.current = on;
-      setSends(on);
-      setKnows(on);
-    });
+    const mine = new Ear((heard) => hearing.current(heard), setStudy);
+    ear.current = mine;
     return () => {
-      alive = false;
-      asking.current?.abort();
+      ear.current = null;
+      mine.close();
     };
   }, []);
-
-  const listened = useRef<(song: Heard | null) => void>(() => {});
-  listened.current = (heard) => {
-    if (!heard) {
-      // lo que se suponía que venía detrás no ha venido
-      const over = !now?.sure || (song?.length ? elapsed.current >= song.length : true);
-      if (now?.by === "ear" && plan.current.misses >= 2 && over) put(null);
-      return;
-    }
-    // primero en el que hay puesto: la misma canción puede estar en varios
-    const own = (now?.owned && findOwned(heard, [now.vinyl])) || findOwned(heard, vinilos);
-    const next: Now = own
-      ? { vinyl: own.vinyl, at: own.index, owned: true, by: "ear", sure: true }
-      : { vinyl: unowned(heard), at: 0, owned: false, by: "ear", sure: true };
-    put(next, heard.at);
-  };
-  const ask = useRef(async (stream: MediaStream, stillOn: () => boolean) => {
-    const mine = new AbortController();
-    asking.current = mine;
-    try {
-      const heard = await recognise(stream, { signal: mine.signal });
-      if (mine.signal.aborted) return;
-      // se ha callado a media escucha: no es que no la conozca
-      if (!heard && !stillOn()) plan.current = { ...plan.current, due: null };
-      else plan.current = answered(plan.current, seconds(), heard);
-      setKnows(true);
-      listened.current(heard);
-    } catch (e) {
-      if (mine.signal.aborted) return;
-      const { reason, retryAfter } = e instanceof RecogniseError ? e : { reason: "failed", retryAfter: null };
-      if (reason === "off" || reason === "session") setSends((able.current = false));
-      if (reason !== "failed") setKnows(false);
-      plan.current = failed(plan.current, seconds(), retryAfter);
-    } finally {
-      if (asking.current === mine) asking.current = null;
-    }
-  });
+  useEffect(() => {
+    if (mic !== "on") return;
+    let alive = true;
+    void meter()
+      .tap()
+      .then((tap) => {
+        if (!tap || !alive || !ear.current) return;
+        ear.current.listen(tap.port, tap.rate);
+        // sin micro no hay nada que reconocer: no se baja nada
+        const { first, vinilos } = opened.current;
+        void ear.current.study(inOrder(vinilos, first, lately()));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [mic]);
 
   const byHand = (v: Vinyl, index: number) => {
-    asking.current?.abort();
-    asking.current = null;
-    plan.current = told(plan.current, seconds(), songsOf(v)[index]?.length ?? 0);
-    put({ vinyl: v, at: index, owned: true, by: "hand", sure: true });
+    if (now?.by === "ear" && now.vinyl.id !== v.id) refused.current = now.vinyl.id;
+    else if (refused.current === v.id) refused.current = null;
+    put({ vinyl: v, at: index, by: "hand", vague: false });
   };
   const skip = (dir: 1 | -1) => {
     const next = at + dir;
@@ -375,30 +371,29 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
     let usual = 0;
     let since = 0;
     let ticked = 0;
-    /** cuánto de lo último ha sonado de verdad: un portazo no es una canción */
-    let sustained = 0;
     /** el tiempo de los dibujos se para despacio cuando se calla */
     let flow = 0;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
+      const away = now - before > 2000;
       const dt = Math.min(0.1, (now - before) / 1000);
       before = now;
       const { mic, now: on, flip, asleep, length, put } = live.current;
+      const known = on?.by === "ear" ? reach.current : null;
       const heard = mic === "on" ? meter().read(raw, dt) : (raw.fill(0), false);
-      const quiet = silence.current;
-      sustained += ((heard ? 1 : 0) - sustained) * (1 - Math.exp(-dt / 1.5));
       silence.current = heard ? 0 : silence.current + dt;
       steady.current += dt;
       const playing = mic === "on" && silence.current < QUIET;
       if (playing !== sound.playing) {
         setPlaying((sound.playing = playing));
         if (playing) {
-          plan.current = started(plan.current, seconds(), quiet);
+          refused.current = null;
           if (asleep) setAsleep(false);
           // le ha dado la vuelta; o se había acabado, y lo que suena ya es otro
           if (flip === "flip") step.current();
-          else if (flip === "end") put(null);
+          // o ha levantado la aguja a media cara: puede ser cualquier disco
+          else if (flip === "end" || known) put(null);
         }
       }
 
@@ -426,10 +421,16 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
 
       // el reloj solo corre si suena; al acabar la cara, espera a que se calle
       if (playing && !flip) elapsed.current += dt;
-      if (on?.owned && !flip && length > 0 && elapsed.current >= length && (!playing || after(songsOf(on.vinyl), on.at) === "next"))
-        step.current();
-      // no ha habido manera de volver a preguntar, y esta ya ha acabado
-      if (on?.by === "ear" && playing && !flip && elapsed.current > (length || LASTS) + OVERDUE) put(null);
+      if (known && away) elapsed.current = (now - heardAt.current) / 1000;
+      if (known && mic !== "on") put(null);
+      else if (known && on && !flip) {
+        // de lo que ya no es seguro, se calla el nombre; y si no llega la que toca, todo
+        const over = elapsed.current > known.likely || (silence.current > PAUSE && elapsed.current > known.sure);
+        if (!on.vague && over) setNow({ ...on, vague: true });
+        if (elapsed.current > known.lost) put(null);
+        else if (!playing && elapsed.current > known.side) setFlip(lastSide(on) ? "end" : "flip");
+      } else if (on?.by === "hand" && !flip && length > 0 && elapsed.current >= length)
+        if (!playing || after(songsOf(on.vinyl), on.at) === "next") step.current();
       // sin micro no se sabe si hay silencio: se queda lo que se ha elegido
       if (mic !== "on") {
         if (asleep) setAsleep(false);
@@ -438,10 +439,6 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
         if (on.by === "hand" && !flip) setAsleep(true);
         else put(null);
       }
-      const input = meter().input;
-      if (able.current && input && !asking.current && wants(plan.current, seconds(), { playing: playing && sustained > 0.6, hidden: document.hidden }))
-        void ask.current(input, () => sound.playing);
-
       ticked += dt;
       if (ticked > 0.25) {
         ticked = 0;
@@ -476,7 +473,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
     return () => document.removeEventListener("fullscreenchange", seen);
   }, []);
 
-  const close = () => onClose(now?.owned ? now.vinyl : first);
+  const close = () => onClose(now?.vinyl ?? first);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     if (picking || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -497,8 +494,10 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
 
   const chrome = `transition-opacity duration-700 ease-out ${resting ? "pointer-events-none opacity-0" : "opacity-100"}`;
   const side = song?.side.split(" · ").pop()?.replace("Cara", "cara");
+  /** el nombre de la canción, solo mientras se sabe */
+  const named = shown && !shown.vague ? song : undefined;
   const lead =
-    flip === "flip" ? "Dale la vuelta" : flip === "end" ? "Se acabó el disco" : shorten(song?.title ?? vinyl?.title ?? "");
+    flip === "flip" ? "Dale la vuelta" : flip === "end" ? "Se acabó el disco" : shorten(named?.title ?? vinyl?.title ?? "");
   const label =
     flip === "flip"
       ? `Fin de la ${side || "cara"}`
@@ -509,8 +508,14 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
           : mic === "on" && !playing
             ? "Esperando a que suene"
             : null;
+  const learning =
+    study.done >= study.all
+      ? null
+      : study.sparing
+        ? "Aprenderá cómo suenan tus discos cuando haya wifi."
+        : `Aprendiendo tus discos, ${study.done} de ${study.all}`;
   /** suena algo, no se sabe qué, y se va a saber */
-  const hearing = !shown && playing && knows;
+  const wondering = !shown && playing && study.ready;
 
   return (
     <motion.main
@@ -543,7 +548,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
           <AnimatePresence initial={false} mode="popLayout">
             {shown ? (
               <motion.div
-                key={`${shown.vinyl.id}-${song?.title}-${at}-${flip}`}
+                key={`${shown.vinyl.id}-${named ? at : ""}-${flip}`}
                 initial={{ opacity: 0, y: 12, filter: "blur(10px)" }}
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 1.2, delay: 0.15, ease: [0.16, 1, 0.3, 1] } }}
                 exit={{ opacity: 0, filter: "blur(10px)", transition: { duration: playing ? 0.8 : 2.4, ease: "easeInOut" } }}
@@ -559,14 +564,14 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
                   {lead}
                 </h2>
                 <p className="mt-4 text-[clamp(1.0625rem,1.5vmax,1.75rem)] leading-tight tracking-[-0.015em] text-paper/85">
-                  {flip === "flip" ? `Sigue con «${songs[at + 1]?.title}»` : cleanArtist(shown.vinyl.artist)}
-                  {!flip && song && ![song.title, cleanArtist(shown.vinyl.artist)].includes(shown.vinyl.title) && (
+                  {flip === "flip" ? `Sigue con «${songs[turned]?.title}»` : cleanArtist(shown.vinyl.artist)}
+                  {!flip && named && ![named.title, cleanArtist(shown.vinyl.artist)].includes(shown.vinyl.title) && (
                     <span className="block text-paper/60">{shown.vinyl.title}</span>
                   )}
                 </p>
               </motion.div>
             ) : (
-              hearing && (
+              wondering && (
                 <motion.p
                   key="escuchando"
                   initial={{ opacity: 0 }}
@@ -584,12 +589,14 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
 
       {/* los mandos: todo lo que se va al quedarse quieto */}
       <div className={`pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/85 via-ink/45 to-transparent px-[max(var(--gutter),3.4vw)] pb-[max(var(--safe-bottom),3.6vh)] pt-28 ${chrome}`}>
-        {(problem || !shown) && (
+        {(problem || !shown || learning) && (
           <p role={problem ? "alert" : undefined} className="mb-4 max-w-[52ch] text-sub text-paper/75">
-            {problem ??
-              (sends
-                ? "Para reconocer la canción se envían unos segundos de sonido. En Rackr no se guardan."
-                : "El micro solo mueve el dibujo. El sonido no se graba ni sale de aquí.")}
+            {problem ?? (
+              <>
+                {!shown && "El sonido no se graba ni sale de este dispositivo. "}
+                {learning && <span className="text-paper/55">{learning}</span>}
+              </>
+            )}
           </p>
         )}
         <div className={`flex flex-wrap items-center justify-between gap-x-8 gap-y-5 ${resting ? "" : "[&_button]:pointer-events-auto"}`}>
@@ -629,8 +636,9 @@ export default function Sonando({ vinyl: first, vinilos, onClose }: SonandoProps
                     </>
                   )}
                   <span className="ml-1 flex items-center gap-4 text-sub text-paper/75">
-                    {[song.side, song.of > 1 && `${song.nth} de ${song.of}`].filter(Boolean).join(" · ")}
-                    {song.length > 0 && (
+                    {[song.side, named && song.of > 1 && `${song.nth} de ${song.of}`].filter(Boolean).join(" · ")}
+                    {/* por qué minuto va solo se sabe si se ha puesto a mano */}
+                    {song.length > 0 && shown?.by === "hand" && (
                       <>
                         <span className="relative h-px w-[min(14vw,160px)] bg-line-strong">
                           <span

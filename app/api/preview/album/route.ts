@@ -45,7 +45,9 @@ type Found = {
 
 const ask = async (path: string): Promise<Found[]> => {
   const r = await fetch(`https://itunes.apple.com/${path}`, { signal: AbortSignal.timeout(5000) });
-  return r.ok ? ((await r.json()).results ?? []) : [];
+  // «ahora no» no es «no hay»: quien pregunta tiene que poder volver a probar
+  if (!r.ok) throw new Error(`preview ${r.status}`);
+  return (await r.json()).results ?? [];
 };
 
 /** título → fragmento; los videoclips se quedan fuera, que aquí no suenan */
@@ -104,7 +106,7 @@ export async function GET(req: NextRequest) {
      fragmento, y con un 404 si no hay ninguno (ver lib/catalogue-sound). */
   const listen = req.nextUrl.searchParams.get("listen") === "1";
   const answer = ({ tracks, whole }: Heard, extra = {}) => {
-    if (!listen) return Response.json({ tracks, ...extra });
+    if (!listen) return Response.json({ tracks, whole, ...extra });
     // el corte que da nombre al disco, si está; si no, el que haya
     // canciones sueltas del artista no son este disco: antes nada que otra cosa
     const first = whole ? tracks[norm(album ?? "")] ?? Object.values(tracks)[0] : undefined;
@@ -134,7 +136,7 @@ export async function GET(req: NextRequest) {
   try {
     heard = await hear(artist, album);
   } catch {
-    return answer(heard);
+    return answer(heard, { failed: true });
   }
   if (Object.keys(heard.tracks).length > 0) await writeCatalogueCache(sb, key, heard);
   return answer(heard);

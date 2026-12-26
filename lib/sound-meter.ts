@@ -6,6 +6,18 @@ const HIGH = 11000;
 /** cuánto margen hay entre lo más fuerte y lo que ya no levanta barra */
 const RANGE = 42;
 
+/** junta las muestras de 128 en 128 hasta unas pocas por segundo, y las manda */
+const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
+  constructor() { super(); this.all = new Float32Array(4096); this.n = 0; this.port.onmessage = (e) => { this.to = e.data; }; }
+  process([[x]]) {
+    if (!x || !this.to) return true;
+    this.all.set(x, this.n);
+    this.n += x.length;
+    if (this.n >= this.all.length) { this.to.postMessage(this.all, [this.all.buffer]); this.all = new Float32Array(4096); this.n = 0; }
+    return true;
+  }
+});`;
+
 /**
  * Lo que suena, en barras.
  *
@@ -14,21 +26,44 @@ const RANGE = 42;
  * El volumen se ajusta solo, porque un tocadiscos al fondo del salón llega
  * veinte veces más flojo que uno al lado del portátil.
  *
- * Aquí el sonido ni se graba ni se manda a ningún sitio. Quien quiera saber qué
- * canción es tiene el mismo micro en `input` (lib/recognise manda unos segundos).
+ * El sonido ni se graba ni sale del navegador. Quien quiera saber qué canción es
+ * (lib/ear) recibe una copia por `tap`, y también la mira aquí mismo.
  */
 export class SoundMeter {
   private ctx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
   private stream: MediaStream | null = null;
+  private source: MediaStreamAudioSourceNode | null = null;
   private freq = new Float32Array(0);
   private wave = new Float32Array(0);
   private loudest = -40;
   private turn = 0;
 
-  /** el micro, abierto; para escucharlo, no para cerrarlo */
-  get input(): MediaStream | null {
-    return this.stream;
+  get open(): boolean {
+    return this.stream !== null;
+  }
+
+  /**
+   * Las muestras tal cual, por un canal: se pueden escuchar en otro hilo sin
+   * pasar por este, que está dibujando. Null si el navegador no sabe.
+   */
+  async tap(): Promise<{ port: MessagePort; rate: number } | null> {
+    const { ctx, source } = this;
+    if (!ctx || !source || !ctx.audioWorklet) return null;
+    const file = URL.createObjectURL(new Blob([TAP], { type: "text/javascript" }));
+    try {
+      await ctx.audioWorklet.addModule(file);
+      if (this.ctx !== ctx) return null;
+      const node = new AudioWorkletNode(ctx, "tap", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
+      const { port1, port2 } = new MessageChannel();
+      node.port.postMessage(port1, [port1]);
+      source.connect(node);
+      return { port: port2, rate: ctx.sampleRate };
+    } catch {
+      return null;
+    } finally {
+      URL.revokeObjectURL(file);
+    }
   }
 
   /** falla si la persona dice que no, o si no hay micro. `onLost`: lo han quitado */
@@ -51,7 +86,8 @@ export class SoundMeter {
     this.stream = stream;
     const track = stream.getAudioTracks()[0];
     track?.addEventListener("ended", () => this.stream === stream && onLost());
-    ctx.createMediaStreamSource(stream).connect(analyser);
+    this.source = ctx.createMediaStreamSource(stream);
+    this.source.connect(analyser);
     // una llamada o el bloqueo de pantalla lo dejan mudo sin avisar: se intenta
     // despertar, y si no vuelve se dice
     const well = () => ctx.state === "running" && !track?.muted;
@@ -72,7 +108,7 @@ export class SoundMeter {
     this.turn++;
     this.stream?.getTracks().forEach((t) => t.stop());
     void this.ctx?.close().catch(() => {});
-    this.ctx = this.analyser = this.stream = null;
+    this.ctx = this.analyser = this.stream = this.source = null;
   }
 
   /** rellena `bars` de 0 a 1 y dice si de verdad está sonando algo */

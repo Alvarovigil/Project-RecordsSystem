@@ -177,6 +177,16 @@ export function openMicrophone(): Promise<MediaStream> {
   });
 }
 
+/**
+ * ¿Hay que ir con cuidado con los datos? Ahorro de datos puesto, o el móvil sin
+ * wifi. Hay navegadores que no lo dicen: en esos, no.
+ */
+export function sparingData(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const net = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
+  return Boolean(net?.saveData) || net?.type === "cellular";
+}
+
 /* ------------------------------------------------- pantalla encendida */
 
 /**
