@@ -229,6 +229,19 @@ test("si a la primera no sale, sigue escuchando y manda treinta segundos", async
   });
 });
 
+test("desde «Sonando» lo dice, y escucha una sola vez", async () => {
+  await browser([none], async (stream, sent) => {
+    const g = globalThis as Record<string, any>;
+    const { fetch } = g;
+    const asked: string[] = [];
+    g.fetch = (url: string, init: RequestInit) => (asked.push(url), fetch(url, init));
+    assert.equal(await recognise(stream, { from: "sonando" }), null);
+    await recognise(stream);
+    assert.deepEqual(asked, ["/api/reconocer?desde=sonando", "/api/reconocer"]);
+    assert.deepEqual(sent, [12, 12]);
+  });
+});
+
 test("la segunda grabación empieza antes de abrir la primera", async () => {
   await browser([none, hit], async (stream) => {
     const g = globalThis as Record<string, any>;

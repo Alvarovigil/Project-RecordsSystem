@@ -1,37 +1,71 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { auddToken, identifyAudd } from "@/lib/audd-server";
+import { auddOn, identifyAudd } from "@/lib/audd-server";
 import type { RecogniseReply } from "@/lib/recognise";
 import { albumFor, type Mine, originalAlbum } from "@/lib/original-album";
 import { charged, clipSeconds, type Heard, identify, MAX_BYTES, untilTomorrow } from "@/lib/recognise-server";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * Qué canción suena. GET dice si está disponible para quien pregunta; POST
- * recibe unos segundos de sonido (`lib/recognise.ts`) y contesta.
+ * Qué canción suena. GET dice dónde está disponible para quien pregunta: `on`,
+ * en el buscador; `sonando`, en «Sonando». POST recibe unos segundos de sonido
+ * (`lib/recognise.ts`) y contesta; desde «Sonando», con `?desde=sonando`.
  *
  * El fragmento se reenvía al servicio que reconoce y se olvida: ni se guarda
- * ni se apunta. Lo único que queda es cuántos segundos van (0032), porque es
- * gratis hasta tres horas de sonido al mes. Si no se puede contar, no se pregunta.
+ * ni se apunta. Lo único que queda es cuánto va gastado (0032 y 0033). Si no se
+ * puede contar, no se pregunta.
  */
 export const maxDuration = 30;
-/** segundos por persona: veinte aciertos a la primera, o seis canciones que no salen */
-const PER_DAY = 300;
-/** segundos entre todos, en 31 días: cinco minutos menos que las tres horas */
-const PER_MONTH = 10_500;
+
+/** AudioTag cuenta segundos de sonido: gratis hasta tres horas al mes, y aquí cinco minutos menos */
+const TAG = { perDay: 300, perMonth: 10_500 };
+/**
+ * AudD cuenta consultas: mil al mes en el plan, y las de más se cobran. Aquí,
+ * menos, por lo que se gaste en desarrollo. En 31 días seguidos, así que da
+ * igual qué día empiece su mes. Se apuntan a quince, como lo de AudioTag: al
+ * cambiar de uno a otro, lo gastado sigue contando.
+ */
+const CALL = 15;
+const AUDD = { perDay: 20 * CALL, perMonth: 950 * CALL };
+/** una tarde de discos que el oído local no conoce; y al buscador siempre le quedan 350 */
+const SONANDO = { perDay: 40 * CALL, perMonth: 600 * CALL };
 
 const say = (error: string, message: string, status: number) => Response.json({ error, message }, { status });
 const FAILED = "No se ha podido escuchar bien. Inténtalo otra vez.";
+const NOT_YET = "Reconocer canciones todavía no está disponible.";
 
 type Allowance = "ok" | "day" | "month";
-async function allowance(admin: SupabaseClient, who: string, seconds: number, spend: boolean): Promise<Allowance | null> {
-  const { data, error } = await admin.rpc("recognition_seconds", {
-    who,
-    seconds,
-    per_day: PER_DAY,
-    per_month: PER_MONTH,
-    spend,
-  });
+/** ¿cabe? null si no se puede saber */
+async function allowance(
+  admin: SupabaseClient,
+  who: string,
+  { sonando, audd, seconds, spend }: { sonando: boolean; audd: boolean; seconds: number; spend: boolean },
+): Promise<Allowance | null> {
+  const { perDay, perMonth } = audd ? AUDD : TAG;
+  const cost = audd ? CALL : charged(seconds);
+  const { data, error } = sonando
+    ? await admin.rpc("recognition_sonando", {
+        who,
+        seconds: cost,
+        per_day: SONANDO.perDay,
+        sonando_month: SONANDO.perMonth,
+        per_month: perMonth,
+        spend,
+      })
+    : await admin.rpc("recognition_seconds", { who, seconds: cost, per_day: perDay, per_month: perMonth, spend });
   return error ? null : (data as Allowance);
+}
+
+/**
+ * En desarrollo no hay cuenta, porque la base de datos es la de producción. Pero
+ * «Sonando» abierto una tarde se comería la prueba: se cuenta en memoria.
+ */
+const local = globalThis as { sonandoToday?: { day: number; n: number } };
+function trialAllowance(spend: boolean): Allowance {
+  const day = Math.floor(Date.now() / 864e5);
+  if (local.sonandoToday?.day !== day) local.sonandoToday = { day, n: 0 };
+  if ((local.sonandoToday.n + 1) * CALL > SONANDO.perDay) return "day";
+  if (spend) local.sonandoToday.n++;
+  return "ok";
 }
 
 async function whoAsks() {
@@ -54,8 +88,33 @@ async function ownedBy(admin: SupabaseClient, who: string, artist: string): Prom
   return (data ?? []).map((d) => d.releases as unknown as Mine);
 }
 
-/** el sonido que han mandado, o la respuesta si no vale */
-async function clipOf(req: Request): Promise<{ bytes: ArrayBuffer; seconds: number } | Response> {
+export async function GET() {
+  const reply = (on: boolean, sonando: boolean) =>
+    Response.json({ on, sonando }, { headers: { "Cache-Control": "private, no-store" } });
+  const audd = auddOn();
+  if (audd?.trial) return reply(true, trialAllowance(false) === "ok");
+
+  const admin = getSupabaseAdminClient();
+  if (!(audd || process.env.AUDIOTAG_API_KEY) || !admin) return reply(false, false);
+  const who = await whoAsks();
+  if (!who) return reply(false, false);
+  const room = async (sonando: boolean) =>
+    (await allowance(admin, who, { sonando, audd: Boolean(audd), seconds: 12, spend: false })) === "ok";
+  const [on, sonando] = await Promise.all([room(false), audd ? room(true) : false]);
+  return reply(on, sonando);
+}
+
+export async function POST(req: Request) {
+  const sonando = new URL(req.url).searchParams.get("desde") === "sonando";
+  const audd = auddOn();
+  const key = audd?.token ?? process.env.AUDIOTAG_API_KEY;
+  // en pruebas, en local: ni sesión ni cuenta, que es la de producción
+  const admin = audd?.trial ? null : getSupabaseAdminClient();
+  // «Sonando» solo pregunta a AudD: el otro falla demasiado y su cupo es pequeño
+  if (!key || (!admin && !audd?.trial) || (sonando && !audd)) return say("sin-clave", NOT_YET, 503);
+  const who = admin && (await whoAsks());
+  if (admin && !who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
+
   if (Number(req.headers.get("content-length")) > MAX_BYTES + 2000) return say("audio", FAILED, 413);
   const file = await req.formData().then(
     (f) => f.get("file"),
@@ -63,62 +122,17 @@ async function clipOf(req: Request): Promise<{ bytes: ArrayBuffer; seconds: numb
   );
   const bytes = file instanceof File && file.size <= MAX_BYTES ? await file.arrayBuffer() : null;
   const seconds = bytes ? clipSeconds(bytes) : 0;
-  return bytes && seconds ? { bytes, seconds } : say("audio", FAILED, 400);
-}
+  if (!bytes || !seconds) return say("audio", FAILED, 400);
 
-/** pregunta y contesta; `key`, para que no salga nunca en el registro */
-async function answer(seconds: number, key: string, ask: () => Promise<Heard | null>, own: (artist: string) => Promise<Mine[]>) {
-  // para saber cómo va, sin decir ni qué era ni de quién
-  const start = Date.now();
-  const note = (what: string) => `[reconocer] ${Math.round(seconds)} s de sonido, ${((Date.now() - start) / 1000).toFixed(1)} s: ${what}`;
-  try {
-    const heard = await ask();
-    console.info(note(heard ? `acierto, confianza ${heard.sure}` : "no la conoce"));
-    if (!heard) return Response.json({ kind: "none" } satisfies RecogniseReply);
-    const { title, artist } = heard;
-    const [original, mine] = await Promise.all([originalAlbum(title, artist), own(artist)]);
-    const song = { title, artist, ...albumFor(heard, original, mine), at: 0, length: null, isrc: null };
-    return Response.json({ kind: "match", song } satisfies RecogniseReply);
-  } catch (e) {
-    console.error(note((e as Error).message.replaceAll(key, "…")));
-    return say("proveedor", FAILED, 502);
-  }
-}
-
-export async function GET() {
-  if (auddToken()) return Response.json({ on: true }, { headers: { "Cache-Control": "private, no-store" } });
-  const admin = getSupabaseAdminClient();
-  let on = false;
-  if (process.env.AUDIOTAG_API_KEY && admin) {
-    const who = await whoAsks();
-    on = who !== null && (await allowance(admin, who, charged(12), false)) === "ok";
-  }
-  return Response.json({ on }, { headers: { "Cache-Control": "private, no-store" } });
-}
-
-export async function POST(req: Request) {
-  // en pruebas, en local: ni sesión ni cuenta, que es la de producción
-  const trial = auddToken();
-  if (trial) {
-    const clip = await clipOf(req);
-    if (clip instanceof Response) return clip;
-    return answer(clip.seconds, trial, () => identifyAudd(clip.bytes, trial), async () => []);
-  }
-
-  const key = process.env.AUDIOTAG_API_KEY;
-  const admin = getSupabaseAdminClient();
-  if (!key || !admin) return say("sin-clave", "Reconocer canciones todavía no está disponible.", 503);
-  const who = await whoAsks();
-  if (!who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
-
-  const clip = await clipOf(req);
-  if (clip instanceof Response) return clip;
-  const { bytes, seconds } = clip;
-
-  const left = await allowance(admin, who, charged(seconds), true);
+  const left =
+    admin && who
+      ? await allowance(admin, who, { sonando, audd: Boolean(audd), seconds, spend: true })
+      : sonando
+        ? trialAllowance(true)
+        : "ok";
   if (left === null) {
     console.error("[reconocer] no se puede llevar la cuenta");
-    return say("sin-cuenta", "Reconocer canciones todavía no está disponible.", 503);
+    return say("sin-cuenta", NOT_YET, 503);
   }
   if (left !== "ok") {
     const retryAfter = untilTomorrow();
@@ -132,5 +146,23 @@ export async function POST(req: Request) {
     );
   }
 
-  return answer(seconds, key, () => identify(bytes, key), (artist) => ownedBy(admin, who, artist));
+  // para saber cómo va, sin decir ni qué era ni de quién
+  const start = Date.now();
+  const note = (what: string) =>
+    `[reconocer] ${sonando ? "Sonando, " : ""}${Math.round(seconds)} s de sonido, ${((Date.now() - start) / 1000).toFixed(1)} s: ${what}`;
+  try {
+    const heard = await (audd ? identifyAudd(bytes, seconds, audd.token) : identify(bytes, key));
+    console.info(note(heard ? `acierto, confianza ${heard.sure}` : "no la conoce"));
+    if (!heard) return Response.json({ kind: "none" } satisfies RecogniseReply);
+    const { title, artist, live, at = 0, length = null, isrc = null } = heard;
+    const [original, mine] = await Promise.all([
+      live ?? originalAlbum(title, artist),
+      admin && who ? ownedBy(admin, who, artist) : [],
+    ]);
+    const song = { title, artist, ...albumFor(heard, original, mine), at, length, isrc };
+    return Response.json({ kind: "match", song } satisfies RecogniseReply);
+  } catch (e) {
+    console.error(note((e as Error).message.replaceAll(key, "…")));
+    return say("proveedor", FAILED, 502);
+  }
 }

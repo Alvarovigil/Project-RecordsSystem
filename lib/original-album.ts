@@ -26,7 +26,9 @@ export type Album = { album: string; cover: string | null };
 
 const COMPILATION =
   /(?<!\p{L})(greatest|best of|hits|anthology|antología|collection|colección|essentials?|compilation|recopilatorio|lo mejor|éxitos|singles|classics|clásicos|now that'?s what|top \d+|ultimate|definitive|box ?set|playlist|karaoke|tribute|tributo|remix(es)?|b-sides|instrumental|original (motion picture )?soundtrack)(?!\p{L})|^gold$/iu;
-const LIVE = /\(live|\[live|(?<!\p{L})live (at|in|from|on|around)(?!\p{L})|[-–—:] live(?!\p{L})|^live(?!\p{L})(?= *([(\d]|$))|(en directo|en vivo|unplugged)(?!\p{L})/iu;
+const LIVE = /\(live|\[live|(?<!\p{L})live (at|in|from|on|around)(?!\p{L})|[-–—:] live(?!\p{L})|^live(?!\p{L})(?= *([(\d]|$))|(en directo|en vivo|unplugged|(peel|bbc|maida vale) sessions?)(?!\p{L})/iu;
+/** un disco en directo de verdad, y no un recopilatorio con directos */
+export const isLiveRecord = (name: string) => LIVE.test(name) && !COMPILATION.test(name);
 const LOOSE = /\s-\s(single|ep)$/i;
 
 /** «Feel Good Inc. (feat. De La Soul)» y «Walk of Life (Remastered 1996)», sin lo que sobra */

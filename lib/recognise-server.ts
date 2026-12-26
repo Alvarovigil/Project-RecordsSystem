@@ -1,3 +1,4 @@
+import type { Album } from "@/lib/original-album";
 import { cleanName } from "@/lib/song-query";
 
 /**
@@ -45,7 +46,17 @@ const text = (s: unknown) => (typeof s === "string" ? s.trim() : "");
  * Lo que suena. El álbum que dicen no se mira: es cualquiera donde salga, y casi
  * siempre un recopilatorio (ver lib/original-album).
  */
-export type Heard = { title: string; artist: string; sure: number };
+export type Heard = {
+  title: string;
+  artist: string;
+  sure: number;
+  /** lo que solo sabe decir AudD: por dónde iba al empezar el trozo, lo que dura… */
+  at?: number | null;
+  length?: number | null;
+  isrc?: string | null;
+  /** el disco, si es un directo */
+  live?: Album | null;
+};
 
 /** un «no» del servicio, con lo que diga. Va al registro del servidor, nunca a la pantalla */
 const refusal = (r: Loose | null) => {
@@ -98,6 +109,9 @@ const isNobody = (artist: string) => NOBODY.has(artist.toLowerCase().replace(/[^
 const COPY = "(?:radio|single|album|video|short|extended|clean|explicit|original)?\\s*(?:edit|version|mix)|(?:official\\s+)?(?:music\\s+)?(?:video|audio|lyrics?)|explicit|clean";
 const COPY_ASIDE = new RegExp(`\\s*[([](?:${COPY})[)\\]]`, "gi");
 const COPY_TAIL = new RegExp(`\\s+[-–—]\\s+(?:${COPY})$`, "i");
+/** título y artista como se enseñan, o null si no hay artista de verdad */
+export const cleanHeard = (title: string, artist: string) =>
+  title && !isNobody(artist) ? { title: titleOf(title), artist } : null;
 /** «Feel Good Inc [single Edit]» → «Feel Good Inc» */
 const titleOf = (title: string) => cleanName(title.replace(COPY_ASIDE, "").replace(COPY_TAIL, "")) || title;
 

@@ -14,9 +14,12 @@ export type Song = {
   artist: string;
   /** uno tuyo donde sale, o el original; vacío si no se sabe */
   album: string;
-  /** siempre 0: no se sabe por dónde va la canción. No es un minuto que enseñar */
-  at: number;
-  /** como `isrc`, hoy siempre null */
+  /**
+   * Por qué segundo de la canción iba al empezar a grabar; null si no se sabe.
+   * El buscador publicado no lo sabe y dice siempre 0: solo vale en «Sonando».
+   */
+  at: number | null;
+  /** lo que dura, en segundos, si se sabe */
   length: number | null;
   /** la del disco original, lista para un <img>; null si no la hay */
   cover: string | null;
@@ -47,15 +50,18 @@ export class RecogniseError extends Error {
 const FAILED = "No se ha podido escuchar bien. Inténtalo otra vez.";
 const OFFLINE = "No hay conexión. Inténtalo otra vez.";
 
-/** ¿Está disponible para quien usa la app ahora mismo? Si no se sabe, no. */
-export async function recogniseAvailable(): Promise<boolean> {
+/** Dónde puede preguntar ahora mismo quien usa la app. Si no se sabe, en ningún sitio. */
+export async function whereToAsk(): Promise<{ search: boolean; sonando: boolean }> {
   try {
     const r = await fetch("/api/reconocer", { cache: "no-store" });
-    return r.ok && (await r.json()).on === true;
+    const reply = r.ok ? await r.json() : null;
+    return { search: reply?.on === true, sonando: reply?.sonando === true };
   } catch {
-    return false;
+    return { search: false, sonando: false };
   }
 }
+/** ¿Está disponible en el buscador? */
+export const recogniseAvailable = async () => (await whereToAsk()).search;
 
 /** la primera escucha: con diez basta si se oye limpio */
 export const CLIP_SECONDS = 12;
@@ -80,10 +86,12 @@ export type Step = "again" | "asking";
  * Con `onStep`, si a los doce segundos no sale, sigue escuchando y prueba con
  * treinta: hay que dejar el micro abierto hasta `asking` o hasta que conteste.
  * Sin él, una sola escucha de doce segundos.
+ *
+ * Con `from: "sonando"` lleva su propia cuenta, y siempre es una sola escucha.
  */
 export async function recognise(
   stream: MediaStream,
-  { signal, onStep }: { signal?: AbortSignal; onStep?: (step: Step) => void } = {},
+  { signal, onStep, from }: { signal?: AbortSignal } & ({ onStep?: (step: Step) => void; from?: undefined } | { onStep?: undefined; from: "sonando" }) = {},
 ): Promise<Song | null> {
   signal?.throwIfAborted();
   const enough = new AbortController();
@@ -102,7 +110,7 @@ export async function recognise(
   try {
     const first = await listen(stream, CLIP_SECONDS, signal, onStep && goOn);
     signal?.throwIfAborted();
-    if (!onStep) return await ask(first, signal);
+    if (!onStep) return await ask(first, signal, from);
     try {
       const song = await ask(first, signal);
       if (song) return song;
@@ -137,7 +145,7 @@ export async function recognise(
 }
 
 /** pregunta por un trozo; null si no la conoce o si es un silencio */
-async function ask(samples: Float32Array, signal?: AbortSignal): Promise<Song | null> {
+async function ask(samples: Float32Array, signal?: AbortSignal, from?: "sonando"): Promise<Song | null> {
   let power = 0;
   for (const s of samples) power += s * s;
   if (10 * Math.log10(power / samples.length + 1e-12) < SILENCE_DB) return null;
@@ -147,7 +155,7 @@ async function ask(samples: Float32Array, signal?: AbortSignal): Promise<Song | 
   let r: Response;
   let reply: (RecogniseReply & { message?: string; retryAfter?: number }) | null;
   try {
-    r = await fetch("/api/reconocer", { method: "POST", body, signal });
+    r = await fetch(`/api/reconocer${from ? `?desde=${from}` : ""}`, { method: "POST", body, signal });
     reply = await r.json().catch(() => null);
   } catch {
     signal?.throwIfAborted();
