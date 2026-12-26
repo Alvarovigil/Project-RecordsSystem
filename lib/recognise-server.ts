@@ -1,3 +1,5 @@
+import { cleanName } from "@/lib/song-query";
+
 /**
  * Lo que la ruta de reconocer necesita saber y no depende de la sesión: qué audio
  * se acepta, cómo se pregunta y cómo se lee la respuesta. Solo servidor.
@@ -72,17 +74,32 @@ export function readResult(reply: unknown): "wait" | Heard | null {
   if (result === "not found") return null;
   if (result !== "found") throw new Error(`resultado desconocido: ${result.slice(0, 40) || "vacío"}`);
 
-  // si en el trozo suenan dos, la más segura. No dicen hasta dónde llega la
-  // escala de confianza: sirve para comparar, no para descartar
+  // la más segura primero. No dicen hasta dónde llega la escala de confianza:
+  // sirve para comparar, no para descartar
   const heard = (Array.isArray(r!.data) ? r!.data : [])
-    .flatMap((d: Loose) => {
-      const track = (Array.isArray(d?.tracks) ? d.tracks : []).find((t: unknown) => Array.isArray(t) && text(t[0]) && text(t[1]));
-      return track ? [{ title: text(track[0]), artist: text(track[1]), sure: Number(d.confidence) || 0 }] : [];
-    })
+    .flatMap((d: Loose) =>
+      (Array.isArray(d?.tracks) ? d.tracks : [])
+        .filter((t: unknown) => Array.isArray(t) && text(t[0]))
+        .map((t: unknown[]) => ({ title: titleOf(text(t[0])), artist: text(t[1]), sure: Number(d.confidence) || 0 })),
+    )
     .sort((a, b) => b.sure - a.sure);
   if (heard.length === 0) throw new Error("acierto sin pistas que se entiendan");
-  return heard[0];
+  // «Dreams», de «VA», puede ser cualquiera: no es haberla reconocido
+  return heard.find((h) => !isNobody(h.artist)) ?? null;
 }
+
+/** «V/A», «<unknown>»… y lo que no lleva ni una letra, salvo «!!!», que es un grupo */
+const NOBODY = new Set(
+  " va various variousartists varios variosartistas unknown unknownartist desconocido artistadesconocido na none null".split(" "),
+);
+const isNobody = (artist: string) => NOBODY.has(artist.toLowerCase().replace(/[^\p{L}\p{N}!]/gu, ""));
+
+/** de qué versión de tienda o de qué archivo salió: no es parte del título */
+const COPY = "(?:radio|single|album|video|short|extended|clean|explicit|original)?\\s*(?:edit|version|mix)|(?:official\\s+)?(?:music\\s+)?(?:video|audio|lyrics?)|explicit|clean";
+const COPY_ASIDE = new RegExp(`\\s*[([](?:${COPY})[)\\]]`, "gi");
+const COPY_TAIL = new RegExp(`\\s+[-–—]\\s+(?:${COPY})$`, "i");
+/** «Feel Good Inc [single Edit]» → «Feel Good Inc» */
+const titleOf = (title: string) => cleanName(title.replace(COPY_ASIDE, "").replace(COPY_TAIL, "")) || title;
 
 const SERVICE = "https://audiotag.info/api";
 /** todo, del envío a la respuesta: hay alguien delante esperando */

@@ -51,6 +51,33 @@ test("el resultado: aún no, no la conoce o cuál es", () => {
   assert.deepEqual(two, { title: "Otra", artist: "X", sure: 7 }, "la más segura de las que se entienden");
 });
 
+test("sin artista de verdad no es un acierto", () => {
+  const read = (...rows: unknown[][]) => readResult(found(heard(rows)));
+  for (const nobody of ["VA", "V.A.", "V/A", "va", "Various", "Various Artists", "Varios Artistas", "Unknown", "Unknown Artist", "<unknown>", "Desconocido", "N/A", "-", " ", null])
+    assert.equal(read(["dreams", nobody, "x", 1977]), null, String(nobody));
+  for (const someone of ["Vangelis", "Van Halen", "Various Cruelties", "Nas", "Nada Surf", "Unknown Mortal Orchestra", "!!!", "李雷", "Ñ"])
+    assert.equal((read(["A", someone]) as { artist: string }).artist, someone);
+  assert.deepEqual(read(["dreams", "VA"], ["Dreams", "Fleetwood Mac"]), { title: "Dreams", artist: "Fleetwood Mac", sure: 9 });
+  const two = readResult(found(heard([["dreams", "VA"]], 9), heard([["Dreams", "Fleetwood Mac"]], 4)));
+  assert.deepEqual(two, { title: "Dreams", artist: "Fleetwood Mac", sure: 4 }, "o en la siguiente");
+});
+
+test("el título, sin lo que añade cada copia", () => {
+  for (const [said, title] of [
+    ["Feel Good Inc [single Edit]", "Feel Good Inc"],
+    ["Feel Good Inc. (Radio Edit)", "Feel Good Inc."],
+    ["Walk of Life - Single Version", "Walk of Life"],
+    ["Dreams [2004 Remaster] (Official Audio)", "Dreams"],
+    ["Blue (Da Ba Dee)", "Blue (Da Ba Dee)"],
+    ["Layla (Acoustic Live)", "Layla (Acoustic Live)"],
+    ["Red (Taylor's Version)", "Red (Taylor's Version)"],
+    ["Video Killed the Radio Star", "Video Killed the Radio Star"],
+    ["Explicit", "Explicit"],
+    ["(Edit)", "(Edit)"],
+  ])
+    assert.equal((readResult(found(heard([[said, "X"]]))) as { title: string }).title, title);
+});
+
 test("se apunta de quince en quince segundos", () => {
   assert.deepEqual([3, 12, 12.4, 15, 15.3, 20, 30, 30.4].map(charged), [15, 15, 15, 15, 15, 30, 30, 30]);
 });
