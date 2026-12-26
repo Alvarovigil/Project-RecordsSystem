@@ -84,7 +84,7 @@ const button = "rounded border border-paper/30 px-2 py-1 text-meta text-paper ho
 
 export default function Prueba(props: SonandoProps) {
   const { vinyl: first, vinilos } = props;
-  const [fake, setFake] = useState(true);
+  const [fake, setFake] = useState(false);
   const [ready, setReady] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [resting, setResting] = useState(false);

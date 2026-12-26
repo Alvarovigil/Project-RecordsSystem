@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readHistory, sessionAt, stillIn, withPlayed, writeHistory, type Played, type Session } from "@/lib/sonando-history";
+import { forgetEar, readHistory, sessionAt, stillIn, withPlayed, writeHistory, type Played, type Session } from "@/lib/sonando-history";
 
 /** cada cuánto se apunta que se sigue aquí */
 const STILL = 60_000;
@@ -21,6 +21,7 @@ export function usePlayed(who: string | null) {
     setSessions(next);
   }, []);
 
+  useEffect(forgetEar, []);
   useEffect(() => {
     if (who === null) return;
     const kept = readHistory(who);

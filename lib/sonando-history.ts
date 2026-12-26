@@ -73,6 +73,14 @@ export function writeHistory(who: string, sessions: Session[]) {
   }
 }
 
+/** lo que guardaba el oído de antes, que se aprendía las canciones: ya no hace falta */
+export function forgetEar() {
+  try {
+    indexedDB.deleteDatabase("rackr-oido");
+    for (const key of Object.keys(localStorage)) if (/^rackr:sonando:(oidos|datos|de-fuera:)/.test(key)) localStorage.removeItem(key);
+  } catch {}
+}
+
 const day = (t: number) => new Date(t).setHours(0, 0, 0, 0);
 export const hourOf = (t: number) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 /** «Hoy, 21:40», «Ayer, 19:05», «Viernes 12 de diciembre, 20:00» */
