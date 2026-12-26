@@ -1,20 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Vinyl } from "@/lib/types";
-import { inOrder } from ".";
-import { believe, type Heard } from "./follow";
-import { downsampler, faster, peaksOf, RATE } from "./print";
-import { reachOf } from "./side";
-import { COLUMN, Songbook } from "./songbook";
+import { Hush } from "./hush";
+import { downsampler, RATE } from "./print";
 
 /** azar que siempre sale igual */
 function dice(seed: number) {
   let s = seed;
   return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32);
 }
-
 /** algo parecido a música: notas sueltas, con sus armónicos, sin repetirse */
-function tune(seed: number, secs = 30): Float32Array {
+function tune(seed: number, secs: number): Float32Array {
   const next = dice(seed);
   const x = new Float32Array(secs * RATE);
   for (let at = 0; at < x.length; at += Math.round((0.08 + next() * 0.12) * RATE)) {
@@ -26,38 +21,82 @@ function tune(seed: number, secs = 30): Float32Array {
   }
   return x;
 }
-const noisy = (x: Float32Array, much: number) => {
-  const next = dice(99);
-  return x.map((v) => v + (next() - 0.5) * much);
+/** la sala y la aguja, que nunca se callan del todo */
+const hiss = dice(7);
+const room = (secs: number, much = 0.003) => Float32Array.from({ length: secs * RATE }, () => (hiss() - 0.5) * much);
+const join = (...parts: Float32Array[]) => {
+  const all = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    all.set(p, at);
+    at += p.length;
+  }
+  return all.map((v) => v + (hiss() - 0.5) * 0.003);
 };
-const book = new Songbook();
-for (let i = 0; i < 12; i++) book.add(peaksOf(tune(i + 1)));
-const part = (x: Float32Array, from: number, secs = 8) => x.slice(from * RATE, (from + secs) * RATE);
 
-test("reconoce un trozo, y sabe por dónde va, aunque haya ruido", () => {
-  const guess = book.ask(noisy(part(tune(5), 11), 0.2));
-  assert.equal(guess.song, 4);
-  assert.ok(guess.score >= 30, String(guess.score));
-  assert.ok(Math.abs(guess.at - 11) < 0.1, String(guess.at));
+test("el ruido de la sala no es música, ni al abrir ni entre dos canciones", () => {
+  const hush = new Hush();
+  // se oye de sobra, pero no tiene forma
+  hush.push(room(5, 0.012));
+  assert.equal(hush.music, 0);
+  hush.push(join(tune(3, 10)));
+  assert.ok(hush.music > 8, String(hush.music));
+  hush.push(room(2));
+  assert.ok(hush.quiet > 1, String(hush.quiet));
 });
 
-test("con el plato un 1,5 % rápido, también, y dice cuánto", () => {
-  const guess = book.ask(faster(part(tune(3), 6, 9), 1.015).slice(0, 8 * RATE));
-  assert.equal(guess.song, 2);
-  assert.equal(guess.speed, 1.015);
+test("hablar es voz; con una base debajo, o notas que se quedan, es música", () => {
+  const next = dice(11);
+  /** sílabas: un zumbido con sus armónicos que no para de cambiar de tono y de fuerza */
+  const speech = (secs: number) => {
+    const x = new Float32Array(secs * RATE);
+    for (let at = 0; at < x.length; ) {
+      const long = Math.round((0.08 + next() * 0.22) * RATE);
+      const [from, to, loud, vowel] = [90 + next() * 120, 90 + next() * 120, 0.2 + next(), 300 + next() * 1800];
+      let turn = 0;
+      for (let i = 0; i < long && at + i < x.length; i++) {
+        const pitch = from + ((to - from) * i) / long;
+        turn += (2 * Math.PI * pitch) / RATE;
+        for (let k = 1; k <= 20; k++)
+          x[at + i] += 0.05 * loud * Math.sin(turn * k) * Math.sin((Math.PI * i) / long) * Math.exp(-(((k * pitch - vowel) / 500) ** 2));
+      }
+      at += long + Math.round(next() * (next() < 0.15 ? 0.5 : 0.06) * RATE);
+    }
+    return x;
+  };
+  /** bombo y caja a noventa por minuto */
+  const beat = (secs: number) => {
+    const x = new Float32Array(secs * RATE);
+    const step = Math.round((60 / 90) * RATE);
+    for (let n = 0; n * step < x.length; n++)
+      for (let i = 0; i < 0.18 * RATE && n * step + i < x.length; i++)
+        x[n * step + i] +=
+          n % 2 ? (next() - 0.5) * 0.5 * Math.exp(-i / 400) : 0.5 * Math.sin((2 * Math.PI * 70 * i) / RATE) * Math.exp(-i / 700);
+    return x;
+  };
+  const says = (x: Float32Array) => {
+    const hush = new Hush();
+    hush.push(x.slice(0, 9 * RATE));
+    assert.equal(hush.talk, null);
+    hush.push(x.slice(9 * RATE));
+    return hush.talk;
+  };
+  assert.equal(says(join(speech(20))), true);
+  const base = beat(20);
+  assert.equal(says(join(speech(20).map((v, i) => v * 0.7 + base[i]))), false);
+  // y sin compás, notas que se quedan
+  const slow = Float32Array.from({ length: 20 * RATE }, (_, i) => {
+    const chord = Math.floor(i / RATE / 2.7);
+    return [1, 1.25, 1.5].reduce((sum, up) => sum + 0.08 * Math.sin((2 * Math.PI * 220 * up * 2 ** ((chord * 5) / 12 % 1) * i) / RATE), 0);
+  });
+  assert.equal(says(join(slow)), false);
 });
 
-test("lo que no está no llega a parecerse", () => {
-  for (let i = 0; i < 6; i++) assert.ok(book.ask(part(tune(100 + i), 5)).score < 12);
-  assert.equal(new Songbook().ask(part(tune(1), 5)).song, -1);
-  assert.equal(book.ask(new Float32Array(8 * RATE)).score, 0);
-});
-
-test("de la frecuencia del micro a la de la huella, a pedazos y sin tonos falsos", () => {
+test("de la frecuencia del micro a la del oído, a pedazos y sin tonos falsos", () => {
   const from = 48_000;
   const wave = (hz: number) => Float32Array.from({ length: from }, (_, i) => Math.sin((2 * Math.PI * hz * i) / from));
   const through = (x: Float32Array) => {
-    const down = downsampler(from);
+    const down = downsampler(from, RATE);
     const out: number[] = [];
     for (let i = 0; i < x.length; i += 4096) out.push(...down(x.slice(i, i + 4096)));
     return out;
@@ -67,42 +106,4 @@ test("de la frecuencia del micro a la de la huella, a pedazos y sin tonos falsos
   assert.ok(Math.abs(kept.length - RATE) < 20, String(kept.length));
   assert.ok(Math.abs(loud(kept) - Math.SQRT1_2) < 0.02, String(loud(kept)));
   assert.ok(loud(through(wave(9000))) < 0.02);
-});
-
-const heard = (score: number, at: number, when: number, song = 1): Heard => ({ song, score, at, when, speed: 1 });
-test("dos escuchas que encajan, o una clarísima; si no, nada", () => {
-  assert.equal(believe(null, heard(40, 3, 10)), true);
-  assert.equal(believe(null, heard(20, 3, 10)), false);
-  assert.equal(believe(heard(14, 1, 8), heard(15, 3, 10)), true);
-  // la misma canción, pero por donde no tocaba
-  assert.equal(believe(heard(14, 1, 8), heard(15, 9, 10)), false);
-  assert.equal(believe(heard(14, 1, 8, 2), heard(15, 3, 10)), false);
-  assert.equal(believe(heard(9, 1, 8), heard(10, 3, 10)), false);
-  assert.equal(believe(heard(14, 1, 8), heard(15, 23, 30)), false);
-});
-
-const songs = (list: [string, number][]) => list.map(([side, length], i) => ({ title: `${i}`, side, nth: 1, of: 1, length }));
-test("lo que se sabe de la cara desde que se reconoce una canción", () => {
-  const list = songs([["A", 200], ["A", 240], ["A", 180], ["B", 100]]);
-  const all = reachOf(list, 0, 10, () => true);
-  assert.deepEqual(all, { sure: 20, likely: 62.5, lost: 190 + 45 + 240 });
-  // la segunda no se conoce: se espera también a la tercera
-  assert.equal(reachOf(list, 0, 10, (i) => i !== 1).lost, 190 + 45 + 240 + 180);
-  // la última de la cara
-  assert.deepEqual(reachOf(list, 2, 25, () => true), { sure: 5, likely: 42.5, lost: 155 + 45 });
-  // sin lista, no hay nombre que dejar
-  assert.deepEqual(reachOf([], 0, 10, () => true), { sure: 20, likely: 20, lost: 1500 });
-  assert.ok(reachOf(songs([["A", 0]]), 0, 0, () => true).likely > 60);
-});
-
-test("se empieza por el que se ha abierto, luego los que más suenan y los más nuevos", () => {
-  const v = (id: string) => ({ id }) as Vinyl;
-  const list = ["a", "b", "c", "d"].map(v);
-  assert.deepEqual(inOrder(list, list[1], ["a", "zz"]).map((x) => x.id), ["b", "a", "d", "c"]);
-});
-
-test("la huella pesa poco", () => {
-  const peaks = peaksOf(tune(1));
-  assert.ok(peaks.byteLength < 3000);
-  assert.ok(COLUMN > 0.023 && COLUMN < 0.024);
 });

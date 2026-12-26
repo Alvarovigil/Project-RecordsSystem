@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CLIP_RATE, recognise, recogniseAvailable, RecogniseError, wavOf } from "./recognise";
+import { ask, CLIP_RATE, recognise, recogniseAvailable, RecogniseError, wavOf } from "./recognise";
 import { charged, clipSeconds, identify, readResult, readTicket, untilTomorrow } from "./recognise-server";
 
 const clip = (s: number, rate = CLIP_RATE) => wavOf(new Float32Array(Math.round(s * rate)).fill(0.1), rate);
@@ -229,16 +229,16 @@ test("si a la primera no sale, sigue escuchando y manda treinta segundos", async
   });
 });
 
-test("desde «Sonando» lo dice, y escucha una sola vez", async () => {
+test("«Sonando» manda lo que ya ha oído, y lo dice", async () => {
   await browser([none], async (stream, sent) => {
     const g = globalThis as Record<string, any>;
     const { fetch } = g;
     const asked: string[] = [];
     g.fetch = (url: string, init: RequestInit) => (asked.push(url), fetch(url, init));
-    assert.equal(await recognise(stream, { from: "sonando" }), null);
+    assert.equal(await ask(new Float32Array(CLIP_RATE * 8).fill(0.1), undefined, "sonando"), null);
     await recognise(stream);
     assert.deepEqual(asked, ["/api/reconocer?desde=sonando", "/api/reconocer"]);
-    assert.deepEqual(sent, [12, 12]);
+    assert.deepEqual(sent, [8, 12]);
   });
 });
 

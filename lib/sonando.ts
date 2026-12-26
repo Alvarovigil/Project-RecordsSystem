@@ -30,11 +30,8 @@ export function songsOf(vinyl: Pick<Vinyl, "tracklist">): Song[] {
   });
 }
 
-/** qué pasa al acabar una canción: sigue la cara, hay que levantarse, o se acabó */
-export function after(songs: Song[], at: number): "next" | "flip" | "end" {
-  if (at >= songs.length - 1) return "end";
-  return songs[at].side === songs[at + 1].side ? "next" : "flip";
-}
+/** lo que suena: un disco, y el puesto de la canción en `songsOf` */
+export type Playing = { vinyl: Vinyl; at: number };
 
 /** «Dreams - 2004 Remaster» es «Dreams»: en un cartel no se pone la edición */
 export const bareTitle = (title: string) =>

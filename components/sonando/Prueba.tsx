@@ -11,7 +11,6 @@
  * ShelfApp (un `git revert` de su commit hace las dos cosas).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { inOrder, lately } from "@/lib/ear";
 import { songsOf } from "@/lib/sonando";
 import { songKey } from "@/lib/track-sound";
 import type { Vinyl } from "@/lib/types";
@@ -94,7 +93,7 @@ export default function Prueba(props: SonandoProps) {
   const deck = useRef<ReturnType<typeof player> | null>(null);
   const turn = useRef(0);
   const place = useRef({ record: 0, song: 0 });
-  const [records] = useState(() => inOrder(vinilos, first, lately()));
+  const [records] = useState(() => [first, ...vinilos.filter((v) => v !== first)]);
 
   // mientras está puesto, quien pida el micro recibe esta música
   useEffect(() => {

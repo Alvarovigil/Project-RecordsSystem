@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { forgetRecords, readHistory, sessionAt, stillIn, withPlayed, writeHistory, type Played, type Session } from "@/lib/sonando-history";
+import { readHistory, sessionAt, stillIn, withPlayed, writeHistory, type Played, type Session } from "@/lib/sonando-history";
 
 /** cada cuánto se apunta que se sigue aquí */
 const STILL = 60_000;
@@ -38,10 +38,6 @@ export function usePlayed(who: string | null) {
   }, [who, change]);
 
   const add = useCallback((song: Played) => change((all) => withPlayed(all, now.current.start, song)), [change]);
-  const clear = useCallback(() => {
-    const { who } = now.current;
-    if (who !== null) forgetRecords(who);
-    change(() => []);
-  }, [change]);
+  const clear = useCallback(() => change(() => []), [change]);
   return { sessions, start, add, clear };
 }

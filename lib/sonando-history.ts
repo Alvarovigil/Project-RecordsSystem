@@ -1,5 +1,3 @@
-import type { Vinyl } from "@/lib/types";
-
 /**
  * Lo que ha ido sonando, por sesiones.
  *
@@ -73,32 +71,6 @@ export function writeHistory(who: string, sessions: Session[]) {
   } catch {
     // sin sitio, o en privado: dura lo que la pantalla
   }
-}
-
-/**
- * Los discos que se han reconocido fuera, con sus canciones: así la próxima vez
- * los reconoce el oído de aquí. Del último a sonar al primero.
- */
-const RECORDS = "rackr:sonando:de-fuera:";
-export const MOST_RECORDS = 60;
-export function readRecords(who: string): Vinyl[] {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(RECORDS + who) ?? "[]");
-    return Array.isArray(kept) ? kept.filter((v) => text(v?.id) && text(v.title) && text(v.artist) && Array.isArray(v.tracklist) && Array.isArray(v.palette)) : [];
-  } catch {
-    return [];
-  }
-}
-export function keepRecord(who: string, vinyl: Vinyl) {
-  try {
-    const all = [vinyl, ...readRecords(who).filter((v) => v.id !== vinyl.id)].slice(0, MOST_RECORDS);
-    localStorage.setItem(RECORDS + who, JSON.stringify(all));
-  } catch {}
-}
-export function forgetRecords(who: string) {
-  try {
-    localStorage.removeItem(RECORDS + who);
-  } catch {}
 }
 
 const day = (t: number) => new Date(t).setHours(0, 0, 0, 0);

@@ -48,13 +48,13 @@ const FAILED = "No se ha podido escuchar bien. Inténtalo otra vez.";
 const OFFLINE = "No hay conexión. Inténtalo otra vez.";
 
 /** Dónde puede preguntar ahora mismo quien usa la app. Si no se sabe, en ningún sitio. */
-export async function whereToAsk(): Promise<{ search: boolean; sonando: boolean }> {
+export async function whereToAsk(): Promise<{ search: boolean; sonando: boolean; /** los segundos que necesita quien reconoce */ clip: number }> {
   try {
     const r = await fetch("/api/reconocer", { cache: "no-store" });
     const reply = r.ok ? await r.json() : null;
-    return { search: reply?.on === true, sonando: reply?.sonando === true };
+    return { search: reply?.on === true, sonando: reply?.sonando === true, clip: reply?.clip ?? CLIP_SECONDS };
   } catch {
-    return { search: false, sonando: false };
+    return { search: false, sonando: false, clip: CLIP_SECONDS };
   }
 }
 /** ¿Está disponible en el buscador? */
@@ -83,13 +83,10 @@ export type Step = "again" | "asking";
  * Con `onStep`, si a los doce segundos no sale, sigue escuchando y prueba con
  * treinta: hay que dejar el micro abierto hasta `asking` o hasta que conteste.
  * Sin él, una sola escucha de doce segundos.
- *
- * Con `from: "sonando"` deja de preguntar antes que el buscador, para no dejarlo
- * sin cupo, y siempre es una sola escucha.
  */
 export async function recognise(
   stream: MediaStream,
-  { signal, onStep, from }: { signal?: AbortSignal } & ({ onStep?: (step: Step) => void; from?: undefined } | { onStep?: undefined; from: "sonando" }) = {},
+  { signal, onStep }: { signal?: AbortSignal; onStep?: (step: Step) => void } = {},
 ): Promise<Song | null> {
   signal?.throwIfAborted();
   const enough = new AbortController();
@@ -108,7 +105,7 @@ export async function recognise(
   try {
     const first = await listen(stream, CLIP_SECONDS, signal, onStep && goOn);
     signal?.throwIfAborted();
-    if (!onStep) return await ask(first, signal, from);
+    if (!onStep) return await ask(first, signal);
     try {
       const song = await ask(first, signal);
       if (song) return song;
@@ -142,8 +139,11 @@ export async function recognise(
   }
 }
 
-/** pregunta por un trozo; null si no la conoce o si es un silencio */
-async function ask(samples: Float32Array, signal?: AbortSignal, from?: "sonando"): Promise<Song | null> {
+/**
+ * Pregunta por un trozo a `CLIP_RATE`; null si no la conoce o si es un silencio.
+ * `from`: «Sonando» deja de preguntar antes que el buscador, para no dejarlo sin cupo.
+ */
+export async function ask(samples: Float32Array, signal?: AbortSignal, from?: "sonando"): Promise<Song | null> {
   let power = 0;
   for (const s of samples) power += s * s;
   if (10 * Math.log10(power / samples.length + 1e-12) < SILENCE_DB) return null;

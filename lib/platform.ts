@@ -199,29 +199,6 @@ export function sparingData(): boolean {
 /** el lado corto de un teléfono, como mucho; de ahí para arriba es una tableta */
 export const PHONE_MAX = 767;
 
-/** ¿Es un teléfono? El aparato, no la ventana: una estrecha en un ordenador no lo es. */
-export function isPhone(): boolean {
-  if (typeof window === "undefined") return false;
-  return window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) <= PHONE_MAX;
-}
-
-/** cuánto se puede bajar: lo que haga falta, con medida o lo mínimo */
-export type DataMode = "free" | "careful" | "least";
-
-/**
- * Con cuánto cuidado hay que ir para bajar algo grande que no se ha pedido.
- *
- * Un iPhone no dice si va con wifi: sin saberlo, en un teléfono se va con
- * medida. En un ordenador o una tableta solo si dicen que van con datos.
- */
-export function dataMode(): DataMode {
-  if (typeof navigator === "undefined") return "free";
-  const net = (navigator as Navigator & { connection?: { saveData?: boolean; type?: string } }).connection;
-  if (net?.saveData) return "least";
-  if (net?.type === "wifi" || net?.type === "ethernet") return "free";
-  return net?.type === "cellular" || isPhone() ? "careful" : "free";
-}
-
 /* ------------------------------------------------- pantalla encendida */
 
 /**

@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
 import Drawing from "@/components/sonando/Drawing";
 import History from "@/components/sonando/History";
+import Wave from "@/components/sonando/Wave";
 import SongPanel, { type HeardSong } from "@/components/sonando/SongPanel";
 import Button from "@/components/ui/Button";
 import FadeImage from "@/components/ui/FadeImage";
@@ -18,9 +19,8 @@ import { useStage } from "@/hooks/useStage";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { realCover } from "@/lib/cover";
 import { canFullscreen, keepAwake, setFullscreen } from "@/lib/platform";
-import { songsOf } from "@/lib/sonando";
+import { songsOf, type Playing } from "@/lib/sonando";
 import { dayAndHour, type Played } from "@/lib/sonando-history";
-import type { Playing } from "@/lib/sonando-scene";
 import { isStranger, placeIn } from "@/lib/sonando-stranger";
 import type { Vinyl } from "@/lib/types";
 import { VISUALS, type VisualId } from "@/lib/visuals";
@@ -34,9 +34,11 @@ import { cornerVeil } from "@/lib/visuals/color";
  * lo que oye el micro (hooks/useHearing); aquí no se elige ni se corrige nada.
  *
  * Es una sola pantalla que cambia, siempre fundiendo:
- * - **a la espera**: no suena nada. El dibujo casi quieto y una frase en el centro.
- * - **escuchando**: suena algo y no se sabe qué, aunque no se sepa nunca.
+ * - **«Escuchando»**: no suena música. El dibujo casi quieto.
+ * - **«Analizando»**: suena, y se está averiguando qué es.
  * - **reconocida**: portada y nombre, que van del centro a su esquina.
+ *
+ * Abajo a la izquierda, siempre, la onda del micro: así se ve que oye.
  *
  * Tocar en cualquier parte libre pasa al dibujo siguiente; tocar el nombre abre
  * «Más información», en media pantalla o en una hoja, y el reloj de arriba, lo
@@ -45,7 +47,7 @@ import { cornerVeil } from "@/lib/visuals/color";
  */
 
 export type SonandoProps = {
-  /** desde el que se ha abierto: se mira antes que los demás, nada más */
+  /** desde el que se ha abierto: a él se vuelve si no ha sonado otro */
   vinyl: Vinyl;
   vinilos: Vinyl[];
   /** con qué disco se sale, para dejar la estantería en él */
@@ -106,8 +108,8 @@ const useRoomy = () =>
     () => true,
   );
 
-function describe({ vinyl, at, vague }: Playing): HeardSong {
-  const song = vague ? undefined : songsOf(vinyl)[at];
+function describe({ vinyl, at }: Playing): HeardSong {
+  const song = songsOf(vinyl)[at];
   const place = song && song.of > 1 ? `${song.nth} de ${song.of}` : "";
   return {
     title: song?.title ?? "",
@@ -120,7 +122,7 @@ function describe({ vinyl, at, vague }: Playing): HeardSong {
   };
 }
 
-function playedOf(vinyl: Vinyl, at: number, when: number): Played {
+function playedOf({ vinyl, at }: Playing, when: number): Played {
   const title = songsOf(vinyl)[at]?.title ?? "";
   // sin portada propia se pinta una; esa no hace falta guardarla
   return { at: when, title, artist: cleanArtist(vinyl.artist), album: vinyl.title, cover: vinyl.cover || null, record: isStranger(vinyl) ? null : vinyl.id };
@@ -131,8 +133,8 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   const who = loading ? null : (user?.id ?? "local");
   const played = usePlayed(who);
   const { add } = played;
-  const late = useCallback((v: Vinyl, at: number, when: number) => add(playedOf(v, at, when)), [add]);
-  const { phase, now, dim, last, mic, problem, allowed, outside, missing, analyse, busy, listen, read } = useHearing(first, vinilos, who, late);
+  const late = useCallback((song: Playing, when: number) => add(playedOf(song, when)), [add]);
+  const { phase, now, dim, checking, last, mic, problem, allowed, outside, analyse, busy, listen, read, trace } = useHearing(vinilos, late);
   const { hover } = useDevice();
   const still = useReducedMotion();
   const roomy = useRoomy();
@@ -184,14 +186,14 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   const recall = (p: Played): HeardSong => {
     const v = recordOf(p);
     const at = v ? placeIn(v, p.title) : -1;
-    return v ? { ...describe({ vinyl: v, at, vague: at < 0 }), title: p.title } : { title: p.title, artist: p.artist, album: p.album, cover: p.cover };
+    return v ? { ...describe({ vinyl: v, at }), title: p.title } : { title: p.title, artist: p.artist, album: p.album, cover: p.cover };
   };
   const shown = open === "song" && !told ? null : open;
   const label = shown === "history" ? "Historial" : "Más información";
   const info = shown && (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
-        key={shown === "history" ? shown : shown === "song" ? `${told!.vinyl.id}-${told!.vague ? "" : told!.at}` : shown.at}
+        key={shown === "history" ? shown : shown === "song" ? `${told!.vinyl.id}-${describe(told!).title}` : shown.at}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
@@ -201,7 +203,6 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
           <History
             sessions={played.sessions}
             start={played.start}
-            outside={outside}
             coverOf={(p) => p.cover ?? (recordOf(p) ? realCover(recordOf(p)!) : null)}
             onPick={setOpen}
             onClear={played.clear}
@@ -209,7 +210,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
         ) : shown === "song" ? (
           <SongPanel
             song={describe(told!)}
-            when={!now ? "Lo último que ha sonado" : now.vague ? "Suena este disco" : "Suena ahora"}
+            when={now ? "Suena ahora" : "Lo último que ha sonado"}
             unsure={dim || !now}
             owned={ownedBy(told!.vinyl.artist)}
             onLeave={onLeave}
@@ -231,11 +232,11 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
     </AnimatePresence>
   );
   // cuenta lo que se queda, no lo que pasa por delante al buscar
-  const counts = now && !now.vague && !dim ? now : null;
+  const counts = dim ? null : now;
   useEffect(() => {
     if (!counts) return;
     const when = Date.now();
-    const t = setTimeout(() => add(playedOf(counts.vinyl, counts.at, when)), COUNTS);
+    const t = setTimeout(() => add(playedOf(counts, when)), COUNTS);
     return () => clearTimeout(t);
   }, [counts, add]);
 
@@ -294,11 +295,22 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   }, []);
 
   /* ----------------------------------------------------- lo que se lee */
-  const song = now && !now.vague ? songsOf(now.vinyl)[now.at] : undefined;
+  const song = now ? songsOf(now.vinyl)[now.at] : undefined;
   const lead = shorten(song?.title ?? now?.vinyl.title ?? "");
   const artist = now ? cleanArtist(now.vinyl.artist) : "";
   /** el navegador pregunta por el micro: si tarda, es que espera a alguien */
   const asked = useLate(mic === "opening", 900);
+  /** suena, y no se va a saber qué es */
+  const missing =
+    phase === "known" || phase === "quiet"
+      ? null
+      : outside === false && !busy
+        ? user
+          ? "Ahora mismo no podemos reconocer canciones"
+          : "Para reconocer canciones, entra en tu cuenta"
+        : phase === "lost"
+          ? "No encontramos esta canción. Seguimos escuchando"
+          : null;
   const phrase = problem
     ? null
     : mic === "opening" && !allowed
@@ -306,11 +318,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
         ? "Permite el micro para escuchar"
         : null
       : phase !== "known"
-        ? missing
-          ? outside
-            ? "No encontramos esta canción. Seguimos escuchando"
-            : "No la encontramos en tus discos. Seguimos escuchando"
-          : "Escuchando"
+        ? missing ?? (phase === "asking" ? "Analizando" : "Escuchando")
         : null;
   const chrome = `transition-opacity duration-700 ease-out ${resting ? "pointer-events-none opacity-0" : "opacity-100"}`;
   const onPlain = useCallback(() => setPlain(true), []);
@@ -382,7 +390,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
                 <span className="grid min-w-0 flex-1">
                   <AnimatePresence initial={false}>
                     <motion.span
-                      key={song ? now.at : "disco"}
+                      key={lead}
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1, transition: { duration: 0.9, delay: 0.1 } }}
                       exit={{ opacity: 0, transition: { duration: 0.6 } }}
@@ -451,6 +459,17 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
             </AnimatePresence>
           </div>
         </div>
+
+        {/* siempre: con el nombre puesto, también si se está volviendo a mirar */}
+        {mic === "on" && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute bottom-[max(var(--safe-bottom),3.6cqh)] left-[max(var(--gutter),3.4cqw)] flex h-10 items-center rounded-full bg-ink/40 px-4 text-sub text-paper/85 backdrop-blur-md"
+          >
+            <Wave trace={trace} bright={phase !== "quiet"} />
+            {checking && <span className="ml-3">Analizando</span>}
+          </div>
+        )}
 
         {/* cómo se llama el dibujo, un momento; la primera vez, que se puede cambiar */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end px-[max(var(--gutter),3.4cqw)] pb-[max(var(--safe-bottom),3.6cqh)] text-sub text-paper/75 [text-shadow:0_0_1em_rgb(10_10_10/0.8)]">

@@ -1622,7 +1622,9 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 /* la portada pequeña y el nombre, arriba a la izquierda */
 .sonando-info {
   --edge: max(var(--gutter), 3.4cqw);
-  --col: calc(100cqw - 2 * var(--edge));
+  /* los cuatro botones de la otra esquina */
+  --icons: 13rem;
+  --col: calc(100cqw - 2 * var(--edge) - var(--icons));
   --thumb: clamp(4.5rem, 11cqmax, 13rem);
   --gap: clamp(0.875rem, 1.6cqmax, 2rem);
   --lead: calc(min(6.6cqmax, 8rem, (var(--col) - var(--thumb) - var(--gap)) / (var(--word) * 0.6)) * var(--long));
@@ -1652,7 +1654,7 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 }
 /* los botones de arriba a la derecha, sin sitio al lado del nombre: baja él */
 @container (max-width: 640px) {
-  .sonando-info { top: calc(max(var(--safe-top), 4.6cqh) + 3.5rem); }
+  .sonando-info { --icons: 0px; top: calc(max(var(--safe-top), 4.6cqh) + 3.5rem); }
 }
 
 .sonando-veil {

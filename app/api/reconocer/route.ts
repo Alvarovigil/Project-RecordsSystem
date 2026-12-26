@@ -95,9 +95,10 @@ async function ownedBy(admin: SupabaseClient, who: string, artist: string): Prom
 }
 
 export async function GET() {
-  const reply = (on: boolean, sonando: boolean) =>
-    Response.json({ on, sonando }, { headers: { "Cache-Control": "private, no-store" } });
   const audd = auddOn();
+  const reply = (on: boolean, sonando: boolean) =>
+    // con ruido de sala, AudD acierta con ocho segundos; AudioTag necesita doce
+    Response.json({ on, sonando, clip: audd ? 8 : 12 }, { headers: { "Cache-Control": "private, no-store" } });
   if (audd?.trial) return reply(true, trialAllowance(false) === "ok");
 
   const admin = getSupabaseAdminClient();

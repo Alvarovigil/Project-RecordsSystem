@@ -117,6 +117,12 @@ export class SoundMeter {
     this.ctx = this.analyser = this.stream = this.source = null;
   }
 
+  /** la onda tal cual, ahora mismo; ceros si no hay micro */
+  trace(out: Float32Array<ArrayBuffer>) {
+    if (this.analyser) this.analyser.getFloatTimeDomainData(out);
+    else out.fill(0);
+  }
+
   /** rellena `bars` de 0 a 1 y dice si de verdad está sonando algo */
   read(bars: Float32Array, dt: number): boolean {
     const { analyser, ctx } = this;

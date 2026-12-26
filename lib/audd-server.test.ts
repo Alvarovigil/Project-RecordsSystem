@@ -123,7 +123,7 @@ test("«Sonando» tiene su tope en desarrollo, y no le quita sitio al buscador",
     return { said, where: await (await GET()).json(), search: (await post()).status };
   });
   assert.deepEqual(got.said, [...Array(40).fill(200), 429]);
-  assert.deepEqual(got.where, { on: true, sonando: false });
+  assert.deepEqual(got.where, { on: true, sonando: false, clip: 8 });
   assert.equal(got.search, 200);
 });
 
@@ -131,20 +131,17 @@ test("la app sabe dónde puede preguntar, y si no se sabe es que no", async () =
   const { fetch } = globalThis;
   const answer = (r: () => Response) => void (globalThis.fetch = (async () => r()) as typeof globalThis.fetch);
   try {
-    answer(() => Response.json({ on: true, sonando: false }));
-    assert.deepEqual(await whereToAsk(), { search: true, sonando: false });
+    answer(() => Response.json({ on: true, sonando: true, clip: 8 }));
+    assert.deepEqual(await whereToAsk(), { search: true, sonando: true, clip: 8 });
     answer(() => Response.json({ on: true }));
-    assert.deepEqual(await whereToAsk(), { search: true, sonando: false }, "con la ruta de antes");
+    assert.deepEqual(await whereToAsk(), { search: true, sonando: false, clip: 12 }, "con la ruta de antes");
     answer(() => Response.json({}, { status: 500 }));
-    assert.deepEqual(await whereToAsk(), { search: false, sonando: false });
+    assert.deepEqual(await whereToAsk(), { search: false, sonando: false, clip: 12 });
     answer(() => {
       throw new Error();
     });
-    assert.deepEqual(await whereToAsk(), { search: false, sonando: false });
+    assert.deepEqual(await whereToAsk(), { search: false, sonando: false, clip: 12 });
   } finally {
     globalThis.fetch = fetch;
   }
-  // `onStep` y «Sonando» no van juntos: lo dice el tipo
-  // @ts-expect-error
-  void (() => recognise({} as MediaStream, { from: "sonando", onStep: () => {} }));
 });
