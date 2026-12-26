@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ConfirmButton from "@/components/ui/ConfirmButton";
 import RetryImg from "@/components/ui/RetryImg";
+import { dataMode } from "@/lib/platform";
 import { dayAndHour, hourOf, type Played, type Session } from "@/lib/sonando-history";
 
 /** lo que se enseña de golpe: el resto, si se pide */
@@ -27,6 +28,7 @@ export default function History({
   onClear: () => void;
 }) {
   const [now] = useState(() => Date.now());
+  const [frugal] = useState(() => dataMode() !== "free");
   const [all, setAll] = useState(false);
   const shown = all ? sessions : sessions.slice(0, FEW);
   return (
@@ -83,6 +85,7 @@ export default function History({
       )}
       <p className="mt-9 text-sub text-content-muted">
         Se guarda solo en este dispositivo.
+        {frugal && " Para no gastar tus datos, va aprendiendo tus discos poco a poco."}
         {outside && " Para reconocer lo que no está en tus discos se envían unos segundos a un servicio externo. El sonido no se guarda en Rackr."}
       </p>
     </div>

@@ -132,7 +132,7 @@ export function useHearing(
         name === "NotFoundError"
           ? "No encontramos ningún micro en este dispositivo."
           : name === "NotAllowedError" || name === "SecurityError"
-            ? "El micro está bloqueado. Dale permiso en los ajustes del navegador."
+            ? "El micro está bloqueado. Dale permiso a Rackr en los ajustes y prueba otra vez."
             : "No se ha podido abrir el micro. Puede que lo esté usando otra aplicación.",
       );
     }

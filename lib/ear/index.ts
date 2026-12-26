@@ -1,9 +1,11 @@
 import type { Vinyl } from "@/lib/types";
-import { sparingData } from "@/lib/platform";
+import { dataMode } from "@/lib/platform";
 import { songsOf } from "@/lib/sonando";
 import { songKey } from "@/lib/track-sound";
 import type { FromEar, ToEar } from "./ear.worker";
+import { cutClip } from "./cut";
 import { RATE } from "./print";
+import { PART, Ration } from "./ration";
 import { clipsKept, forgetWhole, keepClips, keepPrint, keepWhole, printsOf, wholesOf, type Clips } from "./shelf";
 
 /**
@@ -96,6 +98,9 @@ export class Ear {
   /** lo que queda por mirar; null si no se está en ello */
   private queue: Vinyl[] | null = null;
   private waiting = new Map<string, () => void>();
+  /** el disco que está delante: el primero, y con ahorro de datos el único */
+  private front: string | null = null;
+  private ration = new Ration(() => localStorage);
 
   constructor(private tellAll: Hearing) {
     this.worker = new Worker(new URL("./ear.worker.ts", import.meta.url));
@@ -159,6 +164,7 @@ export class Ear {
   async study(records: Vinyl[]) {
     if (typeof OfflineAudioContext === "undefined") return;
     const { signal } = this.over;
+    this.front ??= records[0]?.id ?? null;
     const left: Vinyl[] = [];
     for (const v of records) {
       const kept = await clipsKept(nameOf(v));
@@ -172,14 +178,14 @@ export class Ear {
     if (this.queue) return void this.queue.unshift(...left);
     this.queue = left;
     for (let v = this.queue.shift(); v; v = this.queue.shift()) {
-      await this.calm();
+      await this.calm(v);
       if (signal.aborted) return;
       const from = performance.now();
       const clips = await this.look(v);
       if (signal.aborted) return;
       if (clips)
         for (const clip of await this.recall(v, clips)) {
-          await this.calm();
+          await this.calm(v);
           if (signal.aborted) return;
           await this.learn(clip);
         }
@@ -229,7 +235,7 @@ export class Ear {
     const later = (seconds: number) => pause(seconds * 1000, signal);
     const q = new URLSearchParams({ artist: v.artist, album: v.title });
     for (let i = 0; i < 3; i++) {
-      await this.calm();
+      await this.calm(v);
       if (signal.aborted) return null;
       try {
         const r = await this.get(`/api/preview/album?${q}`);
@@ -253,17 +259,25 @@ export class Ear {
     return null;
   }
 
-  /** una descarga que no se queda colgada, y que se corta al cerrar */
+  /** una descarga que no se queda colgada, y que se corta al cerrar; cuenta lo que llega, aunque se corte */
   private async get(url: string, how: RequestInit = {}): Promise<Response> {
     const one = new AbortController();
     const stop = () => one.abort();
     const t = setTimeout(stop, PATIENCE);
     this.over.signal.addEventListener("abort", stop);
+    let came = 0;
     try {
       const r = await fetch(url, { ...how, signal: one.signal });
-      const body = await r.arrayBuffer();
+      const count = new TransformStream<Uint8Array, Uint8Array>({
+        transform(piece, out) {
+          came += piece.byteLength;
+          out.enqueue(piece);
+        },
+      });
+      const body = await new Response(r.body?.pipeThrough(count)).arrayBuffer();
       return new Response(body, { status: r.status, headers: r.headers });
     } finally {
+      if (dataMode() !== "free") this.ration.spend(came);
       clearTimeout(t);
       this.over.signal.removeEventListener("abort", stop);
     }
@@ -273,9 +287,15 @@ export class Ear {
     const { signal } = this.over;
     try {
       // directo de donde está: pesa un mega, y no hace falta que pase por aquí
-      const r = await this.get(clip, { credentials: "omit", referrerPolicy: "no-referrer" });
-      const file = r.ok ? await r.arrayBuffer() : null;
-      const sound = file && (await decode(file).catch(() => null));
+      const how: RequestInit = { credentials: "omit", referrerPolicy: "no-referrer" };
+      const less = dataMode() !== "free";
+      let r = await this.get(clip, less ? { ...how, headers: { Range: `bytes=0-${PART - 1}` } } : how);
+      let sound = r.ok ? await decode(await part(r)).catch(() => null) : null;
+      if (!sound && less && r.status !== 404 && r.status !== 410 && !signal.aborted) {
+        // el trozo no se deja abrir, o no lo dan suelto: entero
+        r = await this.get(clip, how);
+        sound = r.ok ? await decode(await r.arrayBuffer()).catch(() => null) : null;
+      }
       if (signal.aborted) return;
       if (!sound) {
         // ya no está, o no se deja abrir: se apunta en blanco, para no bajarlo cada vez
@@ -299,10 +319,11 @@ export class Ear {
     }
   }
 
-  /** espera a que se vea la pantalla, y a no estar gastando datos */
-  private async calm() {
+  /** espera a que se vea la pantalla, y a que se pueda bajar algo de este disco */
+  private async calm(v: Vinyl) {
     const { signal } = this.over;
-    while (!signal.aborted && (sparingData() || document.hidden)) await pause(3000, signal);
+    while (!signal.aborted && (document.hidden || !this.ration.allows(dataMode(), v.id === this.front)))
+      await pause(3000, signal);
   }
 }
 
@@ -317,6 +338,12 @@ const pause = (ms: number, signal: AbortSignal) =>
     }
     signal.addEventListener("abort", stop);
   });
+
+/** lo que ha llegado, de forma que se pueda abrir aunque no esté entero */
+async function part(r: Response): Promise<ArrayBuffer> {
+  const file = await r.arrayBuffer();
+  return r.status === 206 ? (cutClip(file) ?? file) : file;
+}
 
 /** el navegador lo abre ya a la frecuencia de la huella; si no sabe, a la suya */
 async function decode(file: ArrayBuffer): Promise<AudioBuffer> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { isNativeApp } from "@/lib/platform";
+import { isNativeApp, PHONE_MAX } from "@/lib/platform";
 
 /**
  * What kind of machine is this, really.
@@ -45,7 +45,6 @@ export type Device = {
 
 // Breakpoints chosen from the hardware, not from a framework's defaults: a
 // phone in landscape is still a phone, so the pointer has the final word.
-const PHONE_MAX = 767;
 const TABLET_MAX = 1179;
 
 const SERVER: Device = {
