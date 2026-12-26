@@ -56,6 +56,15 @@ function fft(re: Float32Array, im: Float32Array) {
   }
 }
 
+/** la fuerza de cada tono en una sola columna */
+export function powers(x: Float32Array): Float32Array {
+  const re = new Float32Array(SIZE);
+  const im = new Float32Array(SIZE);
+  for (let i = 0; i < SIZE; i++) re[i] = x[FLIP[i]] * HANN[FLIP[i]];
+  fft(re, im);
+  return Float32Array.from({ length: SIZE / 2 }, (_, f) => re[f] * re[f] + im[f] * im[f]);
+}
+
 /** el dibujo: `rows` columnas de tiempo por TONES tonos, en logaritmo */
 function picture(x: Float32Array, rows: number): Float32Array {
   const out = new Float32Array(rows * TONES);

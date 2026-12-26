@@ -109,9 +109,10 @@ export function settling(seconds = 0.9) {
 
 /**
  * Cuánto hay que oscurecer la esquina del título para que se lea, de 0,45 a 1:
- * poco sobre una portada negra, todo sobre una blanca.
+ * poco sobre una portada negra, todo sobre una blanca. `width`, la parte de la
+ * ventana que ocupa el dibujo.
  */
-export function cornerVeil(cover: HTMLImageElement | null): number {
+export function cornerVeil(cover: HTMLImageElement | null, width = 1): number {
   if (!cover) return 0.45;
   try {
     const canvas = document.createElement("canvas");
@@ -119,7 +120,7 @@ export function cornerVeil(cover: HTMLImageElement | null): number {
     const g = canvas.getContext("2d", { willReadFrequently: true })!;
     // el trozo de portada que cae detrás: la pantalla la recorta por el centro
     const { naturalWidth: w, naturalHeight: h } = cover;
-    const wide = innerWidth / innerHeight;
+    const wide = (innerWidth * width) / innerHeight;
     const across = Math.min(1, wide);
     const down = Math.min(1, 1 / wide);
     g.drawImage(cover, (w * (1 - across)) / 2, (h * (1 - down)) / 2, w * across * 0.6, h * down * 0.4, 0, 0, 12, 12);

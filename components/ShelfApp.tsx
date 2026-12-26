@@ -815,6 +815,21 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   /** «Sonando»: el disco con el que se ha abierto, o nada */
   const [onStage, setOnStage] = useState<Vinyl | null>(null);
+  /* de «Sonando» a la ficha de un disco o de un artista: «atrás» vuelve a ella.
+     Se apunta en la entrada del historial que se deja, y se gasta al volver */
+  const comingBack = useRef(false);
+  useEffect(() => {
+    const { sonando, ...state } = window.history.state ?? {};
+    if (!sonando) return;
+    comingBack.current = true;
+    window.history.replaceState(state, "");
+  }, []);
+  useEffect(() => {
+    if (!comingBack.current || vinilos.length === 0) return;
+    comingBack.current = false;
+    setOnStage(vinilos[0]);
+  }, [vinilos]);
+  const stepOut = () => window.history.replaceState({ ...window.history.state, sonando: true }, "");
   /* al salir, la estantería vuelve a montarse: se la deja en el disco que sonaba */
   const leaveStage = (last: Vinyl) => {
     setOnStage(null);
@@ -1120,7 +1135,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // en lugar de la estantería y no encima: puede estar horas puesta, y dibujar
   // en 3D lo que no se ve es calor y batería
-  if (onStage) return <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} />;
+  if (onStage) return <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} onLeave={stepOut} />;
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-ink text-paper">

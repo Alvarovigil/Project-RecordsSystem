@@ -23,8 +23,6 @@ export type Reach = {
   likely: number;
   /** ya se tendría que haber oído la siguiente: si no, es otra cosa */
   lost: number;
-  /** si se calla después de esto, se ha acabado la cara */
-  side: number;
 };
 
 /** segundos desde que se reconoce `at`, yendo por `inClip` de su fragmento */
@@ -32,19 +30,15 @@ export function reachOf(songs: Song[], at: number, inClip: number, learned: (ind
   const long = (i: number) => Math.max(CLIP, songs[i]?.length || LASTS);
   const sure = Math.max(0, CLIP - inClip);
   // sin lista de canciones no se sabe ni cuándo acaba la cara
-  if (songs.length === 0) return { sure, likely: sure, lost: SIDE, side: Infinity };
+  if (songs.length === 0) return { sure, likely: sure, lost: SIDE };
   const rest = long(at) - inClip;
   const likely = sure + (long(at) - CLIP) / 4;
 
-  let side = sure;
   let lost = rest + 45;
-  let waiting = true;
   for (let i = at; after(songs, i) === "next"; i++) {
-    side += long(i + 1);
-    if (!waiting) continue;
     lost += long(i + 1);
     // de esta sí se sabe cómo suena: no puede pasar sin que se note
-    waiting = !learned(i + 1);
+    if (learned(i + 1)) break;
   }
-  return { sure, likely, lost, side };
+  return { sure, likely, lost };
 }

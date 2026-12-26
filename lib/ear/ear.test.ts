@@ -85,13 +85,13 @@ const songs = (list: [string, number][]) => list.map(([side, length], i) => ({ t
 test("lo que se sabe de la cara desde que se reconoce una canción", () => {
   const list = songs([["A", 200], ["A", 240], ["A", 180], ["B", 100]]);
   const all = reachOf(list, 0, 10, () => true);
-  assert.deepEqual(all, { sure: 20, likely: 62.5, lost: 190 + 45 + 240, side: 20 + 240 + 180 });
+  assert.deepEqual(all, { sure: 20, likely: 62.5, lost: 190 + 45 + 240 });
   // la segunda no se conoce: se espera también a la tercera
   assert.equal(reachOf(list, 0, 10, (i) => i !== 1).lost, 190 + 45 + 240 + 180);
-  // la última de la cara: si se calla después del fragmento, se ha acabado
-  assert.deepEqual(reachOf(list, 2, 25, () => true), { sure: 5, likely: 42.5, lost: 155 + 45, side: 5 });
-  // sin lista, ni nombre ni final de cara
-  assert.deepEqual(reachOf([], 0, 10, () => true), { sure: 20, likely: 20, lost: 1500, side: Infinity });
+  // la última de la cara
+  assert.deepEqual(reachOf(list, 2, 25, () => true), { sure: 5, likely: 42.5, lost: 155 + 45 });
+  // sin lista, no hay nombre que dejar
+  assert.deepEqual(reachOf([], 0, 10, () => true), { sure: 20, likely: 20, lost: 1500 });
   assert.ok(reachOf(songs([["A", 0]]), 0, 0, () => true).likely > 60);
 });
 

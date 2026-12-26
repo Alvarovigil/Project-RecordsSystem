@@ -4,7 +4,7 @@ import { songsOf } from "@/lib/sonando";
 import { songKey } from "@/lib/track-sound";
 import type { FromEar, ToEar } from "./ear.worker";
 import { RATE } from "./print";
-import { clipsKept, keepClips, keepPrint, printsOf, type Clips } from "./shelf";
+import { clipsKept, forgetWhole, keepClips, keepPrint, keepWhole, printsOf, wholesOf, type Clips } from "./shelf";
 
 /**
  * El oído de «Sonando»: reconoce los discos de la colección sin preguntar a nadie.
@@ -13,8 +13,10 @@ import { clipsKept, keepClips, keepPrint, printsOf, type Clips } from "./shelf";
  * saca la huella y se tira; lo que oye el micro se compara con esas huellas en
  * este mismo navegador. El sonido no sale de aquí.
  *
- * Reconoce la canción cuando suena el trozo del fragmento, no antes. Y solo la
- * misma grabación: un directo o una maqueta son otra cosa.
+ * La primera vez reconoce la canción cuando suena el trozo del fragmento, no
+ * antes. Si la oye de punta a punta se queda con su huella entera, y a partir de
+ * ahí la reconoce por el principio. Solo la misma grabación: un directo o una
+ * maqueta son otra cosa.
  */
 
 /** dónde está una canción: qué disco y qué puesto en su lista */
@@ -25,7 +27,22 @@ export type Place = {
   whole: boolean;
 };
 /** una canción reconocida; la misma grabación puede estar en varios discos */
-export type Recognised = { places: Place[]; at: number };
+export type Recognised = {
+  places: Place[];
+  /** por dónde va de su fragmento, en segundos */
+  at: number;
+  /** cuánto le queda, si se la sabe entera */
+  left: number | null;
+};
+/** lo que cuenta el oído */
+export type Hearing = {
+  heard: (what: Recognised) => void;
+  music: (on: boolean) => void;
+  /** puede que ya no suene lo de antes */
+  doubt: () => void;
+  /** el oído ha dejado de funcionar */
+  lost: () => void;
+};
 export type Progress = {
   /** discos ya mirados, y todos */
   done: number;
@@ -81,27 +98,42 @@ export class Ear {
   /** fragmento → dónde está */
   private places = new Map<string, Place[]>();
   private known = new Set<string>();
+  /** lo que dura cada una según el disco, para saber si se ha oído entera */
+  private lengths = new Map<string, number>();
   private studying = false;
   private waiting = new Map<string, () => void>();
   private progress: Progress = { done: 0, all: 0, ready: false, sparing: false };
 
   constructor(
-    private onHeard: (heard: Recognised) => void,
+    private tellAll: Hearing,
     private onProgress: (now: Progress) => void,
   ) {
     this.worker = new Worker(new URL("./ear.worker.ts", import.meta.url));
     this.worker.onmessage = ({ data }: MessageEvent<FromEar>) => {
-      if (data.kind === "heard") {
-        const places = this.places.get(data.song);
-        if (places) this.onHeard({ places, at: data.at });
-        return;
+      switch (data.kind) {
+        case "heard": {
+          const places = this.places.get(data.song);
+          return places && this.tellAll.heard({ places, at: data.at, left: data.left });
+        }
+        case "music":
+        case "quiet":
+          return this.tellAll.music(data.kind === "music");
+        case "doubt":
+        case "change":
+          return this.tellAll.doubt();
+        case "whole":
+          return void keepWhole(data.song, data.whole);
+        case "wrong":
+          return void forgetWhole(data.song);
+        case "learned":
+          void keepPrint(data.song, data.peaks);
+          this.waiting.get(data.song)?.();
       }
-      void keepPrint(data.song, data.peaks);
-      this.waiting.get(data.song)?.();
     };
-    // sin oído se sigue pudiendo elegir el disco a mano
+    // sin oído, los dibujos siguen
     this.worker.onerror = () => {
       this.say({ ready: false, done: this.progress.all });
+      this.tellAll.lost();
       this.close();
     };
   }
@@ -193,10 +225,14 @@ export class Ear {
       const places = this.places.get(clip) ?? [];
       if (!places.some((p) => p.vinyl.id === v.id && p.index === index)) places.push({ vinyl: v, index, whole });
       this.places.set(clip, places);
+      this.lengths.set(clip, songs[index]?.length ?? 0);
       if (!this.known.has(clip) && !mine.includes(clip)) mine.push(clip);
     });
-    const prints = await printsOf(mine);
-    const kept = mine.flatMap((song, i) => (prints[i]?.length ? [{ song, peaks: prints[i] }] : []));
+    const [prints, wholes] = await Promise.all([printsOf(mine), wholesOf(mine)]);
+    const kept = mine.flatMap((song, i) => {
+      const peaks = prints[i];
+      return peaks?.length ? [{ song, length: this.lengths.get(song) ?? 0, peaks, whole: wholes[i] }] : [];
+    });
     if (kept.length > 0) {
       this.tell({ kind: "know", songs: kept });
       kept.forEach(({ song }) => this.known.add(song));
@@ -272,7 +308,7 @@ export class Ear {
           done();
         });
         this.tell(
-          { kind: "learn", song: clip, sound: channels, rate: sound.sampleRate },
+          { kind: "learn", song: clip, length: this.lengths.get(clip) ?? 0, sound: channels, rate: sound.sampleRate },
           channels.map((c) => c.buffer),
         );
       });

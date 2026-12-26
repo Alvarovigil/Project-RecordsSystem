@@ -66,8 +66,8 @@ export const dots: MakeVisual = (canvas) => {
       size = step * 0.225;
       left = Math.round(grid.x);
       foot = H - Math.round(grid.y);
-      level = new Float32Array(cols);
-      peak = new Float32Array(cols);
+      // mientras se estrecha para dejar sitio al panel, las columnas no se apagan
+      if (level.length !== cols) [level, peak] = [level, peak].map((was) => Float32Array.from({ length: cols }, (_, x) => was[Math.floor((x / cols) * was.length)] ?? 0));
       wall.width = W;
       wall.height = H;
       const c = wall.getContext("2d")!;

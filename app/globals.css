@@ -1614,20 +1614,81 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 .is-instant .land-line > span { transition: none; }
 
 /*
- * «Sonando», con la portada troquelada: el título no toca el hueco del centro,
- * que mide 48vmin (lib/visuals/label.ts). Apaisado, va en la columna de su
- * izquierda; de pie, encima.
+ * «Sonando». Todo se mide con la caja del dibujo y no con la ventana: con «Más
+ * información» abierta es la mitad de ancha, y todo se recoloca solo.
  */
-.sonando-cut {
-  --edge: max(var(--gutter), 3.4vw);
-  --col: calc(100vw - 2 * var(--edge));
-  --lead: calc(min(12vw, 7.6vh, var(--col) / (var(--word) * 0.6)) * var(--long));
-  max-width: var(--col);
+.sonando { container-type: size; }
+
+/* la portada pequeña y el nombre, arriba a la izquierda */
+.sonando-info {
+  --edge: max(var(--gutter), 3.4cqw);
+  --col: calc(100cqw - 2 * var(--edge));
+  --thumb: clamp(4.5rem, 11cqmax, 13rem);
+  --gap: clamp(0.875rem, 1.6cqmax, 2rem);
+  --lead: calc(min(6.6cqmax, 8rem, (var(--col) - var(--thumb) - var(--gap)) / (var(--word) * 0.6)) * var(--long));
+  --small: clamp(1rem, 1.45cqmax, 1.75rem);
+  display: grid;
+  left: var(--edge);
+  top: max(var(--safe-top), 4.6cqh);
+  width: var(--col);
   text-shadow: 0 0 1.2em rgb(10 10 10 / 0.35);
+  transition: opacity 0.6s ease-out;
 }
-@media (min-aspect-ratio: 1 / 1) {
-  .sonando-cut {
-    --col: calc(50vw - 24vmin - var(--edge) - 3vmin);
-    --lead: calc(min(4.7vw, var(--col) / (var(--word) * 0.6)) * var(--long));
+/* se duda de que siga siendo ella: se apaga despacio, sin moverse */
+.sonando-info.is-dim { opacity: 0.32; transition: opacity 2.5s ease-out; }
+
+/* con la portada troquelada no se toca el hueco, que mide el 48 % del lado corto
+   (lib/visuals/label.ts): apaisado, en la columna de su izquierda; de pie, encima */
+.sonando-info[data-cut] { --thumb: clamp(4rem, 9cqmax, 9rem); }
+@container (min-aspect-ratio: 1 / 1) {
+  .sonando-info[data-cut] {
+    --col: calc(50cqw - 24cqmin - var(--edge) - 3cqmin);
+    --thumb: calc(var(--col) * 0.24);
+    --lead: calc(min(4.7cqw, (var(--col) - var(--thumb) - var(--gap)) / (var(--word) * 0.6)) * var(--long));
   }
 }
+/* los botones de arriba a la derecha, sin sitio al lado del nombre: baja él */
+@container (max-width: 640px) {
+  .sonando-info { top: calc(max(var(--safe-top), 4.6cqh) + 3.5rem); }
+}
+
+.sonando-veil {
+  inset: 0;
+  background:
+    radial-gradient(75% 85% at 0% 0%, rgb(10 10 10 / 0.72), rgb(10 10 10 / 0.42) 45%, transparent),
+    linear-gradient(rgb(10 10 10 / 0.3), transparent 40%);
+}
+.sonando-veil[data-cut] {
+  inset: 0 auto auto 0;
+  width: max(46cqw, 92cqmin);
+  height: max(52cqh, 70cqmin);
+  background: radial-gradient(farthest-side at 0% 0%, rgb(10 10 10 / 0.62), rgb(10 10 10 / 0.4) 32%, rgb(10 10 10 / 0.14) 62%, transparent);
+}
+
+/* la frase, en el centro; con el hueco en medio, en lo que queda debajo */
+.sonando-center {
+  left: 50%;
+  top: 50%;
+  width: min(86cqw, 40rem);
+  transform: translate(-50%, -50%);
+}
+.sonando-center[data-cut] { top: calc(75% + 12cqmin); }
+.sonando-center p { text-shadow: 0 0 0.9em rgb(10 10 10 / 0.45), 0 0 0.2em rgb(10 10 10 / 0.2); }
+/* tan ancha que no se ve como una mancha; sobre la cartulina no hace falta */
+.sonando-halo {
+  inset: -46cqmin -30cqmin;
+  background: radial-gradient(closest-side, rgb(10 10 10 / 0.5), rgb(10 10 10 / 0.36) 30%, rgb(10 10 10 / 0.12) 65%, transparent);
+}
+.sonando-center[data-cut] .sonando-halo { display: none; }
+/* puede quedarse horas: se mueve y se apaga un poco, tan despacio que no se nota */
+.sonando-drift { animation: sonando-drift 80s ease-in-out infinite; }
+@keyframes sonando-drift {
+  0%, 100% { transform: none; opacity: 1; }
+  25% { transform: translate(1.4cqmin, -1cqmin); opacity: 0.85; }
+  50% { transform: translate(0, 1.2cqmin); opacity: 0.72; }
+  75% { transform: translate(-1.4cqmin, -0.4cqmin); opacity: 0.85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sonando-drift { animation-name: sonando-fade; }
+}
+@keyframes sonando-fade { 50% { opacity: 0.72; } }
