@@ -43,3 +43,15 @@ test("ni una portada, ni una foto lisa", () => {
   assert.equal(readLabelPhoto(photo((_, x, y) => (x + y > 0 ? RED : YELLOW))), null);
   assert.equal(readLabelPhoto(photo(() => WHITE)), null);
 });
+
+test("el disco se sale de la foto por un lado: el centro lo pone la galleta", () => {
+  const [ox, oy] = [0.03, -0.02];
+  const found = readLabelPhoto(
+    photo((_, x, y) => {
+      const r = Math.hypot(x - ox, y - oy);
+      return r < 0.012 ? BLACK : r < 0.5 * 0.332 ? YELLOW : r < 0.5 ? RED : WHITE;
+    }),
+  );
+  assert.equal(found?.kind, "disc");
+  assert.ok(Math.abs(found!.x - 0.5 - ox) < 0.008 && Math.abs(found!.y - 0.5 - oy) < 0.008, `centro ${found!.x}, ${found!.y}`);
+});

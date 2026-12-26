@@ -106,3 +106,30 @@ export function settling(seconds = 0.9) {
     return now;
   };
 }
+
+/**
+ * Cuánto hay que oscurecer la esquina del título para que se lea, de 0,45 a 1:
+ * poco sobre una portada negra, todo sobre una blanca.
+ */
+export function cornerVeil(cover: HTMLImageElement | null): number {
+  if (!cover) return 0.45;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 12;
+    const g = canvas.getContext("2d", { willReadFrequently: true })!;
+    // el trozo de portada que cae detrás: la pantalla la recorta por el centro
+    const { naturalWidth: w, naturalHeight: h } = cover;
+    const wide = innerWidth / innerHeight;
+    const across = Math.min(1, wide);
+    const down = Math.min(1, 1 / wide);
+    g.drawImage(cover, (w * (1 - across)) / 2, (h * (1 - down)) / 2, w * across * 0.6, h * down * 0.4, 0, 0, 12, 12);
+    const px = g.getImageData(0, 0, 12, 12).data;
+    const lights: number[] = [];
+    for (let i = 0; i < px.length; i += 4) lights.push(light([px[i], px[i + 1], px[i + 2]]));
+    lights.sort((a, b) => a - b);
+    // manda lo claro: es donde se pierden las letras
+    return Math.min(1, Math.max(0.45, (lights[Math.floor(lights.length * 0.8)] - 0.1) / 0.5));
+  } catch {
+    return 1;
+  }
+}

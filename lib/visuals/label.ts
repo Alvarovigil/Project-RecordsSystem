@@ -1,82 +1,91 @@
-import { at, INK, mix, settling } from "./color";
+import { HOLE, SPAN } from "@/lib/vinyl/paper";
+import { at, settling } from "./color";
 import { color, painted, type GL } from "./gl";
-import { SPAN } from "@/lib/vinyl/paper";
 import type { MakeVisual, OnStage } from "./types";
 
 /**
- * Galleta: el centro del disco, dando vueltas.
+ * Galleta: la portada, con un agujero en medio y la galleta detrás.
  *
- * La portada llena la pantalla, a media luz, y delante gira solo la galleta. El
- * sonido no la toca: apenas mueve la luz y el grano, que va por encima de todo
- * como en una foto de carrete. Al parar la música se frena como un plato, poco
- * a poco. Cuando cambia el disco, uno se funde en el otro.
+ * Como las fundas troqueladas de los maxis: la portada llena la pantalla tal
+ * cual es, y por el hueco asoma la galleta, que es lo único que gira. El corte
+ * del cartón se queda quieto, con su sombra hacia dentro y su canto con luz:
+ * por eso se ve que está detrás y no encima. El sonido no toca nada; al parar
+ * la música se frena como un plato. Cuando cambia el disco, uno se funde en el otro.
  */
 
 /** 16⅔ por minuto: a 33⅓, con la galleta ocupando media pantalla, marea */
 const TURN = (2 * Math.PI * 16.67) / 60;
 const FADE = 1.4;
 
+/** lo que mide el hueco, en partes del lado corto de la pantalla */
+export const CUT = 0.48;
+/** la galleta es algo mayor que el hueco: su borde queda detrás del cartón */
+const UNDER = 1.01;
+
 const FRAG = `
 uniform sampler2D coverA, coverB, labelA, labelB;
 uniform vec4 has; uniform vec2 fade; uniform vec2 big;
-uniform float turn, glow, grain, frame;
-uniform vec3 sky, deep;
+uniform float turn;
+uniform vec3 card;
+// ampliar una foto sin que se vean los puntos ni quede borrosa (Catmull-Rom, en nueve lecturas)
+vec3 enlarged(sampler2D t, vec2 uv){
+  vec2 n=vec2(textureSize(t,0)), at=uv*n, c=floor(at-.5)+.5, f=at-c;
+  vec2 w0=f*(-.5+f*(1.-.5*f)), w1=1.+f*f*(-2.5+1.5*f), w2=f*(.5+f*(2.-1.5*f)), w3=f*f*(-.5+.5*f);
+  vec2 w12=w1+w2, p0=(c-1.)/n, p3=(c+2.)/n, p12=(c+w2/w12)/n;
+  return textureLod(t,vec2(p0.x,p0.y),0.).rgb*w0.x*w0.y+textureLod(t,vec2(p12.x,p0.y),0.).rgb*w12.x*w0.y+textureLod(t,vec2(p3.x,p0.y),0.).rgb*w3.x*w0.y
+    +textureLod(t,vec2(p0.x,p12.y),0.).rgb*w0.x*w12.y+textureLod(t,p12,0.).rgb*w12.x*w12.y+textureLod(t,vec2(p3.x,p12.y),0.).rgb*w3.x*w12.y
+    +textureLod(t,vec2(p0.x,p3.y),0.).rgb*w0.x*w3.y+textureLod(t,vec2(p12.x,p3.y),0.).rgb*w12.x*w3.y+textureLod(t,vec2(p3.x,p3.y),0.).rgb*w3.x*w3.y;
+}
 vec3 picture(sampler2D t, vec2 uv, float across){
-  // la foto llena la pantalla sin deformarse, un poco por fuera
+  // llena la pantalla sin deformarse; un pelo por fuera, que las escaneadas traen borde
   float wide=size.x/size.y;
-  vec2 p=(uv-.5)*(wide>1.?vec2(1.,1./wide):vec2(wide,1.))*.94+.5;
+  vec2 p=(uv-.5)*(wide>1.?vec2(1.,1./wide):vec2(wide,1.))*.97+.5;
   p.y=1.-p.y;
-  // ampliada, se ven los puntos: se difumina justo lo que se ha estirado
-  float stretch=max(size.x,size.y)/max(across,1.);
-  float spread=max(0.,stretch-1.)*1.1/max(across,1.);
-  vec3 c=texture(t,p).rgb*2.; float w=2.;
-  for(int i=0;i<12;i++){
-    float a=float(i)*2.39996, d=sqrt((float(i)+.5)/12.)*spread*1.6;
-    c+=texture(t,p+vec2(cos(a),sin(a))*d).rgb; w+=1.;
-  }
-  return c/w;
+  vec3 plain=texture(t,p).rgb;
+  return max(size.x,size.y)>across?clamp(enlarged(t,p),0.,1.):plain;
 }
-vec3 blank(vec2 uv){
-  float f=fbm(uv*vec2(size.x/size.y,1.)*.9+vec2(time*.006,3.));
-  return mix(deep,sky,smoothstep(.12,1.05,uv.y*.55+f*.7));
-}
-vec4 disc(sampler2D t, vec2 p){ return texture(t,p*${(SPAN / 2).toFixed(3)}+.5); }
+vec4 disc(sampler2D t, vec2 p){ return texture(t,p*${(SPAN / 2 / UNDER).toFixed(4)}+.5); }
 void main(){
   vec2 uv=gl_FragCoord.xy/size;
-  vec3 a=has.x>.5?picture(coverA,uv,big.x):blank(uv);
-  vec3 b=has.y>.5?picture(coverB,uv,big.y):blank(uv);
-  vec3 c=mix(a,b,fade.x);
-  float lum=dot(c,vec3(.3,.59,.11));
-  // a media luz: más, cuanto más clara, para que se lea lo que va encima
-  float photo=mix(has.x,has.y,fade.x);
-  c*=mix(1.,mix(.66,.36,smoothstep(.1,.85,lum)),photo);
-  vec2 q=(uv-.5)*vec2(size.x/size.y,1.);
-  c*=1.-.5*smoothstep(.35,1.05,length(q));
-  c*=1.+glow*.1;
+  // sin portada, cartulina de un color, con una luz muy suave
+  vec3 blank=card*(1.03-.1*length(uv-vec2(.3,.8)));
+  vec3 a=picture(coverA,uv,big.x), b=picture(coverB,uv,big.y);
+  vec3 c=mix(has.x>.5?a:blank,has.y>.5?b:blank,fade.x);
 
-  // la galleta, un pelo por debajo del centro: el título va arriba
-  float wide=min(size.x,size.y*1.02);
-  float R=wide*.3;
-  vec2 d=(gl_FragCoord.xy-size*vec2(.5,.455))/R;
-  float r=length(d);
-  // la sombra que la separa del fondo
-  c*=1.-.55*exp(-pow(max(0.,length(d+vec2(0.,.05))-.98)*4.2,1.15))*smoothstep(.9,1.,r);
-  // fuera de la condición: dentro, la tarjeta no sabe a qué tamaño leer la foto en el borde
+  float R=min(size.x,size.y)*${(CUT / 2).toFixed(3)};
+  vec2 d=(gl_FragCoord.xy-size*.5)/R;
+  float r=length(d), one=1./R, hair=px/R;
+  // la luz viene de arriba a la izquierda, y no gira
+  float facing=dot(d/max(r,1e-4),normalize(vec2(-.5,.86)));
   float s=sin(turn), k=cos(turn);
   // en la pantalla se mira hacia abajo, y el papel se pinta desde arriba
   vec2 p=mat2(k,-s,s,k)*vec2(d.x,-d.y);
   vec4 l=mix(disc(labelA,p)*has.z,disc(labelB,p)*has.w,fade.y);
-  if(r<1.03){
-    // la lámpara no gira con ella
-    float sheen=1.+.07*dot(normalize(d+1e-4),normalize(vec2(-.5,.8)))*r+glow*.05;
-    c=mix(c,vec3(0),l.a); c+=l.rgb*sheen*.96;
-    // el canto del agujero
-    c*=1.-.35*smoothstep(.012,.0,abs(r-.074))*l.a;
-  }
-  // el grano, sobre todo; se nota más en los medios que en las luces
-  float g=hash(gl_FragCoord.xy+frame*17.3)+hash(gl_FragCoord.xy*.5+frame*5.1)-1.;
-  float mid=dot(c,vec3(.3,.59,.11));
-  c+=g*grain*(.55+1.1*sqrt(clamp(mid,0.,1.))*(1.-mid*.45));
+
+  // por el agujero del eje se ve el papel de dentro de la funda
+  float pin=${HOLE.toFixed(3)}*${UNDER.toFixed(2)};
+  vec2 low=vec2(.18,-.31);
+  vec3 under=vec3(.87,.865,.85)*(1.-.5*smoothstep(.62,1.05,length(d/pin-low*.6)));
+  // los aros que deja la prensa en el papel: apenas un relieve
+  float ring=0.;
+  for(int i=0;i<2;i++){ float at=i==0?.24:.4; ring+=smoothstep(1.4*hair,0.,abs(r-at-.7*hair))-smoothstep(1.4*hair,0.,abs(r-at+.7*hair)); }
+  vec3 inside=l.rgb*(1.+.07*ring*facing)+under*(1.-l.a);
+
+  // la sombra que echa el cartón hacia dentro: ancha y suave, y otra pegada al corte
+  float soft=smoothstep(.93,1.07,length(d-low*.16));
+  float tight=smoothstep(.985,1.025,length(d-low*.085));
+  inside*=(1.-.38*soft)*(1.-.45*tight);
+  // el canto del cartón: se ve donde le da la luz, abajo a la derecha
+  float lit=smoothstep(.1,.9,-facing);
+  float edge=(1.6*hair+.006)*lit;
+  float rim=smoothstep(1.-edge-one,1.-edge+one,r)*lit;
+  inside=mix(inside,mix(c,vec3(1.),.72),rim*.92);
+
+  c=mix(inside,c,smoothstep(1.-one,1.+one,r));
+  // lo justo para que un degradado no haga escalones; una foto muy ampliada pide
+  // un poco de trama de papel, o se ve de plástico
+  float stretch=max(size.x,size.y)/px/max(mix(big.x,big.y,fade.x),1.);
+  c+=(hash(gl_FragCoord.xy)-.5)*(.012+.035*smoothstep(1.8,3.6,stretch)*smoothstep(1.,1.+one,r)*mix(has.x,has.y,fade.x));
   o=vec4(clamp(c,0.,1.),1);
 }`;
 
@@ -115,7 +124,6 @@ type Pair = { from: Slot; to: Slot; t: number; next: HTMLImageElement | HTMLCanv
 export const label: MakeVisual = (canvas, calm) => {
   let speed = 0;
   let turn = -0.12;
-  let light = 0;
   let gl: GL | null = null;
   let cover: Pair | null = null;
   let paper: Pair | null = null;
@@ -153,7 +161,6 @@ export const label: MakeVisual = (canvas, calm) => {
       const to = !calm && s.playing && waiting.known ? TURN : 0;
       speed += (to - speed) * (1 - Math.exp(-s.dt / (to > speed ? 0.9 : 1.5)));
       turn = (turn - speed * s.dt) % (Math.PI * 2);
-      light += (s.low - light) * (1 - Math.exp(-s.dt * 5));
       [cover.from, cover.to, paper.from, paper.to].forEach((slot, i) => {
         g.activeTexture(g.TEXTURE0 + i);
         g.bindTexture(g.TEXTURE_2D, slot.texture);
@@ -164,13 +171,9 @@ export const label: MakeVisual = (canvas, calm) => {
       g.uniform2f(u("fade"), ease(cover.t), ease(paper.t));
       g.uniform2f(u("big"), cover.from.across, cover.to.across);
       g.uniform1f(u("turn"), turn);
-      g.uniform1f(u("glow"), calm ? 0 : light);
-      g.uniform1f(u("grain"), 0.1 + (calm ? 0 : s.level * 0.035));
-      g.uniform1f(u("frame"), calm ? 1 : Math.floor(s.time * 14) % 512);
-      color(g, u("sky"), settle("sky", at(mix(inks[0], INK, 0.2), 0.2), s.dt));
-      color(g, u("deep"), settle("deep", at(mix(inks[1], INK, 0.4), 0.03), s.dt));
+      color(g, u("card"), settle("card", at(inks[0], 0.45), s.dt));
     },
-    1.5,
+    2,
   )(canvas, calm);
 
   return {

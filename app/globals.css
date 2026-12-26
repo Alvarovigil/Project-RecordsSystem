@@ -1612,3 +1612,22 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 /* already on screen when it mounted (a scroll restored on Back): no wait */
 .reveal.is-instant,
 .is-instant .land-line > span { transition: none; }
+
+/*
+ * «Sonando», con la portada troquelada: el título no toca el hueco del centro,
+ * que mide 48vmin (lib/visuals/label.ts). Apaisado, va en la columna de su
+ * izquierda; de pie, encima.
+ */
+.sonando-cut {
+  --edge: max(var(--gutter), 3.4vw);
+  --col: calc(100vw - 2 * var(--edge));
+  --lead: calc(min(12vw, 7.6vh, var(--col) / (var(--word) * 0.6)) * var(--long));
+  max-width: var(--col);
+  text-shadow: 0 0 1.2em rgb(10 10 10 / 0.35);
+}
+@media (min-aspect-ratio: 1 / 1) {
+  .sonando-cut {
+    --col: calc(50vw - 24vmin - var(--edge) - 3vmin);
+    --lead: calc(min(4.7vw, var(--col) / (var(--word) * 0.6)) * var(--long));
+  }
+}

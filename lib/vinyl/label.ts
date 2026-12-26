@@ -156,8 +156,10 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   /* Un disco entero y una galleta sola se parecen: los dos son un círculo con
      un agujero. Lo que los separa es el tamaño del agujero. */
   const { disc, label } = best;
-  if (disc && disc.score > SURE.disc && boreAt(disc.x * w, disc.y * h, (disc.r * side) / LABEL_OF_DISC) < 0.5)
-    return { ...disc, vinyl: grooves(disc) };
+  if (disc && disc.score > SURE.disc && boreAt(disc.x * w, disc.y * h, (disc.r * side) / LABEL_OF_DISC) < 0.5) {
+    const there = centred(disc);
+    return { ...there, vinyl: grooves(there) };
+  }
   if (!label || label.score < SURE.label) return null;
   const cx = label.x * w;
   const cy = label.y * h;
@@ -165,8 +167,34 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   if (boreAt(cx, cy, r) >= 0.65) return label;
   const third = Math.max(...[-2, -1, 0, 1, 2].map((d) => border(cx, cy, r * LABEL_OF_DISC + d, 9, 0.75).share));
   if (third < 0.33 || busy(cx, cy, r) > 22) return null;
-  const whole: LabelPhoto = { ...label, kind: "disc", r: label.r * LABEL_OF_DISC };
+  const whole = centred({ ...label, kind: "disc", r: label.r * LABEL_OF_DISC });
   return { ...whole, vinyl: grooves(whole) };
+
+  /**
+   * El borde del disco puede salirse de la foto y engañar con el centro. La
+   * galleta se ve entera, así que manda ella: donde su borde corta más limpio.
+   */
+  function centred(p: LabelPhoto): LabelPhoto {
+    const cut = (cx: number, cy: number, r: number) => {
+      let sum = 0;
+      for (let i = 0; i < RAYS; i++) {
+        const a = rgb(cx + COS[i] * (r - 1.5), cy + SIN[i] * (r - 1.5));
+        const b = rgb(cx + COS[i] * (r + 1.5), cy + SIN[i] * (r + 1.5));
+        if (a && b) sum += Math.min(gap(a, b), 60);
+      }
+      return sum / RAYS;
+    };
+    const [x, y, r] = [p.x * w, p.y * h, p.r * side];
+    const reach = side * 0.05;
+    let top = { x, y, r, cut: cut(x, y, r) * 1.1 };
+    for (let dx = -reach; dx <= reach; dx += 0.5)
+      for (let dy = -reach; dy <= reach; dy += 0.5)
+        for (let k = 0.9; k <= 1.12; k += 0.02) {
+          const c = cut(x + dx, y + dy, r * k);
+          if (c > top.cut) top = { x: x + dx, y: y + dy, r: r * k, cut: c };
+        }
+    return { ...p, x: top.x / w, y: top.y / h, r: top.r / side };
+  }
 
   /** el agujero que le tocaría a una galleta de este radio */
   function boreAt(cx: number, cy: number, r: number) {
