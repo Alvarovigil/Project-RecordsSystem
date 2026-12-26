@@ -1,27 +1,28 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLIP_RATE, recognise, recogniseAvailable, RecogniseError, wavOf } from "./recognise";
-import { type Appearance, identify, isClip, pickAppearance, readResult, readTicket, toSong, untilTomorrow } from "./recognise-server";
+import { charged, clipSeconds, identify, readResult, readTicket, untilTomorrow } from "./recognise-server";
 
 const clip = (s: number, rate = CLIP_RATE) => wavOf(new Float32Array(Math.round(s * rate)).fill(0.1), rate);
 
 test("solo pasa el sonido que manda la app", () => {
-  assert.equal(isClip(clip(9)), true);
-  assert.equal(isClip(clip(12)), true);
-  assert.equal(isClip(clip(12, 48_000)), true);
-  assert.equal(isClip(clip(1)), false, "corto");
-  assert.equal(isClip(clip(14)), false, "largo");
-  assert.equal(isClip(new ArrayBuffer(0)), false);
-  assert.equal(isClip(new TextEncoder().encode("<html>".repeat(100)).buffer as ArrayBuffer), false);
+  assert.equal(clipSeconds(clip(9)) > 0, true);
+  assert.equal(clipSeconds(clip(12)) > 0, true);
+  assert.equal(clipSeconds(clip(12, 48_000)) > 0, true);
+  assert.equal(clipSeconds(clip(1)), 0, "corto");
+  assert.equal(clipSeconds(clip(30)), 30);
+  assert.equal(clipSeconds(clip(32)), 0, "largo");
+  assert.equal(clipSeconds(new ArrayBuffer(0)), 0);
+  assert.equal(clipSeconds(new TextEncoder().encode("<html>".repeat(100)).buffer as ArrayBuffer), 0);
   const more = new Uint8Array(clip(9).byteLength + 10);
   more.set(new Uint8Array(clip(9)));
-  assert.equal(isClip(more.buffer), false, "con algo pegado detrás");
+  assert.equal(clipSeconds(more.buffer), 0, "con algo pegado detrás");
   const stereo = clip(9);
   new DataView(stereo).setUint16(22, 2, true);
-  assert.equal(isClip(stereo), false, "estéreo");
+  assert.equal(clipSeconds(stereo), 0, "estéreo");
   const still = clip(9);
   new DataView(still).setUint32(24, 0, true);
-  assert.equal(isClip(still), false, "sin velocidad");
+  assert.equal(clipSeconds(still), 0, "sin velocidad");
 });
 
 const found = (...data: unknown[]) => ({ success: true, result: "found", data });
@@ -36,20 +37,22 @@ test("el resguardo, o por qué no lo hay", () => {
   for (const odd of [null, "x", {}, { success: true, token: "" }]) assert.throws(() => readTicket(odd));
 });
 
-test("el resultado: aún no, no la conoce o dónde sale", () => {
+test("el resultado: aún no, no la conoce o cuál es", () => {
   assert.equal(readResult({ success: true, result: "wait" }), "wait");
   assert.equal(readResult({ success: true, result: "not found" }), null);
   assert.equal(readResult({ success: true, result: "Not_Found", data: [] }), null);
-  assert.deepEqual(readResult(found(heard([queen]))), [
-    { title: "Bohemian Rhapsody", artist: "Queen", album: "Greatest Hits", year: 1981 },
-  ]);
-  const odd = readResult(found(heard([null, ["Solo título"], ["A", " B ", null, "1970"], ["C", "D", "E", 0]])));
-  assert.deepEqual(odd, [
-    { title: "A", artist: "B", album: "", year: 1970 },
-    { title: "C", artist: "D", album: "E", year: null },
-  ]);
+  assert.deepEqual(readResult(found(heard([queen]))), { title: "Bohemian Rhapsody", artist: "Queen", sure: 9 });
+  assert.deepEqual(readResult(found(heard([null, ["Solo título"], ["A", " B ", null, "1970"]], "mucha"))), {
+    title: "A",
+    artist: "B",
+    sure: 0,
+  });
   const two = readResult(found(heard([queen], 3), heard([["Otra", "X", "Y", 1990]], "7"), heard([], 99)));
-  assert.equal(Array.isArray(two) && two[0].title, "Otra", "la más segura de las que se entienden");
+  assert.deepEqual(two, { title: "Otra", artist: "X", sure: 7 }, "la más segura de las que se entienden");
+});
+
+test("se apunta de quince en quince segundos", () => {
+  assert.deepEqual([3, 12, 12.4, 15, 15.3, 20, 30, 30.4].map(charged), [15, 15, 15, 15, 15, 30, 30, 30]);
 });
 
 test("lo que no se entiende es un error, no un «no la conozco»", () => {
@@ -57,39 +60,6 @@ test("lo que no se entiende es un error, no un «no la conozco»", () => {
   assert.throws(() => readResult({ success: true, result: "busy" }), /busy/);
   for (const odd of [null, [], { success: true }, found(), { success: true, result: "found" }])
     assert.throws(() => readResult(odd));
-});
-
-const on = (title: string, artist: string, ...albums: [string, number | null][]): Appearance[] =>
-  albums.map(([album, year]) => ({ title, artist, album, year }));
-
-test("de todos los discos, el original", () => {
-  const pick = (all: Appearance[], owned?: { artist: string; title: string }[]) => pickAppearance(all, owned).album;
-  const rhapsody = on(
-    "Bohemian Rhapsody",
-    "Queen",
-    ["Greatest Hits", 1981],
-    ["Bohemian Rhapsody", 1975],
-    ["Live at Wembley '86", 1970],
-    ["The Platinum Collection", 1960],
-    ["A Night at the Opera (2011 Remaster)", 2011],
-    ["A Night at the Opera", 1975],
-  );
-  assert.equal(pick(rhapsody), "A Night at the Opera", "ni el single, ni el directo, ni el recopilatorio");
-  assert.equal(pick(rhapsody, [{ artist: "Queen", title: "Greatest Hits" }]), "Greatest Hits", "el que ya tienes");
-  assert.equal(pick(rhapsody, [{ artist: "Otros", title: "Greatest Hits" }]), "A Night at the Opera");
-  assert.equal(
-    pick(on("Let It Be", "The Beatles", ["1", 2000], ["Let It Be... Naked", 2003], ["Let It Be", 1970])),
-    "Let It Be",
-    "el álbum que se llama como la canción",
-  );
-  assert.equal(pick(on("X", "Y", ["Grandes éxitos", 1999])), "Grandes éxitos", "si no hay otro, el que hay");
-  assert.equal(pick(on("X", "Y", ["", 1960], ["Disco", null])), "Disco");
-  assert.equal(pick(on("X", "Y", ["White Hits", 1990], ["Whitsun", 1995])), "Whitsun");
-});
-
-test("no se inventa ni el minuto ni la portada", () => {
-  const song = toSong(on("A", "B", ["C", 1970])[0]);
-  assert.deepEqual(song, { title: "A", artist: "B", album: "C", at: 0, length: null, cover: null, isrc: null });
 });
 
 /** el servicio, contestando lo que se le diga y por orden */
@@ -117,7 +87,7 @@ test("envía una vez y pregunta hasta que contesta, aunque algo falle por el cam
   const busy = () => Response.json({ success: false }, { status: 429 });
   const yes = () => Response.json(found(heard([queen])));
   await serving([ticket, waiting, cut, broken, busy, yes], async (sent) => {
-    assert.equal((await identify(clip(9), "clave", quick))?.[0].title, "Bohemian Rhapsody");
+    assert.equal((await identify(clip(9), "clave", quick))?.title, "Bohemian Rhapsody");
     assert.deepEqual(sent.map((b) => b.get("action")), ["identify", ...Array(5).fill("get_result")]);
     assert.ok(sent.every((b) => b.get("apikey") === "clave"));
     assert.equal((sent[0].get("file") as File).size, clip(9).byteLength);
@@ -130,7 +100,7 @@ test("envía una vez y pregunta hasta que contesta, aunque algo falle por el cam
 
 test("no espera para siempre, y si no acepta el envío no pregunta", async () => {
   await serving([ticket, waiting], async () => {
-    await assert.rejects(identify(clip(9), "clave", { ...quick, patience: 40 }), /tarda demasiado/);
+    await assert.rejects(identify(clip(9), "clave", { ...quick, patience: 40 }), /tarda demasiado: \d+ veces «espera» y 0 sin respuesta/);
   });
   for (const no of [() => new Response("caído", { status: 503 }), () => Response.json({ success: false, error: "limit" })])
     await serving([no], async (sent) => {
@@ -160,4 +130,109 @@ test("cancelado antes de empezar, o con el micro cerrado, no graba", async () =>
   const closed = { getAudioTracks: () => [] } as unknown as MediaStream;
   await assert.rejects(recognise(closed, { signal: AbortSignal.abort() }), { name: "AbortError" });
   await assert.rejects(recognise(closed), (e) => e instanceof RecogniseError && e.reason === "failed");
+});
+
+/** un navegador de mentira: graba muestras seguidas y contesta lo que se le diga */
+async function browser(
+  replies: (() => Response | Promise<Response>)[],
+  run: (stream: MediaStream, sent: number[]) => Promise<void>,
+) {
+  const g = globalThis as Record<string, any>;
+  const real = { ...Object.fromEntries(["fetch", "MediaRecorder", "MediaStream", "OfflineAudioContext", "setTimeout"].map((k) => [k, g[k]])) };
+  const track = { readyState: "live" };
+  const sent: number[] = [];
+  let seconds = 0;
+  g.MediaStream = class {
+    constructor(readonly tracks: unknown[]) {}
+  };
+  g.MediaRecorder = class {
+    state = "recording";
+    mimeType = "audio/x";
+    onstop = () => {};
+    start() {}
+    stop() {
+      this.state = "inactive";
+      queueMicrotask(this.onstop);
+    }
+  };
+  g.setTimeout = (f: () => void, ms: number) => {
+    if (ms >= 1000) seconds = ms / 1000;
+    return real.setTimeout(f, ms / 1000);
+  };
+  g.OfflineAudioContext = class {
+    async decodeAudioData() {
+      return {
+      numberOfChannels: 1,
+      getChannelData: () => new Float32Array(CLIP_RATE * (seconds + 0.2)).fill(0.1),
+      };
+    }
+  };
+  g.fetch = async (_: string, init: RequestInit) => {
+    sent.push(clipSeconds(await ((init.body as FormData).get("file") as File).arrayBuffer()));
+    return replies[Math.min(sent.length, replies.length) - 1]();
+  };
+  try {
+    await run({ getAudioTracks: () => [track] } as unknown as MediaStream, sent);
+  } finally {
+    Object.assign(g, real);
+  }
+}
+const none = () => Response.json({ kind: "none" });
+const hit = () => Response.json({ kind: "match", song: { title: "A" } });
+const stuck = () => Response.json({ message: "Atasco" }, { status: 502 });
+const spent = () => Response.json({ message: "Tope" }, { status: 429 });
+
+test("si a la primera no sale, sigue escuchando y manda treinta segundos", async () => {
+  for (const [replies, expected, clips, steps] of [
+    [[hit], "A", [12], []],
+    [[none, hit], "A", [12, 30], ["again", "asking"]],
+    [[none, none], undefined, [12, 30], ["again", "asking"]],
+    [[stuck, hit], "A", [12, 30], ["again", "asking"]],
+    [[none, spent], undefined, [12, 30], ["again", "asking"]],
+    [[none, stuck], undefined, [12, 30], ["again", "asking"]],
+  ] as const)
+    await browser([...replies], async (stream, sent) => {
+      const seen: string[] = [];
+      const song = await recognise(stream, { onStep: (s) => seen.push(s) });
+      assert.deepEqual([song?.title, sent, seen], [expected, clips, steps]);
+    });
+  await browser([stuck, stuck], async (stream, sent) => {
+    await assert.rejects(recognise(stream, { onStep: () => {} }), { reason: "failed", message: "Atasco" });
+    assert.equal(sent.length, 2);
+  });
+});
+
+test("lo que no se arregla insistiendo no se repite, y sin `onStep` hay una sola escucha", async () => {
+  const cut = () => Promise.reject(new TypeError("corte"));
+  for (const [reply, reason] of [[spent, "limit"], [cut, "failed"]] as const)
+    await browser([reply], async (stream, sent) => {
+      await assert.rejects(recognise(stream, { onStep: () => {} }), { reason });
+      assert.equal(sent.length, 1);
+    });
+  await browser([none], async (stream, sent) => {
+    assert.equal(await recognise(stream), null);
+    assert.deepEqual(sent, [12]);
+  });
+  for (const reply of [none, stuck])
+    await browser([reply], async (stream, sent) => {
+      // sueltan el micro en cuanto se acaba la primera
+      const tracks = stream.getAudioTracks() as unknown as { readyState: string }[];
+      const g = globalThis as Record<string, any>;
+      const { fetch } = g;
+      g.fetch = (...a: unknown[]) => ((tracks[0].readyState = "ended"), fetch(...a));
+      g.OfflineAudioContext.prototype.decodeAudioData = async () => ({
+        numberOfChannels: 1,
+        getChannelData: () => new Float32Array(CLIP_RATE * (sent.length ? 1 : 12)).fill(0.1),
+      });
+      const asked = recognise(stream, { onStep: () => {} });
+      if (reply === none) assert.equal(await asked, null);
+      else await assert.rejects(asked, { reason: "failed" });
+      assert.deepEqual(sent.length, 1);
+    });
+  await browser([none], async (stream, sent) => {
+    const abort = new AbortController();
+    const asked = recognise(stream, { signal: abort.signal, onStep: () => abort.abort() });
+    await assert.rejects(asked, { name: "AbortError" });
+    assert.equal(sent.length, 1);
+  });
 });
