@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
 import Drawing from "@/components/sonando/Drawing";
+import History from "@/components/sonando/History";
 import SongPanel, { type HeardSong } from "@/components/sonando/SongPanel";
 import Button from "@/components/ui/Button";
 import FadeImage from "@/components/ui/FadeImage";
@@ -11,12 +12,16 @@ import Sheet from "@/components/ui/Sheet";
 import { useDevice } from "@/hooks/useDevice";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import { useHearing } from "@/hooks/useHearing";
+import { usePlayed } from "@/hooks/usePlayed";
+import { useSession } from "@/hooks/useSession";
 import { useStage } from "@/hooks/useStage";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { realCover } from "@/lib/cover";
 import { canFullscreen, keepAwake, setFullscreen } from "@/lib/platform";
 import { songsOf } from "@/lib/sonando";
+import { dayAndHour, type Played } from "@/lib/sonando-history";
 import type { Playing } from "@/lib/sonando-scene";
+import { isStranger, placeIn } from "@/lib/sonando-stranger";
 import type { Vinyl } from "@/lib/types";
 import { VISUALS, type VisualId } from "@/lib/visuals";
 import { cornerVeil } from "@/lib/visuals/color";
@@ -34,7 +39,8 @@ import { cornerVeil } from "@/lib/visuals/color";
  * - **reconocida**: portada y nombre, que van del centro a su esquina.
  *
  * Tocar en cualquier parte libre pasa al dibujo siguiente; tocar el nombre abre
- * «Más información», en media pantalla o en una hoja. A los cinco segundos sin
+ * «Más información», en media pantalla o en una hoja, y el reloj de arriba, lo
+ * que ha ido sonando, en el mismo sitio. A los cinco segundos sin
  * tocar nada los mandos se van y queda un salvapantallas.
  */
 
@@ -50,8 +56,9 @@ export type SonandoProps = {
 
 /** milisegundos sin tocar nada hasta que se despeja */
 const REST = 5000;
+/** lo que tiene que verse una canción para que pase al historial */
+const COUNTS = 4000;
 const CHOICE = "rackr:sonando:visual";
-const SEEN = "rackr:sonando:visto";
 const OUT = [0.16, 1, 0.3, 1] as const;
 
 const kept = (key: string) => {
@@ -107,12 +114,23 @@ function describe({ vinyl, at, vague }: Playing): HeardSong {
     cover: realCover(vinyl),
     year: vinyl.year || undefined,
     side: [song?.side, place].filter(Boolean).join(", "),
-    record: { id: vinyl.id, discogsId: vinyl.discogsId },
+    record: isStranger(vinyl) ? undefined : { id: vinyl.id, discogsId: vinyl.discogsId },
   };
 }
 
+function playedOf(vinyl: Vinyl, at: number, when: number): Played {
+  const title = songsOf(vinyl)[at]?.title ?? "";
+  // sin portada propia se pinta una; esa no hace falta guardarla
+  return { at: when, title, artist: cleanArtist(vinyl.artist), album: vinyl.title, cover: vinyl.cover || null, record: isStranger(vinyl) ? null : vinyl.id };
+}
+
 export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: SonandoProps) {
-  const { phase, now, dim, last, mic, problem, study, listen, read } = useHearing(first, vinilos);
+  const { user, loading } = useSession();
+  const who = loading ? null : (user?.id ?? "local");
+  const played = usePlayed(who);
+  const { add } = played;
+  const late = useCallback((v: Vinyl, at: number, when: number) => add(playedOf(v, at, when)), [add]);
+  const { phase, now, dim, last, mic, problem, outside, listen, read } = useHearing(first, vinilos, who, late);
   const { hover } = useDevice();
   const still = useReducedMotion();
   const roomy = useRoomy();
@@ -148,35 +166,77 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   /** la portada con el hueco en medio */
   const cut = look === "galleta" && !plain;
 
-  /* ------------------------------------------------- más información */
-  const [open, setOpen] = useState(false);
-  const split = open && roomy;
-  const veil = useMemo(() => (cut ? cornerVeil(stage.cover, split ? PANEL_VW / 100 : 1) : 1), [cut, stage.cover, split]);
+  /* ------------------------------------- más información e historial */
+  /** `song`, la de ahora; `history`, la lista; o una de ella */
+  const [open, setOpen] = useState<"song" | "history" | Played | null>(null);
   const told = now ?? last;
-  const info = told && (
+  const split = open !== null && roomy;
+  const veil = useMemo(() => (cut ? cornerVeil(stage.cover, split ? PANEL_VW / 100 : 1) : 1), [cut, stage.cover, split]);
+  const ownedBy = (artist: string) => vinilos.filter((v) => artistSlug(v.artist) === artistSlug(artist)).length;
+  const recordOf = ({ record }: Played) => (record ? vinilos.find((v) => v.id === record) : undefined);
+  /** lo que se guardó y, si el disco sigue en la colección, todo lo que se sabe de él */
+  const recall = (p: Played): HeardSong => {
+    const v = recordOf(p);
+    const at = v ? placeIn(v, p.title) : -1;
+    return v ? { ...describe({ vinyl: v, at, vague: at < 0 }), title: p.title } : { title: p.title, artist: p.artist, album: p.album, cover: p.cover };
+  };
+  const shown = open === "song" && !told ? null : open;
+  const label = shown === "history" ? "Historial" : "Más información";
+  const info = shown && (
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
-        key={`${told.vinyl.id}-${told.vague ? "" : told.at}`}
+        key={shown === "history" ? shown : shown === "song" ? `${told!.vinyl.id}-${told!.vague ? "" : told!.at}` : shown.at}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.25 }}
+        transition={{ duration: 0.2 }}
       >
-        <SongPanel
-          song={describe(told)}
-          previous={!now}
-          unsure={dim}
-          owned={vinilos.filter((v) => artistSlug(v.artist) === artistSlug(told.vinyl.artist)).length}
-          onLeave={onLeave}
-        />
+        {shown === "history" ? (
+          <History
+            sessions={played.sessions}
+            start={played.start}
+            outside={outside}
+            coverOf={(p) => p.cover ?? (recordOf(p) ? realCover(recordOf(p)!) : null)}
+            onPick={setOpen}
+            onClear={played.clear}
+          />
+        ) : shown === "song" ? (
+          <SongPanel
+            song={describe(told!)}
+            when={!now ? "Lo último que ha sonado" : now.vague ? "Suena este disco" : "Suena ahora"}
+            unsure={dim || !now}
+            owned={ownedBy(told!.vinyl.artist)}
+            onLeave={onLeave}
+          />
+        ) : (
+          <>
+            <button
+              type="button"
+              onClick={() => setOpen("history")}
+              className="pressable hit mb-6 inline-flex items-center gap-2 text-sub text-content-secondary transition-colors hover:text-paper"
+            >
+              <Icon d="M9.5 3.5 5 8l4.5 4.5" />
+              Historial
+            </button>
+            <SongPanel song={recall(shown)} when={dayAndHour(shown.at, Date.now())} owned={ownedBy(shown.artist)} onLeave={onLeave} />
+          </>
+        )}
       </motion.div>
     </AnimatePresence>
   );
+  // cuenta lo que se queda, no lo que pasa por delante al buscar
+  const counts = now && !now.vague && !dim ? now : null;
+  useEffect(() => {
+    if (!counts) return;
+    const when = Date.now();
+    const t = setTimeout(() => add(playedOf(counts.vinyl, counts.at, when)), COUNTS);
+    return () => clearTimeout(t);
+  }, [counts, add]);
 
   /* ------------------------------------------------ mandos y teclado */
   const [resting, setResting] = useState(false);
   const [wide, setWide] = useState(false);
-  const awake = open || Boolean(problem);
+  const awake = open !== null || Boolean(problem);
   useEffect(() => {
     setResting(false);
     if (awake) return;
@@ -199,7 +259,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
     return () => document.removeEventListener("fullscreenchange", seen);
   }, []);
 
-  const close = () => onClose(told?.vinyl ?? first);
+  const close = () => onClose(told && !isStranger(told.vinyl) ? told.vinyl : first);
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   useEffect(() => {
     keys.current = (e) => {
@@ -207,8 +267,9 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
       if ((open && !roomy) || e.metaKey || e.ctrlKey || e.altKey) return;
       const at = e.target instanceof Element ? e.target : null;
       if (e.key === "Escape") {
-        if (open) setOpen(false);
-        else close();
+        if (open === null) close();
+        // de una canción del historial se vuelve a la lista
+        else setOpen(typeof open === "string" ? null : "history");
       } else if (at?.closest("aside")) return;
       else if (e.key === "ArrowRight" || e.key === "ArrowDown") nextLook();
       else if (e.key === "ArrowLeft" || e.key === "ArrowUp") nextLook(-1);
@@ -226,11 +287,6 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   }, []);
 
   /* ----------------------------------------------------- lo que se lee */
-  /** la primera vez, lo que se hace con el sonido está a la vista hasta que reconoce algo */
-  const [fresh] = useState(() => kept(SEEN) === null);
-  useEffect(() => {
-    if (phase === "known") keep(SEEN, "1");
-  }, [phase]);
   const song = now && !now.vague ? songsOf(now.vinyl)[now.at] : undefined;
   const lead = shorten(song?.title ?? now?.vinyl.title ?? "");
   const artist = now ? cleanArtist(now.vinyl.artist) : "";
@@ -247,12 +303,6 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
         : phase === "listening"
           ? "Escuchando"
           : null;
-  const learning =
-    study.done >= study.all
-      ? null
-      : study.sparing
-        ? "Aprenderá tus discos cuando haya wifi"
-        : `Aprendiendo tus discos, ${study.done} de ${study.all}`;
   const chrome = `transition-opacity duration-700 ease-out ${resting ? "pointer-events-none opacity-0" : "opacity-100"}`;
   const onPlain = useCallback(() => setPlain(true), []);
 
@@ -343,13 +393,13 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
                   </AnimatePresence>
                   {/* no tapa: está siempre en su sitio, aunque no se vea */}
                   <span className={`mt-3 block text-sub text-paper/70 underline decoration-paper/30 underline-offset-4 [grid-row:2] ${chrome}`}>
-                    {split ? "Cerrar" : "Más información"}
+                    {split && open === "song" ? "Cerrar" : "Más información"}
                   </span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => setOpen(!open)}
-                  aria-expanded={open}
+                  onClick={() => setOpen(open === "song" ? null : "song")}
+                  aria-expanded={open === "song"}
                   aria-label={`Más información: ${lead}, de ${artist}`}
                   className="absolute -inset-3 cursor-[inherit] rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-paper/60 hover:cursor-pointer"
                 />
@@ -393,18 +443,23 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
           </div>
         </div>
 
-        {/* lo pequeño: solo al mover el ratón o tocar, menos el aviso la primera vez */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-6 px-[max(var(--gutter),3.4cqw)] pb-[max(var(--safe-bottom),3.6cqh)] text-sub text-paper/75 [text-shadow:0_0_1em_rgb(10_10_10/0.8)]">
-          <span className="max-w-[44ch]">
-            <span className={`block ${fresh && !now ? "" : chrome}`}>El sonido no se graba ni sale de este dispositivo.</span>
-            {learning && <span className={`block text-paper/60 ${chrome}`}>{learning}</span>}
-          </span>
+        {/* cómo se llama el dibujo, un momento; la primera vez, que se puede cambiar */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end px-[max(var(--gutter),3.4cqw)] pb-[max(var(--safe-bottom),3.6cqh)] text-sub text-paper/75 [text-shadow:0_0_1em_rgb(10_10_10/0.8)]">
           <span className={`shrink-0 text-right transition-opacity duration-700 ${naming || (!learnt && !resting) ? "" : "opacity-0"}`}>
             {learnt ? name : hover ? "Haz clic para cambiar el dibujo" : "Toca para cambiar el dibujo"}
           </span>
         </div>
 
         <div className={`absolute right-[max(var(--gutter),3.4cqw)] top-[max(var(--safe-top),4.6cqh)] flex gap-2 ${chrome}`}>
+          <button
+            onClick={() => setOpen(open === null || open === "song" ? "history" : null)}
+            aria-expanded={shown !== null && shown !== "song"}
+            aria-label="Historial"
+            title="Historial"
+            className={round}
+          >
+            <Icon d="M8 4.6V8l2.3 1.4M8 2.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2Z" />
+          </button>
           {canFullscreen() && (
             <button
               onClick={() => void setFullscreen(!wide)}
@@ -423,12 +478,12 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
 
       <AnimatePresence>
         {split && info && (
-          <RecordPanel key="info" label="Más información" onClose={() => setOpen(false)}>
+          <RecordPanel key="info" label={label} onClose={() => setOpen(null)}>
             {info}
           </RecordPanel>
         )}
       </AnimatePresence>
-      <Sheet open={open && !roomy && Boolean(info)} onClose={() => setOpen(false)} label="Más información">
+      <Sheet open={!roomy && shown !== null} onClose={() => setOpen(null)} label={label} size={shown === "history" ? "tall" : "auto"}>
         <div className="px-5 pb-8 pt-2">{info}</div>
       </Sheet>
     </motion.main>

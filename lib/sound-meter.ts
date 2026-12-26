@@ -26,8 +26,9 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
  * El volumen se ajusta solo, porque un tocadiscos al fondo del salón llega
  * veinte veces más flojo que uno al lado del portátil.
  *
- * El sonido ni se graba ni sale del navegador. Quien quiera saber qué canción es
- * (lib/ear) recibe una copia por `tap`, y también la mira aquí mismo.
+ * Aquí el sonido ni se graba ni sale del navegador. Quien quiera saber qué
+ * canción es recibe una copia por `tap` (lib/ear, que la mira aquí mismo) o graba
+ * unos segundos de `mic` (lib/recognise, solo si está encendido).
  */
 export class SoundMeter {
   private ctx: AudioContext | null = null;
@@ -41,6 +42,11 @@ export class SoundMeter {
 
   get open(): boolean {
     return this.stream !== null;
+  }
+
+  /** el micro abierto, para quien quiera grabar un trozo; cerrarlo es cosa de aquí */
+  get mic(): MediaStream | null {
+    return this.stream;
   }
 
   /**

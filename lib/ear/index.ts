@@ -38,19 +38,12 @@ export type Recognised = {
 export type Hearing = {
   heard: (what: Recognised) => void;
   music: (on: boolean) => void;
+  /** parece gente hablando */
+  talk: (on: boolean) => void;
   /** puede que ya no suene lo de antes */
   doubt: () => void;
   /** el oído ha dejado de funcionar */
   lost: () => void;
-};
-export type Progress = {
-  /** discos ya mirados, y todos */
-  done: number;
-  all: number;
-  /** hay algo que reconocer */
-  ready: boolean;
-  /** se ha parado para no gastar datos */
-  sparing: boolean;
 };
 
 const MONTH = 30 * 86_400_000;
@@ -100,14 +93,11 @@ export class Ear {
   private known = new Set<string>();
   /** lo que dura cada una según el disco, para saber si se ha oído entera */
   private lengths = new Map<string, number>();
-  private studying = false;
+  /** lo que queda por mirar; null si no se está en ello */
+  private queue: Vinyl[] | null = null;
   private waiting = new Map<string, () => void>();
-  private progress: Progress = { done: 0, all: 0, ready: false, sparing: false };
 
-  constructor(
-    private tellAll: Hearing,
-    private onProgress: (now: Progress) => void,
-  ) {
+  constructor(private tellAll: Hearing) {
     this.worker = new Worker(new URL("./ear.worker.ts", import.meta.url));
     this.worker.onmessage = ({ data }: MessageEvent<FromEar>) => {
       switch (data.kind) {
@@ -118,6 +108,8 @@ export class Ear {
         case "music":
         case "quiet":
           return this.tellAll.music(data.kind === "music");
+        case "talk":
+          return this.tellAll.talk(data.on);
         case "doubt":
         case "change":
           return this.tellAll.doubt();
@@ -132,7 +124,6 @@ export class Ear {
     };
     // sin oído, los dibujos siguen
     this.worker.onerror = () => {
-      this.say({ ready: false, done: this.progress.all });
       this.tellAll.lost();
       this.close();
     };
@@ -164,31 +155,23 @@ export class Ear {
     this.worker.terminate();
   }
 
-  private say(change: Partial<Progress>) {
-    this.progress = { ...this.progress, ready: this.known.size > 0, ...change };
-    if (!this.over.signal.aborted) this.onProgress(this.progress);
-  }
-
   /** primero lo ya aprendido, de golpe; después lo que falte, disco a disco */
   async study(records: Vinyl[]) {
-    if (this.studying || typeof OfflineAudioContext === "undefined") return;
-    this.studying = true;
+    if (typeof OfflineAudioContext === "undefined") return;
     const { signal } = this.over;
     const left: Vinyl[] = [];
-    let done = 0;
-    this.say({ all: records.length });
     for (const v of records) {
       const kept = await clipsKept(nameOf(v));
       if (signal.aborted) return;
       const fresh = kept && Date.now() - kept.when < (Object.keys(kept.clips).length ? MONTH : WEEK);
       const missing = kept ? await this.recall(v, kept) : [];
-      if (fresh && missing.length === 0) done++;
-      else left.push(v);
+      if (!fresh || missing.length > 0) left.push(v);
       if (signal.aborted) return;
     }
-    this.say({ done });
-
-    for (const v of left) {
+    // lo que se pide después va antes: es lo que suena ahora
+    if (this.queue) return void this.queue.unshift(...left);
+    this.queue = left;
+    for (let v = this.queue.shift(); v; v = this.queue.shift()) {
       await this.calm();
       if (signal.aborted) return;
       const from = performance.now();
@@ -200,9 +183,9 @@ export class Ear {
           if (signal.aborted) return;
           await this.learn(clip);
         }
-      this.say({ done: ++done });
       await pause(PACE - (performance.now() - from), signal);
     }
+    this.queue = null;
   }
 
   /** apunta dónde está cada canción y enseña al oído las que ya se guardaron; devuelve las que faltan */
@@ -236,7 +219,6 @@ export class Ear {
     if (kept.length > 0) {
       this.tell({ kind: "know", songs: kept });
       kept.forEach(({ song }) => this.known.add(song));
-      this.say({});
     }
     return mine.filter((_, i) => !prints[i]);
   }
@@ -312,7 +294,6 @@ export class Ear {
           channels.map((c) => c.buffer),
         );
       });
-      this.say({});
     } catch {
       // sin red: otro día
     }
@@ -321,12 +302,7 @@ export class Ear {
   /** espera a que se vea la pantalla, y a no estar gastando datos */
   private async calm() {
     const { signal } = this.over;
-    while (!signal.aborted) {
-      const sparing = sparingData();
-      if (sparing !== this.progress.sparing) this.say({ sparing });
-      if (!sparing && !document.hidden) return;
-      await pause(3000, signal);
-    }
+    while (!signal.aborted && (sparingData() || document.hidden)) await pause(3000, signal);
   }
 }
 

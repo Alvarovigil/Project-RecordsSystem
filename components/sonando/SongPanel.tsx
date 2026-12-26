@@ -4,7 +4,7 @@ import type { MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ArtistCard from "@/components/record/ArtistCard";
-import Button from "@/components/ui/Button";
+import KeepIt from "@/components/sonando/KeepIt";
 import FadeImage from "@/components/ui/FadeImage";
 import { leaveLayers } from "@/hooks/useBackToClose";
 import { artistSlug, cleanArtist } from "@/lib/artist";
@@ -26,29 +26,24 @@ export type HeardSong = {
 /**
  * «Más información»: qué suena, de qué disco es y de quién.
  *
- * Con un disco tuyo lleva a su ficha. Con uno que no tienes ofrece guardarlo:
- * basta con pasar `onWish` y `onSave`.
+ * Con un disco tuyo lleva a su ficha. Con uno que no tienes ofrece guardarlo.
  */
 export default function SongPanel({
   song,
-  previous,
+  when,
   unsure,
   owned = 0,
   onLeave,
-  onWish,
-  onSave,
 }: {
   song: HeardSong;
-  /** ya no es la que suena, o no se sabe */
-  previous: boolean;
-  /** se está comprobando si sigue siendo ella */
-  unsure: boolean;
+  /** cuándo: «Suena ahora», «Hoy, 21:40» */
+  when: string;
+  /** no se sabe si sigue siendo ella */
+  unsure?: boolean;
   /** discos suyos en la colección */
   owned?: number;
   /** justo antes de irse a otra pantalla */
   onLeave: () => void;
-  onWish?: () => void;
-  onSave?: () => void;
 }) {
   const router = useRouter();
   /* Un enlace de aquí sale de «Sonando»: antes se cierran las capas y se deja
@@ -81,22 +76,13 @@ export default function SongPanel({
 
   return (
     <div onClickCapture={follow}>
-      <div aria-live="polite" className={`transition-opacity duration-slow ${unsure || previous ? "opacity-55" : ""}`}>
-        <p className="label text-content-muted">{previous ? "Lo último que ha sonado" : title ? "Suena ahora" : "Suena este disco"}</p>
+      <div aria-live="polite" className={`transition-opacity duration-slow ${unsure ? "opacity-55" : ""}`}>
+        <p className="label text-content-muted">{when}</p>
         <h2 className="mt-3 text-balance text-display font-medium text-paper">{title || album}</h2>
         <p className="mt-2 text-body text-content-secondary">{artist}</p>
         {side && <p className="mt-1 text-sub text-content-muted">{side}</p>}
       </div>
-      {(onWish || onSave) && (
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          {onSave && (
-            <Button variant="primary" onClick={onSave}>
-              Guardar en un rack
-            </Button>
-          )}
-          {onWish && <Button onClick={onWish}>Añadir a tus deseos</Button>}
-        </div>
-      )}
+      {!record && <KeepIt song={song} />}
       <div className="mt-8 space-y-2.5">
         {record ? (
           <Link href={`/disco/${record.id}`} className="pressable group flex items-center gap-4 rounded-lg bg-fill-subtle p-5">

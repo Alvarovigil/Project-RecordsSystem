@@ -1,16 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Ear, inOrder, lately, type Progress, type Recognised } from "@/lib/ear";
+import { Ear, inOrder, lately, type Recognised } from "@/lib/ear";
+import { findOwned } from "@/lib/find-owned";
 import { canUseMicrophone } from "@/lib/platform";
+import { recognise, RecogniseError, whereToAsk, type Song } from "@/lib/recognise";
 import { songsOf } from "@/lib/sonando";
-import { Scene, type Playing, type Shown } from "@/lib/sonando-scene";
+import { Asking } from "@/lib/sonando-asking";
+import { keepRecord, readRecords } from "@/lib/sonando-history";
+import { isSure, Scene, type Playing, type Shown } from "@/lib/sonando-scene";
+import { isStranger, placeIn, strangerOf, wholeOf, withSong } from "@/lib/sonando-stranger";
 import { SoundMeter } from "@/lib/sound-meter";
 import { songKey } from "@/lib/track-sound";
 import type { Vinyl } from "@/lib/types";
 
 /** sin el oído, lo que tiene que durar un silencio para serlo */
 const QUIET = 0.5;
+/** lo que se supone que queda si no se sabe por dónde va, y lo mínimo que se enseña */
+const UNKNOWN = 180;
+const LEAST = 15;
 const seconds = () => performance.now() / 1000;
 
 export type Hearing = Shown & {
@@ -19,16 +27,19 @@ export type Hearing = Shown & {
   mic: "opening" | "on" | "off";
   /** por qué no hay micro, en palabras */
   problem: string | null;
-  study: Progress;
+  /** lo que no se reconoce aquí se pregunta fuera */
+  outside: boolean;
   listen: () => void;
   /** el sonido de ahora mismo en barras, y si es música */
   read: (bars: Float32Array, dt: number) => boolean;
 };
 
-/** la misma grabación puede estar en varios discos: antes, el que ya está puesto */
-function placeOf({ places }: Recognised, now: Playing | null): { vinyl: Vinyl; at: number } {
-  const here = places.find((p) => p.vinyl.id === now?.vinyl.id);
+/** la misma grabación puede estar en varios discos: antes el que ya está puesto, y antes uno tuyo */
+function placeOf({ places: all }: Recognised, now: Playing | null): { vinyl: Vinyl; at: number } {
+  const here = all.find((p) => p.vinyl.id === now?.vinyl.id);
   if (here) return { vinyl: here.vinyl, at: here.index };
+  const mine = all.filter((p) => !isStranger(p.vinyl));
+  const places = mine.length > 0 ? mine : all;
   if (now && now.vinyl.artist === places[0].vinyl.artist) {
     const { vinyl, index } = places[0];
     const title = songsOf(vinyl)[index]?.title;
@@ -42,17 +53,28 @@ function placeOf({ places }: Recognised, now: Playing | null): { vinyl: Vinyl; a
 /**
  * El micro abierto y lo que se sabe de lo que suena, sin que nadie toque nada.
  *
+ * Primero, siempre, el oído de este navegador. Lo que él no conoce se pregunta
+ * fuera, si está encendido, y con cuentagotas (lib/sonando-asking); lo que
+ * contestan se aprende aquí para no volver a preguntarlo.
+ *
  * `first` solo dice qué disco aprender antes: que se haya entrado desde él no
- * quiere decir que sea el que suena.
+ * quiere decir que sea el que suena. `who`, de quién son los discos de fuera que
+ * ya se conocen; null, si aún no se sabe. `onLate`: qué era lo de antes, cuando
+ * la respuesta llega y ya suena otra cosa.
  */
-export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
+export function useHearing(
+  first: Vinyl,
+  vinilos: Vinyl[],
+  who: string | null,
+  onLate: (vinyl: Vinyl, at: number, when: number) => void,
+): Hearing {
   const [mic, setMic] = useState<Hearing["mic"]>("opening");
   const [problem, setProblem] = useState<string | null>(null);
-  const [study, setStudy] = useState<Progress>({ done: 0, all: 0, ready: false, sparing: false });
+  const [outside, setOutside] = useState(false);
   const ear = useRef<Ear | null>(null);
   const meterRef = useRef<SoundMeter | null>(null);
-  const [newScene] = useState(() => () => new Scene((vinyl, at) => ear.current?.knows(vinyl, at) ?? false));
-  const [opening] = useState(newScene);
+  const [learned] = useState(() => (vinyl: Vinyl, at: number) => ear.current?.knows(vinyl, at) ?? false);
+  const [opening] = useState(() => new Scene(learned));
   const scene = useRef(opening);
   const [shown, setShown] = useState<Shown>(opening.shown);
   const [last, setLast] = useState<Playing | null>(null);
@@ -60,6 +82,16 @@ export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
   /** quién dice si hay música: el oído; si no puede, el volumen; al abrir, nadie aún */
   const judge = useRef<"ear" | "level" | null>(null);
   const silence = useRef(0);
+  /** cuándo preguntar fuera; null si no está encendido */
+  const asking = useRef<Asking | null>(null);
+  const talking = useRef(false);
+  /** los de fuera que ya se conocen */
+  const strangers = useRef(new Map<string, Vinyl>());
+
+  const latest = useRef({ first, vinilos, who, onLate });
+  useEffect(() => {
+    latest.current = { first, vinilos, who, onLate };
+  });
 
   const sync = useCallback(() => {
     setShown(scene.current.shown);
@@ -86,7 +118,7 @@ export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
       meter.stop();
       judge.current = null;
       music.current = false;
-      scene.current = newScene();
+      scene.current = new Scene(learned);
       sync();
       setMic("off");
       setProblem(why);
@@ -104,7 +136,7 @@ export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
             : "No se ha podido abrir el micro. Puede que lo esté usando otra aplicación.",
       );
     }
-  }, [newScene, sync]);
+  }, [learned, sync]);
   // el toque que abre esta pantalla ya es pedirlo
   useEffect(() => {
     void listen();
@@ -112,53 +144,145 @@ export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
   }, [listen]);
 
   useEffect(() => {
-    const mine = new Ear(
-      {
-        heard: (what) => {
-          const place = placeOf(what, scene.current.shown.now);
-          scene.current.heard({ ...place, inClip: what.at, left: what.left }, seconds());
-          mine.remember(place.vinyl);
-          sync();
-        },
-        music: sound,
-        doubt: () => {
-          scene.current.doubt(seconds());
-          sync();
-        },
-        lost: () => (judge.current = "level"),
+    let alive = true;
+    const mine = new Ear({
+      heard: (what) => {
+        const place = placeOf(what, scene.current.shown.now);
+        const alone = isStranger(place.vinyl);
+        // de uno de fuera puede saberse ahora más que cuando se aprendió
+        const newer = strangers.current.get(place.vinyl.id);
+        const at = newer ? placeIn(newer, songsOf(place.vinyl)[place.at]?.title ?? "") : -1;
+        if (newer && at >= 0) Object.assign(place, { vinyl: newer, at });
+        scene.current.heard({ ...place, inClip: what.at, left: what.left, alone }, seconds());
+        if (!alone) mine.remember(place.vinyl);
+        sync();
       },
-      setStudy,
-    );
+      music: sound,
+      talk: (on) => {
+        talking.current = on;
+      },
+      doubt: () => {
+        scene.current.doubt(seconds());
+        sync();
+      },
+      lost: () => (judge.current = "level"),
+    });
     ear.current = mine;
+
+    /** lo que han dicho de fuera, en un disco tuyo si está o en uno de fuera */
+    const learn = (song: Song): { vinyl: Vinyl; at: number } => {
+      const owned = findOwned(song, latest.current.vinilos);
+      if (owned) return { vinyl: owned.vinyl, at: owned.index };
+      const fresh = strangerOf(song);
+      const kept = strangers.current.get(fresh.id);
+      const vinyl = kept ? withSong(kept, song) : fresh;
+      const at = Math.max(0, placeIn(vinyl, song.title));
+      const keep = (v: Vinyl) => {
+        strangers.current.set(v.id, v);
+        if (latest.current.who !== null) keepRecord(latest.current.who, v);
+      };
+      keep(vinyl);
+      if (kept !== vinyl)
+        void wholeOf(vinyl).then((whole) => {
+          if (!alive) return;
+          if (whole !== vinyl) {
+            keep(whole);
+            scene.current.widen(whole, (title) => placeIn(whole, title));
+            sync();
+          }
+          void mine.study([whole]);
+        });
+      return { vinyl, at };
+    };
+
+    let recording: AbortController | null = null;
+    const ask = (asker: Asking) => {
+      const stream = meterRef.current?.mic;
+      if (!stream) return;
+      const about = asker.now;
+      const from = seconds();
+      const when = Date.now();
+      const { signal } = (recording = new AbortController());
+      recognise(stream, { signal, from: "sonando" }).then(
+        (song) => {
+          if (!alive) return;
+          const t = seconds();
+          const what = asker.answer(about, song ? "song" : "none", t);
+          if (!song || what === "skip") return;
+          const place = learn(song);
+          if (what === "late") return latest.current.onLate(place.vinyl, place.at, when);
+          const left =
+            song.length !== null && song.at !== null ? Math.max(LEAST, song.length - song.at - (t - from)) : UNKNOWN;
+          scene.current.heard({ ...place, inClip: LEAST, left, alone: isStranger(place.vinyl) }, t);
+          if (!isStranger(place.vinyl)) mine.remember(place.vinyl);
+          sync();
+        },
+        (e) => {
+          if (!alive || signal.aborted) return;
+          // sin avisar: el oído de aquí sigue
+          if (e instanceof RecogniseError && e.reason !== "failed") {
+            asker.stop();
+            setOutside(false);
+          }
+          asker.answer(about, "failed", seconds());
+        },
+      );
+    };
+
     // con la pestaña tapada también corre, aunque más despacio
     const clock = setInterval(() => {
-      scene.current.tick(seconds());
+      const t = seconds();
+      const shown = scene.current.tick(t);
       sync();
+      const asker = asking.current;
+      if (!asker) return;
+      asker.hidden(document.hidden);
+      asker.talking(talking.current);
+      asker.sound(music.current, t);
+      asker.knows(isSure(shown, learned), t);
+      const next = asker.tick(t);
+      if (next === "listen") ask(asker);
+      else if (next === "drop") recording?.abort();
     }, 200);
     return () => {
+      alive = false;
       ear.current = null;
       clearInterval(clock);
+      recording?.abort();
       mine.close();
     };
-  }, [sound, sync]);
+  }, [learned, sound, sync]);
 
-  const opened = useRef({ first, vinilos });
   useEffect(() => {
     if (mic !== "on") return;
     let alive = true;
     void meterRef.current?.tap().then((tap) => {
       if (!alive) return;
       judge.current = tap && ear.current ? "ear" : "level";
+      if (tap) ear.current?.listen(tap.port, tap.rate);
+      // sin nadie que oiga aquí, preguntar fuera sería por cada ruido
       if (!tap || !ear.current) return;
-      ear.current.listen(tap.port, tap.rate);
-      // sin micro no hay nada que reconocer: no se baja nada
-      const { first, vinilos } = opened.current;
-      void ear.current.study(inOrder(vinilos, first, lately()));
+      void whereToAsk().then(({ sonando }) => {
+        if (!alive || !sonando || asking.current) return;
+        asking.current = new Asking();
+        setOutside(true);
+      });
     });
     return () => {
       alive = false;
     };
   }, [mic]);
+
+  // sin micro no hay nada que reconocer: no se baja nada
+  const studied = useRef(false);
+  useEffect(() => {
+    if (mic !== "on" || who === null || studied.current || !ear.current) return;
+    studied.current = true;
+    const { first, vinilos } = latest.current;
+    const known = readRecords(who);
+    known.forEach((v) => strangers.current.set(v.id, v));
+    void ear.current.study([...inOrder(vinilos, first, lately()), ...known]);
+  }, [mic, who]);
 
   const read = useCallback(
     (bars: Float32Array, dt: number) => {
@@ -174,5 +298,5 @@ export function useHearing(first: Vinyl, vinilos: Vinyl[]): Hearing {
     [sound],
   );
 
-  return { ...shown, last, mic, problem, study, listen: () => void listen(), read };
+  return { ...shown, last, mic, problem, outside, listen: () => void listen(), read };
 }
