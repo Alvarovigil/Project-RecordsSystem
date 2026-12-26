@@ -1,4 +1,4 @@
-import { at } from "./color";
+import { at, settling } from "./color";
 import { color, open, program } from "./gl";
 import type { MakeVisual } from "./types";
 
@@ -78,7 +78,7 @@ void main(){
   o=vec4(c*a,a);
 }`;
 
-export const sand: MakeVisual = (canvas) => {
+export const sand: MakeVisual = (canvas, calm) => {
   const gl = open(canvas);
   const move = program(gl, MOVE, "out vec4 o; void main(){ o=vec4(0); }", ["next"]);
   const show = program(gl, SHOW, GRAIN);
@@ -110,6 +110,7 @@ export const sand: MakeVisual = (canvas) => {
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
   const feedback = gl.createTransformFeedback();
 
+  const settle = settling();
   let aspect = aspect0;
   let grain = 2;
   let from = 1;
@@ -132,7 +133,7 @@ export const sand: MakeVisual = (canvas) => {
       shown += dt;
       blend = Math.min(1, blend + dt / 1.4);
       // cambia con un golpe; y si la canción no los tiene, cuando ya cansa
-      if (s.playing && ((held > 4 && s.beat > 0.9) || held > 10)) {
+      if (!calm && s.playing && ((held > 4 && s.beat > 0.9) || held > 10)) {
         held = 0;
         from = to;
         const wanted = Math.round((0.15 + s.high * 0.9 + s.mid * 0.35) * (FIGURES.length - 1));
@@ -142,14 +143,14 @@ export const sand: MakeVisual = (canvas) => {
       }
       const ease = blend * blend * (3 - 2 * blend);
       // al abrir, unos segundos para que la primera figura se forme sola
-      const energy = s.playing ? 0.3 + s.level * 1.3 + s.beat * 0.9 : shown < 5 ? 0.8 : 0;
+      const energy = s.playing && !calm ? 0.3 + s.level * 1.3 + s.beat * 0.9 : shown < 5 ? 0.8 : 0;
 
       const here = sides[side];
       const there = sides[1 - side];
       if (energy > 0) {
         gl.useProgram(move.p);
         gl.uniform1f(move.u("dt"), dt);
-        gl.uniform1f(move.u("time"), s.time % 4000);
+        gl.uniform1f(move.u("time"), shown % 4000);
         gl.uniform1f(move.u("energy"), energy);
         gl.uniform1f(move.u("aspect"), aspect);
         gl.uniform1f(move.u("blend"), ease);
@@ -174,7 +175,7 @@ export const sand: MakeVisual = (canvas) => {
       gl.useProgram(show.p);
       gl.uniform1f(show.u("aspect"), aspect);
       gl.uniform1f(show.u("dot_"), grain);
-      color(gl, show.u("tint"), at(inks[0], 0.6));
+      color(gl, show.u("tint"), settle("tint", at(inks[0], 0.6), s.dt));
       gl.bindVertexArray(sides[side].vaos[1]);
       gl.drawArrays(gl.POINTS, 0, count);
       gl.bindVertexArray(null);

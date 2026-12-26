@@ -1,4 +1,4 @@
-import { at, mix, PAPER, toHsv } from "./color";
+import { at, mix, PAPER, settling, toHsv } from "./color";
 import { color, painted } from "./gl";
 import type { MakeVisual, RGB } from "./types";
 
@@ -44,6 +44,7 @@ void main(){
 }`;
 
 const fall = new Float32Array(8);
+const settle = settling();
 
 function ramp(inks: RGB[]) {
   // el tono más cálido arde y el más frío es el aire
@@ -76,5 +77,5 @@ export const heat: MakeVisual = painted(FRAG, (gl, u, s, inks) => {
   }
   gl.uniform1fv(u("h"), fall);
   const r = ramp(inks);
-  for (const k of ["back", "halo", "warm", "hot", "core"] as const) color(gl, u(k), r[k]);
+  for (const k of ["back", "halo", "warm", "hot", "core"] as const) color(gl, u(k), settle(k, r[k], s.dt));
 });

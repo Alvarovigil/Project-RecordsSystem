@@ -92,3 +92,17 @@ export async function inksFrom(src: string): Promise<RGB[]> {
     return EMBER;
   }
 }
+
+/**
+ * Colores que cambian sin saltar. Cada visual saca los suyos de la portada; al
+ * cambiar de disco, los de antes se van convirtiendo en los de ahora.
+ */
+export function settling(seconds = 0.9) {
+  const held = new Map<string, RGB>();
+  return (key: string, to: RGB, dt: number): RGB => {
+    const from = held.get(key);
+    const now = from ? mix(from, to, 1 - Math.exp(-dt / seconds)) : to;
+    held.set(key, now);
+    return now;
+  };
+}
