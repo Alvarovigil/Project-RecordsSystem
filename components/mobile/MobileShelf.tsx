@@ -4,7 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ShareSheet from "@/components/ShareSheet";
 import ImportSheet from "@/components/import/ImportSheet";
+import { useOnce } from "@/hooks/useOnce";
 import { useSocial } from "@/hooks/useSocial";
+import type { VinylShelfHandle } from "@/components/VinylShelf3D";
 import { SITE_URL } from "@/lib/site";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import MarqueeText from "@/components/MarqueeText";
@@ -119,6 +121,9 @@ export default function MobileShelf({
   onRemoveRecordFromList,
   onAddRecordToList,
   onAcquire,
+  onSonando,
+  shelfRef,
+  paused = false,
   loading = false,
   readOnly = false,
 }: {
@@ -154,6 +159,12 @@ export default function MobileShelf({
   onAddRecordToList: (listId: string, v: Vinyl) => void;
   /** "ya lo tengo", from the wishlist grid — absent means don't offer it */
   onAcquire?: (v: Vinyl) => void;
+  /** abrir «Sonando», con el disco que la estantería tiene delante si se sabe */
+  onSonando: (front: Vinyl | null) => void;
+  /** para dejar la estantería en un disco desde fuera */
+  shelfRef?: { current: VinylShelfHandle | null };
+  /** hay algo que la tapa entera, quizá horas: el estante en 3D no se dibuja */
+  paused?: boolean;
   /** the library has not answered yet: draw the shape of it, not a void */
   loading?: boolean;
   /** the shelf is showing somebody else's list, so it cannot be edited */
@@ -304,6 +315,9 @@ export default function MobileShelf({
 
   const [creatingRack, setCreatingRack] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  /** el disco que el estante tiene delante */
+  const front = useRef<Vinyl | null>(null);
+  const [rackHintSeen] = useOnce("coach.rack-switch");
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
   const [editing, setEditing] = useState<Collection | null>(null);
@@ -443,16 +457,19 @@ export default function MobileShelf({
             </button>
           </div>
 
-          {/* Qué hay dentro de este rack. La versión de escritorio lleva esta
-              tabla desde siempre en su panel lateral y el teléfono no tenía
-              ninguna puerta a ella — en la aplicación que vive en el teléfono. */}
-          <RoundButton label="Ver la ficha del rack" onClick={() => setInfoOpen(true)}>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.4" />
-              <path d="M8 7.2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              <circle cx="8" cy="4.9" r="0.85" fill="currentColor" />
-            </svg>
-          </RoundButton>
+          {/* La pantalla que se deja puesta mientras suena un disco. Está aquí
+              porque se usa cada vez que se pone uno; la ficha del rack, que se
+              mira de vez en cuando, está en «Tus racks». Un tocadiscos y no
+              las barras del escritorio: en el teléfono son de Actividad. */}
+          {vinilos.length > 0 && (
+            <RoundButton label="Sonando" coach="sonando" onClick={() => onSonando(view === "shelf" ? front.current : null)}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+                <rect x="1.4" y="2.4" width="15.2" height="13.2" rx="2.6" stroke="currentColor" strokeWidth="1.4" />
+                <circle cx="7.2" cy="9" r="3.5" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M13.6 5.6v4.2l-1.4 1.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </RoundButton>
+          )}
 
           {/* Añadir vive aquí, y la lupa sola decía «Buscar»: a los setenta
               nadie asocia una lupa con meter un disco. La palabra «Añadir» no
@@ -515,8 +532,12 @@ export default function MobileShelf({
         <div className="fixed inset-0">
           {vinilos.length === 0 ? (
             <ShelfWait />
-          ) : (
+          ) : paused ? null : (
             <VinylShelf3D
+              handleRef={shelfRef}
+              onActiveChange={(v) => {
+                front.current = v;
+              }}
               vertical
               rig={lab ? rig : undefined}
               vinilos={vinilos}
@@ -547,9 +568,16 @@ export default function MobileShelf({
       <Coachmark
         id="rack-switch"
         text="Toca aquí para cambiar de rack o crear uno nuevo."
-        enabled={!loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen}
+        enabled={!loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
         delay={1800}
         align="center"
+      />
+      {/* y otro día, qué es el tocadiscos: los dos globos no salen seguidos */}
+      <Coachmark
+        id="sonando"
+        text="Pon un disco tuyo y toca aquí: te dice qué canción suena."
+        enabled={rackHintSeen === true && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
+        delay={1800}
       />
 
       {/* ---------------------------------------------------- list switcher */}
@@ -560,6 +588,22 @@ export default function MobileShelf({
         size="tall"
         width={400}
       >
+        <div className="border-b border-line px-1 py-1.5">
+          <SheetRow
+            icon={
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M8 7.2v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="8" cy="4.9" r="0.85" fill="currentColor" />
+              </svg>
+            }
+            label={`Ficha de ${activeName}`}
+            onClick={() => {
+              setSwitching(false);
+              setInfoOpen(true);
+            }}
+          />
+        </div>
         {/* The same row as the desktop panel, and deliberately so: a cover, the
             name, a lock on the two you cannot delete, and what is in it. A
             phone is a single column, which is the shape that panel already
@@ -885,7 +929,10 @@ function RoundButton({
   onClick,
   children,
   disabled = false,
+  coach,
 }: {
+  /** lo señala un globo (ver Coachmark) */
+  coach?: string;
   label: string;
   /** la palabra visible bajo el círculo; fuera del flujo, no le quita sitio al nombre del rack */
   caption?: string;
@@ -897,6 +944,7 @@ function RoundButton({
     <button
       onClick={onClick}
       aria-label={label}
+      data-coach={coach}
       disabled={disabled}
       /**
        * Darker glass, and taller.

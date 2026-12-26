@@ -42,7 +42,7 @@ import Tracklist from "@/components/mobile/Tracklist";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import Loading from "@/components/ui/Loading";
-import { leaveLayers } from "@/hooks/useBackToClose";
+import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
 import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
@@ -838,6 +838,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     else if (view === "grid") setReveal({ id: last.id, back: true });
   };
 
+  // en el teléfono «atrás» la cierra, como a cualquier capa
+  useBackToClose(isPhone && onStage !== null, () => onStage && leaveStage(onStage));
+
   const handleVinylClick = useCallback(
     (v: Vinyl) => {
       const idx = vinilos.findIndex((x) => x.id === v.id);
@@ -1042,7 +1045,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             shelf. Rendered last so it covers everything, and only until the
             first launch of the session has settled — see BootScreen. */}
         {bootVisible && <BootScreen leaving={booted} />}
+        {/* tapada pero montada: al cerrar «Sonando» todo sigue donde estaba */}
+        <div inert={onStage !== null}>
         <MobileShelf
+          paused={onStage !== null}
+          shelfRef={shelfRef}
+          onSonando={(front) => {
+            audio.stop();
+            setOnStage(vinilos.find((v) => v.id === soundingId) ?? front ?? vinilos[0]);
+          }}
           vinilos={vinilos}
           allVinilos={allVinilos}
           collections={resolvedCollections}
@@ -1072,6 +1083,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           readOnly={readOnly}
           onUnsaveList={(id) => void handleForgetList(id)}
         />
+        </div>
+
+        {/* por encima de la barra de pestañas, y sin arrastrar lo de debajo */}
+        {onStage && (
+          <div className="fixed inset-0 z-[60] touch-none">
+            <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} onLeave={stepOut} />
+          </div>
+        )}
 
         <RecordSheet
           vinyl={open}
