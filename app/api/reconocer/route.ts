@@ -1,7 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { auddToken, identifyAudd } from "@/lib/audd-server";
 import type { RecogniseReply } from "@/lib/recognise";
 import { albumFor, type Mine, originalAlbum } from "@/lib/original-album";
-import { charged, clipSeconds, identify, MAX_BYTES, untilTomorrow } from "@/lib/recognise-server";
+import { charged, clipSeconds, type Heard, identify, MAX_BYTES, untilTomorrow } from "@/lib/recognise-server";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -53,7 +54,39 @@ async function ownedBy(admin: SupabaseClient, who: string, artist: string): Prom
   return (data ?? []).map((d) => d.releases as unknown as Mine);
 }
 
+/** el sonido que han mandado, o la respuesta si no vale */
+async function clipOf(req: Request): Promise<{ bytes: ArrayBuffer; seconds: number } | Response> {
+  if (Number(req.headers.get("content-length")) > MAX_BYTES + 2000) return say("audio", FAILED, 413);
+  const file = await req.formData().then(
+    (f) => f.get("file"),
+    () => null,
+  );
+  const bytes = file instanceof File && file.size <= MAX_BYTES ? await file.arrayBuffer() : null;
+  const seconds = bytes ? clipSeconds(bytes) : 0;
+  return bytes && seconds ? { bytes, seconds } : say("audio", FAILED, 400);
+}
+
+/** pregunta y contesta; `key`, para que no salga nunca en el registro */
+async function answer(seconds: number, key: string, ask: () => Promise<Heard | null>, own: (artist: string) => Promise<Mine[]>) {
+  // para saber cómo va, sin decir ni qué era ni de quién
+  const start = Date.now();
+  const note = (what: string) => `[reconocer] ${Math.round(seconds)} s de sonido, ${((Date.now() - start) / 1000).toFixed(1)} s: ${what}`;
+  try {
+    const heard = await ask();
+    console.info(note(heard ? `acierto, confianza ${heard.sure}` : "no la conoce"));
+    if (!heard) return Response.json({ kind: "none" } satisfies RecogniseReply);
+    const { title, artist } = heard;
+    const [original, mine] = await Promise.all([originalAlbum(title, artist), own(artist)]);
+    const song = { title, artist, ...albumFor(heard, original, mine), at: 0, length: null, isrc: null };
+    return Response.json({ kind: "match", song } satisfies RecogniseReply);
+  } catch (e) {
+    console.error(note((e as Error).message.replaceAll(key, "…")));
+    return say("proveedor", FAILED, 502);
+  }
+}
+
 export async function GET() {
+  if (auddToken()) return Response.json({ on: true }, { headers: { "Cache-Control": "private, no-store" } });
   const admin = getSupabaseAdminClient();
   let on = false;
   if (process.env.AUDIOTAG_API_KEY && admin) {
@@ -64,20 +97,23 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  // en pruebas, en local: ni sesión ni cuenta, que es la de producción
+  const trial = auddToken();
+  if (trial) {
+    const clip = await clipOf(req);
+    if (clip instanceof Response) return clip;
+    return answer(clip.seconds, trial, () => identifyAudd(clip.bytes, trial), async () => []);
+  }
+
   const key = process.env.AUDIOTAG_API_KEY;
   const admin = getSupabaseAdminClient();
   if (!key || !admin) return say("sin-clave", "Reconocer canciones todavía no está disponible.", 503);
   const who = await whoAsks();
   if (!who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
 
-  if (Number(req.headers.get("content-length")) > MAX_BYTES + 2000) return say("audio", FAILED, 413);
-  const file = await req.formData().then(
-    (f) => f.get("file"),
-    () => null,
-  );
-  const bytes = file instanceof File && file.size <= MAX_BYTES ? await file.arrayBuffer() : null;
-  const seconds = bytes ? clipSeconds(bytes) : 0;
-  if (!bytes || !seconds) return say("audio", FAILED, 400);
+  const clip = await clipOf(req);
+  if (clip instanceof Response) return clip;
+  const { bytes, seconds } = clip;
 
   const left = await allowance(admin, who, charged(seconds), true);
   if (left === null) {
@@ -96,19 +132,5 @@ export async function POST(req: Request) {
     );
   }
 
-  // para saber cómo va, sin decir ni qué era ni de quién
-  const start = Date.now();
-  const note = (what: string) => `[reconocer] ${Math.round(seconds)} s de sonido, ${((Date.now() - start) / 1000).toFixed(1)} s: ${what}`;
-  try {
-    const heard = await identify(bytes, key);
-    console.info(note(heard ? `acierto, confianza ${heard.sure}` : "no la conoce"));
-    if (!heard) return Response.json({ kind: "none" } satisfies RecogniseReply);
-    const { title, artist } = heard;
-    const [original, mine] = await Promise.all([originalAlbum(title, artist), ownedBy(admin, who, artist)]);
-    const song = { title, artist, ...albumFor(heard, original, mine), at: 0, length: null, isrc: null };
-    return Response.json({ kind: "match", song } satisfies RecogniseReply);
-  } catch (e) {
-    console.error(note((e as Error).message.replaceAll(key, "…")));
-    return say("proveedor", FAILED, 502);
-  }
+  return answer(seconds, key, () => identify(bytes, key), (artist) => ownedBy(admin, who, artist));
 }
