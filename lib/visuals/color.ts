@@ -2,6 +2,12 @@ import type { RGB } from "./types";
 
 export const PAPER: RGB = [245, 243, 238];
 export const INK: RGB = [10, 10, 10];
+/** sin saber qué suena: negro y luz, ningún color */
+export const NEUTRAL: RGB[] = [
+  [168, 167, 164],
+  [120, 119, 117],
+  [84, 83, 82],
+];
 /** para las portadas en blanco y negro: brasa y anochecer */
 const EMBER: RGB[] = [
   [240, 112, 32],
@@ -89,7 +95,8 @@ export async function inksFrom(src: string): Promise<RGB[]> {
     g.drawImage(img, 0, 0, 40, 40);
     return inksOf(g.getImageData(0, 0, 40, 40).data);
   } catch {
-    return EMBER;
+    // no ha llegado: tampoco se ve, así que sin color
+    return NEUTRAL;
   }
 }
 

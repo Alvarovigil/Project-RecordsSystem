@@ -10,20 +10,29 @@ import { discFor, labelsOf } from "@/lib/vinyl/find";
 import { labelCanvas, paperInks } from "@/lib/vinyl/paper";
 import { seedOf, tintOf } from "@/lib/vinyl/paint";
 import { faceAt, facesOf, printOf } from "@/lib/vinyl/print";
-import { inksFrom, inksOf } from "@/lib/visuals/color";
+import { inksFrom, NEUTRAL } from "@/lib/visuals/color";
 import { CUT } from "@/lib/visuals/label";
 import type { OnStage } from "@/lib/visuals/types";
 
 /** lo que mide en pantalla, en píxeles de verdad */
 const across = () => Math.round(Math.min(1400, Math.min(innerWidth, innerHeight) * CUT * 1.1 * Math.min(2, devicePixelRatio || 1)));
 
-/** sin nada puesto, una de prueba: papel en blanco y el nombre de la casa */
-const testPressing = () =>
-  labelCanvas(across(), {
-    print: { title: "", artist: "", label: "Rackr Club" },
-    inks: [[232, 227, 214], inksOf([])[0]],
-    seed: 1,
-  });
+/** sin saber qué suena: negro, y el logotipo en medio */
+async function blankLabel(): Promise<HTMLCanvasElement> {
+  const logo = await load("/logo.svg");
+  const canvas = document.createElement("canvas");
+  const px = (canvas.width = canvas.height = across());
+  canvas.dataset.still = "";
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "rgb(13 13 13)";
+  g.fillRect(0, 0, px, px);
+  if (!logo) return canvas;
+  const w = px * 0.5;
+  const h = (w * logo.naturalHeight) / logo.naturalWidth;
+  g.globalAlpha = 0.92;
+  g.drawImage(logo, (px - w) / 2, (px - h) / 2, w, h);
+  return canvas;
+}
 
 /**
  * La portada en grande y la galleta de lo que suena, para el visual que las
@@ -74,11 +83,14 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
     const { vinyl, faces, face } = latest.current;
     if (away.current.label && shown.current !== (vinyl?.id ?? null)) setLabel(null);
     away.current.label = false;
+    let alive = true;
     if (!vinyl) {
       shown.current = null;
-      return setLabel(testPressing());
+      void blankLabel().then((canvas) => alive && setLabel(canvas));
+      return () => {
+        alive = false;
+      };
     }
-    let alive = true;
     const show = (canvas: HTMLCanvasElement) => {
       if (!alive) return;
       shown.current = vinyl.id;
@@ -86,7 +98,7 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
     };
     void (async () => {
       const front = realCover(vinyl);
-      const inks = front ? await inksFrom(front) : inksOf([]);
+      const inks = front ? await inksFrom(front) : NEUTRAL;
       const who = { title: vinyl.title, artist: cleanArtist(vinyl.artist) };
       // la del aro en el borde, aquí no: tras el hueco parece que no llega a llenarlo
       const drawn = seedOf(String(vinyl.discogsId ?? vinyl.id));

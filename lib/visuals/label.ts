@@ -1,6 +1,5 @@
 import { HOLE, SPAN } from "@/lib/vinyl/paper";
-import { at, settling } from "./color";
-import { color, painted, type GL } from "./gl";
+import { painted, type GL } from "./gl";
 import type { MakeVisual, OnStage } from "./types";
 
 /**
@@ -25,8 +24,7 @@ const UNDER = 1.01;
 const FRAG = `
 uniform sampler2D coverA, coverB, labelA, labelB;
 uniform vec4 has; uniform vec2 fade; uniform vec2 big;
-uniform float turn;
-uniform vec3 card;
+uniform vec2 turn;
 // ampliar una foto sin que se vean los puntos ni quede borrosa (Catmull-Rom, en nueve lecturas)
 vec3 enlarged(sampler2D t, vec2 uv){
   vec2 n=vec2(textureSize(t,0)), at=uv*n, c=floor(at-.5)+.5, f=at-c;
@@ -47,8 +45,9 @@ vec3 picture(sampler2D t, vec2 uv, float across){
 vec4 disc(sampler2D t, vec2 p){ return texture(t,p*${(SPAN / 2 / UNDER).toFixed(4)}+.5); }
 void main(){
   vec2 uv=gl_FragCoord.xy/size;
-  // sin portada, cartulina de un color, con una luz muy suave
-  vec3 blank=card*(1.03-.1*length(uv-vec2(.3,.8)));
+  // sin portada, negro
+  vec3 blank=vec3(.039);
+  float lights=mix(has.x,has.y,fade.x);
   vec3 a=picture(coverA,uv,big.x), b=picture(coverB,uv,big.y);
   vec3 c=mix(has.x>.5?a:blank,has.y>.5?b:blank,fade.x);
 
@@ -57,10 +56,10 @@ void main(){
   float r=length(d), one=1./R, hair=px/R;
   // la luz viene de arriba a la izquierda, y no gira
   float facing=dot(d/max(r,1e-4),normalize(vec2(-.5,.86)));
-  float s=sin(turn), k=cos(turn);
+  vec2 s=sin(turn), k=cos(turn);
   // en la pantalla se mira hacia abajo, y el papel se pinta desde arriba
-  vec2 p=mat2(k,-s,s,k)*vec2(d.x,-d.y);
-  vec4 l=mix(disc(labelA,p)*has.z,disc(labelB,p)*has.w,fade.y);
+  vec2 p=vec2(d.x,-d.y);
+  vec4 l=mix(disc(labelA,mat2(k.x,-s.x,s.x,k.x)*p)*has.z,disc(labelB,mat2(k.y,-s.y,s.y,k.y)*p)*has.w,fade.y);
 
   // por el agujero del eje se ve el papel de dentro de la funda
   float pin=${HOLE.toFixed(3)}*${UNDER.toFixed(2)};
@@ -79,7 +78,8 @@ void main(){
   float lit=smoothstep(.1,.9,-facing);
   float edge=(1.6*hair+.006)*lit;
   float rim=smoothstep(1.-edge-one,1.-edge+one,r)*lit;
-  inside=mix(inside,mix(c,vec3(1.),.72),rim*.92);
+  // en negro, el hueco solo se insinúa
+  inside=mix(inside,mix(c,vec3(1.),.72),rim*mix(.13,.92,lights));
 
   c=mix(inside,c,smoothstep(1.-one,1.+one,r));
   // lo justo para que un degradado no haga escalones; una foto muy ampliada pide
@@ -89,7 +89,10 @@ void main(){
   o=vec4(clamp(c,0.,1.),1);
 }`;
 
-type Slot = { texture: WebGLTexture; across: number; full: boolean; of: unknown };
+type Picture = HTMLImageElement | HTMLCanvasElement | null;
+/** el logotipo no gira: derecho siempre, venga de donde venga */
+const isStill = (p: Picture) => p instanceof HTMLCanvasElement && p.dataset.still !== undefined;
+type Slot = { texture: WebGLTexture; across: number; full: boolean; of: Picture };
 
 function slot(gl: GL): Slot {
   const texture = gl.createTexture()!;
@@ -98,7 +101,7 @@ function slot(gl: GL): Slot {
   return { texture, across: 1, full: false, of: null };
 }
 
-function fill(gl: GL, s: Slot, image: HTMLImageElement | HTMLCanvasElement | null) {
+function fill(gl: GL, s: Slot, image: Picture) {
   s.of = image;
   s.full = false;
   if (!image) return;
@@ -119,7 +122,7 @@ function fill(gl: GL, s: Slot, image: HTMLImageElement | HTMLCanvasElement | nul
 }
 
 /** dos huecos, el que se va y el que llega, y por dónde va el cambio */
-type Pair = { from: Slot; to: Slot; t: number; next: HTMLImageElement | HTMLCanvasElement | null | undefined };
+type Pair = { from: Slot; to: Slot; t: number; next: Picture | undefined };
 
 export const label: MakeVisual = (canvas, calm) => {
   let speed = 0;
@@ -128,7 +131,6 @@ export const label: MakeVisual = (canvas, calm) => {
   let cover: Pair | null = null;
   let paper: Pair | null = null;
   let waiting: OnStage = { cover: null, label: null, known: false };
-  const settle = settling();
   const pair = (g: GL): Pair => ({ from: slot(g), to: slot(g), t: 1, next: undefined });
 
   /** lo que llega a mitad de un cambio espera a que acabe */
@@ -147,7 +149,7 @@ export const label: MakeVisual = (canvas, calm) => {
 
   const base = painted(
     FRAG,
-    (g, u, s, inks) => {
+    (g, u, s) => {
       gl = g;
       if (!cover || !paper) {
         cover = pair(g);
@@ -170,8 +172,7 @@ export const label: MakeVisual = (canvas, calm) => {
       g.uniform4f(u("has"), +cover.from.full, +cover.to.full, +paper.from.full, +paper.to.full);
       g.uniform2f(u("fade"), ease(cover.t), ease(paper.t));
       g.uniform2f(u("big"), cover.from.across, cover.to.across);
-      g.uniform1f(u("turn"), turn);
-      color(g, u("card"), settle("card", at(inks[0], 0.45), s.dt));
+      g.uniform2f(u("turn"), isStill(paper.from.of) ? 0 : turn, isStill(paper.to.of) ? 0 : turn);
     },
     2,
   )(canvas, calm);

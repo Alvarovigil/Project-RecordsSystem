@@ -1,4 +1,4 @@
-import { at, mix, PAPER, settling, toHsv } from "./color";
+import { at, INK, mix, NEUTRAL, PAPER, settling, toHsv } from "./color";
 import { color, painted } from "./gl";
 import type { MakeVisual, RGB } from "./types";
 
@@ -47,7 +47,11 @@ void main(){
 const fall = new Float32Array(8);
 const settle = settling();
 
+/** sin saber qué suena: un resplandor sin color sobre negro */
+const NIGHT = { back: INK, halo: at(NEUTRAL[0], 0.12), warm: at(NEUTRAL[0], 0.2), hot: at(NEUTRAL[0], 0.075), core: INK };
+
 function ramp(inks: RGB[]) {
+  if (inks === NEUTRAL) return NIGHT;
   // el tono más cálido arde y el más frío es el aire
   const warmth = (c: RGB) => Math.cos(((toHsv(c)[0] - 25) * Math.PI) / 180);
   const [strong, second, cool] = [...inks].sort((a, b) => warmth(b) - warmth(a));

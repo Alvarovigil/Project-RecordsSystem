@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PLAIN, VISUALS, type VisualId } from "@/lib/visuals";
-import { inksFrom, inksOf } from "@/lib/visuals/color";
+import { inksFrom, NEUTRAL } from "@/lib/visuals/color";
 import type { OnStage, Sound, Visual } from "@/lib/visuals/types";
 
 const BANDS = 112;
@@ -21,7 +21,7 @@ export default function Drawing({
   look: VisualId;
   /** lo que hay puesto, para el que enseña el disco */
   stage: OnStage;
-  /** de donde salen los colores; sin nada puesto, los de la casa */
+  /** de donde salen los colores; sin saber qué suena, ninguno */
   cover: string | null;
   read: (bars: Float32Array, dt: number) => boolean;
   /** este dispositivo no puede con los demás: se queda en el sencillo */
@@ -32,7 +32,7 @@ export default function Drawing({
   const [lost, setLost] = useState(0);
   /** el que se ve y, mientras se funden, el que se va */
   const drawn = useRef<{ canvas: HTMLCanvasElement; visual: Visual }[]>([]);
-  const inks = useRef(inksOf([]));
+  const inks = useRef(NEUTRAL);
   const [sound] = useState<Sound>(() => ({
     bars: new Float32Array(BANDS),
     low: 0,
@@ -54,7 +54,7 @@ export default function Drawing({
     for (const l of drawn.current) l.visual.stage?.(stage);
   }, [stage]);
   useEffect(() => {
-    if (!cover) return void (inks.current = inksOf([]));
+    if (!cover) return void (inks.current = NEUTRAL);
     let alive = true;
     void inksFrom(cover).then((found) => {
       if (alive) inks.current = found;

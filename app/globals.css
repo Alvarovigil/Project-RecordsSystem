@@ -1639,7 +1639,10 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 
 /* con la portada troquelada no se toca el hueco, que mide el 48 % del lado corto
    (lib/visuals/label.ts): apaisado, en la columna de su izquierda; de pie, encima */
-.sonando-info[data-cut] { --thumb: clamp(4rem, 9cqmax, 9rem); }
+.sonando-info[data-cut] {
+  --thumb: clamp(4rem, 9cqmax, 9rem);
+  --lead: calc(min(4.6cqh, 8rem, (var(--col) - var(--thumb) - var(--gap)) / (var(--word) * 0.6)) * var(--long));
+}
 @container (min-aspect-ratio: 1 / 1) {
   .sonando-info[data-cut] {
     --col: calc(50cqw - 24cqmin - var(--edge) - 3cqmin);

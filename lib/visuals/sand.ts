@@ -1,4 +1,4 @@
-import { at, settling } from "./color";
+import { at, NEUTRAL, settling } from "./color";
 import { color, open, program } from "./gl";
 import type { MakeVisual } from "./types";
 
@@ -70,10 +70,10 @@ uniform float aspect, dot_;
 void main(){ s=seed; gl_Position=vec4(pos/vec2(aspect,1.),0,1); gl_PointSize=dot_*(.75+.7*fract(seed*53.)); }`;
 
 const GRAIN = `
-in float s; out vec4 o; uniform vec3 tint;
+in float s; out vec4 o; uniform vec3 tint; uniform float glow;
 void main(){
   float d=length(gl_PointCoord-.5);
-  float a=smoothstep(.5,.3,d)*(.45+.5*fract(s*91.));
+  float a=smoothstep(.5,.3,d)*(.45+.5*fract(s*91.))*glow;
   vec3 c=mix(vec3(.96,.953,.933),tint,step(.62,fract(s*17.)));
   o=vec4(c*a,a);
 }`;
@@ -118,6 +118,7 @@ export const sand: MakeVisual = (canvas, calm) => {
   let blend = 1;
   let held = 0;
   let shown = 0;
+  let glow = 0.3;
   let side = 0;
 
   return {
@@ -175,6 +176,10 @@ export const sand: MakeVisual = (canvas, calm) => {
       gl.useProgram(show.p);
       gl.uniform1f(show.u("aspect"), aspect);
       gl.uniform1f(show.u("dot_"), grain);
+      // sin saber qué suena, la arena está casi a oscuras; sin música, más
+      const lit = inks !== NEUTRAL ? 1 : s.playing ? 0.7 : 0.3;
+      glow += (lit - glow) * (1 - Math.exp(-s.dt / 0.9));
+      gl.uniform1f(show.u("glow"), glow);
       color(gl, show.u("tint"), settle("tint", at(inks[0], 0.6), s.dt));
       gl.bindVertexArray(sides[side].vaos[1]);
       gl.drawArrays(gl.POINTS, 0, count);
