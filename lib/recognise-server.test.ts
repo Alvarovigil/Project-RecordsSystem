@@ -202,6 +202,18 @@ test("si a la primera no sale, sigue escuchando y manda treinta segundos", async
   });
 });
 
+test("la segunda grabación empieza antes de abrir la primera", async () => {
+  await browser([none, hit], async (stream) => {
+    const g = globalThis as Record<string, any>;
+    const order: string[] = [];
+    const { decodeAudioData } = g.OfflineAudioContext.prototype;
+    g.MediaRecorder.prototype.start = () => order.push("graba");
+    g.OfflineAudioContext.prototype.decodeAudioData = () => (order.push("abre"), decodeAudioData());
+    await recognise(stream, { onStep: () => {} });
+    assert.deepEqual(order, ["graba", "graba", "abre", "abre"]);
+  });
+});
+
 test("lo que no se arregla insistiendo no se repite, y sin `onStep` hay una sola escucha", async () => {
   const cut = () => Promise.reject(new TypeError("corte"));
   for (const [reply, reason] of [[spent, "limit"], [cut, "failed"]] as const)

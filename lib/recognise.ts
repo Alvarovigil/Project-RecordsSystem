@@ -86,20 +86,23 @@ export async function recognise(
   { signal, onStep }: { signal?: AbortSignal; onStep?: (step: Step) => void } = {},
 ): Promise<Song | null> {
   signal?.throwIfAborted();
-  const first = await listen(stream, CLIP_SECONDS, signal);
-  signal?.throwIfAborted();
-  if (!onStep) return ask(first, signal);
-
-  // mientras llega la respuesta se sigue oyendo: no se pierde ese rato
   const enough = new AbortController();
   const stop = () => enough.abort();
   signal?.addEventListener("abort", stop);
-  const rest = listen(stream, LONG_SECONDS - CLIP_SECONDS, enough.signal);
-  rest.catch(() => {});
+  // la segunda empieza al acabar la primera, sin esperar a nada: los dos trozos
+  // se mandan juntos, y lo que falte en medio estorba a quien reconoce
+  let rest: Promise<Float32Array> | null = null;
+  const goOn = () => {
+    rest = listen(stream, LONG_SECONDS - CLIP_SECONDS, enough.signal);
+    rest.catch(() => {});
+  };
   /** a la primera: ha dicho que no la conoce, o por qué no ha contestado */
   let unknown = false;
   let failure: RecogniseError | null = null;
   try {
+    const first = await listen(stream, CLIP_SECONDS, signal, onStep && goOn);
+    signal?.throwIfAborted();
+    if (!onStep) return await ask(first, signal);
     try {
       const song = await ask(first, signal);
       if (song) return song;
@@ -110,7 +113,7 @@ export async function recognise(
       failure = e;
     }
     onStep("again");
-    const more = await rest;
+    const more = (await rest) ?? new Float32Array();
     signal?.throwIfAborted();
     // han soltado el micro antes de tiempo: casi lo mismo otra vez no dice nada nuevo
     if (more.length < CLIP_RATE * MORE_AT_LEAST) {
@@ -163,11 +166,18 @@ async function ask(samples: Float32Array, signal?: AbortSignal): Promise<Song | 
  *
  * Chrome graba webm, Safari mp4 y Firefox ogg. El propio navegador sabe abrir lo
  * que graba: así sale siempre lo mismo, y el servidor solo acepta una cosa.
+ * `recorded` avisa en cuanto deja de grabar, antes de abrirlo.
  */
-async function listen(stream: MediaStream, seconds: number, signal?: AbortSignal): Promise<Float32Array> {
+async function listen(
+  stream: MediaStream,
+  seconds: number,
+  signal?: AbortSignal,
+  recorded?: () => void,
+): Promise<Float32Array> {
   try {
     const clip = await record(stream, seconds, signal);
     if (signal?.aborted) return new Float32Array();
+    recorded?.();
     const ctx = new OfflineAudioContext(1, 1, CLIP_RATE);
     const sound = await ctx.decodeAudioData(await clip.arrayBuffer());
     const mono = sound.getChannelData(0).slice(0, CLIP_RATE * seconds);
