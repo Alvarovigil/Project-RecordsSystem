@@ -6,7 +6,13 @@ import { NextRequest } from "next/server";
  * On a read-only filesystem (Vercel) we can't keep a local copy, and Discogs
  * blocks hotlinking from other sites — so the image has to come from here.
  */
-const ALLOWED_HOSTS = ["i.discogs.com", "img.discogs.com", "st.discogs.com"];
+const ALLOWED_HOSTS = [
+  "i.discogs.com",
+  "img.discogs.com",
+  "st.discogs.com",
+  // la de una canción reconocida, cuando no viene la de Apple
+  "i.scdn.co",
+];
 
 /**
  * Apple's artwork host, which is five numbered mirrors rather than one name.

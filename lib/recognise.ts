@@ -15,7 +15,7 @@ export type Song = {
   album: string;
   /**
    * segundos: por dónde va la canción. Al volver de `recognise()` ya cuenta lo
-   * que se ha tardado en grabar y preguntar, así que es «ahora».
+   * que se ha tardado en preguntar, así que es «ahora».
    */
   at: number;
   /** segundos que dura; null si no se sabe */
@@ -75,10 +75,13 @@ export async function recognise(
   { signal }: { signal?: AbortSignal } = {},
 ): Promise<Song | null> {
   signal?.throwIfAborted();
-  const from = performance.now();
   let clip: Blob | null;
+  // `at` llega contado hasta el final de lo grabado: desde ahí se suma
+  let heard = 0;
   try {
-    clip = await toWav(await record(stream, signal));
+    const recorded = await record(stream, signal);
+    heard = performance.now();
+    clip = await toWav(recorded);
   } catch (e) {
     signal?.throwIfAborted();
     throw e instanceof RecogniseError ? e : new RecogniseError("failed", FAILED);
@@ -103,7 +106,7 @@ export async function recognise(
     throw new RecogniseError(reason, reply?.message ?? FAILED, reply?.retryAfter ?? null);
   }
   if (reply.kind !== "match") return null;
-  const now = reply.song.at + (performance.now() - from) / 1000;
+  const now = reply.song.at + (performance.now() - heard) / 1000;
   const { length } = reply.song;
   return { ...reply.song, at: length ? Math.min(now, length) : now };
 }

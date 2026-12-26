@@ -43,6 +43,7 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0028_recomendar.sql` | Recomendar un disco o un rack a quien te sigue, con sus topes. Necesita 0027. |
 | `0029_traer_tu_coleccion.sql` | Traer tu colección desde un archivo: a trozos, se retoma y se deshace. Necesita 0027 y `SUPABASE_SERVICE_ROLE_KEY`. |
 | `0030_nombre_al_nacer.sql` | Con qué nombre de usuario nace una cuenta. No toca las que ya hay. |
+| `0031_reconocer.sql` | Cuántas canciones se reconocen, por persona y día y entre todos: cada una se paga. Necesita `SUPABASE_SERVICE_ROLE_KEY`. |
 
 Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 
