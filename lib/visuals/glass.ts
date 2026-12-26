@@ -125,7 +125,7 @@ export const glass: MakeVisual = (canvas, calm) => {
       gl.uniform1f(u("n"), n);
       gl.uniform1f(u("drift"), drift);
       color(gl, u("sky"), settle("sky", mix(at(byLight[0], 0.82), PAPER, 0.62), s.dt));
-      color(gl, u("deep"), settle("deep", at(mix(inks[1], INK, 0.45), 0.035), s.dt));
+      color(gl, u("deep"), settle("deep", at(mix(inks[1], INK, 0.3), 0.075), s.dt));
       color(gl, u("left"), settle("left", at(mix(inks[2] ?? inks[1], INK, 0.25), 0.075), s.dt));
       color(gl, u("right"), settle("right", at(inks[0], 0.15), s.dt));
     },

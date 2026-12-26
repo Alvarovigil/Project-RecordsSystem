@@ -14,6 +14,26 @@ import type { MakeVisual } from "./types";
 const PITCH = 18;
 const PAPER = "245,243,238";
 
+/**
+ * La rejilla llega a los cuatro bordes, con puntos enteros y el mismo aire
+ * alrededor. El paso va en píxeles enteros, para que todos los puntos salgan
+ * idénticos: entre los que valen, el que deja los dos márgenes más iguales.
+ */
+export function gridOf(W: number, H: number, wanted: number) {
+  const fit = (step: number) => {
+    const cols = Math.max(1, Math.floor(W / step));
+    const rows = Math.max(1, Math.floor(H / step));
+    return { step, cols, rows, x: (W - (cols - 1) * step) / 2, y: (H - (rows - 1) * step) / 2 };
+  };
+  let best = fit(Math.max(4, Math.round(wanted)));
+  const cost = (g: typeof best) => Math.abs(g.x - g.y) + Math.abs(g.step - wanted) * 0.12;
+  for (let step = Math.max(4, Math.ceil(wanted * 0.8)); step <= wanted * 1.25; step++) {
+    const grid = fit(step);
+    if (cost(grid) < cost(best)) best = grid;
+  }
+  return best;
+}
+
 export const dots: MakeVisual = (canvas) => {
   const g = canvas.getContext("2d")!;
   const wall = document.createElement("canvas");
@@ -22,6 +42,7 @@ export const dots: MakeVisual = (canvas) => {
   let rows = 0;
   let step = PITCH;
   let left = 0;
+  /** el centro de la fila de abajo */
   let foot = 0;
   let size = 0;
   let level = new Float32Array(0);
@@ -31,23 +52,20 @@ export const dots: MakeVisual = (canvas) => {
     if (alpha < 0.01) return;
     c.globalAlpha = Math.min(1, alpha);
     c.beginPath();
-    c.arc(left + (x + 0.5) * step, foot - (row + 0.5) * step, size, 0, Math.PI * 2);
+    c.arc(left + x * step, foot - row * step, size, 0, Math.PI * 2);
     c.fill();
   };
 
   return {
     maxDpr: 2,
     resize(w, h, dpr) {
-      // el paso, en píxeles enteros: así todos los puntos salen idénticos
-      step = Math.round(Math.max(PITCH, Math.min(26, w / 84)) * dpr);
-      size = step * 0.225;
       const W = Math.round(w * dpr);
       const H = Math.round(h * dpr);
-      cols = Math.floor((W - step) / step);
-      left = Math.round((W - cols * step) / 2);
-      // por debajo quedan los mandos; la rejilla se apoya encima
-      foot = H - Math.round(Math.min(150 * dpr, H * 0.17) / step) * step;
-      rows = Math.floor((foot - step / 2) / step);
+      const grid = gridOf(W, H, Math.max(PITCH, Math.min(26, w / 84)) * dpr);
+      ({ step, cols, rows } = grid);
+      size = step * 0.225;
+      left = Math.round(grid.x);
+      foot = H - Math.round(grid.y);
       level = new Float32Array(cols);
       peak = new Float32Array(cols);
       wall.width = W;

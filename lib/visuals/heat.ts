@@ -33,7 +33,8 @@ void main(){
   float tall=.15+.72*(1.-exp(-f*1.25));
   float q=uv.y/tall;
   vec3 c=core;
-  c=mix(c,hot,smoothstep(.3,.62,q));
+  // la brasa llega hasta el borde de abajo: nunca queda una franja vacía
+  c=mix(c,hot,smoothstep(.02,.5,q));
   c=mix(c,warm,smoothstep(.56,.86,q));
   c=mix(c,halo,smoothstep(.82,1.12,q));
   c=mix(c,back,smoothstep(1.04,1.75,q));
@@ -55,7 +56,7 @@ function ramp(inks: RGB[]) {
     halo: at(mix(strong, PAPER, 0.45), 0.7),
     warm: at(strong, 0.46),
     hot: at(mix(strong, second, 0.7), 0.2),
-    core: at(mix(cool, [18, 22, 30], 0.75), 0.06),
+    core: at(mix(strong, second, 0.5), 0.135),
   };
 }
 
