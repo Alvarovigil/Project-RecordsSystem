@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CLIP_RATE, recognise, recogniseAvailable, RecogniseError, wavOf } from "./recognise";
-import { isClip, readReply, untilTomorrow } from "./recognise-server";
+import { type Appearance, identify, isClip, pickAppearance, readResult, readTicket, toSong, untilTomorrow } from "./recognise-server";
 
 const clip = (s: number, rate = CLIP_RATE) => wavOf(new Float32Array(Math.round(s * rate)).fill(0.1), rate);
 
@@ -24,44 +24,119 @@ test("solo pasa el sonido que manda la app", () => {
   assert.equal(isClip(still), false, "sin velocidad");
 });
 
-const hit = {
-  artist: "Tears For Fears",
-  title: "Everybody Wants To Rule The World",
-  album: "Songs From The Big Chair",
-  timecode: "00:57",
-};
+const found = (...data: unknown[]) => ({ success: true, result: "found", data });
+const heard = (tracks: unknown, confidence: unknown = 9) => ({ time: "0 - 12", confidence, tracks });
+const queen = ["Bohemian Rhapsody", "Queen", "Greatest Hits", 1981];
 
-test("un acierto, con lo que venga", () => {
-  const apple_music = {
-    durationInMillis: 261013,
-    isrc: "GBUM71403885",
-    artwork: { url: "https://is1-ssl.mzstatic.com/image/thumb/a.jpg/{w}x{h}bb.jpg" },
-  };
-  assert.deepEqual(readReply({ status: "success", result: { ...hit, apple_music } }), {
-    title: hit.title,
-    artist: hit.artist,
-    album: hit.album,
-    at: 57,
-    length: 261,
-    cover: `/api/cover?url=${encodeURIComponent("https://is1-ssl.mzstatic.com/image/thumb/a.jpg/600x600bb.jpg")}`,
-    isrc: "GBUM71403885",
-  });
-  const spotify = { duration_ms: 1000, external_ids: { isrc: "X" }, album: { images: [{ url: "https://i.scdn.co/image/a" }] } };
-  const other = readReply({ status: "success", result: { ...hit, spotify } });
-  assert.deepEqual([other?.length, other?.isrc, other?.cover], [1, "X", "/api/cover?url=https%3A%2F%2Fi.scdn.co%2Fimage%2Fa"]);
-  const bare = readReply({ status: "success", result: { title: "A", artist: "B" } });
-  assert.deepEqual([bare?.at, bare?.length, bare?.isrc, bare?.cover, bare?.album], [0, null, null, null, ""]);
+test("el resguardo, o por qué no lo hay", () => {
+  assert.equal(readTicket({ success: true, job_status: "wait", token: "7c0e", start_time: 0, time_len: 12 }), "7c0e");
+  assert.equal(readTicket({ token: 12 }), "12");
+  assert.throws(() => readTicket({ success: false, error: "no credits" }), /no credits/);
+  assert.throws(() => readTicket({ success: true, error: { code: 3 } }), /"code":3/);
+  for (const odd of [null, "x", {}, { success: true, token: "" }]) assert.throws(() => readTicket(odd));
 });
 
-test("sin acierto es null, y un error lanza sin contar más que su número", () => {
-  assert.equal(readReply({ status: "success", result: null }), null);
-  assert.equal(readReply({ status: "success", result: [] }), null);
-  assert.equal(readReply({ status: "error", error: { error_code: 300 } }), null, "solo ruido");
-  assert.throws(
-    () => readReply({ status: "error", error: { error_code: 900, error_message: "clave abc" } }),
-    (e: Error) => e.message === "código 900",
+test("el resultado: aún no, no la conoce o dónde sale", () => {
+  assert.equal(readResult({ success: true, result: "wait" }), "wait");
+  assert.equal(readResult({ success: true, result: "not found" }), null);
+  assert.equal(readResult({ success: true, result: "Not_Found", data: [] }), null);
+  assert.deepEqual(readResult(found(heard([queen]))), [
+    { title: "Bohemian Rhapsody", artist: "Queen", album: "Greatest Hits", year: 1981 },
+  ]);
+  const odd = readResult(found(heard([null, ["Solo título"], ["A", " B ", null, "1970"], ["C", "D", "E", 0]])));
+  assert.deepEqual(odd, [
+    { title: "A", artist: "B", album: "", year: 1970 },
+    { title: "C", artist: "D", album: "E", year: null },
+  ]);
+  const two = readResult(found(heard([queen], 3), heard([["Otra", "X", "Y", 1990]], "7"), heard([], 99)));
+  assert.equal(Array.isArray(two) && two[0].title, "Otra", "la más segura de las que se entienden");
+});
+
+test("lo que no se entiende es un error, no un «no la conozco»", () => {
+  assert.throws(() => readResult({ success: false, error: "bad token" }), /bad token/);
+  assert.throws(() => readResult({ success: true, result: "busy" }), /busy/);
+  for (const odd of [null, [], { success: true }, found(), { success: true, result: "found" }])
+    assert.throws(() => readResult(odd));
+});
+
+const on = (title: string, artist: string, ...albums: [string, number | null][]): Appearance[] =>
+  albums.map(([album, year]) => ({ title, artist, album, year }));
+
+test("de todos los discos, el original", () => {
+  const pick = (all: Appearance[], owned?: { artist: string; title: string }[]) => pickAppearance(all, owned).album;
+  const rhapsody = on(
+    "Bohemian Rhapsody",
+    "Queen",
+    ["Greatest Hits", 1981],
+    ["Bohemian Rhapsody", 1975],
+    ["Live at Wembley '86", 1970],
+    ["The Platinum Collection", 1960],
+    ["A Night at the Opera (2011 Remaster)", 2011],
+    ["A Night at the Opera", 1975],
   );
-  assert.throws(() => readReply(null));
+  assert.equal(pick(rhapsody), "A Night at the Opera", "ni el single, ni el directo, ni el recopilatorio");
+  assert.equal(pick(rhapsody, [{ artist: "Queen", title: "Greatest Hits" }]), "Greatest Hits", "el que ya tienes");
+  assert.equal(pick(rhapsody, [{ artist: "Otros", title: "Greatest Hits" }]), "A Night at the Opera");
+  assert.equal(
+    pick(on("Let It Be", "The Beatles", ["1", 2000], ["Let It Be... Naked", 2003], ["Let It Be", 1970])),
+    "Let It Be",
+    "el álbum que se llama como la canción",
+  );
+  assert.equal(pick(on("X", "Y", ["Grandes éxitos", 1999])), "Grandes éxitos", "si no hay otro, el que hay");
+  assert.equal(pick(on("X", "Y", ["", 1960], ["Disco", null])), "Disco");
+  assert.equal(pick(on("X", "Y", ["White Hits", 1990], ["Whitsun", 1995])), "Whitsun");
+});
+
+test("no se inventa ni el minuto ni la portada", () => {
+  const song = toSong(on("A", "B", ["C", 1970])[0]);
+  assert.deepEqual(song, { title: "A", artist: "B", album: "C", at: 0, length: null, cover: null, isrc: null });
+});
+
+/** el servicio, contestando lo que se le diga y por orden */
+async function serving(replies: (() => Response | Promise<Response>)[], run: (sent: FormData[]) => Promise<void>) {
+  const real = globalThis.fetch;
+  const sent: FormData[] = [];
+  globalThis.fetch = async (_, init) => {
+    init?.signal?.throwIfAborted();
+    sent.push(init?.body as FormData);
+    return replies[Math.min(sent.length, replies.length) - 1]();
+  };
+  try {
+    await run(sent);
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+const ticket = () => Response.json({ success: true, job_status: "wait", token: "t1" });
+const waiting = () => Response.json({ success: true, result: "wait" });
+const quick = { pause: () => 1 };
+
+test("envía una vez y pregunta hasta que contesta, aunque algo falle por el camino", async () => {
+  const cut = () => Promise.reject(new TypeError("corte"));
+  const broken = () => new Response("<html>", { status: 502 });
+  const busy = () => Response.json({ success: false }, { status: 429 });
+  const yes = () => Response.json(found(heard([queen])));
+  await serving([ticket, waiting, cut, broken, busy, yes], async (sent) => {
+    assert.equal((await identify(clip(9), "clave", quick))?.[0].title, "Bohemian Rhapsody");
+    assert.deepEqual(sent.map((b) => b.get("action")), ["identify", ...Array(5).fill("get_result")]);
+    assert.ok(sent.every((b) => b.get("apikey") === "clave"));
+    assert.equal((sent[0].get("file") as File).size, clip(9).byteLength);
+    assert.equal(sent[1].get("token"), "t1");
+  });
+  await serving([ticket, () => Response.json({ success: true, result: "not found" })], async () => {
+    assert.equal(await identify(clip(9), "clave", quick), null);
+  });
+});
+
+test("no espera para siempre, y si no acepta el envío no pregunta", async () => {
+  await serving([ticket, waiting], async () => {
+    await assert.rejects(identify(clip(9), "clave", { ...quick, patience: 40 }), /tarda demasiado/);
+  });
+  for (const no of [() => new Response("caído", { status: 503 }), () => Response.json({ success: false, error: "limit" })])
+    await serving([no], async (sent) => {
+      await assert.rejects(identify(clip(9), "clave", quick), /503|limit/);
+      assert.equal(sent.length, 1);
+    });
 });
 
 test("la espera del tope llega hasta el día siguiente", () => {

@@ -5,22 +5,18 @@
  * lo cierra: es de quien lo abrió. Graba unos segundos, los manda a
  * `/api/reconocer` y no guarda nada.
  *
- * Cada llamada cuesta dinero y tiene tope por persona y día: se llama cuando
- * alguien lo pide o cuando cambia la canción, no en bucle.
+ * Hay un tope al mes entre todos y otro por persona y día: se llama cuando
+ * alguien lo pide, no en bucle.
  */
 
 export type Song = {
   title: string;
   artist: string;
   album: string;
-  /**
-   * segundos: por dónde va la canción. Al volver de `recognise()` ya cuenta lo
-   * que se ha tardado en preguntar, así que es «ahora».
-   */
+  /** siempre 0: no se sabe por dónde va la canción. No es un minuto que enseñar */
   at: number;
-  /** segundos que dura; null si no se sabe */
+  /** los tres, null: hoy no los dice quien reconoce */
   length: number | null;
-  /** lista para un <img>; null si no hay */
   cover: string | null;
   isrc: string | null;
 };
@@ -58,16 +54,19 @@ export async function recogniseAvailable(): Promise<boolean> {
   }
 }
 
-/** lo que se graba: a partir de doce no se escucha, y con menos falla más */
-export const CLIP_SECONDS = 9;
+/**
+ * Lo que se graba. Con diez basta si se oye limpio; dos más por si es un
+ * tocadiscos en una habitación. Más, se nota en la espera y en el tope del mes.
+ */
+export const CLIP_SECONDS = 12;
 /** de sobra para reconocer una canción, y un envío de medio mega */
 export const CLIP_RATE = 22_050;
 /** por debajo de esto no hay música: no se gasta una consulta en un silencio */
 const SILENCE_DB = -60;
 
 /**
- * La canción que suena, o null si no se reconoce (o no suena nada). Tarda unos
- * diez o doce segundos. Falla con `RecogniseError`, o con `AbortError` si se
+ * La canción que suena, o null si no se reconoce (o no suena nada). Tarda los
+ * doce segundos de escucha y la respuesta. Falla con `RecogniseError`, o con `AbortError` si se
  * cancela con `signal`.
  */
 export async function recognise(
@@ -76,12 +75,8 @@ export async function recognise(
 ): Promise<Song | null> {
   signal?.throwIfAborted();
   let clip: Blob | null;
-  // `at` llega contado hasta el final de lo grabado: desde ahí se suma
-  let heard = 0;
   try {
-    const recorded = await record(stream, signal);
-    heard = performance.now();
-    clip = await toWav(recorded);
+    clip = await toWav(await record(stream, signal));
   } catch (e) {
     signal?.throwIfAborted();
     throw e instanceof RecogniseError ? e : new RecogniseError("failed", FAILED);
@@ -105,10 +100,7 @@ export async function recognise(
     const reason = r.status === 503 ? "off" : r.status === 401 ? "session" : r.status === 429 ? "limit" : "failed";
     throw new RecogniseError(reason, reply?.message ?? FAILED, reply?.retryAfter ?? null);
   }
-  if (reply.kind !== "match") return null;
-  const now = reply.song.at + (performance.now() - heard) / 1000;
-  const { length } = reply.song;
-  return { ...reply.song, at: length ? Math.min(now, length) : now };
+  return reply.kind === "match" ? reply.song : null;
 }
 
 /** unos segundos del micro, en el formato que sepa grabar este navegador */
@@ -144,7 +136,7 @@ function record(stream: MediaStream, signal?: AbortSignal): Promise<Blob> {
 async function toWav(clip: Blob): Promise<Blob | null> {
   const ctx = new OfflineAudioContext(1, 1, CLIP_RATE);
   const sound = await ctx.decodeAudioData(await clip.arrayBuffer());
-  const mono = sound.getChannelData(0).slice(0, CLIP_RATE * 12);
+  const mono = sound.getChannelData(0).slice(0, CLIP_RATE * CLIP_SECONDS);
   for (let c = 1; c < sound.numberOfChannels; c++) {
     const other = sound.getChannelData(c);
     for (let i = 0; i < mono.length; i++) mono[i] += (other[i] - mono[i]) / (c + 1);

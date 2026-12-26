@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { RecogniseReply } from "@/lib/recognise";
-import { isClip, MAX_BYTES, readReply, untilTomorrow } from "@/lib/recognise-server";
+import { type Appearance, identify, isClip, MAX_BYTES, pickAppearance, toSong, untilTomorrow } from "@/lib/recognise-server";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -8,13 +8,16 @@ import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/
  * recibe unos segundos de sonido (`lib/recognise.ts`) y contesta.
  *
  * El fragmento se reenvía al servicio que reconoce y se olvida: ni se guarda
- * ni se apunta. Lo único que queda es cuántas van (0031), porque cada consulta
- * se paga. Si no se puede contar, no se pregunta.
+ * ni se apunta. Lo único que queda es cuántas van (0031), porque es gratis hasta
+ * tres horas de sonido al mes. Si no se puede contar, no se pregunta.
  */
 export const maxDuration = 30;
-const PER_DAY = 30;
-/** entre todos, en 31 días: por debajo de las mil que van incluidas */
-const PER_MONTH = Number(process.env.AUDD_MONTHLY_MAX) || 900;
+const PER_DAY = 10;
+/**
+ * Entre todos, en 31 días. A doce segundos son 2 h 20 min de las 3 h; y si allí
+ * redondean cada una a quince, 2 h 55 min.
+ */
+const PER_MONTH = 700;
 
 const say = (error: string, message: string, status: number) => Response.json({ error, message }, { status });
 const FAILED = "No se ha podido escuchar bien. Inténtalo otra vez.";
@@ -36,10 +39,24 @@ async function whoAsks() {
   return data?.user?.id ?? null;
 }
 
+/** los discos de ese artista que ya tiene, para decir el suyo; si falla, da igual */
+async function ownedBy(admin: SupabaseClient, who: string, found: Appearance[]) {
+  const word = found[0].artist.match(/[\p{L}\p{N}]+/gu)?.sort((a, b) => b.length - a.length)[0];
+  if (!word || new Set(found.map((f) => f.album)).size < 2) return [];
+  const { data } = await admin
+    .from("list_items")
+    .select("releases!inner(artist, title), lists!inner(id)")
+    .eq("lists.owner_id", who)
+    .eq("lists.kind", "collection")
+    .ilike("releases.artist", `%${word}%`)
+    .abortSignal(AbortSignal.timeout(2000));
+  return (data ?? []).map((d) => d.releases as unknown as { artist: string; title: string });
+}
+
 export async function GET() {
   const admin = getSupabaseAdminClient();
   let on = false;
-  if (process.env.AUDD_API_TOKEN && admin) {
+  if (process.env.AUDIOTAG_API_KEY && admin) {
     const who = await whoAsks();
     on = who !== null && (await allowance(admin, who, false)) === "ok";
   }
@@ -47,9 +64,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const token = process.env.AUDD_API_TOKEN;
+  const key = process.env.AUDIOTAG_API_KEY;
   const admin = getSupabaseAdminClient();
-  if (!token || !admin) return say("sin-clave", "Reconocer canciones todavía no está disponible.", 503);
+  if (!key || !admin) return say("sin-clave", "Reconocer canciones todavía no está disponible.", 503);
   const who = await whoAsks();
   if (!who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
 
@@ -78,21 +95,12 @@ export async function POST(req: Request) {
     );
   }
 
-  const body = new FormData();
-  body.append("api_token", token);
-  body.append("return", "apple_music,spotify");
-  body.append("file", new Blob([bytes], { type: "audio/wav" }), "clip.wav");
   try {
-    const r = await fetch("https://api.audd.io/", {
-      method: "POST",
-      body,
-      cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
-    });
-    const song = readReply(await r.json());
+    const found = await identify(bytes, key);
+    const song = found && toSong(pickAppearance(found, await ownedBy(admin, who, found)));
     return Response.json((song ? { kind: "match", song } : { kind: "none" }) satisfies RecogniseReply);
   } catch (e) {
-    console.error("[reconocer]", (e as Error).message);
+    console.error("[reconocer]", (e as Error).message.replaceAll(key, "…"));
     return say("proveedor", FAILED, 502);
   }
 }

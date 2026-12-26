@@ -1,10 +1,11 @@
 -- ============================================================================
 -- Reconocer la canción que suena: cuántas van.
 --
--- Cada consulta se paga, así que se cuentan aquí y no en la memoria del
--- servidor: por persona y día, y entre todos en los últimos 31 días. Se mira
--- una ventana de 31 días y no el mes del calendario porque el mes que se paga
--- puede empezar cualquier día.
+-- Es gratis hasta tres horas de sonido al mes, así que se cuentan aquí y no en
+-- la memoria del servidor: por persona y día, y entre todos en los últimos 31
+-- días. Se cuentan consultas y no segundos porque todas duran lo mismo. Se mira
+-- una ventana de 31 días y no el mes del calendario porque su mes puede empezar
+-- cualquier día.
 --
 -- Solo se guardan números: ni qué se escuchó ni el sonido. La cuenta la lleva
 -- el servidor (SUPABASE_SERVICE_ROLE_KEY); desde la app no se puede leer ni

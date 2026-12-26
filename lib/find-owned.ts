@@ -34,7 +34,7 @@ const titleKey = (s: string) => keyOf(plain(s));
 /** lo mismo sin perder lo del paréntesis, que a veces sí es el título */
 const fullKey = (s: string) => keyOf(plain(s).replace(/[()[\]]/g, " "));
 
-function sameTitle(a: string, b: string): "exact" | "close" | null {
+export function sameTitle(a: string, b: string): "exact" | "close" | null {
   if (fullKey(a) && fullKey(a) === fullKey(b)) return "exact";
   return titleKey(a) && titleKey(a) === titleKey(b) ? "close" : null;
 }
@@ -42,7 +42,7 @@ function sameTitle(a: string, b: string): "exact" | "close" | null {
 const nameKey = (s: string) => keyOf(s.replace(/\s*\(\d+\)/g, "").replace(/(?<!\p{L})the(?!\p{L})/giu, " "));
 const namesIn = (s: string) =>
   [s, ...s.split(/,|&|\/|;|\+|(?<!\p{L})(?:and|y|x|with|con|feat|ft|featuring)(?!\p{L})/iu)].map(nameKey).filter(Boolean);
-const sameArtist = (a: string, b: string) => {
+export const sameArtist = (a: string, b: string) => {
   const those = new Set(namesIn(b));
   return namesIn(a).some((n) => those.has(n));
 };
