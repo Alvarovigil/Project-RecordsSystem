@@ -34,6 +34,7 @@ import {
   type Collection,
   type SortMode,
 } from "@/lib/collections";
+import type { SonandoProps } from "@/components/sonando/Sonando";
 import ArtistCard from "@/components/record/ArtistCard";
 import Tracklist from "@/components/mobile/Tracklist";
 import { recordIdOf } from "@/lib/track-sound";
@@ -68,6 +69,8 @@ import RetryImg from "@/components/ui/RetryImg";
  * `ssr: false` because it needs a WebGL context, which the server does not have.
  */
 const VinylShelf = dynamic(() => import("@/components/VinylShelf3D"), { ssr: false });
+/** la pantalla para dejar puesta mientras suena un disco */
+const Sonando = dynamic<SonandoProps>(() => import("@/components/sonando/Sonando"), { ssr: false });
 
 /**
  * Whether this launch has already shown its opening screen.
@@ -777,6 +780,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     return () => clearTimeout(t);
   }, [view, vinilos]);
 
+  /** «Sonando»: el disco con el que se ha abierto, o nada */
+  const [onStage, setOnStage] = useState<Vinyl | null>(null);
+  /* al salir, la estantería vuelve a montarse: se la deja en el disco que sonaba */
+  const leaveStage = (last: Vinyl) => {
+    setOnStage(null);
+    const idx = vinilos.findIndex((x) => x.id === last.id);
+    if (view === "shelf" && idx >= 0) setTimeout(() => shelfRef.current?.goTo(idx), 60);
+    else if (view === "grid") setReveal({ id: last.id, back: true });
+  };
+
   const handleVinylClick = useCallback(
     (v: Vinyl) => {
       const idx = vinilos.findIndex((x) => x.id === v.id);
@@ -1071,6 +1084,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       </>
     );
   }
+
+  // en lugar de la estantería y no encima: puede estar horas puesta, y dibujar
+  // en 3D lo que no se ve es calor y batería
+  if (onStage) return <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} />;
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-ink text-paper">
@@ -1527,6 +1544,24 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 )}
               </button>
             ))}
+            {vinilos.length > 0 && (
+              <button
+                onClick={() => {
+                  const pick =
+                    vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
+                  audio.stop();
+                  handleClose();
+                  setOnStage(pick);
+                }}
+                aria-label="Sonando"
+                title="Sonando"
+                className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                  <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </button>
+            )}
           </div>
           </div>
         }

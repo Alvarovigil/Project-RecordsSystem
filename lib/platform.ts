@@ -160,6 +160,66 @@ export function openCamera(constraints: MediaStreamConstraints): Promise<MediaSt
   return navigator.mediaDevices.getUserMedia(constraints);
 }
 
+/* ---------------------------------------------------------- micrófono */
+
+/** ¿Se puede pedir el micro? (solo en páginas seguras) */
+export const canUseMicrophone = canUseCamera;
+
+/**
+ * El micro, tal como oye la habitación.
+ *
+ * Los tres filtros van apagados: están hechos para llamadas, y a una canción
+ * la tratan como ruido de fondo que hay que quitar.
+ */
+export function openMicrophone(): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+}
+
+/* ------------------------------------------------- pantalla encendida */
+
+/**
+ * Que la pantalla no se apague sola. Devuelve cómo soltarla.
+ *
+ * El sistema la suelta por su cuenta al cambiar de pestaña, así que se vuelve
+ * a pedir al volver.
+ */
+export function keepAwake(): () => void {
+  if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return () => {};
+  let lock: WakeLockSentinel | null = null;
+  let done = false;
+  const ask = async () => {
+    if (done || document.visibilityState !== "visible") return;
+    try {
+      const got = await navigator.wakeLock.request("screen");
+      if (done) void got.release();
+      else lock = got;
+    } catch {
+      /* con poca batería el sistema dice que no */
+    }
+  };
+  void ask();
+  document.addEventListener("visibilitychange", ask);
+  return () => {
+    done = true;
+    document.removeEventListener("visibilitychange", ask);
+    void lock?.release();
+  };
+}
+
+/** ¿Deja este navegador ocupar la pantalla entera? (en iPhone, no) */
+export const canFullscreen = () => typeof document !== "undefined" && document.fullscreenEnabled;
+
+export async function setFullscreen(on: boolean): Promise<void> {
+  try {
+    if (on) await document.documentElement.requestFullscreen();
+    else if (document.fullscreenElement) await document.exitFullscreen();
+  } catch {
+    /* sin pantalla completa se ve igual, con la barra del navegador */
+  }
+}
+
 /* ------------------------------------------- audio: lo que suena ahora */
 
 /**

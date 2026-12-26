@@ -18,7 +18,17 @@ export const trackSound = (v: Vinyl, index: number, title: string, previewUrl: s
 /** el disco al que pertenece lo que suena, sea entero o una de sus canciones */
 export const recordIdOf = (id: string) => id.split("#")[0];
 
-const seconds = (d: string) => {
+/** el título de una canción, para emparejarla con su fragmento */
+export const songKey = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s*[([].*?[)\]]\s*/g, " ")
+    .replace(/[^a-z0-9]/g, "");
+
+/** «3:45» en segundos; 0 si no se sabe */
+export const seconds = (d: string) => {
   const parts = d.trim().split(":").map(Number);
   return parts.length > 1 && parts.every((n) => Number.isFinite(n))
     ? parts.reduce((all, n) => all * 60 + n, 0)

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Card from "@/components/ui/Card";
 import { placeTracks, type PlacedTrack } from "@/lib/tracklist";
 import { usePlaybackContext } from "@/lib/playback-context";
-import { minutesOf, trackSound } from "@/lib/track-sound";
+import { minutesOf, songKey, trackSound } from "@/lib/track-sound";
 import type { Vinyl } from "@/lib/types";
 
 /**
@@ -33,14 +33,6 @@ function trackNumber(position: string, fallback: number) {
   const m = position.match(/(\d+)\s*$/);
   return m ? m[1] : String(fallback);
 }
-
-const norm = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    .replace(/\s*[([].*?[)\]]\s*/g, " ")
-    .replace(/[^a-z0-9]/g, "");
 
 export default function Tracklist({
   vinyl,
@@ -95,7 +87,7 @@ export default function Tracklist({
   const onThisDisc = parsed.filter((p) => p.disc === disc);
   const sides = Array.from(new Set(onThisDisc.map((p) => p.side).filter(Boolean)));
   const playableCount = previews
-    ? onThisDisc.filter((p) => !p.heading && previews[norm(p.track.title)]).length
+    ? onThisDisc.filter((p) => !p.heading && previews[songKey(p.track.title)]).length
     : 0;
 
   const songsOf = (rows: PlacedTrack[]) => (
@@ -107,7 +99,7 @@ export default function Tracklist({
               {track.title}
             </li>
           );
-        const preview = previews?.[norm(track.title)];
+        const preview = previews?.[songKey(track.title)];
         const id = `${vinyl.id}#${index}`;
         const current = nowPlayingId === id;
         const playable = Boolean(preview);
@@ -257,7 +249,7 @@ export default function Tracklist({
             );
           })}
         </div>
-        {previews !== null && !songs.some((p) => previews[norm(p.track.title)]) && (
+        {previews !== null && !songs.some((p) => previews[songKey(p.track.title)]) && (
           <p className="mt-4 px-5 text-caption text-content-muted">
             No hay fragmentos de este disco para escuchar.
           </p>
