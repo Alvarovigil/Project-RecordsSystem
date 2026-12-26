@@ -1,0 +1,111 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { labelOf, paintDisc, type Dressing } from "@/lib/vinyl/paint";
+import { useDisc, type DiscOf } from "@/hooks/useDisc";
+
+/**
+ * El vinilo, dibujado. Gira él; la luz no.
+ *
+ * El brillo es de la lámpara de la habitación y va en una capa aparte, quieta:
+ * si girase con el disco parecería una pegatina.
+ */
+export function Disc({ dress, spinning = false, className = "" }: { dress: Dressing; spinning?: boolean; className?: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const px = Math.min(1100, Math.round(el.offsetWidth * Math.min(3, window.devicePixelRatio || 1)));
+    if (px > 0) paintDisc(el, px, dress);
+  }, [dress]);
+  return (
+    <span
+      aria-hidden
+      className={`disc block aspect-square rounded-full ${className}`}
+      style={{ "--label": `${labelOf(dress.size) * 100}%` } as React.CSSProperties}
+    >
+      <canvas ref={canvas} className="disc-body block h-full w-full" data-spinning={spinning || undefined} />
+      <span className="disc-light absolute inset-0 rounded-full" />
+    </span>
+  );
+}
+
+/**
+ * La funda con su disco asomando por la derecha.
+ *
+ * Al tocarla, el disco sale y gira despacio; otra vez, y vuelve. Mientras no se
+ * sepa de qué es, la funda está sola: el disco sale cuando está listo, y nunca
+ * uno inventado. Cuánto asoma y cuánto encoge la pareja al sacarlo lo decide
+ * cada pantalla (`.sleeve` en globals.css), que es la que sabe el sitio que hay.
+ */
+export function SleeveWithDisc({ children, ...of }: DiscOf & { children: React.ReactNode }) {
+  const discs = useDisc(of);
+  const [out, setOut] = useState(false);
+  const which = `${of.discogsId}:${of.title}`;
+  useEffect(() => setOut(false), [which]);
+
+  return (
+    <div className="sleeve" data-disc={discs ? "" : undefined} data-out={(discs && out) || undefined}>
+      {discs
+        ?.map((d, i) => (
+          <span key={`${which}:${i}`} className="sleeve-disc" data-second={i > 0 || undefined}>
+            <Disc dress={d} spinning={out && i === 0} />
+          </span>
+        ))
+        .reverse()}
+      <div className="relative">{children}</div>
+      {discs && (
+        <button
+          type="button"
+          onClick={() => setOut((v) => !v)}
+          aria-label={out ? "Guardar el disco en su funda" : "Sacar el disco de la funda"}
+          className="sleeve-touch absolute inset-y-0 left-0 rounded-[3px]"
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Lo mismo para la estantería de escritorio, donde la funda es 3D: el disco va
+ * por encima del lienzo, recortado justo en el canto derecho de la funda para
+ * que parezca salir de ella.
+ */
+export function ShelfDisc({
+  out,
+  onToggle,
+  onPeek,
+  ...of
+}: DiscOf & { out: boolean; onToggle: () => void; /** cuánto asoma, en partes de media funda */ onPeek: (share: number) => void }) {
+  const discs = useDisc(of);
+  const many = discs?.length ?? 0;
+  useEffect(() => {
+    if (!many) return;
+    onPeek(many > 1 ? 0.28 : 0.2);
+    return () => onPeek(0);
+  }, [many, onPeek]);
+  if (!discs) return null;
+  return (
+    <div className="shelf-disc" data-out={out || undefined}>
+      {discs
+        .map((d, i) =>
+          i === 0 ? (
+            <button
+              key={i}
+              type="button"
+              onClick={onToggle}
+              aria-label={out ? "Guardar el disco en su funda" : "Sacar el disco de la funda"}
+            >
+              <Disc dress={d} spinning={out} />
+            </button>
+          ) : (
+            // el segundo solo se ve: se saca el de delante
+            <span key={i} data-second="">
+              <Disc dress={d} />
+            </span>
+          ),
+        )
+        .reverse()}
+    </div>
+  );
+}

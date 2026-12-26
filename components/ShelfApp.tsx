@@ -12,6 +12,7 @@ import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
 import EditionsSheet from "@/components/record/EditionsSheet";
+import { ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
 import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
@@ -367,16 +368,39 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // instead of a hardcoded percentage. Written straight to the DOM: this
   // changes every frame of the open animation and must not re-render React.
   const sideRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const handleCoverHalfWidth = useCallback((px: number) => {
-    document.documentElement.style.setProperty("--cover-half", `${Math.round(px)}px`);
+  /** media funda en píxeles, y la parte de ella que asoma el vinilo */
+  const coverHalf = useRef(0);
+  const peek = useRef(0);
+  const fitSides = useCallback(() => {
+    const half = coverHalf.current;
+    if (!half) return;
+    const out = Math.round(half * peek.current);
+    const root = document.documentElement.style;
+    root.setProperty("--cover-half", `${Math.round(half)}px`);
+    root.setProperty("--disc-peek", `${out}px`);
     // no room left for a readable column? then don't show one
     // below this the column is too narrow for "Sony Music" to stay on one
     // line, and a cramped, wrapping label reads worse than no label
-    const space = window.innerWidth / 2 - px - 40;
-    for (const el of sideRefs.current) {
-      if (el) el.style.visibility = space < 130 ? "hidden" : "";
-    }
+    const space = window.innerWidth / 2 - half - 40;
+    sideRefs.current.forEach((el, i) => {
+      // a la derecha, el disco se come parte del sitio
+      if (el) el.style.visibility = space - (i === 1 ? out : 0) < 130 ? "hidden" : "";
+    });
   }, []);
+  const handleCoverHalfWidth = useCallback(
+    (px: number) => {
+      coverHalf.current = px;
+      fitSides();
+    },
+    [fitSides],
+  );
+  const handlePeek = useCallback(
+    (share: number) => {
+      peek.current = share;
+      fitSides();
+    },
+    [fitSides],
+  );
 
   // lists made by other people that you follow: shown apart in the panel
   const repo = useRepository();
@@ -514,6 +538,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     setPickOnOpen(pick);
     setOpen(v);
   };
+  const [discOut, setDiscOut] = useState(false); // el vinilo, fuera de su funda
   const [fullyOpen, setFullyOpen] = useState(false); // true after the open animation finishes
   const [active, setActive] = useState<Vinyl | null>(allVinilos[0] ?? null);
 
@@ -715,6 +740,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** hay algo que contar en el panel: la edición o, al menos, las canciones */
   const hasPanel = Boolean(open && (open.discogsId || open.tracklist?.length));
   const shifted = specsOpen && hasPanel;
+  const pulled = discOut && !shifted;
+  const openId = open?.id;
+  useEffect(() => setDiscOut(false), [openId, shifted]);
 
   /**
    * Guardar un disco, apuntando antes dónde estaba.
@@ -1186,6 +1214,19 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         />
       )}
 
+      {open && fullyOpen && view === "shelf" && (
+        <ShelfDisc
+          key={`disc-${open.id}`}
+          discogsId={open.discogsId}
+          cover={coverFor(open)}
+          title={open.title}
+          artist={cleanArtist(open.artist)}
+          out={pulled}
+          onToggle={() => setDiscOut((v) => !v)}
+          onPeek={handlePeek}
+        />
+      )}
+
       {/**
        * Side info that flanks the centred vinyl when opened — placed at the
        * far edges of the viewport so it sits on the black background, never
@@ -1231,13 +1272,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                beside the sleeve, and after the slide that gutter is 4vw wide
                on one side and underneath the panel on the other. The sheet
                says all of this and more anyway. */
-            animate={{ opacity: shifted ? 0 : 1, x: 0 }}
-            transition={{ duration: shifted ? 0.2 : 0.5, delay: shifted ? 0 : 0.45 }}
+            animate={{ opacity: shifted || pulled ? 0 : 1, x: 0 }}
+            transition={{ duration: shifted || pulled ? 0.2 : 0.5, delay: shifted || pulled ? 0 : 0.45 }}
             ref={(el) => {
               sideRefs.current[1] = el;
             }}
             data-side="right"
-            style={{ left: "calc(50% + var(--cover-half, 21vw) + 32px)" }}
+            style={{ left: "calc(50% + var(--cover-half, 21vw) + var(--disc-peek, 0px) + 32px)" }}
             className="pointer-events-none absolute right-6 top-[42%] z-10 -translate-y-1/2 text-left text-paper/80"
           >
             <Field label="Sello" value={open.label} />

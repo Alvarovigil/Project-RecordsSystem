@@ -11,6 +11,7 @@ const WORDS: Record<string, string> = {
   remastered: "Remasterizado",
   "limited edition": "Edición limitada",
   "deluxe edition": "Edición deluxe",
+  "anniversary edition": "Edición aniversario",
   "special edition": "Edición especial",
   "club edition": "Edición de club",
   "record store day": "Record Store Day",

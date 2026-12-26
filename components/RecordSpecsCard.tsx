@@ -8,6 +8,8 @@ import Card from "@/components/ui/Card";
 import { formatWords } from "@/lib/format-words";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import type { RecordSpecs } from "@/lib/types";
+import { discFor } from "@/lib/vinyl/find";
+import { discsOf, inSpanish, PLAIN, saysColor, UNKNOWN } from "@/lib/vinyl/pressing";
 
 /**
  * The shelf talker: everything about *this pressing* rather than about the
@@ -202,7 +204,7 @@ export function RecordSpecsContent({
             </Block>
           }
         >
-          <Specs specs={specs} />
+          <Specs specs={specs} discogsId={discogsId} album={album} />
         </ErrorBoundary>
       )}
     </>
@@ -308,10 +310,16 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
  * button that hands the reader to somebody else's site is the shelf admitting
  * it is a front end for a catalogue.
  */
-function Specs({ specs: s }: { specs: RecordSpecs }) {
+function Specs({ specs: s, discogsId, album }: { specs: RecordSpecs; discogsId: number | null; album: boolean }) {
   // the answer comes from outside: a field that is missing is a line that is
   // not printed, never a crash
-  const formats = formatWords(Array.isArray(s.formats) ? s.formats : []);
+  // el color va en su propia línea, en español: aquí no se repite en inglés
+  const formats = formatWords(
+    (Array.isArray(s.formats) ? s.formats : []).map((f) =>
+      f.split(", ").filter((piece) => !saysColor(piece)).join(", "),
+    ),
+  );
+  const colour = useColour(s, discogsId, album);
   const num = (n: number | null) =>
     typeof n === "number" ? n.toLocaleString("es-ES", { useGrouping: "always" }) : null;
   /* Lo que se pregunta en una tienda, y en grande: por cuánto sale, cuánta
@@ -346,6 +354,7 @@ function Specs({ specs: s }: { specs: RecordSpecs }) {
       )}
       <dl>
         {formats.length > 0 && <Row label="Formato" value={formats.join(" · ")} />}
+        {colour && <Row label="Vinilo" value={colour} />}
         {s.released && <Row label="Publicada" value={releaseDate(String(s.released))} />}
         {s.country && <Row label="País" value={countryLabel(s.country) ?? s.country} />}
         {s.label && <Row label="Sello" value={s.label} />}
@@ -360,6 +369,31 @@ function Specs({ specs: s }: { specs: RecordSpecs }) {
       </dl>
     </Card>
   );
+}
+
+/**
+ * De qué color es el disco. Si la edición lo dice, eso; si no lo dice, puede
+ * verse en una foto suya, y si tampoco, es negro. Lo mismo que se dibuja
+ * asomando de la funda: las dos cosas no se pueden contradecir.
+ */
+function useColour(s: RecordSpecs, discogsId: number | null, album: boolean): string | null {
+  const pressings = s.disc?.pressings ?? [];
+  const said = discsOf(pressings).map((d) => d.look);
+  const unsaid = pressings.length > 0 && !pressings[0].picture && [PLAIN, UNKNOWN].includes(said[0]);
+  const [seen, setSeen] = useState<string | null>(null);
+  useEffect(() => {
+    if (!unsaid || !discogsId) return;
+    let alive = true;
+    void discFor(discogsId, album).then((d) => alive && setSeen(d ? inSpanish(d.discs[0].look) : null));
+    return () => {
+      alive = false;
+    };
+  }, [unsaid, discogsId, album]);
+  if (!pressings.length) return null;
+  if (pressings[0].picture) return "Con dibujo impreso";
+  const row = [...new Set(said.map(inSpanish))];
+  if (unsaid && seen) row[0] = seen;
+  return row.join(" · ");
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];

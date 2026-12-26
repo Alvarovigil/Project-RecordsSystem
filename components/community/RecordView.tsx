@@ -6,6 +6,7 @@ import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
+import { SleeveWithDisc } from "@/components/record/Disc";
 import CatalogueTracks from "@/components/record/CatalogueTracks";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
 import WhoHasIt from "@/components/record/WhoHasIt";
@@ -173,11 +174,18 @@ export default function RecordView({ record }: { record: PublicRecord }) {
 
         <div className="record-page-cover relative z-10 mx-auto mt-4 w-[70%] max-w-[300px]">
           {record.cover ? (
-            <RetryImg
-              src={record.cover}
-              alt={`Portada de ${record.title}`}
-              className="aspect-square w-full rounded-[3px] object-cover shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
-            />
+            <SleeveWithDisc
+              discogsId={record.discogsId}
+              cover={record.cover}
+              title={record.title}
+              artist={record.artist}
+            >
+              <RetryImg
+                src={record.cover}
+                alt={`Portada de ${record.title}`}
+                className="aspect-square w-full rounded-[3px] object-cover shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+              />
+            </SleeveWithDisc>
           ) : (
             <div className="aspect-square w-full rounded-[3px] bg-fill" />
           )}

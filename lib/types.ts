@@ -21,6 +21,28 @@ export type Vinyl = {
   album?: string;
 };
 
+/** un disco de la edición, tal como lo apunta el catálogo */
+export type Pressing = {
+  /** la nota libre del formato: ahí se dice el color («Red Translucent») */
+  text: string;
+  /** pulgadas */
+  size: 7 | 10 | 12;
+  /** con un dibujo impreso en el propio vinilo */
+  picture: boolean;
+};
+
+/** lo que hace falta para dibujar el disco de una edición; vacío si no es vinilo */
+export type DiscFacts = {
+  pressings: Pressing[];
+  /** las fotos que podrían ser la galleta (cuadradas), la portada al final */
+  photos: { thumb: string; full: string; /** su puesto en la ficha: las caras van en orden */ n?: number }[];
+  /** lo que lleva impreso la galleta, para componerla si no hay foto */
+  label: string | null;
+  catno: string | null;
+  year: string | null;
+  tracks: Track[];
+};
+
 /**
  * What a record shop puts on the shelf talker.
  *
@@ -33,6 +55,7 @@ export type RecordSpecs = {
   catno: string | null;
   /** "LP, Album, Reissue, 180 g", already written as one line */
   formats: string[];
+  disc?: DiscFacts;
   country: string | null;
   released: string | null;
   genres: string[];

@@ -6,7 +6,7 @@ import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { tracksOf } from "@/lib/tracklist";
 import { onVinyl } from "@/lib/on-vinyl";
-import type { RecordSpecs } from "@/lib/types";
+import type { DiscFacts, RecordSpecs } from "@/lib/types";
 
 /**
  * The technical sheet of one pressing.
@@ -88,20 +88,71 @@ function notes(raw: unknown): string | null {
   return text.length > 320 ? `${kept.slice(0, 2).join("\n")}…` : text;
 }
 
+/**
+ * De qué está hecho el disco: la nota de cada vinilo, donde se dice su color, y
+ * las fotos que podrían ser su galleta. El catálogo no dice cuál es cuál, así
+ * que van todas las cuadradas y la reconoce el navegador (lib/vinyl/label).
+ */
+function discOf(release: any): DiscFacts {
+  const vinyl = (release.formats ?? []).filter((f: any) => /vinyl|shellac|lathe|acetate|flexi/i.test(f.name ?? ""));
+  const pressings = vinyl.map((f: any) => {
+    const words = [f.name, ...(f.descriptions ?? [])].join(" ");
+    return {
+      text: String(f.text ?? ""),
+      size: /(^|\s)7"/.test(words) ? 7 : /(^|\s)10"/.test(words) ? 10 : 12,
+      picture: /picture disc/i.test(words),
+    };
+  });
+  const square = (release.images ?? []).map((i: any, n: number) => ({ ...i, n })).filter((i: any) => {
+    const shape = (i.width ?? 0) / (i.height || 1);
+    return typeof i.uri === "string" && shape > 0.85 && shape < 1.18;
+  });
+  // la portada, la última: casi nunca es la galleta, pero en un maxi sin funda sí
+  const last = (i: any) => (i.type === "primary" ? 1 : 0);
+  const photos = square
+    .sort((a: any, b: any) => last(a) - last(b))
+    .slice(0, 24)
+    .map((i: any) => ({
+      thumb: `/api/cover?url=${encodeURIComponent(i.uri150 || i.uri)}`,
+      full: `/api/cover?url=${encodeURIComponent(i.uri)}`,
+      n: i.n,
+    }));
+  const label = release.labels?.[0];
+  return {
+    pressings,
+    photos: pressings.length ? photos : [],
+    label: label?.name ? clean(label.name) : null,
+    catno: label?.catno && !/^none$/i.test(label.catno) ? label.catno : null,
+    year: /^\d{4}/.exec(release.released ?? "")?.[0] ?? null,
+    tracks: pressings.length ? tracksOf(release) : [],
+  };
+}
+
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id")?.trim();
   // un número y nada más: esto acaba dentro de una dirección
   if (!id || !/^\d{1,12}$/.test(id)) return Response.json({ error: "id required" }, { status: 400 });
 
   const album = req.nextUrl.searchParams.get("album") === "1";
-  const key = `specs:v3:${id}${album ? ":album" : ""}`;
+  const key = `specs:v5:${id}${album ? ":album" : ""}`;
   const sb = getSupabaseAdminClient();
+
+  /* Solo el disco, para dibujarlo asomando de la funda. Se pide cada vez que se
+     abre un disco, y el color de un vinilo no cambia nunca: dura noventa días
+     guardado para no gastar una consulta del catálogo por mirar. */
+  const onlyDisc = req.nextUrl.searchParams.get("disc") === "1";
+  const discKey = `disc:v2:${id}${album ? ":album" : ""}`;
+  if (onlyDisc) {
+    const disc = await readCatalogueCache<DiscFacts>(sb, discKey, 90 * DAY_MS);
+    if (disc) return Response.json({ disc, cached: true });
+  }
+
   const known = await readCatalogueCache<RecordSpecs>(sb, key, DAY_MS);
-  if (known) return Response.json({ specs: known, cached: true });
+  if (known) return Response.json(onlyDisc ? { disc: known.disc } : { specs: known, cached: true });
 
   if (!discogsToken()) return Response.json({ error: "sin-token" }, { status: 503 });
 
-  const catalogue = catalogueFor("specs", req.headers);
+  const catalogue = catalogueFor(onlyDisc ? "disc" : "specs", req.headers);
   const found = await catalogue.get(`/releases/${id}`, 86400);
   // 429 travels as itself, so the card can say it is a rate limit rather
   // than inventing a generic failure
@@ -188,6 +239,7 @@ export async function GET(req: NextRequest) {
     label: label?.name ? clean(label.name) : null,
     catno: label?.catno || null,
     formats,
+    disc: discOf(release),
     country: release.country ?? null,
     released: release.released_formatted || release.released || null,
     genres: release.genres ?? [],
@@ -213,6 +265,9 @@ export async function GET(req: NextRequest) {
     url: release.uri ?? `https://www.discogs.com/release/${id}`,
   };
 
-  await writeCatalogueCache(sb, key, specs);
-  return Response.json({ specs });
+  await Promise.all([
+    writeCatalogueCache(sb, key, specs),
+    writeCatalogueCache(sb, discKey, specs.disc),
+  ]);
+  return Response.json(onlyDisc ? { disc: specs.disc } : { specs });
 }

@@ -1,4 +1,4 @@
-import type { RecordSpecs } from "@/lib/types";
+import type { DiscFacts, RecordSpecs } from "@/lib/types";
 
 /**
  * La ficha técnica de una edición, pedida una sola vez por visita.
@@ -29,5 +29,36 @@ export function loadSpecs(discogsId: number, album = false): Promise<SpecsAnswer
       return answer;
     });
   asked.set(key, p);
+  return p;
+}
+
+/** tras un «demasiadas», no se insiste hasta que pase el minuto */
+let discsWait = 0;
+const discs = new Map<string, Promise<DiscFacts | null>>();
+
+/**
+ * De qué está hecho el disco de una edición. Si alguien ya ha pedido la ficha
+ * entera en esta visita, sale de ahí; si no, se pregunta solo por el disco, que
+ * casi siempre está guardado y no gasta consultas del catálogo. Es un adorno:
+ * si no se puede, no pasa nada y se prueba otra vez más tarde.
+ */
+export async function loadDisc(discogsId: number, album = false): Promise<DiscFacts | null> {
+  const key = `${discogsId}${album ? "&album=1" : ""}`;
+  const whole = await asked.get(key);
+  if (whole && "specs" in whole) return whole.specs.disc ?? null;
+  const known = discs.get(key);
+  if (known) return known;
+  if (Date.now() < discsWait) return null;
+  const p = fetch(`/api/discogs/specs?id=${key}&disc=1`)
+    .then(async (r) => {
+      if (r.status === 429) discsWait = Date.now() + 60_000;
+      return r.ok ? (((await r.json()).disc as DiscFacts) ?? null) : null;
+    })
+    .catch(() => null)
+    .then((facts) => {
+      if (!facts) discs.delete(key);
+      return facts;
+    });
+  discs.set(key, p);
   return p;
 }

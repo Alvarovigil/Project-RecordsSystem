@@ -237,6 +237,7 @@ export type CatalogueRoute =
   | "editions"
   | "covers"
   | "specs"
+  | "disc"
   | "trending"
   | "preview";
 const clientRequests = new Map<CatalogueRoute, SlidingLimiter>();
@@ -295,6 +296,9 @@ export function spendClientCalls(key: string, cost = 1, now = Date.now()): numbe
   return clientCalls.take(key, cost, now);
 }
 
+/** lo que se deja libre para quien está buscando ahora mismo */
+const BULK_LEAVES_FREE = 15;
+
 /**
  * El catálogo, para una petición de una persona: los dos topes en un sitio.
  *
@@ -313,7 +317,11 @@ export function catalogueFor(route: CatalogueRoute, headers: Pick<Headers, "get"
     async get(path: string, revalidate = 3600): Promise<CatalogueFetch> {
       const gated = pass();
       if (gated > 0) return { kind: "rate_limited", retryAfter: gated };
-      if (route !== "release") {
+      /* El dibujo del disco no lo pide nadie: sale solo al abrir uno. Tiene su
+         propio tope, no le quita consultas a quien busca, y con el minuto
+         apretado espera él. */
+      if (route === "disc" && catalogueRoom() <= BULK_LEAVES_FREE) return { kind: "rate_limited", retryAfter: 30 };
+      if (route !== "release" && route !== "disc") {
         const wait = spendClientCalls(who);
         if (wait > 0) return { kind: "rate_limited", retryAfter: wait };
       }
@@ -331,7 +339,6 @@ export function catalogueFor(route: CatalogueRoute, headers: Pick<Headers, "get"
  * `preview_import` (0029) calcula los minutos con este mismo número.
  */
 export const BULK_CALLS_PER_MIN = 15;
-const BULK_LEAVES_FREE = 15;
 const bulkCalls = createSlidingLimiter(BULK_CALLS_PER_MIN);
 export function bulkCallWait(now = Date.now()): number {
   const wait = catalogueWaitSeconds(now);

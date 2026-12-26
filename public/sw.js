@@ -120,6 +120,10 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // miniaturas que solo se miran para encontrar la galleta de un disco: con
+  // veinte por disco, echarían de aquí las portadas
+  if (url.searchParams.has("probe")) return;
+
   if (
     url.pathname === "/api/cover" ||
     url.pathname.startsWith("/covers/") ||

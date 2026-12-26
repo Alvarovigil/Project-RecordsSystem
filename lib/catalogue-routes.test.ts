@@ -116,8 +116,8 @@ for (const [route, query] of cases) {
 
   test(`${route}: lo que se guarda lleva la fecha de hoy`, async () => {
     await get(route, query(1));
-    assert.equal(saved.length, 1);
-    assert.ok(Date.now() - Date.parse(saved[0].created_at ?? "") < 60_000);
+    assert.ok(saved.length > 0);
+    for (const row of saved) assert.ok(Date.now() - Date.parse(row.created_at ?? "") < 60_000);
   });
 
   test(`${route}: lo que ya se sabe no gasta nada`, async () => {

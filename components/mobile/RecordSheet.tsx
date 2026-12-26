@@ -458,6 +458,7 @@ export default function RecordSheet({
               button. */}
           <div className="relative mx-auto w-full max-w-[440px] px-5 pt-16">
             <RecordHero
+              discogsId={vinyl.discogsId}
               cover={coverFor(vinyl)}
               title={vinyl.title}
               artist={cleanArtist(vinyl.artist)}

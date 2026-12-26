@@ -219,6 +219,8 @@ export default function CatalogueSheet({
 
             <div className="relative mx-auto w-full max-w-[440px] px-5 pt-16">
               <RecordHero
+                discogsId={item.id}
+                album={wholeAlbum}
                 cover={cover}
                 title={album}
                 artist={artist}

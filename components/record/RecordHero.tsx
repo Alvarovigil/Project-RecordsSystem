@@ -3,6 +3,7 @@
 import LayerLink from "@/components/ui/LayerLink";
 
 import RetryImg from "@/components/ui/RetryImg";
+import { SleeveWithDisc } from "@/components/record/Disc";
 /**
  * La cabecera de un disco. La misma para todos los discos.
  *
@@ -66,6 +67,8 @@ export function RecordGround({ cover }: { cover: string }) {
  * datos a la izquierda son dos decisiones donde debería haber una.
  */
 export function RecordHero({
+  discogsId,
+  album,
   cover,
   title,
   artist,
@@ -74,6 +77,9 @@ export function RecordHero({
   onNavigate,
   sentinel,
 }: {
+  /** la edición, para dibujar su vinilo asomando de la funda */
+  discogsId?: number | null;
+  album?: boolean;
   cover: string;
   title: string;
   artist?: string | null;
@@ -90,11 +96,13 @@ export function RecordHero({
   return (
     <>
       <div className="record-cover relative mx-auto mt-3 w-[76%]">
-        <RetryImg
-          src={cover}
-          alt={`Portada de ${title}`}
-          className="relative aspect-square w-full rounded-[3px] object-cover shadow-[0_26px_60px_rgba(0,0,0,0.62)]"
-        />
+        <SleeveWithDisc discogsId={discogsId} album={album} cover={cover} title={title} artist={artist}>
+          <RetryImg
+            src={cover}
+            alt={`Portada de ${title}`}
+            className="relative aspect-square w-full rounded-[3px] object-cover shadow-[0_26px_60px_rgba(0,0,0,0.62)]"
+          />
+        </SleeveWithDisc>
       </div>
 
       <div ref={sentinel} aria-hidden className="record-sentinel" />
