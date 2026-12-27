@@ -38,9 +38,18 @@ export function Disc({ dress, spinning = false, className = "" }: { dress: Dress
  * uno inventado. Cuánto asoma y cuánto encoge la pareja al sacarlo lo decide
  * cada pantalla (`.sleeve` en globals.css), que es la que sabe el sitio que hay.
  */
-export function SleeveWithDisc({ children, ...of }: DiscOf & { children: React.ReactNode }) {
+export function SleeveWithDisc({
+  children,
+  playing,
+  ...of
+}: DiscOf & {
+  children: React.ReactNode;
+  /** el disco sale porque suena, y no al tocar la funda: la funda es un enlace */
+  playing?: boolean;
+}) {
   const discs = useDisc(of);
-  const [out, setOut] = useState(false);
+  const [pulled, setOut] = useState(false);
+  const out = playing ?? pulled;
   const which = `${of.discogsId}:${of.title}`;
   useEffect(() => setOut(false), [which]);
 
@@ -54,7 +63,7 @@ export function SleeveWithDisc({ children, ...of }: DiscOf & { children: React.R
         ))
         .reverse()}
       <div className="relative">{children}</div>
-      {discs && (
+      {discs && playing === undefined && (
         <button
           type="button"
           onClick={() => setOut((v) => !v)}

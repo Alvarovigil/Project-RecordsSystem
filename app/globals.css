@@ -833,6 +833,61 @@ html {
     transform: rotate(1turn);
   }
 }
+/**
+ * «Para ti»: un disco que te pasa alguien.
+ *
+ * Al sonar, el disco sale y la pareja encoge lo justo para ocupar lo mismo que
+ * quieta: (1 + pull) × fit = 1 + peek. El texto de al lado no se entera.
+ */
+.gift {
+  --gift-sleeve: 13.5rem;
+  --gift-peek: 0.14;
+}
+.gift .sleeve {
+  --peek: var(--gift-peek);
+  --pull: 0.34;
+  --fit: calc((1 + var(--peek)) / (1 + var(--pull)));
+  width: var(--gift-sleeve);
+  transform: none;
+}
+.gift .sleeve[data-out] {
+  transform: scale(var(--fit));
+}
+/* El ancho de la columna. El 100 % de un carril descuenta su respiro de la
+   derecha, y se le devuelve. En el teléfono, algo menos: asoma la siguiente. */
+.gift-width {
+  width: calc(100% + var(--rail-pad) * 2 - 1.5rem);
+}
+@media (min-width: 640px) {
+  .gift-width {
+    width: calc(100% + var(--rail-pad) * 2);
+  }
+  /* la que se va por la izquierda se apaga: la columna no llega al borde de la
+     pantalla, y cortada en seco dejaba un filo en mitad del negro */
+  .gift-rail {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--rail-pad));
+    mask-image: linear-gradient(to right, transparent, #000 var(--rail-pad));
+  }
+}
+.gift-object {
+  width: calc(var(--gift-sleeve) * (1 + var(--gift-peek)));
+}
+/* la luz de la portada: fuerte donde está la funda, casi nada bajo el texto */
+.gift-light {
+  opacity: 0.5;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.16) 88%);
+  mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.16) 88%);
+}
+@media (min-width: 640px) {
+  .gift {
+    --gift-sleeve: 14rem;
+  }
+  .gift-light {
+    -webkit-mask-image: linear-gradient(100deg, #000 12%, rgb(0 0 0 / 0.14) 72%);
+    mask-image: linear-gradient(100deg, #000 12%, rgb(0 0 0 / 0.14) 72%);
+  }
+}
+
 /* la lámpara: dos reflejos enfrentados sobre los surcos, no sobre la galleta */
 .disc-light {
   background: conic-gradient(

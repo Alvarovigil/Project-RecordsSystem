@@ -4,10 +4,12 @@ import Link from "next/link";
 import { forwardRef } from "react";
 
 /**
- * Every button in the app, and there are only four kinds.
+ * Every button in the app, and there are only five kinds.
  *
  * primary   — the one thing this screen is for. At most one per view.
  * secondary — a real action that isn't the main one. Outlined.
+ * quiet     — la segunda opción encima de una imagen: se apoya en ella, sin
+ *             dibujarle otro contorno.
  * ghost     — a control that shouldn't compete: cancel, close, "ver todo".
  * danger    — destroys something. Never the default focus of a dialog.
  *
@@ -16,7 +18,7 @@ import { forwardRef } from "react";
  * even when the ink inside them is smaller.
  */
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "quiet" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
 const VARIANTS: Record<Variant, string> = {
@@ -24,6 +26,7 @@ const VARIANTS: Record<Variant, string> = {
   primary: "bg-paper text-ink hover:bg-paper/88 disabled:bg-paper/30",
   secondary:
     "border border-line-strong text-paper hover:border-line-focus hover:bg-fill-subtle disabled:text-content-muted",
+  quiet: "bg-fill-strong text-paper hover:bg-paper/20 disabled:text-content-muted",
   ghost: "text-content-secondary hover:text-paper hover:bg-fill-subtle",
   danger: "border border-danger/35 text-danger hover:bg-danger/10",
 };

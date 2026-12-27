@@ -7,7 +7,7 @@ import Avatar, { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import { SkeletonActivity } from "@/components/ui/Skeleton";
-import { useRepository } from "@/hooks/useRepository";
+import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useIsVisitor } from "@/hooks/useSession";
 import { groupActivity, namesOf, type ActivityGroup } from "@/lib/activity";
@@ -34,7 +34,7 @@ import RetryImg from "@/components/ui/RetryImg";
  * and they leave when they are answered.
  */
 export default function ActivityView() {
-  const repo = useRepository();
+  const { repo } = useSocial();
   const notif = useNotifications();
   const visitor = useIsVisitor();
   const [events, setEvents] = useState<ActivityEvent[] | null>(null);
@@ -51,10 +51,15 @@ export default function ActivityView() {
   const [lens, setLens] = useState<"todo" | "mine" | "records" | "racks">("todo");
 
   useEffect(() => {
+    let alive = true;
     repo
       .activity()
-      .then(setEvents)
-      .catch(() => setEvents([]));
+      .then((all) => alive && setEvents(all))
+      .catch(() => alive && setEvents([]));
+    return () => {
+      // la respuesta de un backend que ya no es este no pisa la buena
+      alive = false;
+    };
   }, [repo]);
 
   // Reading the screen is what counts as having seen it. Not opening the app,
@@ -186,7 +191,7 @@ export default function ActivityView() {
               <ul className="[&>li]:border-b [&>li]:border-line">
                 {rows.map((g) => (
                   <li key={g.id}>
-                    <Row group={g} />
+                    <Row group={g} today={day === "Hoy"} />
                   </li>
                 ))}
               </ul>
@@ -213,11 +218,10 @@ export default function ActivityView() {
  * see is exactly the screen people scroll past — but they are also not the
  * point, so they are small, capped, and counted rather than continued.
  */
-function Row({ group: g }: { group: ActivityGroup }) {
+function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
   const lead = g.actors[0];
   const listHref = g.list ? `/u/${g.list.ownerHandle}/${g.list.slug}` : undefined;
   const SHOWN = 5;
-  const extra = g.releases.length - SHOWN;
 
   return (
     <div
@@ -263,36 +267,36 @@ function Row({ group: g }: { group: ActivityGroup }) {
       {/* The page runs edge to edge; the sentence does not. A line 1800px long
           is unreadable however much room there is for it — so the text keeps a
           measure and the space left over goes to the artwork. */}
-      <p className="min-w-0 max-w-[62ch] flex-1 text-sub leading-snug text-content-secondary">
+      <p className="min-w-0 max-w-[62ch] flex-1 text-sub leading-snug text-content-secondary [text-wrap:pretty]">
         <Sentence group={g} lead={lead} listHref={listHref} />
       </p>
 
       {/**
-       * A column, not a tail.
+       * Las portadas, pegadas a la derecha.
        *
-       * Rendered even when it is empty, and always the same width: otherwise
-       * the artwork starts wherever that row's sentence happened to end and
-       * the timestamps sit at seven different distances from the edge. What
-       * makes a list of rows read as a list is that the eye can run straight
-       * down each column without hunting — and that only happens if the
-       * columns are columns.
+       * Alineadas por el borde, que es por donde baja la vista. Antes tenían
+       * siempre reservado el sitio de cinco, también en las filas sin ninguna,
+       * y la frase se partía en tres líneas junto a un hueco vacío. Solapadas,
+       * como un montón de discos; cuántos son ya lo dice la frase.
        */}
-      <ul className="ml-auto hidden w-[268px] shrink-0 items-center justify-end gap-1.5 sm:flex">
-        {g.releases.slice(0, SHOWN).map((r) => (
-          <li key={r.slug} className="w-11">
-            {/* no titles under them: the sentence already said what this is,
-                and five captions would be a second, competing sentence */}
-            <Cover src={r.cover} alt={r.title} className="rounded-[3px]" />
-          </li>
-        ))}
-        {extra > 0 && (
-          <li className="mono w-8 text-right text-caption text-content-faint">+{extra}</li>
-        )}
-      </ul>
+      {g.releases.length > 0 && (
+        <ul className="ml-auto hidden shrink-0 items-center justify-end -space-x-4 sm:flex">
+          {g.releases.slice(0, SHOWN).map((r) => (
+            <li key={r.slug} className="w-11 rounded-sleeve shadow-[-6px_0_12px_rgb(0_0_0/0.45)]">
+              {/* no titles under them: the sentence already said what this is,
+                  and five captions would be a second, competing sentence */}
+              <Cover src={r.cover} alt={r.title} className="rounded-[3px]" />
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <time className="w-[68px] shrink-0 text-right text-caption tabular-nums text-content-faint">
-        {ago(g.at)}
-      </time>
+      {/* solo hoy: el resto de los días ya lo dice el título de encima */}
+      {today && (
+        <time className="w-[68px] shrink-0 text-right text-caption tabular-nums text-content-faint">
+          {ago(g.at)}
+        </time>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import data from "@/data/vinilos.json";
 import type {
+  ActivityEvent,
   ImportStatus,
   LibraryRepository,
   Recommendation,
@@ -49,7 +50,13 @@ let received: Recommendation[] = [
     at: new Date().toISOString(),
     from: PEOPLE[0],
     note: "Ponlo de noche y entero, que la cara B es otra cosa.",
-    release: { slug: "un-disco-que-no-tienes-1", title: "Kind Of Blue", artist: "Miles Davis", cover: null },
+    release: {
+      slug: "miles-davis-kind-of-blue-2772432",
+      title: "Kind Of Blue",
+      artist: "Miles Davis",
+      cover:
+        "/api/cover?url=https%3A%2F%2Fi.discogs.com%2FHocOgI_8yE8Ggm3X0gCbXOy0IjNiP_rNr2a24dizxz4%2Frs%3Afit%2Fg%3Asm%2Fq%3A90%2Fh%3A500%2Fw%3A500%2FczM6Ly9kaXNjb2dz%2FLWRhdGFiYXNlLWlt%2FYWdlcy9SLTI3NzI0%2FMzItMTMwMjg0NjQ4%2FOC5qcGVn.jpeg",
+    },
   },
   {
     id: "dev-r2",
@@ -58,8 +65,39 @@ let received: Recommendation[] = [
     note: "",
     list: { id: "dev-list", title: "Domingos por la mañana", slug: "domingos", ownerHandle: "teo" },
   },
-  { id: "dev-r3", at: new Date().toISOString(), from: PEOPLE[1], note: "Mira este", release: release(vinyls[0]) },
+  {
+    id: "dev-r3",
+    at: new Date().toISOString(),
+    from: PEOPLE[1],
+    note: "La primera vez me pareció frío. Dale tres vueltas con auriculares, sin mirar el móvil, y luego me dices si no te has quedado pillado con el bajo. A mí me duró todo el verano.",
+    release: release(vinyls[0]),
+  },
+  // un rack que ya no existe: no se tiene que ver
   { id: "dev-r4", at: new Date().toISOString(), from: PEOPLE[3], note: "" },
+];
+const hoursAgo = (h: number) => new Date(Date.now() - h * 36e5).toISOString();
+const someRack = (title: string, owner: ShallowProfile) => ({
+  id: `dev-${title}`,
+  title,
+  slug: "dev",
+  ownerId: owner.id,
+  ownerHandle: owner.username,
+});
+/** el río de Actividad: filas con muchas portadas, con una y sin ninguna */
+const river: ActivityEvent[] = [
+  ...vinyls.slice(2, 9).map((v, i): ActivityEvent => ({
+    id: `dev-a${i}`,
+    kind: "added",
+    at: hoursAgo(1 + i / 100),
+    actor: PEOPLE[1],
+    list: someRack("Lo último que ha entrado en casa", PEOPLE[1]),
+    release: release(v),
+    mine: false,
+  })),
+  { id: "dev-l1", kind: "list-saved", at: hoursAgo(3), actor: PEOPLE[2], list: someRack("Domingos por la mañana", PEOPLE[1]), mine: false },
+  { id: "dev-a9", kind: "added", at: hoursAgo(28), actor: PEOPLE[2], list: someRack("Escuchar con luz baja", PEOPLE[2]), release: release(vinyls[12]), mine: false },
+  { id: "dev-f1", kind: "followed", at: hoursAgo(30), actor: PEOPLE[4], target: PEOPLE[0], mine: false },
+  { id: "dev-l2", kind: "list-created", at: hoursAgo(75), actor: PEOPLE[5], list: someRack("Para cocinar", PEOPLE[5]), mine: false },
 ];
 let blocked: ShallowProfile[] = PEOPLE.slice(7, 9);
 const reported = new Set<string>();
@@ -106,6 +144,9 @@ export const devSocial: Partial<LibraryRepository> = {
     return { ok: true };
   },
   recommendations: async () => (mode() === "empty" ? [] : received),
+  activity: async () => (mode() === "empty" ? [] : river),
+  coversOfLists: async (ids) =>
+    Object.fromEntries(ids.map((id) => [id, vinyls.slice(4, 7).flatMap((v) => v.cover ?? [])])),
   dismissRecommendation: async (id) => {
     received = received.filter((r) => r.id !== id);
   },

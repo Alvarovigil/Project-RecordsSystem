@@ -42,7 +42,10 @@ export default function Rail({
     const el = ref.current;
     if (!el) return;
     setCanPrev(el.scrollLeft > 4);
-    setCanNext(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    // lo que queda es lo que asoma de la última pieza, no el respiro que lleva
+    // detrás: contándolo, la flecha seguía ahí con todo ya a la vista
+    const last = el.lastElementChild?.getBoundingClientRect();
+    setCanNext(Boolean(last && last.right > el.getBoundingClientRect().right + 4));
   }, []);
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useSaves } from "@/hooks/useListFlags";
 import { useSocial } from "@/hooks/useSocial";
+import { useTileSound } from "@/hooks/useRecordTiles";
 import { isWished } from "@/lib/collections";
 import { catalogueIdOf } from "@/lib/recommend-text";
 import type { Recommendation } from "@/lib/data/types";
@@ -28,6 +29,7 @@ export default function ReceivedRecommendations() {
   const toast = useToast();
   const router = useRouter();
   const saves = useSaves();
+  const sound = useTileSound();
   const { lib, collections, save, wish } = useCatalogueSave();
   const [items, setItems] = useState<Recommendation[]>([]);
   const [covers, setCovers] = useState<Record<string, string[]>>({});
@@ -41,7 +43,10 @@ export default function ReceivedRecommendations() {
       .recommendations()
       .then((all) => {
         if (!alive) return;
-        setItems(all.filter((r) => !leaving.has(r.id)));
+        /* Un rack borrado o que ya no puedes ver llega sin nada: no se enseña.
+           Ocupaba una tarjeta entera para decir que no hay nada, y parecía un
+           fallo. Si vuelve a ser público, reaparece solo. */
+        setItems(all.filter((r) => (r.release || r.list) && !leaving.has(r.id)));
         const racks = all.flatMap((r) => (r.list ? [r.list.id] : []));
         if (racks.length)
           repo
@@ -121,12 +126,24 @@ export default function ReceivedRecommendations() {
     }
   };
 
+  /** escucharlo sin salir de aquí: el tuyo con su fragmento, y si no, el del catálogo */
+  const soundOf = (r: Recommendation) => {
+    if (!r.release) return null;
+    const mine = lib.releases.find((v) => v.id === r.release!.slug);
+    if (mine) return sound.of(mine);
+    const id = catalogueIdOf(r.release.slug);
+    if (!id) return null;
+    const { artist, title, cover } = r.release;
+    return sound.ofItem({ id, title: `${artist} - ${title}`, cover_image: cover ?? undefined }, artist, title);
+  };
+
   if (!available) return null;
   return (
     <Recommendations
       items={items}
       coversOf={(id) => covers[id] ?? []}
       owns={(slug) => lib.releases.some((v) => v.id === slug) && !isWished(collections, slug)}
+      soundOf={soundOf}
       busy={busy}
       onSave={(r) => void (r.list ? keepRack(r) : keep(r, "wish"))}
       onOwned={(r) => void keep(r, "own")}
