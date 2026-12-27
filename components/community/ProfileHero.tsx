@@ -102,7 +102,7 @@ export default function ProfileHero({
                     )}
                     {stats.following > 0 && (
                       <People onClick={onPeople && (() => onPeople("following"))}>
-                        {mine ? "Sigues a" : "Sigue a"} {stats.following.toLocaleString("es-ES")}
+                        {stats.following.toLocaleString("es-ES")} siguiendo
                       </People>
                     )}
                   </span>

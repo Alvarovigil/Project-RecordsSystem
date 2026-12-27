@@ -32,7 +32,10 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
   const genres = distribution(records.map((r) => genreLabel(r.genre)), ROWS);
   const dec = decades(records);
   const labels = distribution(records.map((r) => labelText(r.label)), ROWS);
-  const artists = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) }))).slice(0, ROWS);
+  /* si repite a alguien, la lista se completa con los demás: una sola fila
+     parecía que no tuviera más. Si no repite a nadie, no hay lista que hacer */
+  const every = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) })), ROWS, 1);
+  const artists = every[0]?.count > 1 ? every : [];
 
   if (records.length < 5) return null;
 

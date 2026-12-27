@@ -97,7 +97,7 @@ export function decades(records: { year?: number | null }[]) {
 }
 
 /** los artistas que más se repiten, que es de quién no se baja alguien */
-export function topArtists(records: { artist: string }[], max = 6) {
+export function topArtists(records: { artist: string }[], max = 6, min = 2) {
   const tally = new Map<string, number>();
   for (const r of records) {
     const a = (r.artist ?? "").trim();
@@ -105,7 +105,7 @@ export function topArtists(records: { artist: string }[], max = 6) {
     if (a && !isNobody(a)) tally.set(a, (tally.get(a) ?? 0) + 1);
   }
   return [...tally.entries()]
-    .filter(([, n]) => n >= 2)
+    .filter(([, n]) => n >= min)
     .sort((a, b) => b[1] - a[1])
     .slice(0, max)
     .map(([name, count]) => ({ name, count }));
