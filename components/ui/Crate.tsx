@@ -114,6 +114,7 @@ export default function Crate({
     >
       {shown.map((src, i) => {
         const s = SLEEVES[offset + i];
+        const next = SLEEVES[offset + i + 1];
         return (
           <span
             key={`${src}-${i}`}
@@ -137,14 +138,19 @@ export default function Crate({
               alt=""
               loading="lazy"
               draggable={false}
-              className="aspect-square w-full rounded-[2px] object-cover shadow-[0_8px_22px_rgba(0,0,0,0.6)]"
+              className="aspect-square w-full rounded-[2px] object-cover"
             />
-            {/* the deeper a sleeve sits, the less light reaches it */}
-            {s.dim > 0 && (
+            {/* The deeper a sleeve sits, the less light reaches it, and least of
+                all where the next one leans on it. Painted on the sleeve and not
+                cast as a box-shadow: that one spilled past the crate, and the
+                card cut it square — a dark frame on any ground that isn't black. */}
+            {next && (
               <span
                 aria-hidden
-                className="absolute inset-0 rounded-[2px] bg-ink"
-                style={{ opacity: s.dim }}
+                className="absolute inset-0 rounded-[2px]"
+                style={{
+                  background: `linear-gradient(to bottom, rgb(0 0 0 / ${s.dim}), rgb(0 0 0 / ${s.dim + 0.3}) ${pct((next.foot - s.foot) / SLEEVE)})`,
+                }}
               />
             )}
           </span>
