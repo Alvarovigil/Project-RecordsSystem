@@ -3,7 +3,8 @@ import { RECENTS_KEY } from "@/lib/site";
 import type React from "react";
 import { Page, Section } from "@/components/app/AppShell";
 import { TodayRackShape } from "@/components/explore/TodayRack";
-import { SkeletonFindRail, SkeletonRackRail } from "@/components/ui/Skeleton";
+import { PickFrameShape } from "@/components/explore/CataloguePick";
+import { SkeletonFindRail } from "@/components/ui/Skeleton";
 import { SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { authTokenName, storedSessionIn } from "@/lib/auth-cookie";
 import { FAKE_SESSION } from "@/lib/dev-session";
@@ -208,9 +209,9 @@ export function ExploreShell() {
               </Section>
             </div>
           </div>
-          <Section id="racks" title={RACKS.title} note={RACKS.note}>
-            <SkeletonRackRail n={5} />
-          </Section>
+          <div className="mt-12">
+            <PickFrameShape />
+          </div>
         </div>
       </div>
     </Page>

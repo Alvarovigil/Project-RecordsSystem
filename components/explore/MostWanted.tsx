@@ -12,6 +12,17 @@ import type { Vinyl } from "@/lib/types";
 
 export type WantedRow = CatalogueItem & { want: number; have: number };
 
+/** Guardar desde cualquiera de las filas del catálogo: las mismas puertas. */
+export type Saving = {
+  ownedIds: Set<number>;
+  targetName: string;
+  onSave: (row: WantedRow) => unknown;
+  /** el disco ya es tuyo: quien tenga la pantalla del disco se lo queda */
+  onSaved?: (vinyl: Vinyl) => void;
+  savingId: number | null;
+  savedIds: Set<number>;
+};
+
 const SHOWN = 12;
 /** los que más gente colecciona; el tuyo se pone delante */
 const GENRES = ["Rock", "Electronic", "Hip Hop", "Jazz", "Funk / Soul", "Pop", "Latin", "Reggae"];
@@ -28,23 +39,16 @@ const GENRES = ["Rock", "Electronic", "Hip Hop", "Jazz", "Funk / Soul", "Pop", "
  */
 export default function MostWanted({
   yours,
+  onRows,
   ownedIds,
   targetName,
   onSave,
   onSaved,
   savingId,
   savedIds,
-  onRows,
-}: {
+}: Saving & {
   /** el género que más hay en tu estantería */
   yours?: string | null;
-  ownedIds: Set<number>;
-  targetName: string;
-  onSave: (row: WantedRow) => unknown;
-  /** el disco ya es tuyo: quien tenga la pantalla del disco se lo queda */
-  onSaved?: (vinyl: Vinyl) => void;
-  savingId: number | null;
-  savedIds: Set<number>;
   /** cuántos discos ha enseñado al contestar (Explorar sabe así qué cargó) */
   onRows?: (count: number) => void;
 }) {

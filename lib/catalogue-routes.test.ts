@@ -160,8 +160,9 @@ test("lo que no es un número no sale hacia el catálogo", async () => {
   assert.deepEqual(asked, []);
 });
 
-test("tendencias: un género inventado no gasta ni se guarda", async () => {
-  assert.deepEqual(await (await get("trending", "genre=loquesea")).json(), { results: [] });
+test("tendencias: un género, un sonido o un año inventados no gastan ni se guardan", async () => {
+  for (const q of ["genre=loquesea", "style=loquesea", "year=1812"])
+    assert.deepEqual(await (await get("trending", q)).json(), { results: [] });
   assert.deepEqual([asked, saved], [[], []]);
 });
 

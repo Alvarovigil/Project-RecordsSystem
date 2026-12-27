@@ -16,9 +16,11 @@ import {
 } from "@/components/ui/Skeleton";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
 import { countryLabel, isCatalogueGenre } from "@/lib/doors";
+import { anniversaryYear, todaySound } from "@/lib/catalogue-picks";
 import { dayNumber, todayRack } from "@/lib/today-rack";
 import CatalogueNotice from "@/components/ui/CatalogueNotice";
-import MostWanted, { type WantedRow } from "@/components/explore/MostWanted";
+import CataloguePick from "@/components/explore/CataloguePick";
+import MostWanted, { type Saving, type WantedRow } from "@/components/explore/MostWanted";
 import TodayRack from "@/components/explore/TodayRack";
 import FromOthersRail from "@/components/explore/FromOthersRail";
 import PulseRail from "@/components/explore/PulseRail";
@@ -55,6 +57,8 @@ import { takeTyping } from "@/lib/type-ahead";
 import { isColdStartOn } from "@/lib/launch";
 /** the sample shelf is nobody's, so for a visitor nothing counts as owned */
 const NOTHING: Set<string> = new Set();
+
+const es = (n: number) => n.toLocaleString("es-ES", { useGrouping: true });
 
 /**
  * Where you go when you don't know what you're looking for — and where you go
@@ -206,6 +210,11 @@ export default function ExploreView() {
   const [justSaved, setJustSaved] = useState(false);
 
   const searching = query.trim().length > 0;
+  /** lo que saca el catálogo hoy (lib/catalogue-picks) */
+  const [{ genre: soundToday, fifty }] = useState(() => {
+    const now = new Date();
+    return { genre: todaySound(dayNumber(now)), fifty: anniversaryYear(now) };
+  });
   /** buscando, `lists` son los resultados, no los racks de portada */
   const today = useMemo(
     () => (searching ? null : todayRack(lists, dayNumber(new Date()))),
@@ -297,6 +306,18 @@ export default function ExploreView() {
       });
     setWantedSaved((s) => new Set(s).add(row.id));
     return v;
+  };
+
+  const saving: Saving = {
+    ownedIds: ownedDiscogsIds,
+    targetName: lib.activeList?.title ?? "Mi Colección",
+    onSave: saveWanted,
+    onSaved: (v) => {
+      setJustSaved(true);
+      setOpenRecord(v);
+    },
+    savingId: wantedSaving,
+    savedIds: wantedSaved,
   };
 
   const records = catalogue.localResults;
@@ -829,6 +850,16 @@ export default function ExploreView() {
           </Hold>
           </Closing>
 
+          <CataloguePick
+            key={`sonido-${retry}`}
+            framed
+            query={`style=${encodeURIComponent(soundToday.key)}`}
+            eyebrow="El sonido de hoy"
+            title={soundToday.label}
+            note={soundToday.note}
+            {...saving}
+          />
+
           {/* Sin red el esqueleto latía para siempre. Ahora, si la lectura
               cae, la sección se va y lo dice el aviso de arriba; al volver
               la conexión se vuelve a pedir sola. */}
@@ -875,6 +906,14 @@ export default function ExploreView() {
             )}
           </Section>
           </Closing>
+
+          <CataloguePick
+            key={`cincuenta-${retry}`}
+            query={`year=${fifty}`}
+            title={`Vinilos de ${fifty}`}
+            note={`Cumplen 50 años en ${fifty + 50}. Los más buscados de aquel año.`}
+            {...saving}
+          />
 
           {/* Si su lectura cayó, fuera entera, sin título. Mientras carga, su
               esqueleto; si se queda vacía de verdad, Hold la cierra sin
@@ -935,6 +974,15 @@ export default function ExploreView() {
            * que en una semana tranquila es justo por lo que alguien ha
            * llegado hasta aquí abajo.
            */}
+          <CataloguePick
+            key={`raros-${retry}`}
+            query="rare=1"
+            title="Casi imposibles de encontrar"
+            note="Los tienen 500 personas o menos en todo el mundo, y los buscan miles."
+            caption={(r) => `Lo tienen ${es(r.have)}\nLo buscan ${es(r.want)}`}
+            {...saving}
+          />
+
           <MostWanted
             // se vuelve a pedir si vuelve la conexión
             key={retry}
@@ -942,15 +990,7 @@ export default function ExploreView() {
             // sin sesión el género saldría de la estantería de ejemplo, y en el
             // servidor no hay estantería: se sabe al montar
             yours={mounted && !visitor && topGenre && isCatalogueGenre(topGenre) ? topGenre : null}
-            ownedIds={ownedDiscogsIds}
-            targetName={lib.activeList?.title ?? "Mi Colección"}
-            onSave={saveWanted}
-            onSaved={(v) => {
-              setJustSaved(true);
-              setOpenRecord(v);
-            }}
-            savingId={wantedSaving}
-            savedIds={wantedSaved}
+            {...saving}
           />
 
           {/* llegó tarde: al final, donde no empuja nada de lo que se ve */}
