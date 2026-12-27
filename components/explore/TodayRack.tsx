@@ -58,9 +58,6 @@ export default function TodayRack({
   const href = `/u/${list.owner.username}/${list.slug}`;
   return (
     <section aria-label="El rack de hoy" className="today-rack">
-      <div aria-hidden className="person-ground left-1/2 w-screen -translate-x-1/2">
-        <RetryImg src={coverFor(records[0])} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
-      </div>
       <ul className="today-sleeves" style={{ "--n": records.length } as React.CSSProperties}>
         {records.map((v, i) => (
           <li key={v.id} style={{ zIndex: records.length - i, animationDelay: `${i * 40}ms` }}>
