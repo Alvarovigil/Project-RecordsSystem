@@ -76,7 +76,10 @@ export default function RecordSheet({
   onSwapEdition: swapRootEdition,
   back: rootBack = null,
   steps: rootSteps,
+  page = false,
 }: {
+  /** es la página de su enlace (/disco/…), no algo abierto encima de otra */
+  page?: boolean;
   /** anterior y siguiente en la lista desde la que se abrió */
   steps?: Steps;
   /** se ha abierto desde otro disco: por dónde se vuelve */
@@ -200,6 +203,9 @@ export default function RecordSheet({
 
   if (!vinyl) return null;
 
+  // en su página no hay nada que cerrar al irse a otra
+  const onLeave = page ? undefined : onClose;
+
   const wished = isWished(collections, vinyl.id);
   /**
    * What the save control says, which is not simply a count.
@@ -245,7 +251,7 @@ export default function RecordSheet({
    */
 
   const threads = (details?: React.ReactNode) => (
-    <RecordThreads source={vinyl} onOpen={openNext} onNavigate={onClose} details={details} />
+    <RecordThreads source={vinyl} onOpen={openNext} onNavigate={onLeave} details={details} />
   );
   /** las canciones, la edición y tu ejemplar */
   const sheet = (
@@ -290,6 +296,8 @@ export default function RecordSheet({
         open={Boolean(vinyl)}
         onClose={onClose}
         recordId={vinyl.id}
+        address={`/disco/${encodeURIComponent(vinyl.id)}`}
+        page={page}
         steps={steps}
         label={vinyl ? `${vinyl.title}, de ${vinyl.artist}` : undefined}
       >
@@ -347,7 +355,8 @@ export default function RecordSheet({
                   { label: "Sello", value: vinyl.label },
                   { label: "País", value: countryLabel(vinyl.country) },
                 ]}
-              onNavigate={onClose}
+              onNavigate={onLeave}
+              heading={page && !walked ? "h1" : "h2"}
               sentinel={sentinel}
             />
 

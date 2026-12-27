@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { createLayerHistory, type LayerHandle, type LayerHistory } from "@/lib/layer-history";
+import { createLayerHistory, homeOf, type LayerHandle, type LayerHistory } from "@/lib/layer-history";
 
 /**
  * The system's «atrás» closes what is on top, not the screen under it.
@@ -17,6 +17,12 @@ import { createLayerHistory, type LayerHandle, type LayerHistory } from "@/lib/l
  * how it numbers, closes, batches and cleans up.
  */
 
+const shown = () => window.location.pathname + window.location.search;
+
+/** La dirección de la pantalla que hay puesta, aunque la barra enseñe la de un
+ *  disco abierto encima. */
+export const screenAddress = () => homeOf(window.history.state) ?? shown();
+
 let coordinator: LayerHistory | null = null;
 
 function layers(): LayerHistory {
@@ -25,7 +31,9 @@ function layers(): LayerHistory {
     history: window.history,
     // with the query: a router.replace that only changes `?lista=` is still a
     // new place, and walking back over it would undo it
-    path: () => window.location.pathname + window.location.search,
+    path: screenAddress,
+    shown,
+    reload: () => window.location.reload(),
     defer: (fn) => {
       setTimeout(fn, 0);
     },
@@ -34,6 +42,17 @@ function layers(): LayerHistory {
       return () => clearTimeout(t);
     },
   });
+  /* En captura, antes que Next: una entrada con la dirección de un disco no es
+     un cambio de página, y Next lo tomaría por uno y volvería a montarla. */
+  window.addEventListener(
+    "popstate",
+    (e) => {
+      if (homeOf(e.state) === null) return;
+      e.stopImmediatePropagation();
+      c.pop(e.state);
+    },
+    true,
+  );
   window.addEventListener("popstate", (e) => c.pop(e.state));
   coordinator = c;
   return c;
@@ -61,6 +80,11 @@ export function useBackToClose(open: boolean, onClose: () => void) {
     arm();
     return () => layer.close();
   }, [open]);
+}
+
+/** Mientras la capa está abierta, su propio enlace en la barra de direcciones. */
+export function useLayerAddress(url: string | null) {
+  useEffect(() => (url ? layers().address(url) : undefined), [url]);
 }
 
 /**

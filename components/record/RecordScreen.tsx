@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Sheet from "@/components/ui/Sheet";
 import { useDevice } from "@/hooks/useDevice";
-import { useBackToClose } from "@/hooks/useBackToClose";
+import { useBackToClose, useLayerAddress } from "@/hooks/useBackToClose";
 
 import PlayerBar from "@/components/app/PlayerBar";
 import { useRecordLayer } from "@/lib/record-layer";
@@ -35,6 +35,8 @@ export default function RecordScreen({
   label,
   recordId,
   steps,
+  address = null,
+  page = false,
   children,
 }: {
   open: boolean;
@@ -45,9 +47,13 @@ export default function RecordScreen({
   recordId?: string;
   /** los discos de al lado: con teclado, ← y → */
   steps?: Steps;
+  /** su enlace, si lo tiene: el que se ve en la barra mientras está abierto */
+  address?: string | null;
+  /** la página de su enlace: la misma pantalla, sin nada debajo que tapar */
+  page?: boolean;
   children: React.ReactNode;
 }) {
-  const { isPhone } = useDevice();
+  const { isPhone, measured } = useDevice();
   // otro disco en la misma ficha se empieza a leer por arriba
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -58,7 +64,7 @@ export default function RecordScreen({
     side.current = steps;
   });
   useEffect(() => {
-    if (!open || isPhone) return;
+    if (!open || isPhone || page) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const go = e.key === "ArrowLeft" ? side.current?.prev : e.key === "ArrowRight" ? side.current?.next : null;
@@ -74,13 +80,35 @@ export default function RecordScreen({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, isPhone]);
+  }, [open, isPhone, page]);
   // «atrás» del sistema cierra el disco y te deja donde estabas. En
   // escritorio la hoja ya lo hace por su cuenta (Sheet), así que aquí solo
   // cuenta la pantalla del teléfono: dos entradas por un mismo disco
   // obligarían a pulsar atrás dos veces.
-  useBackToClose(isPhone && open, onClose);
-  useRecordLayer(open, recordId ?? null);
+  useBackToClose(isPhone && open && !page, onClose);
+  useLayerAddress(open && !page ? address : null);
+  useRecordLayer(open && !page, recordId ?? null);
+
+  if (page)
+    return (
+      <main
+        aria-label={label}
+        /* sin medir se pinta la de escritorio: en un teléfono, mejor nada que
+           dos columnas durante un instante */
+        className={`bg-ink text-paper ${measured ? "" : "max-md:invisible"} ${
+          isPhone ? "min-h-screen-d overflow-x-clip pb-chrome" : "record-in-page"
+        }`}
+        style={isPhone ? { paddingTop: "var(--safe-top)" } : undefined}
+      >
+        {isPhone ? (
+          children
+        ) : (
+          <div ref={scroller} data-scrollable className="record-dialog scroll-y h-full overflow-y-auto ring-1 ring-inset ring-line">
+            {children}
+          </div>
+        )}
+      </main>
+    );
 
   if (!isPhone) {
     return (
@@ -138,6 +166,8 @@ export default function RecordScreen({
 export function useScrolledPast(active: boolean) {
   const sentinel = useRef<HTMLDivElement>(null);
   const [scrolled, setScrolled] = useState(false);
+  // al medirse el aparato la pantalla se vuelve a montar, con otro centinela
+  const { isPhone } = useDevice();
 
   useEffect(() => {
     const el = sentinel.current;
@@ -149,7 +179,7 @@ export function useScrolledPast(active: boolean) {
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [active]);
+  }, [active, isPhone]);
 
   return { sentinel, scrolled };
 }

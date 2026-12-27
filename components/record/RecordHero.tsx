@@ -76,6 +76,7 @@ export function RecordHero({
   facts,
   onNavigate,
   sentinel,
+  heading: Heading = "h2",
 }: {
   /** la edición, para dibujar su vinilo asomando de la funda */
   discogsId?: number | null;
@@ -90,6 +91,8 @@ export function RecordHero({
   onNavigate?: () => void;
   /** lo que el encabezado pegajoso vigila para saber si ya se ha pasado */
   sentinel?: React.Ref<HTMLDivElement>;
+  /** en su propia página es el título de la página */
+  heading?: "h1" | "h2";
 }) {
   const chips = (facts ?? []).filter((f) => f.value);
 
@@ -108,7 +111,7 @@ export function RecordHero({
       <div ref={sentinel} aria-hidden className="record-sentinel" />
 
       <div className="record-title text-center">
-        <h2 className="mt-7 text-title font-medium leading-tight text-paper">{title}</h2>
+        <Heading className="mt-7 text-title font-medium leading-tight text-paper">{title}</Heading>
 
         {artist &&
           (artistHref ? (

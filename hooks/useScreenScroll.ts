@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { screenAddress } from "@/hooks/useBackToClose";
 
 /** cuánto se espera a que una pantalla a la que se vuelve recupere su altura */
 const PATIENCE_MS = 2500;
@@ -28,7 +29,7 @@ export function useScreenScroll(pathname: string) {
       if (!back.current) seen.current.set(from.current, window.scrollY);
     };
     const onPop = () => {
-      const path = window.location.pathname;
+      const path = screenAddress().split("?")[0];
       // cerrar una hoja también es un «atrás», pero no cambia de pantalla
       back.current = path === from.current ? null : { path, top: seen.current.get(path) ?? 0 };
     };

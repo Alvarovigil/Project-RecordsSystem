@@ -41,17 +41,3 @@ test("una persona sale una vez, y desearlo no es tenerlo", () => {
   assert.deepEqual(t.people.map((p) => p.id), ["ana"]);
   assert.deepEqual(t.racks.map((r) => r.id), ["c"]);
 });
-
-test("los vecinos: sin el propio disco, y una selección pesa más que una colección", () => {
-  const dive = v("Tycho", "Dive");
-  const kid = v("Radiohead", "Kid A");
-  const t = weave(
-    blonde,
-    [
-      rack("c", "ana", "collection", [kid, blonde, v("Frank Ocean", "Blonde", "otra-edicion")]),
-      rack("s", "leo", "custom", [dive, v("Tycho", "Dive", "otra")]),
-    ],
-    new Set(),
-  );
-  assert.deepEqual(t.together.map((n) => [n.vinyl.title, n.racks]), [["Dive", 1], ["Kid A", 1]]);
-});

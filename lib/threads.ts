@@ -18,20 +18,13 @@ export type ThreadSource = Pick<Vinyl, "title" | "artist">;
 /** un rack que lo tiene, con lo último que ha entrado en él */
 export type HeldRack = ListWithRecord & { records: Vinyl[] };
 
-export type Neighbour = {
-  vinyl: Vinyl;
-  /** en cuántos de esos racks está también */
-  racks: number;
-};
-
 export type RecordThreads = {
   /** de quién son esos racks, cada persona una vez */
   people: ShallowProfile[];
   racks: HeldRack[];
-  together: Neighbour[];
 };
 
-export const NO_THREADS: RecordThreads = { people: [], racks: [], together: [] };
+export const NO_THREADS: RecordThreads = { people: [], racks: [] };
 
 /** el mismo álbum, sea cual sea su edición */
 export function albumKey(v: ThreadSource): string {
@@ -45,7 +38,7 @@ export function albumKey(v: ThreadSource): string {
 }
 
 /**
- * Lo que las pestañas necesitan, a partir de las listas que tienen el disco.
+ * Lo que la tarjeta necesita, a partir de las listas que tienen el disco.
  *
  * Delante, lo de la gente que sigues; después, los racks hechos a mano antes
  * que las colecciones enteras: que dos discos estén en la misma selección dice
@@ -71,26 +64,8 @@ export function weave(
   const people = new Map<string, ShallowProfile>();
   for (const l of racks) if (!people.has(l.ownerId)) people.set(l.ownerId, l.owner);
 
-  const near = new Map<string, Neighbour & { score: number }>();
-  for (const l of racks) {
-    const here = new Set<string>();
-    for (const v of l.records) {
-      const key = albumKey(v);
-      if (key === own || here.has(key)) continue;
-      here.add(key);
-      const n = near.get(key) ?? { vinyl: v, racks: 0, score: 0 };
-      n.racks += 1;
-      n.score += l.kind === "collection" ? 1 : 3;
-      near.set(key, n);
-    }
-  }
-
   return {
     people: [...people.values()],
     racks,
-    together: [...near.values()]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 24)
-      .map(({ vinyl, racks: n }) => ({ vinyl, racks: n })),
   };
 }

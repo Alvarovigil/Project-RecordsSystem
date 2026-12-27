@@ -9,7 +9,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createLayerHistory, layerOf, LAYER_KEY } from "./layer-history";
+import { createLayerHistory, homeOf, layerOf, LAYER_KEY } from "./layer-history";
 
 function setup(initialState: unknown = { __NA: true }) {
   const entries: { state: unknown; path: string }[] = [
@@ -20,6 +20,7 @@ function setup(initialState: unknown = { __NA: true }) {
   const tasks: (() => void)[] = [];
   const timers = new Map<number, () => void>();
   let timerId = 0;
+  let reloads = 0;
   let onPop: (state: unknown) => void = () => {};
 
   const history = {
@@ -31,8 +32,8 @@ function setup(initialState: unknown = { __NA: true }) {
       entries.push({ state: data, path: entries[index].path });
       index++;
     },
-    replaceState(data: unknown) {
-      entries[index] = { ...entries[index], state: data };
+    replaceState(data: unknown, _?: string, url?: string) {
+      entries[index] = { path: url ?? entries[index].path, state: data };
     },
     go(delta: number) {
       tasks.push(() => {
@@ -46,7 +47,9 @@ function setup(initialState: unknown = { __NA: true }) {
 
   const coord = createLayerHistory({
     history,
-    path: () => entries[index].path,
+    path: () => homeOf(entries[index].state) ?? entries[index].path,
+    shown: () => entries[index].path,
+    reload: () => void reloads++,
     defer: (fn) => tasks.push(fn),
     timer: (fn) => {
       const id = ++timerId;
@@ -113,6 +116,11 @@ function setup(initialState: unknown = { __NA: true }) {
     navigate,
     nextReplace,
     layer,
+    forward: () => {
+      history.go(1);
+      settle();
+    },
+    reloads: () => reloads,
     pendingTimers: () => timers.size,
   };
 }
@@ -282,6 +290,8 @@ test("recargar con la ficha abierta: las entradas muertas salen y un «atrás» 
   const reloaded = createLayerHistory({
     history: t.history,
     path: () => t.current().split("#")[0],
+    shown: () => t.current().split("#")[0],
+    reload: () => {},
     defer: (fn) => fn(),
     timer: () => () => {},
   });
@@ -437,4 +447,75 @@ test("una capa que pregunta antes de irse sigue recibiendo «atrás» si se qued
   handle!.close();
   t.settle();
   assert.equal(t.current(), "/coleccion#0");
+});
+
+test("un disco abierto enseña su enlace, y al cerrarlo vuelve el de la pantalla", () => {
+  const t = setup();
+  const closed: string[] = [];
+  const record = t.layer("disco", closed);
+  record.open();
+  const off = t.coord.address("/disco/a");
+  t.settle();
+  assert.equal(t.current(), "/disco/a#1");
+  // una hoja encima conserva la dirección, y su «atrás» no cierra el disco
+  const share = t.layer("compartir", closed);
+  share.open();
+  t.settle();
+  assert.equal(t.current(), "/disco/a#2");
+  t.back();
+  assert.deepEqual(closed, ["compartir"]);
+  assert.equal(t.current(), "/disco/a#1");
+  record.close();
+  off();
+  t.settle();
+  assert.equal(t.current(), "/coleccion#0");
+});
+
+test("pasar al disco siguiente cambia el enlace sin sumar entradas", () => {
+  const t = setup();
+  t.layer("disco", []).open();
+  const off = t.coord.address("/disco/a");
+  t.settle();
+  off();
+  t.coord.address("/disco/b");
+  t.settle();
+  assert.deepEqual(t.entries(), ["/actividad#0", "/coleccion#0", "/disco/b#1"]);
+});
+
+test("de un disco a otro tirando de un hilo: cada uno con su enlace y su «atrás»", () => {
+  const t = setup();
+  const closed: string[] = [];
+  t.layer("disco", closed).open();
+  let off = t.coord.address("/disco/a");
+  t.settle();
+  off();
+  off = t.coord.address("/disco/b");
+  t.layer("hilo", closed).open();
+  t.settle();
+  assert.deepEqual(t.entries().slice(2), ["/disco/a#1", "/disco/b#2"]);
+  t.back();
+  assert.deepEqual(closed, ["hilo"]);
+  assert.equal(t.current(), "/disco/a#1");
+});
+
+test("«adelante» hacia un disco ya cerrado carga su página", () => {
+  const t = setup();
+  t.layer("disco", []).open();
+  const off = t.coord.address("/disco/a");
+  t.settle();
+  t.back();
+  off();
+  t.settle();
+  assert.equal(t.reloads(), 0);
+  t.forward();
+  assert.equal(t.reloads(), 1);
+});
+
+test("recargar con el enlace de un disco puesto se queda en su página", () => {
+  const t = setup({ __NA: true, [LAYER_KEY]: 1, __rackrHome: "/explorar", __rackrBase: "/explorar" });
+  t.coord.settle();
+  t.settle();
+  assert.equal(t.index, 1);
+  assert.equal(t.current(), "/coleccion#0");
+  assert.equal(homeOf(t.history.state), null);
 });

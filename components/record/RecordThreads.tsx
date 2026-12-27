@@ -3,7 +3,6 @@
 import { useState } from "react";
 import FollowButton from "@/components/community/FollowButton";
 import RackRow from "@/components/community/RackRow";
-import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
 import RetryImg from "@/components/ui/RetryImg";
 import HoverCard from "@/components/ui/HoverCard";
 import LayerLink from "@/components/ui/LayerLink";
@@ -11,30 +10,31 @@ import { Tabs, type Segment } from "@/components/ui/Segmented";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { useRecordThreads } from "@/hooks/useRecordThreads";
 import { useDevice } from "@/hooks/useDevice";
-import { useTileSound } from "@/hooks/useRecordTiles";
 import { cleanArtist } from "@/lib/artist";
 import { coverFor, paletteCoverDataUri } from "@/lib/cover";
 import { rackOfList, records as howMany } from "@/lib/rack";
 import { albumKey, type HeldRack, type ThreadSource } from "@/lib/threads";
 import type { Vinyl } from "@/lib/types";
 
-type Tab = "racks" | "together" | "details";
+type Tab = "racks" | "details";
 
-/** en el teléfono se enseña el principio: debajo vienen las canciones */
-const FIRST = { racks: 4, together: 6 };
+/** se enseña el principio, porque debajo vienen las canciones: menos en el
+ *  teléfono, donde cada rack lleva sus portadas */
+const FIRST = { phone: 4, wide: 6 };
 
 /**
- * Los hilos de un disco: los racks donde está, de quién son, y otros discos.
+ * Los hilos de un disco: los racks donde está y de quién son.
  *
  * Es lo que hace que la ficha no sea el final de nada. Desde aquí se llega a un
- * rack donde este disco tiene compañía, a la persona que lo hizo (cada rack va
- * firmado) y a los discos que más veces viven con él.
+ * rack donde este disco tiene compañía y a la persona que lo hizo (cada rack va
+ * firmado).
  *
  * Con ratón las filas son una línea y sus portadas salen al pasar; con el dedo
  * no hay dónde pasar, y van debajo. En los dos casos cada portada se abre aquí.
  *
  * Es la misma pieza en el teléfono, en escritorio y en la página de un disco.
- * Con `details`, la ficha técnica es una pestaña más: así caben en una columna.
+ * Con `details` hay dos pestañas, racks y ficha técnica: así caben en una
+ * columna. Sin ella no hay nada que elegir, y es un título.
  */
 export default function RecordThreads({
   source,
@@ -50,37 +50,33 @@ export default function RecordThreads({
   details?: React.ReactNode;
 }) {
   const { threads, failed, retry } = useRecordThreads(source);
-  const { isPhone, hover } = useDevice();
+  const { isPhone } = useDevice();
   const [picked, setPicked] = useState<Tab | null>(null);
   const [whole, setWhole] = useState<string | null>(null);
   const own = albumKey(source);
 
   const tab: Tab = picked && (picked !== "details" || details) ? picked : "racks";
 
-  const count = (n?: number) => (n ? n : undefined);
+  const racks = threads?.racks ?? [];
   const segments: Segment<Tab>[] = [
-    { value: "racks", label: "Racks", count: count(threads?.racks.length) },
-    { value: "together", label: "Discos", count: count(threads?.together.length) },
-    ...(details ? [{ value: "details" as const, label: "Ficha" }] : []),
+    { value: "racks", label: "Racks", count: racks.length || undefined },
+    { value: "details", label: "Ficha" },
   ];
-
-  const all = !isPhone || whole === `${own}:${tab}`;
-  const cut = <T,>(list: T[], n: number) => (all ? list : list.slice(0, n));
-  const more = (n: number, first: number, what: string) =>
-    !all &&
-    n > first && (
-      <button
-        onClick={() => setWhole(`${own}:${tab}`)}
-        className="pressable mt-3 flex h-11 w-full items-center justify-center rounded-full bg-fill text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
-      >
-        Ver {what}
-      </button>
-    );
+  const first = isPhone ? FIRST.phone : FIRST.wide;
+  // en su propia pestaña no tiene nada debajo
+  const all = Boolean(details && !isPhone) || whole === own;
 
   return (
     <section aria-label="Comunidad">
-      <Tabs segments={segments} value={tab} onChange={setPicked} />
-      <div role="tabpanel" className="pt-4">
+      {details ? (
+        <Tabs segments={segments} value={tab} onChange={setPicked} />
+      ) : (
+        <header className="flex items-baseline justify-between gap-3">
+          <h3 className="text-body font-medium text-paper">Racks donde está</h3>
+          {racks.length > 0 && <span className="text-caption tabular-nums text-content-muted">{racks.length}</span>}
+        </header>
+      )}
+      <div role={details ? "tabpanel" : undefined} className="pt-4">
         {tab === "details" ? (
           details
         ) : failed ? (
@@ -92,29 +88,26 @@ export default function RecordThreads({
           </Quiet>
         ) : !threads ? (
           <SkeletonRows n={3} />
-        ) : tab === "racks" ? (
-          threads.racks.length ? (
-            <>
-              <ul className="space-y-2">
-                {cut(threads.racks, FIRST.racks).map((l) => (
-                  <li key={l.id}>
-                    <Rack rack={l} own={own} onOpen={onOpen} onNavigate={onNavigate} />
-                  </li>
-                ))}
-              </ul>
-              {more(threads.racks.length, FIRST.racks, `los ${threads.racks.length} racks`)}
-            </>
-          ) : (
-            <Quiet>Aún no está en ningún rack público. El tuyo puede ser el primero.</Quiet>
-          )
-        ) : threads.together.length ? (
+        ) : racks.length ? (
           <>
-            <p className="mb-4 text-sub text-content-muted">Lo que guarda la gente que tiene este disco.</p>
-            <Together list={cut(threads.together, FIRST.together)} onOpen={onOpen} />
-            {more(threads.together.length, FIRST.together, `los ${threads.together.length} discos`)}
+            <ul className="space-y-2">
+              {(all ? racks : racks.slice(0, first)).map((l) => (
+                <li key={l.id}>
+                  <Rack rack={l} own={own} onOpen={onOpen} onNavigate={onNavigate} />
+                </li>
+              ))}
+            </ul>
+            {!all && racks.length > first && (
+              <button
+                onClick={() => setWhole(own)}
+                className="pressable mt-3 flex h-11 w-full items-center justify-center rounded-full bg-fill text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
+              >
+                Ver los {racks.length} racks
+              </button>
+            )}
           </>
         ) : (
-          <Quiet>Cuando esté en más racks, aquí saldrán los discos que lo acompañan.</Quiet>
+          <Quiet>Aún no está en ningún rack público. El tuyo puede ser el primero.</Quiet>
         )}
       </div>
     </section>
@@ -278,36 +271,5 @@ function Cover({
         className="aspect-square w-full rounded-[3px] bg-fill-subtle object-cover opacity-90 transition-opacity hover:opacity-100"
       />
     </button>
-  );
-}
-
-function Together({
-  list,
-  onOpen,
-}: {
-  list: { vinyl: Vinyl; racks: number }[];
-  onOpen: (v: Vinyl) => void;
-}) {
-  const { isPhone } = useDevice();
-  const sound = useTileSound();
-  return (
-    <RecordGrid width="panel">
-      {list.map(({ vinyl: v, racks }) => {
-        const { onPlay, ...heard } = sound.of(v);
-        return (
-          <RecordTile
-            key={v.id}
-            vinyl={v}
-            title={v.title}
-            subtitle={cleanArtist(v.artist)}
-            note={racks > 1 ? `En ${racks} racks` : null}
-            onOpen={() => onOpen(v)}
-            {...heard}
-            // tres por fila en el teléfono: el botón taparía media portada
-            onPlay={isPhone ? undefined : onPlay}
-          />
-        );
-      })}
-    </RecordGrid>
   );
 }

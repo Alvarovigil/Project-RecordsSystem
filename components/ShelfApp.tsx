@@ -39,6 +39,8 @@ import {
 } from "@/lib/collections";
 import type { SonandoProps } from "@/components/sonando/Sonando";
 import ArtistCard from "@/components/record/ArtistCard";
+import RecordThreads from "@/components/record/RecordThreads";
+import Card from "@/components/ui/Card";
 import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
@@ -114,6 +116,7 @@ const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
 const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
+const AnyRecordSheet = dynamic(() => import("@/components/record/AnyRecordSheet"), { ssr: false });
 const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), { ssr: false });
 
 /** las listas de la biblioteca, con la forma que hablan las hojas */
@@ -212,6 +215,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const [specsOpen, setSpecsOpen] = useState(false);
   /** la ficha grande, por encima de la estantería: el disco y su comunidad */
   const [viewing, setViewing] = useState(false);
+  /** un disco de otro rack, visto por encima de la estantería */
+  const [passing, setPassing] = useState<Vinyl | null>(null);
 
   // remember the last used view
   /* hasta leer la guardada, la vista es el «shelf» por defecto: escribirla
@@ -1591,6 +1596,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                       ).length
                 }
               />
+              {/* antes que las canciones: de aquí se va a otra gente y a sus racks */}
+              <Card>
+                <RecordThreads source={open} onOpen={setPassing} />
+              </Card>
               <Tracklist vinyl={open} spread />
               <RecordSpecsContent discogsId={open.discogsId} open />
             </div>
@@ -1605,6 +1614,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           </RecordPanel>
         )}
       </AnimatePresence>
+
+      {/* un disco de un rack ajeno, abierto desde el panel */}
+      {passing && <AnyRecordSheet vinyl={passing} onClose={() => setPassing(null)} />}
 
       <RecordSheet
         vinyl={viewing ? open : null}

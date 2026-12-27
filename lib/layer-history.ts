@@ -29,6 +29,11 @@
  *   the query changed, a navigation happened and the open layers' entries are left
  *   behind it, so they are let go instead of being walked back into.
  *
+ * - **An address of its own.** A record opened over a screen shows its own link
+ *   in the address bar. That screen is still the page: its real address rides in
+ *   the entry (`HOME_KEY`) and is what `path()` answers, so a layer dressed in
+ *   another address is never mistaken for a navigation.
+ *
  * Pure logic: the browser binding lives in `hooks/useBackToClose.ts`, and
  * `lib/layer-history.test.ts` drives it with a fake history.
  */
@@ -43,6 +48,14 @@ export const LAYER_KEY = "__rackrLayer";
  */
 export const BASE_KEY = "__rackrBase";
 
+/** The address of the page really on screen, while the bar shows a layer's. */
+export const HOME_KEY = "__rackrHome";
+
+export function homeOf(state: unknown): string | null {
+  const v = (state as Record<string, unknown> | null | undefined)?.[HOME_KEY];
+  return typeof v === "string" ? v : null;
+}
+
 function baseOf(state: unknown): string | null {
   const v = (state as Record<string, unknown> | null | undefined)?.[BASE_KEY];
   return typeof v === "string" ? v : null;
@@ -56,14 +69,18 @@ export function layerOf(state: unknown): number {
 export interface HistoryPort {
   readonly state: unknown;
   pushState(data: unknown, unused: string): void;
-  replaceState(data: unknown, unused: string): void;
+  replaceState(data: unknown, unused: string, url?: string): void;
   go(delta: number): void;
 }
 
 export interface LayerEnv {
   history: HistoryPort;
-  /** the current pathname and query; a change means a navigation happened */
+  /** pathname and query of the page on screen; a change means a navigation */
   path(): string;
+  /** what the address bar says, which a layer may have dressed */
+  shown(): string;
+  /** load the entry we are on from its address: nothing on screen matches it */
+  reload(): void;
   /** run after the current task (setTimeout 0 in the browser) */
   defer(fn: () => void): void;
   /** a timer that can be cancelled; the guard for a popstate that never comes */
@@ -102,6 +119,8 @@ export function createLayerHistory(env: LayerEnv) {
   let scheduled = false;
   /** navigations waiting for the layers' entries to come out first */
   let thens: (() => void)[] = [];
+  /** the addresses asked for by the layers open now; the last one shows */
+  let wanted: { url: string }[] = [];
 
   const mark = (n: number) => {
     const base = { ...((h.state as object | null) ?? {}) } as Record<string, unknown>;
@@ -109,6 +128,7 @@ export function createLayerHistory(env: LayerEnv) {
     else {
       delete base[LAYER_KEY];
       delete base[BASE_KEY];
+      delete base[HOME_KEY];
     }
     h.replaceState(base, "");
   };
@@ -118,6 +138,13 @@ export function createLayerHistory(env: LayerEnv) {
     scheduled = true;
     env.defer(flush);
   };
+
+  /** put the top layer's address in the bar, on its own entry */
+  function dress() {
+    const url = wanted.at(-1)?.url;
+    if (!url || cur === 0 || env.shown() === url) return;
+    h.replaceState({ ...((h.state as object | null) ?? {}), [HOME_KEY]: env.path() }, "", url);
+  }
 
   /** bring `cur` in line with the real entry before computing anything from it */
   function reconcile() {
@@ -211,6 +238,7 @@ export function createLayerHistory(env: LayerEnv) {
       pushed.push(l);
       cur = mine;
     }
+    dress();
   }
 
   return {
@@ -233,6 +261,17 @@ export function createLayerHistory(env: LayerEnv) {
           floor = floor === null ? below : Math.min(floor, below);
           schedule();
         },
+      };
+    },
+
+    /** while a layer is open, the address its entry shows */
+    address(url: string): () => void {
+      const mine = { url };
+      wanted.push(mine);
+      schedule();
+      return () => {
+        wanted = wanted.filter((w) => w !== mine);
+        schedule();
       };
     },
 
@@ -269,6 +308,11 @@ export function createLayerHistory(env: LayerEnv) {
         schedule();
         return;
       }
+      if (homeOf(state) !== null && !pushed.some((l) => l.mine === landed)) {
+        // «adelante» to a record that is no longer open: its own page has it
+        env.reload();
+        return;
+      }
       const closing = pushed.filter((l) => landed < (l.mine ?? 0)).reverse();
       if (!closing.length) return;
       pushed = pushed.filter((l) => !closing.includes(l));
@@ -298,6 +342,13 @@ export function createLayerHistory(env: LayerEnv) {
     settle() {
       if (awaiting || pushed.length || pending.length) return;
       const stale = layerOf(h.state);
+      if (homeOf(h.state) !== null) {
+        // reloaded on a layer's own address: now it is the page, not a layer
+        mark(0);
+        cur = 0;
+        curPath = env.path();
+        return;
+      }
       const path = env.path();
       if (stale > 0 && baseOf(h.state) === path) {
         cur = stale;

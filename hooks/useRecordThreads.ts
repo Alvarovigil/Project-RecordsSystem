@@ -22,7 +22,7 @@ function ask(repo: LibraryRepository, source: ThreadSource) {
   return answer;
 }
 
-/** Quién tiene este disco, en qué racks está y con qué discos vive. */
+/** Quién tiene este disco y en qué racks está. */
 export function useRecordThreads(source: ThreadSource | null) {
   const repo = useRepository();
   const [state, setState] = useState<{ key: string; threads: RecordThreads | null } | null>(null);
