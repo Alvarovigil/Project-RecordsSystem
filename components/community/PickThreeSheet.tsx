@@ -61,7 +61,7 @@ export default function PickThreeSheet({
   const byId = (id: string) => records.find((v) => v.id === id);
 
   return (
-    <Sheet open={open} onClose={onClose} title="Tus tres" subtitle="Con lo que te presentas" size="full" width={480}>
+    <Sheet open={open} onClose={onClose} title="Tus tres discos favoritos" subtitle="Lo primero que se ve en tu perfil" size="full" width={480}>
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Lo elegido, arriba y en su orden: es el resultado, y verlo mientras
             se elige es lo que convierte tres toques en una decisión. */}

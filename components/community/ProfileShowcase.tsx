@@ -52,9 +52,9 @@ export function Standouts({
             ))}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-body text-paper">Elige tus tres</span>
+            <span className="block text-body text-paper">Elige tus tres discos favoritos</span>
             <span className="block text-caption text-content-muted">
-              Los discos con los que quieres presentarte.
+              Serán lo primero que se vea en tu perfil.
             </span>
           </span>
         </button>
@@ -63,8 +63,8 @@ export function Standouts({
 
   return (
     <CoverFrame
-      title={mine ? "Tus tres" : "Sus tres"}
-      note={mine ? "Con lo que te presentas" : "Con lo que se presenta"}
+      title={mine ? "Tus discos favoritos" : "Sus discos favoritos"}
+      note={mine ? "Los que has elegido para tu perfil" : "Elegidos para presentar su colección"}
       records={records}
       onOpen={onOpen}
       action={
@@ -142,8 +142,8 @@ export function InCommon({
 }) {
   return (
     <CoverFrame
-      title="En común"
-      note={records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
+      title="Discos en común"
+      note={records.length === 1 ? "Hay un disco que tenéis los dos" : `Hay ${records.length} discos que tenéis los dos`}
       records={records.slice(0, 20)}
       onOpen={onOpen}
     />

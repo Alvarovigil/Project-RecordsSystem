@@ -381,8 +381,8 @@ export default function ProfileView({
           />
 
           <CoverFrame
-            title="Lo último"
-            note="Lo que acaba de entrar"
+            title="Últimos discos añadidos"
+            note={isYou ? "Los más recientes de tu colección" : "Los más recientes de su colección"}
             records={latest}
             onOpen={openFrom(latest)}
           />
@@ -479,12 +479,12 @@ export default function ProfileView({
               await repo.setPicks(ids);
             } catch {
               // la hoja sigue abierta con lo elegido: basta con volver a darle
-              toast.show("No se han guardado tus tres. Inténtalo otra vez.", { tone: "error" });
+              toast.show("No se han guardado tus discos favoritos. Inténtalo otra vez.", { tone: "error" });
               return false;
             }
             setPicks(ids);
             // sustituye al aviso de un intento anterior que falló
-            toast.show("Tus tres, guardados");
+            toast.show("Discos favoritos guardados");
             return true;
           }}
         />

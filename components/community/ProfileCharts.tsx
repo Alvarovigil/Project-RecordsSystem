@@ -37,7 +37,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
   return (
     <div className="grid gap-x-6 gap-y-10 pb-12 pt-8 sm:grid-cols-2 lg:grid-cols-4">
       {genres.length > 0 && (
-        <Ruled title="Géneros">
+        <Ruled title="Géneros principales">
           <ul>
             {genres.map((g) => (
               <li key={g.name}>
@@ -49,7 +49,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
       )}
 
       {dec.length > 1 && (
-        <Ruled title="Décadas">
+        <Ruled title="Discos por década">
           {/* Un histograma con sus huecos: sin las décadas vacías esto sería
               un ranking, y el agujero de los ochenta dice tanto como el pico
               de los setenta. */}
@@ -69,7 +69,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
       )}
 
       {artists.length > 0 && (
-        <Ruled title="Artistas">
+        <Ruled title="Artistas con más discos">
           <ul>
             {artists.map((a) => (
               <li key={a.name}>
@@ -83,7 +83,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
       )}
 
       {labels.length > 0 && (
-        <Ruled title="Sellos">
+        <Ruled title="Sellos con más discos">
           <ul>
             {labels.map((l) => (
               <li key={l.name}>
