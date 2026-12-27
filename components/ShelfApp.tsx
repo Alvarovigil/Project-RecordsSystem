@@ -650,17 +650,24 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     if (!release) return;
     // el aviso solo cuando está guardado: si falla, useLibrary ya lo ha dicho
     if (!(await handleSaveToList(release, colId))) return;
-    const name = lib.lists.find((l) => l.id === colId)?.title ?? "tu colección";
+    const name = libRef.current.lists.find((l) => l.id === colId)?.title ?? "tu colección";
     toast.undo(`Añadido a ${name}`, () => handleUndoAdd(vinylId, colId), {
       media: { src: coverFor(release) },
     });
   };
 
-  const handleRemoveVinylFromActive = async (vinylId: string) => {
+  const coverOf = (id: string) => {
+    const v = allVinilos.find((x) => x.id === id);
+    return v ? coverFor(v) : null;
+  };
+
+  const handleRemoveVinylFrom = async (listId: string, vinylId: string) => {
     const v = allVinilos.find((x) => x.id === vinylId);
-    if (!(await lib.removeFromList(activeCollectionId, vinylId))) return;
+    const name = lib.lists.find((l) => l.id === listId)?.title ?? "el rack";
+    const before = membershipOf(vinylId);
+    if (!(await lib.removeFromList(listId, vinylId))) return;
     if (v) {
-      toast.undo(`${v.title} fuera del rack`, () => void lib.saveToList(v, activeCollectionId), {
+      toast.undo(`Fuera de ${name}`, () => void lib.restoreRecord(v, before), {
         media: { src: coverFor(v) },
       });
     }
@@ -1089,7 +1096,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           visibilityOf={(id) => lib.lists.find((l) => l.id === id)?.visibility ?? "public"}
           myId={myProfileId}
           // the handler already confirms it, with the same undo a swipe deserves
-          onRemoveFromList={(v) => handleRemoveVinylFromActive(v.id)}
+          onRemoveFromList={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
           onOpenSaved={(l) => void openForeign(l)}
           onRemoveRecordFromList={(listId, vinylId) => handleToggleVinyl(listId, vinylId)}
           onAddRecordToList={(listId, v) => handleSaveToList(v, listId)}
@@ -1115,13 +1122,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           playing={playing && soundingId === open?.id}
           onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
           onAddTo={(listId, v) => handleSaveToList(v, listId)}
-          onRemoveFromActive={(v) => handleRemoveVinylFromActive(v.id)}
+          onRemoveFromActive={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
           onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
           // the save sheet draws each rack with a record from inside it
-          coverOf={(id) => {
-            const v = allVinilos.find((x) => x.id === id);
-            return v ? coverFor(v) : null;
-          }}
+          coverOf={coverOf}
           onDelete={(v) => handleDeleteVinylPermanently(v.id)}
           pickOnOpen={pickOnOpen}
           onSwapEdition={handleSwapEdition}
@@ -1426,13 +1430,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
           {fullyOpen && (
             <VinylEditOverlay
-              preview={!authenticated}
               vinyl={open}
               collections={resolvedCollections}
               activeCollectionId={activeCollectionId}
               isInWishlist={activeListKind === "wishlist"}
-              activeIsLibrary={activeListKind === "collection"}
-              onAddTo={(cid) => handleAddVinylTo(cid, open.id)}
+              coverOf={coverOf}
+              onAddTo={(cid) => {
+                void handleAddVinylTo(cid, open.id);
+                // a deseos sale de la colección y de los racks: de este también
+                if (lib.lists.find((l) => l.id === cid)?.kind === "wishlist") handleClose();
+              }}
               onMoveToCollection={() => {
                 // "lo he comprado": moving it to the collection is what takes
                 // it out of the wishlist, and the id of that list depends on
@@ -1440,12 +1447,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 const collectionId = lib.lists.find((l) => l.kind === "collection")?.id;
                 if (collectionId) handleAddVinylTo(collectionId, open.id);
               }}
-              onRemoveFromActive={() => {
-                handleRemoveVinylFromActive(open.id);
-                handleClose();
+              onRemoveFrom={(cid) => {
+                void handleRemoveVinylFrom(cid, open.id);
+                // si sale del rack que se está viendo, aquí ya no pinta nada
+                if (cid === activeCollectionId) handleClose();
               }}
-              onDeletePermanently={() => {
-                handleDeleteVinylPermanently(open.id);
+              onCreateList={handleCreateCollection}
+              onDelete={() => {
+                void handleDeleteVinylPermanently(open.id);
                 handleClose();
               }}
             />

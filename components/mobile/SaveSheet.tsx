@@ -3,8 +3,8 @@
 import type { ListVisibility } from "@/lib/data/types";
 import { useMemo, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
-import RackRow, { NewRackRow } from "@/components/community/RackRow";
-import { rackOfCollection } from "@/lib/rack";
+import RackChoice from "@/components/community/RackChoice";
+import { NewRackRow } from "@/components/community/RackRow";
 import type { Collection } from "@/lib/collections";
 import type { Vinyl } from "@/lib/types";
 
@@ -66,50 +66,11 @@ export default function SaveSheet({
   // a filter is help above a dozen rows and clutter below it
   const searchable = collections.length > 8;
 
-  /**
-   * La misma fila que la estantería, el buscador y la ficha de un disco.
-   *
-   * No una variación: {@link RackRow}, la única fila de rack que hay. Quien
-   * acaba de elegir un rack en la pantalla principal encuentra aquí el mismo
-   * objeto, y la manera más rápida de que dos listas parezcan una sola
-   * aplicación es que sean la misma lista. Lo único que cambia es el control de
-   * la derecha, porque aquí no se navega: se añade o se quita.
-   */
-  const Row = ({ c, held }: { c: Collection; held: boolean }) => {
-    const locked = held && c.kind === "collection";
-    return (
-      <li>
-        <RackRow
-          rack={rackOfCollection(c, coverOf, { locked })}
-          disabled={locked}
-          onClick={() => (held ? (locked ? undefined : onRemove(c.id)) : onAdd(c.id))}
-          trailing={
-            held ? (
-              <span
-                aria-hidden
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
-                  locked ? "bg-fill text-content-muted" : "bg-paper text-ink"
-                }`}
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-            ) : (
-              <span
-                aria-hidden
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong text-content-secondary"
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                  <path d="M7 2.5v9M2.5 7h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                </svg>
-              </span>
-            )
-          }
-        />
-      </li>
-    );
-  };
+  const Row = ({ c, held }: { c: Collection; held: boolean }) => (
+    <li>
+      <RackChoice rack={c} held={held} coverOf={coverOf} onAdd={() => onAdd(c.id)} onRemove={() => onRemove(c.id)} />
+    </li>
+  );
 
   return (
     <Sheet

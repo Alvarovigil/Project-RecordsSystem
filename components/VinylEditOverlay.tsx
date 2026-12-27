@@ -1,6 +1,11 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import RackChoice from "@/components/community/RackChoice";
+import { NewRackRow } from "@/components/community/RackRow";
+import Button from "@/components/ui/Button";
+import Popover from "@/components/ui/Popover";
+import { SheetRow } from "@/components/ui/Sheet";
 import { analyseCover, type Tone } from "@/lib/palette";
 import { coverFor } from "@/lib/cover";
 import type { Vinyl } from "@/lib/types";
@@ -11,50 +16,45 @@ type Props = {
   collections: Collection[];
   activeCollectionId: string;
   isInWishlist?: boolean;
-  /** Mi Colección is derived from the library: "remove" there means delete */
-  activeIsLibrary?: boolean;
+  coverOf?: (vinylId: string) => string | null;
   onAddTo: (collectionId: string) => void;
   onMoveToCollection?: () => void;
-  onRemoveFromActive: () => void;
-  onDeletePermanently: () => void;
-  /** in the preview there is no account to destroy anything in */
-  preview?: boolean;
+  onRemoveFrom: (collectionId: string) => void;
+  onCreateList?: (name: string) => Promise<string> | string;
+  onDelete: () => void;
 };
 
 /**
- * Edit affordance that sits over the centred (opened) cover: a small pencil
- * icon in the top-right corner of the cover area that fades in on hover.
- * Clicking it opens a popover with the vinyl actions.
+ * Los tres puntos sobre la portada del disco abierto, y su menú.
  */
 export default function VinylEditOverlay({
   vinyl,
   collections,
   activeCollectionId,
   isInWishlist,
-  activeIsLibrary = false,
+  coverOf,
   onAddTo,
   onMoveToCollection,
-  onRemoveFromActive,
-  onDeletePermanently,
-  preview = false,
+  onRemoveFrom,
+  onCreateList,
+  onDelete,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [showAddMenu, setShowAddMenu] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const wrapperRef = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [spot, setSpot] = useState<{ top: number; right: number; maxHeight: number }>();
 
-  // close popover on outside click
+  // cuelga del botón, y la lista se mueve por dentro si no cabe entera
   useEffect(() => {
     if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-        setShowAddMenu(false);
-        setConfirmDelete(false);
-      }
+    const place = () => {
+      const at = button.current?.getBoundingClientRect();
+      if (!at) return;
+      const top = at.bottom + 8;
+      setSpot({ top, right: window.innerWidth - at.right, maxHeight: window.innerHeight - top - 16 });
     };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
   }, [menuOpen]);
 
   /**
@@ -79,16 +79,7 @@ export default function VinylEditOverlay({
     };
   }, [vinyl]);
 
-  // reset state when changing vinyl
-  useEffect(() => {
-    setMenuOpen(false);
-    setShowAddMenu(false);
-    setConfirmDelete(false);
-  }, [vinyl.id]);
-
-  const otherCollections = collections.filter(
-    (c) => c.id !== activeCollectionId && !c.vinylIds.includes(vinyl.id),
-  );
+  useEffect(() => setMenuOpen(false), [vinyl.id]);
 
   return (
     <div
@@ -133,102 +124,167 @@ export default function VinylEditOverlay({
         </button>
       )}
 
-      <div ref={wrapperRef} className="pointer-events-auto absolute right-3 top-3">
+      <div className="pointer-events-auto absolute right-3 top-3">
         <button
+          type="button"
+          ref={button}
           onClick={() => setMenuOpen((v) => !v)}
           /* Glass, like every control that floats over artwork in this app —
              but glass of whichever polarity the sleeve leaves room for. An
              opaque black puck on a sleeve is a hole punched in it; white
              glass on a white sleeve is nothing at all. */
-          className={`hit flex h-8 w-8 items-center justify-center rounded-full backdrop-blur-xl transition ${
+          className={`pressable hit flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-xl transition ${
             look.corner === "light"
               ? "bg-ink/25 text-paper hover:bg-ink/45"
               : "bg-paper/[0.14] text-paper/80 hover:bg-paper/25 hover:text-paper"
           } ${menuOpen ? "opacity-100" : "reveal-on-hover"}`}
-          aria-label="Editar vinilo"
+          aria-label={`Opciones de ${vinyl.title}`}
+          aria-haspopup
+          aria-expanded={menuOpen}
         >
-          {/* pencil icon */}
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-            <path d="M8 1 L11 4 L4 11 L1 11 L1 8 Z" stroke="currentColor" fill="none" />
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
+            <circle cx="3" cy="8" r="1.35" />
+            <circle cx="8" cy="8" r="1.35" />
+            <circle cx="13" cy="8" r="1.35" />
           </svg>
         </button>
 
-        {menuOpen && (
-          <div className="absolute top-9 right-0 min-w-[200px] bg-surface-overlay/95 backdrop-blur-sm border border-line-overlay rounded-sm shadow-popover p-1 text-[12px]">
-            <div className="relative">
-              <button
-                onClick={() => setShowAddMenu((v) => !v)}
-                disabled={otherCollections.length === 0}
-                className="w-full text-left px-3 py-2 text-paper/80 hover:bg-paper/5 hover:text-paper rounded-control disabled:opacity-30 disabled:hover:bg-transparent flex items-center justify-between gap-2"
-              >
-                <span>Añadir a otro rack</span>
-                <span className="text-paper/50">›</span>
-              </button>
-              {showAddMenu && otherCollections.length > 0 && (
-                <div className="absolute right-full top-0 mr-1 min-w-[180px] bg-surface-overlay/95 backdrop-blur-sm border border-line-overlay rounded-sm shadow-popover p-1">
-                  {otherCollections.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => {
-                        onAddTo(c.id);
-                        setShowAddMenu(false);
-                        setMenuOpen(false);
-                      }}
-                      className="w-full text-left px-3 py-2 text-paper/80 hover:bg-paper/5 hover:text-paper rounded-control"
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            {/* Mi Colección holds everything you own, so there is nothing to
-                "remove" from it — only deleting the record makes sense */}
-            {!activeIsLibrary && (
-              <button
-                onClick={() => {
-                  onRemoveFromActive();
-                  setMenuOpen(false);
-                }}
-                className="w-full text-left px-3 py-2 text-paper/80 hover:bg-paper/5 hover:text-paper rounded-control"
-              >
-                {isInWishlist ? "Quitar de deseos" : "Quitar de este rack"}
-              </button>
-            )}
-            <div className="h-px bg-paper/10 my-1" />
-            {preview ? (
-              <p className="px-3 py-2 text-[12px] leading-relaxed text-paper/50">
-                Editar y borrar discos llega con tu cuenta.
-              </p>
-            ) : !confirmDelete ? (
-              <button
-                onClick={() => setConfirmDelete(true)}
-                className="w-full text-left px-3 py-2 text-paper/50 hover:bg-red-500/10 hover:text-red-400 rounded-control"
-              >
-                Eliminar permanentemente
-              </button>
-            ) : (
-              <div className="px-3 py-2 flex items-center justify-between gap-3">
-                <button
-                  onClick={() => {
-                    onDeletePermanently();
-                    setMenuOpen(false);
-                  }}
-                  className="text-red-400 hover:text-red-300"
-                >
-                  Confirmar
-                </button>
-                <button
-                  onClick={() => setConfirmDelete(false)}
-                  className="text-paper/50 hover:text-paper"
-                >
-                  Cancelar
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+        <Popover
+          open={menuOpen && Boolean(spot)}
+          onClose={() => setMenuOpen(false)}
+          anchor={button}
+          label={`Opciones de ${vinyl.title}`}
+          className="flex w-[22rem] origin-top-right flex-col overflow-hidden"
+          style={spot}
+        >
+          <RecordMenu
+            vinyl={vinyl}
+            collections={collections}
+            activeCollectionId={activeCollectionId}
+            coverOf={coverOf}
+            onAddTo={onAddTo}
+            onRemoveFrom={onRemoveFrom}
+            onCreateList={onCreateList}
+            onDelete={onDelete}
+            onDone={() => setMenuOpen(false)}
+          />
+        </Popover>
       </div>
     </div>
+  );
+}
+
+/**
+ * Dónde está este disco, y sacarlo de ahí.
+ *
+ * Todos tus racks en una sola lista, cada uno con su estado: se marca y se
+ * desmarca sin que el menú se cierre. El orden es el de cuando se abrió, los
+ * que lo tienen primero; si se reordenara al pulsar, la fila se iría de debajo
+ * del ratón. Lo que afecta al disco entero va abajo, aparte.
+ */
+function RecordMenu({
+  vinyl,
+  collections,
+  activeCollectionId,
+  coverOf,
+  onAddTo,
+  onRemoveFrom,
+  onCreateList,
+  onDelete,
+  onDone,
+}: Omit<Props, "isInWishlist" | "onMoveToCollection"> & { onDone: () => void }) {
+  const [asking, setAsking] = useState<"delete" | "wish" | null>(null);
+  const has = (c: Collection) => c.vinylIds.includes(vinyl.id);
+  const wishlist = collections.find((c) => c.kind === "wishlist");
+  const owned = collections.some((c) => c.kind === "collection" && has(c));
+  const wished = Boolean(wishlist && has(wishlist));
+
+  const racks = collections.filter((c) => c.kind !== "wishlist");
+  const [order] = useState(() => [...racks.filter(has), ...racks.filter((c) => !has(c))].map((c) => c.id));
+  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
+  const shown = [...racks].sort((a, b) => place(a.id) - place(b.id));
+  const mine = racks.filter((c) => c.kind !== "collection" && !c.sharedBy && has(c)).length;
+  const alsoRacks = mine ? ` y de ${mine} ${mine === 1 ? "rack" : "racks"}` : "";
+  const holding = racks.filter(has).length;
+
+  if (asking)
+    return (
+      <div className="p-5">
+        <p className="text-body text-paper">
+          {asking === "delete" ? "¿Eliminar este disco?" : "¿Pasarlo a tus deseos?"}
+        </p>
+        <p className="mt-1.5 text-sub text-content-muted">
+          {vinyl.title} saldrá de tu colección{alsoRacks}.
+        </p>
+        <div className="mt-5 flex gap-2.5">
+          <Button autoFocus size="sm" variant="ghost" block onClick={() => setAsking(null)}>
+            Cancelar
+          </Button>
+          <Button
+            size="sm"
+            variant={asking === "delete" ? "danger" : "primary"}
+            block
+            onClick={() => {
+              onDone();
+              if (asking === "delete") onDelete();
+              else if (wishlist) onAddTo(wishlist.id);
+            }}
+          >
+            {asking === "delete" ? "Eliminar" : "Pasar a deseos"}
+          </Button>
+        </div>
+      </div>
+    );
+
+  return (
+    <>
+      <div className="flex shrink-0 items-baseline justify-between gap-3 px-5 pb-3 pt-4">
+        <h3 className="text-body text-paper">Tus racks</h3>
+        <span className="text-caption text-content-muted" aria-live="polite">
+          {wished ? "En tus deseos" : holding ? `Está en ${holding}` : "En ninguno"}
+        </span>
+      </div>
+      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-3">
+        {shown.map((c) => (
+          <li key={c.id}>
+            <RackChoice
+              rack={c}
+              held={has(c)}
+              note={c.id === activeCollectionId ? "viendo ahora" : undefined}
+              coverOf={coverOf}
+              onAdd={() => onAddTo(c.id)}
+              onRemove={() => onRemoveFrom(c.id)}
+            />
+          </li>
+        ))}
+        {onCreateList && (
+          <li>
+            <NewRackRow
+              hint="Se creará con este disco dentro"
+              onCreate={async (name) => {
+                const id = await onCreateList(name);
+                if (id) onAddTo(id);
+              }}
+            />
+          </li>
+        )}
+      </ul>
+      {(owned || wished) && (
+        <div className="shrink-0 border-t border-line py-2">
+          {owned && wishlist && <SheetRow label="Pasar a deseos" onClick={() => setAsking("wish")} />}
+          {owned && <SheetRow label="Eliminar de mi colección" danger onClick={() => setAsking("delete")} />}
+          {!owned && wished && wishlist && (
+            <SheetRow
+              label="Quitar de deseos"
+              danger
+              onClick={() => {
+                onDone();
+                onRemoveFrom(wishlist.id);
+              }}
+            />
+          )}
+        </div>
+      )}
+    </>
   );
 }

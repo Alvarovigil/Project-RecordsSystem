@@ -744,7 +744,7 @@ export default function RecordSheet({
                 />
               </svg>
             }
-            label="Borrar de mi colección"
+            label="Eliminar de mi colección"
             danger
             onClick={() => {
               setMenuOpen(false);
@@ -868,9 +868,9 @@ export default function RecordSheet({
       <Confirm
         open={deleting}
         onClose={() => setDeleting(false)}
-        title="Se borrará de toda tu colección"
-        body={`${vinyl.title} desaparecerá de todos tus racks. Esto no se puede deshacer.`}
-        confirmLabel="Borrar"
+        title="Saldrá de tu colección"
+        body={`${vinyl.title} saldrá también de todos tus racks.`}
+        confirmLabel="Eliminar"
         onConfirm={() => {
           onDelete(vinyl);
           onClose();

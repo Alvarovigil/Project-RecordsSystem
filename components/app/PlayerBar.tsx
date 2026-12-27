@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import RetryImg from "@/components/ui/RetryImg";
+import Popover from "@/components/ui/Popover";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -277,73 +277,15 @@ function SoundMenu({
       <div className="py-2">{rows}</div>
     </Sheet>
   ) : (
-    <Popover open={open} onClose={onClose} anchor={anchor} label={`Opciones de ${title}`}>
+    <Popover
+      open={open}
+      onClose={onClose}
+      anchor={anchor}
+      label={`Opciones de ${title}`}
+      className="bottom-[calc(var(--player-bar)+0.5rem)] right-gutter w-72 origin-bottom-right py-2"
+    >
       {rows}
     </Popover>
-  );
-}
-
-/** El menú, saliendo de su botón hacia arriba. */
-function Popover({
-  open,
-  onClose,
-  anchor,
-  label,
-  children,
-}: {
-  open: boolean;
-  onClose: () => void;
-  anchor: React.RefObject<HTMLButtonElement | null>;
-  label: string;
-  children: React.ReactNode;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useEffect(() => {
-    if (!open) return;
-    const button = anchor.current;
-    box.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-    const outside = (e: PointerEvent) => {
-      const at = e.target as Node;
-      if (!box.current?.contains(at) && !button?.contains(at)) close.current();
-    };
-    // antes que nadie: con una ficha debajo, Escape cierra solo el menú
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      close.current();
-      button?.focus({ preventScroll: true });
-    };
-    document.addEventListener("pointerdown", outside, true);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open, anchor]);
-
-  return createPortal(
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          ref={box}
-          role="group"
-          aria-label={label}
-          initial={{ opacity: 0, transform: "scale(0.97)" }}
-          animate={{ opacity: 1, transform: "scale(1)" }}
-          exit={{ opacity: 0, transform: "scale(0.98)", transition: { duration: 0.1 } }}
-          transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-          className="fixed bottom-[calc(var(--player-bar)+0.5rem)] right-gutter z-[76] w-72 origin-bottom-right rounded-lg bg-surface-overlay py-2 shadow-popover outline-none ring-1 ring-inset ring-paper/[0.06]"
-        >
-          {children}
-        </motion.div>
-      )}
-    </AnimatePresence>,
-    document.body,
   );
 }
 
