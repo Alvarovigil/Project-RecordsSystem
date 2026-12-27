@@ -5,6 +5,7 @@
  * localStorage; when Supabase is connected the implementation swaps and no
  * component changes. That is the whole point of writing it down.
  */
+import type { RecordThreads, ThreadSource } from "@/lib/threads";
 import type { Copy } from "@/lib/copy";
 import type { Vinyl } from "@/lib/types";
 import type { SortMode } from "@/lib/collections";
@@ -360,6 +361,10 @@ export interface LibraryRepository {
   // ---- community ----------------------------------------------------------
   listsWithRelease(releaseId: string): Promise<ListWithRecord[]>;
   friendsWithRelease(releaseId: string): Promise<FriendWithRecord[]>;
+  /** quién lo tiene, en qué racks está y con qué discos vive (lib/threads) */
+  threadsOf(record: ThreadSource): Promise<RecordThreads>;
+  /** un disco del catálogo entero, con sus canciones; null si no está */
+  recordBySlug(slug: string): Promise<Vinyl | null>;
   /**
    * By handle or by id — callers legitimately hold one or the other.
    *

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Button from "@/components/ui/Button";
@@ -9,7 +10,8 @@ import RetryImg from "@/components/ui/RetryImg";
 import { SleeveWithDisc } from "@/components/record/Disc";
 import CatalogueTracks from "@/components/record/CatalogueTracks";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
-import WhoHasIt from "@/components/record/WhoHasIt";
+import RecordThreads from "@/components/record/RecordThreads";
+import Card from "@/components/ui/Card";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useToast } from "@/components/ui/Toast";
@@ -59,6 +61,7 @@ export type PublicRecord = {
  */
 export default function RecordView({ record }: { record: PublicRecord }) {
   const toast = useToast();
+  const router = useRouter();
   const visitor = useIsVisitor();
   // tu biblioteca sale de este dispositivo; el servidor pinta sin ella
   const hydrated = useHydrated();
@@ -235,14 +238,20 @@ export default function RecordView({ record }: { record: PublicRecord }) {
         ) : null}
       </div>
 
+      {/* antes que la ficha técnica: de aquí se va a otras personas y a otros discos */}
+      <div className="mx-auto mt-10 w-full max-w-[34rem] lg:mx-0">
+        <Card>
+          <RecordThreads source={record} onOpen={(v) => router.push(`/disco/${v.id}`)} />
+        </Card>
+      </div>
+
       {record.discogsId && (
-        <section className="mx-auto mt-10 w-full max-w-[34rem] lg:mx-0">
+        <section className="mx-auto mt-2.5 w-full max-w-[34rem] lg:mx-0">
           {item && <CatalogueTracks item={item} artist={record.artist} title={record.title} />}
           <RecordSpecsCard discogsId={record.discogsId} open={specs} onOpenChange={setSpecs} />
         </section>
       )}
 
-      <WhoHasIt slug={record.slug} className="mx-auto mt-2.5 w-full max-w-[34rem] lg:mx-0" />
       </div>
 
       <CatalogueSheet

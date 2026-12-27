@@ -44,6 +44,8 @@ export type SheetProps = {
    * (a flow you are inside of, like search).
    */
   size?: "auto" | "tall" | "full";
+  /** en escritorio, casi la ventana entera: lo que se abre es el asunto, no un recado */
+  wide?: boolean;
   /** desktop dialog width */
   width?: number;
   /** hide the header entirely; the content provides its own */
@@ -73,6 +75,7 @@ export default function Sheet({
   children,
   size = "tall",
   width = 460,
+  wide = false,
   bare = false,
   label,
   done = false,
@@ -185,7 +188,16 @@ export default function Sheet({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.99 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              style={{ width, maxHeight: "min(78vh, 720px, 100vh - 2 * var(--player-h) - 24px)" }}
+              style={
+                wide
+                  ? {
+                      width: "calc(100vw - 4rem)",
+                      height: "calc(100dvh - 4rem - var(--player-h))",
+                      // la barra de lo que suena se queda a la vista debajo
+                      marginBottom: "var(--player-h)",
+                    }
+                  : { width, maxHeight: "min(78vh, 720px, 100vh - 2 * var(--player-h) - 24px)" }
+              }
               /**
                * Square, black, and outlined by almost nothing.
                *
@@ -200,7 +212,7 @@ export default function Sheet({
                * outline and the edge becomes the loudest thing in a panel
                * whose job is to be quiet.
                */
-              className="relative flex max-w-[92vw] flex-col overflow-hidden bg-ink shadow-overlay outline-none ring-1 ring-inset ring-paper/[0.05]"
+              className={`relative flex flex-col overflow-hidden bg-ink shadow-overlay outline-none ring-1 ring-inset ${wide ? "ring-line" : "max-w-[92vw] ring-paper/[0.05]"}`}
             >
               {!bare && <Header id={titleId} title={title} subtitle={subtitle} action={action} onClose={onClose} />}
               {/* como en el teléfono: lo que no cabe se desplaza. Sin esto, de

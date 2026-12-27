@@ -3,10 +3,8 @@
 import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { useEffect, useRef, useState } from "react";
-import LayerLink from "@/components/ui/LayerLink";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
-import Avatar from "@/components/ui/Avatar";
 import Confirm from "@/components/ui/Confirm";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
@@ -27,8 +25,10 @@ import CoverPicker from "@/components/record/CoverPicker";
 import RecordChoices from "@/components/record/RecordChoices";
 import Tracklist from "./Tracklist";
 import Card from "@/components/ui/Card";
-import RackRow from "@/components/community/RackRow";
-import { rackOfList } from "@/lib/rack";
+import RecordThreads from "@/components/record/RecordThreads";
+import { useBackToClose } from "@/hooks/useBackToClose";
+import { useDevice } from "@/hooks/useDevice";
+import { usePlaybackContext } from "@/lib/playback-context";
 import ShareSheet from "@/components/ShareSheet";
 import { publicUrl } from "@/lib/platform";
 import { useToast } from "@/components/ui/Toast";
@@ -36,7 +36,6 @@ import { useRepository } from "@/hooks/useRepository";
 import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { warmArtist } from "@/lib/artist-cache";
-import type { FriendWithRecord, ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { findCollection, findWishlist, isWished, type Collection } from "@/lib/collections";
 
@@ -58,23 +57,26 @@ import { findCollection, findWishlist, isWished, type Collection } from "@/lib/c
  * lose records.
  */
 export default function RecordSheet({
-  vinyl,
+  vinyl: root,
   onClose,
   collections,
   activeListId,
-  playing,
-  onTogglePlay,
+  playing: rootPlaying,
+  onTogglePlay: toggleRoot,
   onAddTo,
   onRemoveFromActive,
   onDelete,
   onRemoveFromList,
   coverOf,
   onCreateList,
-  onChangeCover,
-  canEdit = true,
+  onChangeCover: changeRootCover,
+  canEdit: rootEditable = true,
   pickOnOpen = false,
-  onSwapEdition,
+  onSwapEdition: swapRootEdition,
+  back: rootBack = null,
 }: {
+  /** se ha abierto desde otro disco: por dónde se vuelve */
+  back?: { title: string; onBack: () => void } | null;
   /** quedarse con otra edición del mismo álbum (la que tienes en las manos) */
   onSwapEdition?: (old: Vinyl, next: Vinyl, cover?: string) => Promise<boolean>;
   vinyl: Vinyl | null;
@@ -108,37 +110,58 @@ export default function RecordSheet({
   /** llega desde el catálogo recién guardado: la hoja de racks se despliega */
   pickOnOpen?: boolean;
 }) {
+  const repo = useRepository();
+  /**
+   * El camino que se ha hecho tirando de hilos.
+   *
+   * Un disco lleva a otro y a otro sin cerrar la ficha, y «atrás» (la flecha o
+   * el gesto) los deshace de uno en uno. Los de este camino no son
+   * necesariamente tuyos: se escuchan, se guardan y se comparten, pero lo de
+   * corregir o borrar se queda en el disco que se abrió.
+   */
+  const [trail, setTrail] = useState<Vinyl[]>([]);
+  const rootId = root?.id;
+  useEffect(() => setTrail([]), [rootId]);
+  const walked = trail.at(-1) ?? null;
+  const vinyl = root && (walked ?? root);
+  const openNext = (v: Vinyl) => {
+    setTrail((t) => [...t, v]);
+    // llega sin canciones: se piden al abrirlo
+    repo
+      .recordBySlug(v.id)
+      .then((full) => {
+        if (full) setTrail((t) => t.map((x) => (x.id === v.id ? { ...full, cover: x.cover } : x)));
+      })
+      .catch(() => {});
+  };
+  const before = trail.at(-2) ?? root;
+  const back =
+    walked && before
+      ? { title: before.title, onBack: () => setTrail((t) => t.slice(0, -1)) }
+      : rootBack;
+  useBackToClose(Boolean(root && back), () => back?.onBack());
+
+  const audio = usePlaybackContext();
+  const playing = walked ? audio.playing && audio.nowPlaying?.id === walked.id : rootPlaying;
+  const onTogglePlay = walked ? audio.toggle : toggleRoot;
+  const canEdit = rootEditable && !walked;
+  const onChangeCover = walked ? undefined : changeRootCover;
+  const onSwapEdition = walked ? undefined : swapRootEdition;
+  const { isPhone } = useDevice();
+  const [specs, setSpecs] = useState<boolean | null>(null);
+
   /* El golpe de «guardado» solo cuando se guarda aquí delante, no al abrir un
      disco que ya estaba: se compara con cómo estaba este mismo disco antes. */
   const savedNow = Boolean(vinyl && collections.some((c) => c.vinylIds.includes(vinyl.id)));
-  const before = useRef<{ id: string | null; saved: boolean }>({ id: null, saved: false });
+  const settled = useRef<{ id: string | null; saved: boolean }>({ id: null, saved: false });
   const [settle, setSettle] = useState(0);
   useEffect(() => {
     const id = vinyl?.id ?? null;
-    const was = before.current;
-    before.current = { id, saved: savedNow };
+    const was = settled.current;
+    settled.current = { id, saved: savedNow };
     if (was.id === id && !was.saved && savedNow) setSettle((n) => n + 1);
   }, [vinyl?.id, savedNow]);
-  const repo = useRepository();
   const toast = useToast();
-  const [elsewhere, setElsewhere] = useState<ListWithRecord[]>([]);
-  /* la portada que va dentro del cajón de cada fila: sin ella la miniatura es
-     una caja vacía, que es justo lo que no queremos enseñar de un rack lleno */
-  const [rackCovers, setRackCovers] = useState<Record<string, string[]>>({});
-  const [friends, setFriends] = useState<FriendWithRecord[]>([]);
-  /**
-   * «Quién más lo tiene» llegó tarde: va debajo de las canciones.
-   *
-   * La tarjeta va encima de la lista de canciones, y si aparece cuando ya
-   * estás leyendo, todo lo de debajo baja y el dedo que iba a una pista cae
-   * en otra. El sitio se decide una sola vez: a los 300 ms (mientras la ficha
-   * aún está entrando), o antes si las dos respuestas ya han llegado. Si para
-   * entonces hay algo que enseñar, arriba; si no, debajo de las canciones,
-   * donde no empuja nada que se esté mirando. Después no se mueve: antes, con
-   * los racks a los 200 ms y las personas a los 400, se pintaba arriba y a los
-   * 300 saltaba abajo.
-   */
-  const [whoAt, setWhoAt] = useState<"pending" | "top" | "bottom">("pending");
   const [picking, setPicking] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -160,8 +183,8 @@ export default function RecordSheet({
      lo guardó, no una acción nueva. */
   const openId = vinyl?.id;
   useEffect(() => {
-    if (openId && pickOnOpen && !visitor) setPicking(true);
-  }, [openId, pickOnOpen, visitor]);
+    if (openId && openId === rootId && pickOnOpen && !visitor) setPicking(true);
+  }, [openId, rootId, pickOnOpen, visitor]);
 
   /* Mientras se mira un disco, su artista se va pidiendo por detrás: el enlace
      está ahí y hay bastantes posibilidades de que se pulse. Si se pulsa, no
@@ -169,52 +192,6 @@ export default function RecordSheet({
   useEffect(() => {
     if (vinyl?.artist) warmArtist(cleanArtist(vinyl.artist), vinyl.discogsId ?? null);
   }, [vinyl?.artist, vinyl?.discogsId]);
-
-  useEffect(() => {
-    if (!vinyl) return;
-    let alive = true;
-    setElsewhere([]);
-    setFriends([]);
-    setWhoAt("pending");
-    /** si ya hay algo que enseñar en el momento de decidir */
-    let has = false;
-    let decided = false;
-    const decide = () => {
-      if (!alive || decided) return;
-      decided = true;
-      setWhoAt(has ? "top" : "bottom");
-    };
-    const late = setTimeout(decide, 300);
-    const lists = repo
-      .listsWithRelease(vinyl.id)
-      .then((ls) => {
-        if (!alive) return;
-        if (ls.length) has = true;
-        setElsewhere(ls);
-        if (ls.length)
-          repo
-            .coversOfLists(ls.map((l) => l.id))
-            .then((c) => alive && setRackCovers(c))
-            .catch(() => {});
-      })
-      .catch(() => {});
-    const people = repo
-      .friendsWithRelease(vinyl.id)
-      .then((f) => {
-        if (!alive) return;
-        if (f.length) has = true;
-        setFriends(f);
-      })
-      .catch(() => {});
-    void Promise.allSettled([lists, people]).then(() => {
-      clearTimeout(late);
-      decide();
-    });
-    return () => {
-      alive = false;
-      clearTimeout(late);
-    };
-  }, [repo, vinyl]);
 
   if (!vinyl) return null;
 
@@ -303,98 +280,30 @@ export default function RecordSheet({
    * where a record is kept is answered by the save control and its sheet.
    */
 
-  const whoCard = (friends.length > 0 || elsewhere.length > 0) && (
-    <Card title="Quién más lo tiene" padded={false}>
-      {friends.length > 0 &&
-        (friends.length <= 3 ? (
-          /**
-           * Con dos o tres, filas; con más, carril.
-           *
-           * Un carril de círculos grandes con dos caras deja media
-           * pantalla vacía y obliga a cortar el nombre del rack a
-           * la mitad — «Prensados q…», que no dice nada. En fila,
-           * cada persona se lleva el ancho entero: la cara, su
-           * nombre y en qué rack lo tiene, sin recortar. El carril
-           * empieza a tener sentido cuando hay bastantes caras
-           * como para que la fila cortada signifique «hay más».
-           */
-          <ul className="px-2">
-            {friends.map((f) => (
-              <li key={f.user.id}>
-                <LayerLink
-                  href={`/u/${f.user.username}`}
-                  onNavigate={onClose}
-                  className="pressable flex items-center gap-3 rounded-md px-3 py-2.5 transition-colors hover:bg-fill-subtle"
-                >
-                  <Avatar
-                    name={f.user.displayName}
-                    handle={f.user.username}
-                    src={f.user.avatarUrl}
-                    size="md"
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="line-clamp-2 break-words text-body text-paper">
-                      {f.user.displayName}
-                    </span>
-                    <span className="line-clamp-2 break-words text-caption text-content-muted">
-                      en {f.viaListTitle}
-                    </span>
-                  </span>
-                </LayerLink>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <ul className="rail flex gap-4 px-5 pb-1 pr-10" style={{ scrollPaddingLeft: "1.25rem" }}>
-            {friends.slice(0, 12).map((f) => (
-              <li key={f.user.id} className="w-[76px] shrink-0">
-                <LayerLink
-                  href={`/u/${f.user.username}`}
-                  onNavigate={onClose}
-                  className="pressable block text-center"
-                >
-                  <Avatar
-                    name={f.user.displayName}
-                    handle={f.user.username}
-                    src={f.user.avatarUrl}
-                    size="lg"
-                  />
-                  <span className="mt-2 block truncate text-caption text-paper">
-                    {f.user.displayName}
-                  </span>
-                  <span className="block truncate text-caption text-content-faint">
-                    {f.viaListTitle}
-                  </span>
-                </LayerLink>
-              </li>
-            ))}
-          </ul>
-        ))}
-
-      {elsewhere.length > 0 && (
-        <>
-          {friends.length > 0 && (
-            <h4 className="px-5 pb-1 pt-5 label text-content-faint">
-              En estos racks
-            </h4>
-          )}
-          <ul className="px-2">
-            {elsewhere.slice(0, 6).map((l) => (
-              <li key={l.id}>
-                <RackRow
-                  rack={rackOfList(l, (rackCovers[l.id] ?? [])[0] ?? null)}
-                  density="compact"
-                  showOwner
-                  wrap
-                  className="rounded-md px-3"
-                  onClick={onClose}
-                />
-              </li>
-            ))}
-          </ul>
-        </>
+  const threads = (details?: React.ReactNode) => (
+    <RecordThreads source={vinyl} onOpen={openNext} onNavigate={onClose} details={details} />
+  );
+  /** las canciones, la edición y tu ejemplar */
+  const sheet = (
+    <>
+      {/* One disc at a time, its sides under it, and the titles playable —
+          see Tracklist. */}
+      <Tracklist vinyl={vinyl} />
+      <RecordSpecsCard
+        discogsId={vinyl.discogsId}
+        // en escritorio tiene su pestaña: quien la abre ya la ha pedido
+        open={specs ?? !isPhone}
+        onOpenChange={setSpecs}
+      />
+      {/* lo tuyo, debajo de lo del catálogo: la edición es de todos, tu
+          ejemplar es solo tuyo (y privado) */}
+      {savedNow && !wished && canEdit && !visitor && (
+        <CopyCard
+          releaseSlug={vinyl.id}
+          onChangeEdition={onSwapEdition && vinyl.discogsId ? () => setEditions(true) : undefined}
+        />
       )}
-    </Card>
+    </>
   );
 
   return (
@@ -421,6 +330,7 @@ export default function RecordSheet({
       >
         <RecordTopBar
           onClose={onClose}
+          back={back}
           cover={coverFor(vinyl)}
           title={vinyl.title}
           artist={cleanArtist(vinyl.artist)}
@@ -465,7 +375,12 @@ export default function RecordSheet({
               title={vinyl.title}
               artist={cleanArtist(vinyl.artist)}
               artistHref={`/artista/${artistSlug(vinyl.artist)}`}
-              facts={[vinyl.year, genreLabel(vinyl.genre), vinyl.label, countryLabel(vinyl.country)]}
+              facts={[
+                  { label: "Año", value: vinyl.year },
+                  { label: "Género", value: genreLabel(vinyl.genre) },
+                  { label: "Sello", value: vinyl.label },
+                  { label: "País", value: countryLabel(vinyl.country) },
+                ]}
               onNavigate={onClose}
               sentinel={sentinel}
             />
@@ -639,29 +554,14 @@ export default function RecordSheet({
                * string, and a photograph of somebody you follow is a person.
                * That difference is the whole feature.
                */}
-              {whoAt === "top" && whoCard}
-
-              {/* One disc at a time, its sides under it, and the titles
-                  playable — see Tracklist. */}
-              <Tracklist vinyl={vinyl} />
-
-              {whoAt === "bottom" && whoCard}
-
-              {/* Folded away under the songs, which is where the question
-                  belongs in time: you decide to listen, you decide to keep it,
-                  and only then — still holding the sleeve — do you wonder
-                  which pressing this is. */}
-              <RecordSpecsCard discogsId={vinyl.discogsId} />
-
-              {/* lo tuyo, debajo de lo del catálogo: la edición es de todos,
-                  tu ejemplar es solo tuyo (y privado) */}
-              {savedNow && !wished && canEdit && !visitor && (
-                <CopyCard
-                  releaseSlug={vinyl.id}
-                  onChangeEdition={onSwapEdition && vinyl.discogsId ? () => setEditions(true) : undefined}
-                />
+              {isPhone ? (
+                <>
+                  <Card>{threads()}</Card>
+                  {sheet}
+                </>
+              ) : (
+                threads(<div className="space-y-2.5">{sheet}</div>)
               )}
-
             </div>
           </div>
         </div>

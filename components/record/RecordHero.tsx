@@ -86,12 +86,12 @@ export function RecordHero({
   /** el artista es una puerta cuando sabemos a dónde lleva; si no, un pie */
   artistHref?: string | null;
   /** año, género, sello, país: lo que sitúa el disco sin abrir la ficha */
-  facts?: (string | number | null | undefined)[];
+  facts?: { label: string; value: string | number | null | undefined }[];
   onNavigate?: () => void;
   /** lo que el encabezado pegajoso vigila para saber si ya se ha pasado */
   sentinel?: React.Ref<HTMLDivElement>;
 }) {
-  const chips = (facts ?? []).filter(Boolean).map(String);
+  const chips = (facts ?? []).filter((f) => f.value);
 
   return (
     <>
@@ -127,13 +127,16 @@ export function RecordHero({
           ))}
 
         {chips.length > 0 && (
-          <ul className="mt-4 flex flex-wrap justify-center gap-1.5">
+          /* En el teléfono son chips; en la ficha grande, filas con su nombre
+             delante (globals.css, `record-facts`). */
+          <ul className="record-facts mt-4 flex flex-wrap justify-center gap-1.5">
             {chips.map((f) => (
               <li
-                key={f}
+                key={f.label}
                 className="rounded-full bg-fill px-3 py-1 text-caption text-content-secondary"
               >
-                {f}
+                <span className="record-fact-name hidden">{f.label}</span>
+                <span>{f.value}</span>
               </li>
             ))}
           </ul>

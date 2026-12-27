@@ -1079,54 +1079,97 @@ html {
 }
 
 /* ---------------------------------------------------------- ficha de un disco
-   Dos columnas donde caben: la portada a la izquierda, quieta mientras el
-   resto pasa, y a la derecha el título, las acciones y las tarjetas de siempre.
-   Son las mismas piezas que en el móvil, en el mismo orden; aquí solo se
-   colocan. En el móvil nada de esto se aplica.
+   Casi la ventana entera y sin fondo: a la izquierda el disco, grande y solo; a
+   la derecha una columna con lo que se lee, lo que se hace y a dónde lleva. Son
+   las mismas piezas que en el móvil, en el mismo orden; aquí solo se colocan.
 
-   La portada ocupa todas las filas. La última fila es la única elástica, así
-   que lo que mide de más la portada se lo queda ella y no se reparte entre las
-   otras: sin eso, un disco con poco texto salía con los párrafos separados. */
+   La portada ocupa todas las filas y se queda quieta mientras la columna pasa.
+   La última fila es la única elástica: lo que mide de más la portada se lo
+   queda ella y no separa a las otras. */
+.record-dialog {
+  --side: clamp(23rem, 30vw, 27rem);
+  container-type: size;
+}
+.record-dialog .record-topbar {
+  width: var(--side);
+  margin-left: auto;
+}
+.record-dialog .record-topbar button:last-child {
+  margin-left: auto;
+}
+.record-dialog .record-ground {
+  display: none;
+}
+/* cuatro pestañas en la columna más estrecha */
+.record-dialog [role="tablist"] {
+  gap: clamp(0.875rem, 1.6vw, 1.5rem);
+}
 .record-dialog :has(> .record-cover) {
   display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 1fr) var(--side);
   grid-template-rows: repeat(20, auto) 1fr;
-  column-gap: 3.5rem;
   max-width: none;
-  padding: 4.5rem 2.5rem 0;
+  padding: 0;
 }
 .record-dialog :has(> .record-cover) > * {
   grid-column: 2;
   order: 2;
   min-width: 0;
+  margin-inline: 1.5rem;
 }
 .record-dialog :has(> .record-cover) > .record-cover {
   grid-column: 1;
   grid-row: 1 / -1;
   align-self: start;
   position: sticky;
-  top: 4.5rem;
+  top: 0;
+  display: grid;
+  place-items: center;
   width: 100%;
+  height: 100cqh;
   margin: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
 }
-/* aquí la funda llena su columna: el disco asoma en el hueco de al lado */
 .record-dialog .sleeve {
   --peek: 0.09;
-  --fit: 0.66;
-}
-.record-dialog .sleeve[data-disc]:not([data-out]) {
-  transform: none;
+  --pull: 0.5;
+  --fit: 0.74;
+  width: min(76%, 100cqh - 9rem);
 }
 .record-dialog .record-title {
   order: 0;
+  padding-top: 4.5rem;
   text-align: left;
 }
 .record-dialog .record-title h2 {
   margin-top: 0;
-  padding-right: 1.5rem;
 }
-.record-dialog .record-title ul {
-  justify-content: flex-start;
+/* los datos, en filas: el nombre a un lado y el valor al otro */
+.record-dialog .record-facts {
+  display: block;
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--line);
+}
+.record-dialog .record-facts > li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  font-size: var(--t-sub);
+  line-height: 1.25rem;
+}
+.record-dialog .record-facts > li > :last-child {
+  min-width: 0;
+  color: rgb(var(--paper-rgb));
+  text-align: right;
+}
+.record-dialog .record-fact-name {
+  display: block;
+  flex: none;
 }
 /* La barra de arriba llega cuando se va el título, no la portada, que aquí no
    se va nunca. Subido lo que mide la barra: aparece al pasar por debajo. */
@@ -1134,18 +1177,6 @@ html {
   order: 1;
   position: relative;
   top: -4rem;
-}
-/* El fondo llega hasta donde llega la ficha y un punto más oscuro: aquí hay
-   texto a la altura de la portada, no solo debajo. */
-.record-dialog .record-ground {
-  height: calc(100% + 4rem);
-  max-height: 94svh;
-}
-.record-dialog .record-ground::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: rgb(var(--ink-rgb) / 0.6);
 }
 
 /* la portada sigue a la vista al lado: repetirla en la barra sobra */

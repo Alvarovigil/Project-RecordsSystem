@@ -38,6 +38,7 @@ import {
 } from "@/lib/collections";
 import type { SonandoProps } from "@/components/sonando/Sonando";
 import ArtistCard from "@/components/record/ArtistCard";
+import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
 import { recordIdOf } from "@/lib/track-sound";
@@ -110,7 +111,6 @@ const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false }
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
-const CommunityBridge = dynamic(() => import("@/components/CommunityBridge"), { ssr: false });
 const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
 const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), { ssr: false });
@@ -210,6 +210,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * them, stacked, would have been the same information twice in one column.
    */
   const [specsOpen, setSpecsOpen] = useState(false);
+  /** la ficha grande, por encima de la estantería: el disco y su comunidad */
+  const [viewing, setViewing] = useState(false);
 
   // remember the last used view
   /* hasta leer la guardada, la vista es el «shelf» por defecto: escribirla
@@ -801,6 +803,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   useEffect(() => {
     setSpecsOpen(false);
   }, [open?.id]);
+  const nothingOpen = !open;
+  useEffect(() => {
+    if (nothingOpen) setViewing(false);
+  }, [nothingOpen]);
 
   /** hay algo que contar en el panel: la edición o, al menos, las canciones */
   const hasPanel = Boolean(open && (open.discogsId || open.tracklist?.length));
@@ -1573,6 +1579,27 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         )}
       </AnimatePresence>
 
+      <RecordSheet
+        vinyl={viewing ? open : null}
+        onClose={() => setViewing(false)}
+        collections={resolvedCollections}
+        activeListId={activeCollectionId}
+        playing={playing && soundingId === open?.id}
+        onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
+        onAddTo={(listId, v) => handleSaveToList(v, listId)}
+        onRemoveFromActive={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
+        onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
+        coverOf={coverOf}
+        onCreateList={handleCreateCollection}
+        onDelete={(v) => {
+          void handleDeleteVinylPermanently(v.id);
+          handleClose();
+        }}
+        canEdit={!foreign}
+        onSwapEdition={foreign ? undefined : handleSwapEdition}
+        onChangeCover={foreign ? undefined : handleChangeCover}
+      />
+
       {open && (
         <ShareSheet
           key={`share-${open.id}`}
@@ -1749,12 +1776,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                   respuesta llega después, y el título no puede dar un salto */}
               <div className="h-9">
                 {fullyOpen && (
-                  <CommunityBridge
-                    vinyl={open}
-                    allVinilos={allVinilos}
-                    onOpenOwn={handleVinylClick}
-                    onSave={(v) => handleSaveToList(v, activeCollectionId)}
-                  />
+                  <CommunityLine source={open} onOpen={() => setViewing(true)} />
                 )}
               </div>
             </div>

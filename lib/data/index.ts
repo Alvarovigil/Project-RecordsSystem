@@ -118,6 +118,8 @@ function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBr
     },
     listsWithRelease: (slug) => remote.listsWithRelease(slug),
     friendsWithRelease: (slug) => remote.friendsWithRelease(slug),
+    threadsOf: (record) => remote.threadsOf(record),
+    recordBySlug: async (slug) => (await remote.recordBySlug(slug)) ?? local.recordBySlug(slug),
     searchProfiles: (q) => remote.searchProfiles(q),
     searchLists: (q) => remote.searchLists(q),
     popularLists: () => remote.popularLists(),

@@ -44,6 +44,11 @@ export default function RecordScreen({
   children: React.ReactNode;
 }) {
   const { isPhone } = useDevice();
+  // otro disco en la misma ficha se empieza a leer por arriba
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo(0, 0);
+  }, [recordId]);
   // «atrás» del sistema cierra el disco y te deja donde estabas. En
   // escritorio la hoja ya lo hace por su cuenta (Sheet), así que aquí solo
   // cuenta la pantalla del teléfono: dos entradas por un mismo disco
@@ -53,12 +58,13 @@ export default function RecordScreen({
 
   if (!isPhone) {
     return (
-      <Sheet open={open} onClose={onClose} size="tall" bare width={960} label={label || "Disco"}>
+      <Sheet open={open} onClose={onClose} size="tall" bare wide label={label || "Disco"}>
         {/* El diálogo es una caja fija con el desbordamiento oculto, así que el
             cuerpo tiene que hacer su propio scroll: si no, todo lo que pase de
-            78vh sencillamente no se alcanza.
-            `record-dialog` pone la ficha en dos columnas (globals.css). */}
-        <div className="record-dialog scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
+            su alto sencillamente no se alcanza.
+            `record-dialog` pone la portada a un lado y la ficha al otro
+            (globals.css). */}
+        <div ref={scroller} data-scrollable className="record-dialog scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
       </Sheet>
     );
   }
@@ -86,7 +92,7 @@ export default function RecordScreen({
           className="fixed inset-0 z-[60] flex flex-col bg-ink"
           style={{ paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }}
         >
-          <div className="scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
+          <div ref={scroller} className="scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
           {/* lo que suena sigue a mano: esta pantalla tapa la barra de siempre */}
           <PlayerBar className="relative shrink-0" />
         </motion.div>
@@ -143,6 +149,7 @@ export function RecordTopBar({
   scrolled,
   trailing,
   onMenu,
+  back,
 }: {
   onClose: () => void;
   cover: string;
@@ -161,9 +168,14 @@ export function RecordTopBar({
    * se hace *con* el disco: escucharlo, guardarlo, compartirlo.
    */
   onMenu?: () => void;
+  /** se ha llegado aquí desde otro disco: volver a ese, y no cerrar */
+  back?: { title: string; onBack: () => void } | null;
 }) {
+  const { isPhone } = useDevice();
+  // en el teléfono la flecha es la salida; en escritorio, solo el camino de vuelta
+  const arrow = back ?? (isPhone ? { title: "", onBack: onClose } : null);
   return (
-    <div className="sticky top-0 z-30 h-16">
+    <div className="record-topbar sticky top-0 z-30 h-16">
       <div
         className={`absolute inset-0 transition-opacity duration-base ease-out ${
           scrolled ? "opacity-100" : "opacity-0"
@@ -174,9 +186,11 @@ export function RecordTopBar({
       </div>
 
       <div className="relative flex h-16 items-center gap-3 px-4">
+        {arrow && (
         <button
-          onClick={onClose}
-          aria-label="Cerrar"
+          onClick={arrow.onBack}
+          aria-label={back ? `Volver a ${back.title}` : "Cerrar"}
+          title={back ? `Volver a ${back.title}` : undefined}
           className="pressable hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -189,6 +203,7 @@ export function RecordTopBar({
             />
           </svg>
         </button>
+        )}
 
         {/* Cuando la portada se ha ido, el título y el transporte vienen
             contigo: tener que subir hasta arriba para darle al play es la
@@ -234,6 +249,18 @@ export function RecordTopBar({
               <circle cx="8" cy="3.4" r="1.25" fill="currentColor" />
               <circle cx="8" cy="8" r="1.25" fill="currentColor" />
               <circle cx="8" cy="12.6" r="1.25" fill="currentColor" />
+            </svg>
+          </button>
+        )}
+
+        {(!isPhone || back) && (
+          <button
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="pressable hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-fill"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+              <path d="M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
             </svg>
           </button>
         )}

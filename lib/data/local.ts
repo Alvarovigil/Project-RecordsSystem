@@ -6,6 +6,7 @@
  * the real backend is a one-line change in lib/data/index.ts.
  */
 import data from "@/data/vinilos.json";
+import { albumKey, NO_THREADS, weave } from "@/lib/threads";
 import type { Vinyl } from "@/lib/types";
 import { readLocalCopies, writeLocalCopy } from "@/lib/copy";
 import {
@@ -391,6 +392,22 @@ export function createLocalRepository(): LibraryRepository {
         viaListId: f.viaListId,
         viaListTitle: f.viaListTitle,
       }));
+    },
+
+    async threadsOf(record) {
+      const all = readReleases();
+      const same = all.find((v) => albumKey(v) === albumKey(record));
+      if (!same) return NO_THREADS;
+      const byId = new Map(all.map((v) => [v.id, v]));
+      const held = listsWithRecord(same.id, all.map((v) => v.id)).map((l) => ({
+        ...toCommunityList(l, l.ownerId),
+        records: l.vinylIds.flatMap((id) => byId.get(id) ?? []),
+      }));
+      return weave(record, held, new Set(loadFollows()), localProfile().id);
+    },
+
+    async recordBySlug(slug) {
+      return readReleases().find((v) => v.id === slug) ?? null;
     },
 
     async getProfile(username) {

@@ -6,6 +6,7 @@
  * checks, no wishlist-exclusivity bookkeeping. Those live in RLS and triggers
  * (see supabase/migrations), where a bug in this file can't defeat them.
  */
+import { albumKey, NO_THREADS, weave } from "@/lib/threads";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
 import { withoutEchoes } from "@/lib/activity";
@@ -665,6 +666,82 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         viaListId: r.list_id,
         viaListTitle: r.list_title,
       }));
+    },
+
+    async threadsOf(record) {
+      const key = albumKey(record);
+      const title = record.title.trim();
+      if (!title) return NO_THREADS;
+      // todas las ediciones del álbum: el nombre lo acota aquí, `albumKey` lo confirma
+      const { data: found, error } = await sb
+        .from("releases")
+        .select("id, title, artist")
+        .ilike("title", title.replace(/[\\%_]/g, "\\$&"))
+        .limit(200);
+      if (error) throw new Error(error.message);
+      const ids = (found ?? []).filter((r) => albumKey(r) === key).map((r) => r.id as string);
+      if (!ids.length) return NO_THREADS;
+
+      const { data: items, error: failed } = await sb
+        .from("list_items")
+        .select(
+          "list_id, lists!inner(*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url))",
+        )
+        .in("release_id", ids)
+        .eq("lists.visibility", "public")
+        .order("added_at", { ascending: false })
+        .limit(120);
+      if (failed) throw new Error(failed.message);
+      const me = await userOrNull();
+      const lists = new Map<string, ListWithRecord>();
+      for (const row of (items ?? []) as any[])
+        if (row.lists.owner_id !== me) lists.set(row.list_id, withOwner(row.lists));
+      if (!lists.size) return NO_THREADS;
+
+      const owners = [...new Set([...lists.values()].map((l) => l.ownerId))];
+      const [mine, inside, chosen] = await Promise.all([
+        me
+          ? sb.from("follows").select("following_id").eq("follower_id", me).in("following_id", owners)
+          : null,
+        // lo último de cada rack: el límite va por rack, así una colección de
+        // mil no deja fuera a las demás. Sin canciones, que aquí no se leen.
+        sb
+          .from("lists")
+          .select(
+            "id, list_items(added_at, releases!inner(id, slug, discogs_id, title, artist, year, genre, label, country, cover_url, preview_url, palette))",
+          )
+          .in("id", [...lists.keys()].slice(0, 40))
+          .order("added_at", { referencedTable: "list_items", ascending: false })
+          .limit(48, { referencedTable: "list_items" }),
+        // la portada que eligió su dueño; sin esa tabla, la del catálogo
+        sb.from("release_covers").select("user_id, release_id, cover_url").in("user_id", owners),
+      ]);
+      const covers = new Map(
+        ((chosen.data ?? []) as any[]).map((c) => [`${c.user_id}:${c.release_id}`, c.cover_url as string]),
+      );
+      const records = new Map<string, Vinyl[]>();
+      for (const l of (inside.data ?? []) as any[]) {
+        const owner = lists.get(l.id)?.ownerId;
+        records.set(
+          l.id,
+          l.list_items.map((i: any) => {
+            const v = toVinyl(i.releases);
+            return { ...v, cover: covers.get(`${owner}:${i.releases.id}`) ?? v.cover };
+          }),
+        );
+      }
+      return weave(
+        record,
+        [...lists.values()].map((l) => ({ ...l, records: records.get(l.id) ?? [] })),
+        new Set(((mine?.data ?? []) as { following_id: string }[]).map((f) => f.following_id)),
+        me,
+      );
+    },
+
+    async recordBySlug(slug) {
+      const { data, error } = await sb.from("releases").select("*").eq("slug", slug).maybeSingle();
+      if (error) throw new Error(error.message);
+      return data ? toVinyl(data as ReleaseRow) : null;
     },
 
     async getProfile(handleOrId) {

@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import PlayerBar from "@/components/app/PlayerBar";
 import CatalogueSheet from "@/components/CatalogueSheet";
-import RecordSheet from "@/components/mobile/RecordSheet";
+import AnyRecordSheet from "@/components/record/AnyRecordSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useDevice } from "@/hooks/useDevice";
@@ -94,25 +94,5 @@ function PlayingSheet({ vinyl: sound, onClose }: { vinyl: Vinyl; onClose: () => 
     id === sound.id
       ? sound
       : lib.releases.find((v) => v.id === id) ?? { ...sound, id, title: sound.album ?? sound.title };
-  const audio = usePlaybackContext();
-  const { nowPlaying, playing } = audio;
-  return (
-    <RecordSheet
-      vinyl={vinyl}
-      onClose={onClose}
-      canEdit={false}
-      collections={lib.lists.map((l) => ({
-        id: l.id,
-        name: l.title,
-        vinylIds: lib.idsOf(l.id),
-        kind: l.kind,
-      }))}
-      activeListId=""
-      playing={playing && nowPlaying?.id === vinyl.id}
-      onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
-      onAddTo={(listId, v) => lib.saveToList(v, listId)}
-      onRemoveFromActive={() => {}}
-      onDelete={() => {}}
-    />
-  );
+  return <AnyRecordSheet vinyl={vinyl} onClose={onClose} />;
 }

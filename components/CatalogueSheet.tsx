@@ -7,6 +7,10 @@ import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import CatalogueTracks from "@/components/record/CatalogueTracks";
 import RecordSpecsCard from "@/components/RecordSpecsCard";
 import { CrateIcon, IconButton, RecordGround, RecordHero } from "@/components/record/RecordHero";
+import RecordThreads from "@/components/record/RecordThreads";
+import AnyRecordSheet from "@/components/record/AnyRecordSheet";
+import Card from "@/components/ui/Card";
+import { useDevice } from "@/hooks/useDevice";
 import { loadSpecs } from "@/lib/specs-client";
 import SaveSheet from "@/components/mobile/SaveSheet";
 import type { Collection } from "@/lib/collections";
@@ -139,6 +143,9 @@ export default function CatalogueSheet({
   const gate = useEntryGate();
   const saved = !visitor && savedProp;
   const { sentinel, scrolled } = useScrolledPast(Boolean(item));
+  const { isPhone } = useDevice();
+  /** otro disco, al que se ha llegado tirando de un hilo de este */
+  const [next, setNext] = useState<Vinyl | null>(null);
   /* el disco, ya con id propio, en cuanto entra en la biblioteca: es lo que
      necesita la hoja de racks para saber dónde está y dónde no */
   const [kept, setKept] = useState<Vinyl | null>(null);
@@ -148,6 +155,7 @@ export default function CatalogueSheet({
   useEffect(() => {
     setKept(null);
     setPicking(false);
+    setNext(null);
   }, [item?.id]);
 
   const keep = async () => {
@@ -199,7 +207,30 @@ export default function CatalogueSheet({
     item?.thumb ??
     "/sleeve-vacio.jpg";
 
+  /** las canciones y la edición: en el teléfono debajo, en escritorio en su pestaña */
+  const sheet = item && (
+    <>
+      <CatalogueTracks key={`t${item.id}`} item={item} artist={artist ?? ""} title={album} />
+      <RecordSpecsCard
+        key={item.id}
+        discogsId={item.id}
+        album={item.album}
+        open={specs}
+        onOpenChange={setSpecs}
+      />
+    </>
+  );
+  const threads = (details?: React.ReactNode) => (
+    <RecordThreads
+      source={{ title: album, artist: artist ?? "" }}
+      onOpen={setNext}
+      onNavigate={onClose}
+      details={details}
+    />
+  );
+
   return (
+    <>
     <RecordScreen
       open={Boolean(item)}
       onClose={onClose}
@@ -227,7 +258,12 @@ export default function CatalogueSheet({
                 title={album}
                 artist={artist}
                 artistHref={artist ? `/artista/${artistSlug(artist)}` : null}
-                facts={[item.year, genreLabel(item.genre), item.label, countryLabel(item.country)]}
+                facts={[
+                  { label: "Año", value: item.year },
+                  { label: "Género", value: genreLabel(item.genre) },
+                  { label: "Sello", value: item.label },
+                  { label: "País", value: countryLabel(item.country) },
+                ]}
                 onNavigate={onClose}
                 sentinel={sentinel}
               />
@@ -288,14 +324,16 @@ export default function CatalogueSheet({
               </div>
 
               <div className="mt-6">
-                <CatalogueTracks key={`t${item.id}`} item={item} artist={artist ?? ""} title={album} />
-                <RecordSpecsCard
-                  key={item.id}
-                  discogsId={item.id}
-                  album={item.album}
-                  open={specs}
-                  onOpenChange={setSpecs}
-                />
+                {isPhone ? (
+                  <>
+                    <div className="mb-2.5">
+                      <Card>{threads()}</Card>
+                    </div>
+                    {sheet}
+                  </>
+                ) : (
+                  threads(sheet)
+                )}
               </div>
             </div>
           </div>
@@ -319,6 +357,14 @@ export default function CatalogueSheet({
         />
       )}
     </RecordScreen>
+    {item && next && (
+      <AnyRecordSheet
+        vinyl={next}
+        onClose={onClose}
+        back={{ title: album, onBack: () => setNext(null) }}
+      />
+    )}
+    </>
   );
 }
 
