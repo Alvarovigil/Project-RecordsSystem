@@ -2,7 +2,7 @@ import { turnOffPush } from "@/lib/push";
 import { setIconBadge } from "@/lib/platform";
 import { clearSnapshots } from "@/lib/data/snapshot";
 import { NAV_KEY } from "@/lib/nav-history";
-import { RECENTS_KEY } from "@/lib/site";
+import { RECENTS_KEY, START_KEY } from "@/lib/site";
 
 /**
  * Lo que este navegador guarda de quien ha entrado, fuera.
@@ -18,6 +18,7 @@ export async function forgetDevice(): Promise<void> {
   await Promise.race([turnOffPush(), new Promise((r) => setTimeout(r, 2000))]);
   try {
     localStorage.removeItem(RECENTS_KEY);
+    localStorage.removeItem(START_KEY);
     sessionStorage.removeItem(NAV_KEY);
   } catch {
     /* sin almacén no hay nada que borrar */

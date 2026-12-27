@@ -7,6 +7,7 @@ import { cleanArtist } from "@/lib/artist";
 import type { Vinyl } from "@/lib/types";
 
 import RetryImg from "@/components/ui/RetryImg";
+import PickTile from "@/components/record/PickTile";
 /**
  * Elegir con qué te presentas.
  *
@@ -123,35 +124,15 @@ export default function PickThreeSheet({
             const full = chosen.length >= 3 && !on;
             return (
               <li key={v.id}>
-                <button
-                  onClick={() => toggle(v.id)}
-                  aria-pressed={on}
-                  className={`pressable block w-full text-left ${full ? "opacity-35" : ""}`}
-                >
-                  <span className="relative block">
-                    <RetryImg
-                      src={coverFor(v)}
-                      alt=""
-                      loading="lazy"
-                      className={`aspect-square w-full rounded-[3px] object-cover transition-opacity ${
-                        on ? "opacity-100" : "opacity-70"
-                      }`}
-                    />
-                    {on && (
-                      /* el número, no una palomita: aquí el orden es parte de
-                         lo que se está eligiendo */
-                      <span className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-paper text-caption font-medium text-ink">
-                        {at + 1}
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-1.5 block truncate text-caption text-content-secondary">
-                    {v.title}
-                  </span>
-                  <span className="block truncate text-micro text-content-faint">
-                    {cleanArtist(v.artist)}
-                  </span>
-                </button>
+                <PickTile
+                  cover={coverFor(v)}
+                  title={v.title}
+                  artist={cleanArtist(v.artist)}
+                  // el número, no una palomita: aquí el orden es parte de lo que se elige
+                  mark={on ? at + 1 : null}
+                  dim={full}
+                  onToggle={() => toggle(v.id)}
+                />
               </li>
             );
           })}

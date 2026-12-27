@@ -32,7 +32,14 @@ const EMPTY_SLEEVE = "/sleeve-vacio.jpg";
  * what you share, then who you both know, then the size of their audience —
  * and only one line, because three would be a dossier.
  */
-export default function PersonCard({ profile }: { profile: SuggestedProfile }) {
+export default function PersonCard({
+  profile,
+  still = false,
+}: {
+  profile: SuggestedProfile;
+  /** sin llevar a su perfil: donde salir de la pantalla sería perder el paso */
+  still?: boolean;
+}) {
   const covers = profile.covers.slice(0, 3);
   const ready = useImagesReady(covers.length ? covers : [EMPTY_SLEEVE]);
 
@@ -108,11 +115,13 @@ export default function PersonCard({ profile }: { profile: SuggestedProfile }) {
        * de un enlace, que no es HTML válido y en el móvil se lleva el gesto la
        * mitad de las veces.
        */}
-      <LayerLink
-        href={`/u/${profile.username}`}
-        aria-label={`Ver el perfil de ${profile.displayName}`}
-        className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
-      />
+      {!still && (
+        <LayerLink
+          href={`/u/${profile.username}`}
+          aria-label={`Ver el perfil de ${profile.displayName}`}
+          className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
+        />
+      )}
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end gap-2.5 p-3">
         <span className="min-w-0 flex-1">

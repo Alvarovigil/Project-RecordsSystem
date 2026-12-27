@@ -125,3 +125,6 @@ export const RECENTS_KEY = "vinilos.recent-searches.v1";
 
 /** `?aviso=<id>`: se llega tocando esa notificación en el móvil, y queda leída */
 export const OPENED = "aviso";
+
+/** lo elegido al llegar, hasta que esté todo guardado (lib/starter) */
+export const START_KEY = "rackr.start";
