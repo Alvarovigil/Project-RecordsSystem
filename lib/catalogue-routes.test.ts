@@ -124,7 +124,7 @@ for (const [route, query] of cases) {
 
   test(`${route}: lo que ya se sabe no gasta nada`, async () => {
     await get(route, query(1));
-    stored[saved[0].query] = saved[0];
+    for (const row of saved) stored[row.query] = row;
     asked = [];
     for (let n = 0; n < 50; n++) assert.equal((await get(route, query(1))).status, 200);
     assert.deepEqual(asked, []);
