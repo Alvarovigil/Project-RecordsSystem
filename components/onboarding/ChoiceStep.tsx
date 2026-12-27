@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Segmented from "@/components/ui/Segmented";
 import { useToast } from "@/components/ui/Toast";
 import { usePush } from "@/hooks/usePush";
@@ -13,7 +13,7 @@ const FAILED = "No se ha guardado. Inténtalo otra vez.";
  * Quién ve qué y de qué se te avisa: lo que se deja sin mirar hasta que un día
  * sorprende. Cada pregunta viene contestada como está y se guarda al tocarla.
  */
-export default function ChoiceStep() {
+export default function ChoiceStep({ onShelf }: { /** la colección se ve, o no: el dibujo lo cuenta */ onShelf: (open: boolean) => void }) {
   const { repo, features } = useSocial();
   const toast = useToast();
   const push = usePush();
@@ -35,6 +35,15 @@ export default function ChoiceStep() {
       alive = false;
     };
   }, [repo, features]);
+
+  const seen = lists?.find((l) => l.kind === "collection" && !l.sharedBy)?.visibility === "public";
+  const tell = useRef(onShelf);
+  useEffect(() => {
+    tell.current = onShelf;
+  });
+  useEffect(() => {
+    if (lists) tell.current(seen);
+  }, [lists, seen]);
 
   const shelf = (kind: List["kind"]) => lists?.find((l) => l.kind === kind && !l.sharedBy);
   const isOpen = (kind: List["kind"]) => {

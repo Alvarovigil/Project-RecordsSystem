@@ -976,6 +976,28 @@ html {
   content-visibility: auto;
   contain-intrinsic-size: auto 5.5rem;
 }
+/* La llegada: la franja del dibujo en el teléfono, y las fundas, que respiran. */
+.band {
+  height: var(--band, 0px);
+}
+@media (max-height: 640px) and (max-width: 1023px) {
+  .band {
+    height: var(--band-low, 0px);
+  }
+}
+@keyframes stage-float {
+  50% {
+    transform: translateY(-1.6%);
+  }
+}
+.stage-float {
+  animation: stage-float 8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-float {
+    animation: none;
+  }
+}
 @keyframes disc-peek {
   from {
     transform: translateX(0);

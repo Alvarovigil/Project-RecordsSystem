@@ -58,12 +58,8 @@ export function recordsFor(tastes: string[]): StartItem[] {
   return out.filter((r, i) => out.findIndex((x) => x.id === r.id) === i);
 }
 
-/** la portada con la que se enseña cada gusto */
-export const faceOf = (key: TasteKey) => itemsOf(key)[0]?.cover ?? null;
+/** el disco con el que se enseña cada gusto */
+export const faceOf = (key: string) => (key in RECORDS ? itemsOf(key as TasteKey)[0] : undefined);
 
-/** el muro de la bienvenida */
-export const wall = () => {
-  const out: string[] = [];
-  for (let i = 0; i < 2; i++) for (const t of TASTES) out.push(itemsOf(t.key)[i + 1]?.cover ?? "");
-  return out.filter(Boolean);
-};
+/** los discos de la bienvenida: otros dos de cada gusto, mezclados */
+export const wall = () => [1, 2].flatMap((i) => TASTES.flatMap((t) => itemsOf(t.key)[i] ?? []));

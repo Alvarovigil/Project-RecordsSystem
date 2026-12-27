@@ -4,11 +4,11 @@ import { useState } from "react";
 import RetryImg from "@/components/ui/RetryImg";
 import Button from "@/components/ui/Button";
 import { haptic } from "@/lib/platform";
-import { BLANK } from "./Fan";
+import { BLANK } from "./Stage";
 
 export type Candidate = { key: string; title: string; artist: string; cover: string | null };
 
-/** Tus tres: los huecos en grande, y debajo lo que tienes para llenarlos. */
+/** Tus tres: los huecos en grande (en un ordenador, al lado), y debajo lo que tienes para llenarlos. */
 export function FavouriteStep({
   records,
   chosen,
@@ -26,7 +26,7 @@ export function FavouriteStep({
   };
   return (
     <>
-      <div className="grid w-full max-w-md grid-cols-3 gap-3">
+      <div className="grid w-full max-w-md grid-cols-3 gap-3 lg:hidden">
         {[0, 1, 2].map((i) => {
           const r = records.find((x) => x.key === chosen[i]);
           return r ? (
@@ -48,7 +48,7 @@ export function FavouriteStep({
           );
         })}
       </div>
-      <ul className="mt-12 flex max-w-md flex-wrap justify-center gap-2.5">
+      <ul className="mt-12 flex max-w-md lg:mt-0 flex-wrap justify-center gap-2.5">
         {records.map((r) => {
           const on = chosen.includes(r.key);
           return (
@@ -59,7 +59,7 @@ export function FavouriteStep({
                 aria-pressed={on}
                 aria-label={`${r.title}, ${r.artist}`}
                 title={`${r.title} · ${r.artist}`}
-                className={`pressable block h-14 w-14 transition-opacity duration-base ${on ? "opacity-20" : full ? "opacity-45" : ""}`}
+                className={`pressable block h-14 w-14 transition-opacity lg:h-[72px] lg:w-[72px] duration-base ${on ? "opacity-20" : full ? "opacity-45" : ""}`}
               >
                 <RetryImg src={r.cover} alt="" className="h-full w-full rounded-[3px] bg-fill-subtle object-cover" />
               </button>

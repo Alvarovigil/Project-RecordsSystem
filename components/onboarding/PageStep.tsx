@@ -10,8 +10,6 @@ import { useSocial } from "@/hooks/useSocial";
 import { ToastIcon, useToast } from "@/components/ui/Toast";
 import { openSearch } from "@/lib/search-door";
 import { canShareNatively, copy, haptic, publicUrl, share } from "@/lib/platform";
-import type { Candidate } from "./AboutSteps";
-import Fan, { BLANKS } from "./Fan";
 import { shownUrl, type Identity } from "./NameStep";
 
 /** como un botón `ghost`, pero cierra la llegada antes de cambiar de pantalla */
@@ -25,7 +23,6 @@ export default function PageStep({
   owned,
   wished,
   following,
-  picks,
   saving,
   onRetry,
   onLeave,
@@ -35,7 +32,6 @@ export default function PageStep({
   owned: number;
   wished: number;
   following: number;
-  picks: Candidate[];
   saving: { done: number; total: number; stalled: boolean };
   onRetry: () => void;
   /** se va a otro sitio desde aquí: la llegada también ha terminado */
@@ -66,9 +62,6 @@ export default function PageStep({
   const [importing, setImporting] = useState(false);
 
   const left = saving.total - saving.done;
-  const [first, second, third] = picks;
-  // el primero manda: en el centro, con los otros a los lados
-  const shown = third ? [second, first, third] : picks;
   const counts = [
     owned && `${owned} ${owned === 1 ? "disco" : "discos"}`,
     wished && `${wished} ${wished === 1 ? "deseo" : "deseos"}`,
@@ -76,11 +69,7 @@ export default function PageStep({
   ].filter(Boolean);
   return (
     <>
-      <Fan
-        items={shown.length ? shown.map((p) => ({ key: p.key, src: p.cover })) : BLANKS}
-        size="min(40vw, 22dvh, 200px)"
-      />
-      <p className="mt-12 max-w-full truncate text-title font-medium text-paper">{who.displayName || `@${who.username}`}</p>
+      <p className="max-w-full truncate text-title font-medium text-paper">{who.displayName || `@${who.username}`}</p>
       {bio && <p className="mt-2 max-w-[32ch] text-balance text-body text-content-secondary">{bio}</p>}
       {counts.length > 0 && <p className="mt-2 text-sub text-content-muted">{counts.join(" · ")}</p>}
 

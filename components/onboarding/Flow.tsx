@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useReducedMotion } from "framer-motion";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import { useHandleCheck } from "@/hooks/useHandleCheck";
@@ -27,9 +28,9 @@ import {
   savesProgress,
   subscribeStart,
 } from "@/lib/starter/save";
-import { recordsFor, TASTES } from "@/lib/starter/tastes";
-import Frame from "./Frame";
-import Hello from "./Hello";
+import { faceOf, recordsFor, TASTES, wall } from "@/lib/starter/tastes";
+import Frame, { bandOf, LEAVE, type Page } from "./Frame";
+import Stage, { fetchCover, type Piece, type Scene } from "./Stage";
 import NameStep, { type Identity } from "./NameStep";
 import TasteStep from "./TasteStep";
 import RecordStep from "./RecordStep";
@@ -37,6 +38,24 @@ import { FavouriteStep, LineStep, type Candidate } from "./AboutSteps";
 import PeopleStep from "./PeopleStep";
 import ChoiceStep from "./ChoiceStep";
 import PageStep from "./PageStep";
+
+const cover = (r: { key: string; title: string; artist: string; cover: string | null }): Piece => ({
+  key: r.key,
+  src: r.cover,
+  title: r.title,
+  artist: r.artist,
+});
+const blanks = (n: number, from = 0): Piece[] =>
+  Array.from({ length: n }, (_, i) => ({ key: `hueco-${from + i}`, kind: "blank" as const }));
+
+/** los siete de la bienvenida: a cada turno cambia uno, y nunca el de al lado del anterior */
+const hello = (turn: number): Piece[] => {
+  const all = wall();
+  return Array.from({ length: 7 }, (_, slot) => {
+    const r = all[(slot + 7 * Math.floor((turn + 6 - ((slot * 3) % 7)) / 7)) % all.length];
+    return cover({ ...r, key: `${slot}:${keyOf(r)}` });
+  });
+};
 
 /** En orden. Los que no tocan (nada que subir, nadie que proponer) se saltan. */
 export const STEPS = [
@@ -100,7 +119,6 @@ export default function Flow({
   const [step, setStep] = useState<Step>(isStep(start?.step) ? start.step : "hola");
   /** hasta dónde se ha llegado: a lo ya visto se vuelve de un toque */
   const [reached, setReached] = useState(() => (dry ? STEPS.length - 1 : STEPS.indexOf(step)));
-  const [forward, setForward] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -172,7 +190,6 @@ export default function Flow({
     return true;
   };
   const go = (to: Step) => {
-    setForward(STEPS.indexOf(to) > STEPS.indexOf(step));
     setError(null);
     setStep(to);
     setReached((n) => Math.max(n, STEPS.indexOf(to)));
@@ -297,148 +314,268 @@ export default function Flow({
     onDone();
   };
 
-  const at = STEPS.indexOf(step);
-  const frame = {
-    id: step,
-    forward,
-    steps: STEPS.filter((x) => x !== "hola" && (x === step || applies(x))).map((x) => {
-      const i = STEPS.indexOf(x);
-      const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && check.blocked);
-      return { label: LABEL[x], current: x === step, go: open ? () => (i > at ? advance(x) : go(x)) : undefined };
-    }),
-    onBack: back,
-    onLater: atPage ? undefined : onLater,
+  // en la bienvenida cambia un disco cada vez, por turnos
+  const still = useReducedMotion();
+  const [turn, setTurn] = useState(0);
+  const idle = step === "hola" && !still;
+  useEffect(() => {
+    if (!idle) return;
+    const t = setInterval(() => setTurn((n) => n + 1), 1900);
+    return () => clearInterval(t);
+  }, [idle]);
+  // la siguiente, bajada mientras se mira esta: así no entra a oscuras
+  useEffect(() => {
+    if (idle) for (const p of hello(turn + 1)) fetchCover(p.src);
+  }, [idle, turn]);
+  const [shelfOpen, setShelfOpen] = useState(true);
+
+  // las portadas de los gustos, bajadas de antes: al tocar uno, su disco ya está
+  const atHello = step === "hola";
+  useEffect(() => {
+    if (!atHello) return;
+    const t = setTimeout(() => {
+      for (const { key } of TASTES) fetchCover(faceOf(key)?.cover);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [atHello]);
+
+  const you = { name: who.displayName, handle: who.username, photo: who.avatarUrl };
+  const three = picks.slice(0, 3).flatMap((k) => candidates.find((c) => c.key === k) ?? []);
+  const sceneOf = (): Omit<Scene, "id"> => {
+    switch (step) {
+      case "hola": {
+        return { layout: "ring", from: "place", pieces: hello(turn) };
+      }
+      case "nombre":
+      case "subir":
+        return { layout: "you", pieces: [{ key: "you", kind: "you" }], who: you };
+      case "gustos": {
+        const faces = tastes
+          .slice(-7)
+          .reverse()
+          .flatMap((k) => {
+            const r = faceOf(k);
+            return r ? [cover({ ...r, key: k })] : [];
+          });
+        const last = faces[0];
+        return {
+          layout: "collage",
+          pieces: faces.length ? faces : blanks(3),
+          caption: last ? { title: last.title!, artist: last.artist } : null,
+        };
+      }
+      case "discos": {
+        const all = [
+          ...own.map((r) => cover({ ...r, key: keyOf(r) })),
+          ...wish.map((r) => ({ ...cover({ ...r, key: keyOf(r) }), dim: true })),
+        ].slice(-16);
+        const said = [
+          own.length && `${own.length} ${own.length === 1 ? "disco" : "discos"}`,
+          wish.length && `${wish.length} ${wish.length === 1 ? "deseo" : "deseos"}`,
+        ].filter(Boolean);
+        return {
+          layout: "grid",
+          from: "left",
+          pieces: all.length ? all : blanks(1),
+          caption: { title: said.join(" · ") || "Aquí irán tus discos" },
+        };
+      }
+      case "favoritos":
+        return { layout: "trio", pieces: [...three.map(cover), ...blanks(3 - three.length, three.length)] };
+      case "linea":
+        return { layout: "aside", pieces: three.length ? three.map(cover) : blanks(3) };
+      case "gente": {
+        const seen = [...new Set((people ?? []).flatMap((p) => p.covers.slice(0, 2)))].slice(0, 7);
+        return { layout: "collage", pieces: seen.length ? seen.map((src) => ({ key: src, src })) : blanks(3) };
+      }
+      case "ajustes":
+        return {
+          layout: "sleeve",
+          pieces: [
+            { key: "vinilo", kind: "disc" },
+            three[0] ? cover(three[0]) : cover({ ...wall()[0], key: "funda" }),
+          ],
+          out: shelfOpen,
+        };
+      case "pagina": {
+        const rest = candidates.filter((c) => !three.includes(c));
+        const all = [...three, ...rest].slice(0, 5).map(cover);
+        return { layout: "page", pieces: [{ key: "you", kind: "you" }, ...(all.length ? all : blanks(3))], who: you };
+      }
+    }
   };
-  const step1 = (some: boolean) => ({
+
+  const at = STEPS.indexOf(step);
+  const step1 = (some: boolean, count?: number) => ({
     label: some ? "Continuar" : "Saltar",
+    count,
     quiet: !some,
     loading: busy,
     onPress: next,
   });
 
-  switch (step) {
-    case "hola":
-      return (
-        <Hello name={profile.displayName.trim().split(/\s+/)[0] ?? ""} onStart={next} onLater={onLater} />
-      );
-    case "nombre":
-      return (
-        <Frame
-          {...frame}
-          title="¿Cómo te llamas?"
-          action={{ label: "Continuar", disabled: check.blocked || busy, loading: busy, onPress: next }}
-        >
-          <NameStep
-            value={who}
-            onChange={(p) => setWho((w) => ({ ...w, ...p }))}
-            check={check}
-            googleAvatar={googleAvatar}
-            error={error}
-            onError={setError}
-          />
-        </Frame>
-      );
-    case "subir":
-      return (
-        <Frame
-          {...frame}
-          title={`Tienes ${pending} ${pending === 1 ? "disco" : "discos"} en este aparato`}
-          note="Súbelos a tu cuenta y los verás en cualquier sitio."
-          action={{
+  const pageOf = (which: Step): Omit<Page, "id"> => {
+    switch (which) {
+      case "hola": {
+        const name = profile.displayName.trim().split(/\s+/)[0];
+        return {
+          title: name ? `Hola, ${name}` : "Te damos la bienvenida",
+          note: "Tu estantería, lista en dos minutos.",
+          button: "always",
+          band: "44dvh",
+          bandLow: "34dvh",
+          action: { label: "Empezar", onPress: next },
+          second: { label: "Ahora no", onPress: onLater },
+        };
+      }
+      case "nombre":
+        return {
+          title: "¿Cómo te llamas?",
+          action: { label: "Continuar", disabled: check.blocked || busy, loading: busy, onPress: next },
+          children: (
+            <NameStep
+              value={who}
+              onChange={(p) => setWho((w) => ({ ...w, ...p }))}
+              check={check}
+              googleAvatar={googleAvatar}
+              error={error}
+              onError={setError}
+            />
+          ),
+        };
+      case "subir":
+        return {
+          title: `Tienes ${pending} ${pending === 1 ? "disco" : "discos"} en este aparato`,
+          note: "Súbelos a tu cuenta y los verás en cualquier sitio.",
+          action: {
             label: busy ? (uploaded ? `Subiendo ${uploaded}` : "Subiendo") : "Subirlos",
             loading: busy,
             onPress: () => void upload(),
-          }}
-        >
-          {!busy && (
+          },
+          children: !busy && (
             <Button variant="ghost" onClick={next}>
               Empezar de cero
             </Button>
-          )}
-        </Frame>
-      );
-    case "gustos":
-      return (
-        <Frame {...frame} wide title="¿Qué escuchas?" note="Elige todo lo que te guste." action={step1(tastes.length > 0)}>
-          <TasteStep chosen={tastes} onChange={(t) => patchStart({ tastes: t })} />
-        </Frame>
-      );
-    case "discos":
-      return (
-        <Frame {...frame} wide title="¿Lo tienes?" action={step1(own.length + wish.length > 0)}>
-          <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />
-        </Frame>
-      );
-    case "favoritos":
-      return (
-        <Frame {...frame} title="Tus tres favoritos" note="Lo primero que se ve en tu perfil." action={step1(picks.length > 0)}>
-          <FavouriteStep records={candidates} chosen={picks} onChange={(p) => patchStart({ picks: p })} />
-        </Frame>
-      );
-    case "linea":
-      return (
-        <Frame {...frame} title="Preséntate en una línea" action={step1(bio.trim().length > 0)}>
-          <LineStep
-            value={bio}
-            onChange={setBio}
-            ideas={lineIdeas(
-              TASTES.filter((t) => tastes.includes(t.key)).map((t) => t.word),
-              own,
-              wish,
-            )}
-          />
-        </Frame>
-      );
-    case "gente":
-      return (
-        <Frame
-          {...frame}
-          wide
-          title="¿A quién quieres seguir?"
-          note="Verás los discos que añadan."
-          action={{ label: "Continuar", onPress: next }}
-        >
-          <PeopleStep people={people ?? []} />
-        </Frame>
-      );
-    case "ajustes":
-      return (
-        <Frame
-          {...frame}
-          title="Tú decides"
-          note="Se cambia cuando quieras."
-          action={{ label: "Continuar", onPress: next }}
-        >
-          <ChoiceStep />
-        </Frame>
-      );
-    case "pagina":
-      return (
-        <Frame
-          {...frame}
-          title="Tu perfil está listo"
-          action={{
+          ),
+        };
+      case "gustos":
+        return {
+          wide: true,
+          title: "¿Qué escuchas?",
+          note: "Elige todo lo que te guste.",
+          band: "19dvh",
+          action: step1(tastes.length > 0, tastes.length),
+          children: <TasteStep chosen={tastes} onChange={(t) => patchStart({ tastes: t })} />,
+        };
+      case "discos":
+        return {
+          wide: true,
+          title: "¿Lo tienes?",
+          action: step1(own.length + wish.length > 0, own.length + wish.length),
+          children: <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />,
+        };
+      case "favoritos":
+        return {
+          title: "Tus tres favoritos",
+          note: "Lo primero que se ve en tu perfil.",
+          button: "never",
+          action: step1(picks.length > 0, picks.length),
+          children: <FavouriteStep records={candidates} chosen={picks} onChange={(p) => patchStart({ picks: p })} />,
+        };
+      case "linea":
+        return {
+          title: "Preséntate en una línea",
+          band: "20dvh",
+          action: step1(bio.trim().length > 0),
+          children: (
+            <LineStep
+              value={bio}
+              onChange={setBio}
+              ideas={lineIdeas(
+                TASTES.filter((t) => tastes.includes(t.key)).map((t) => t.word),
+                own,
+                wish,
+              )}
+            />
+          ),
+        };
+      case "gente":
+        return {
+          wide: true,
+          title: "¿A quién quieres seguir?",
+          note: "Verás los discos que añadan.",
+          button: "never",
+          action: { label: "Continuar", onPress: next },
+          children: <PeopleStep people={people ?? []} />,
+        };
+      case "ajustes":
+        return {
+          title: "Tú decides",
+          note: "Se cambia cuando quieras.",
+          band: "20dvh",
+          action: { label: "Continuar", onPress: next },
+          children: <ChoiceStep onShelf={setShelfOpen} />,
+        };
+      case "pagina":
+        return {
+          title: "Tu perfil está listo",
+          band: "24dvh",
+          bandLow: "24dvh",
+          action: {
             label: "Ver mi estantería",
             onPress: () => {
               haptic("success");
               finish();
             },
-          }}
-        >
-          <PageStep
-            who={who}
-            bio={bio.trim()}
-            owned={own.length + before.length}
-            wished={wish.length}
-            following={following}
-            picks={picks.slice(0, 3).flatMap((k) => candidates.find((c) => c.key === k) ?? [])}
-            saving={{ ...savesProgress(start), stalled }}
-            onRetry={retrySaves}
-            onLeave={finish}
-          />
-        </Frame>
-      );
-  }
+          },
+          children: (
+            <PageStep
+              who={who}
+              bio={bio.trim()}
+              owned={own.length + before.length}
+              wished={wish.length}
+              following={following}
+              saving={{ ...savesProgress(start), stalled }}
+              onRetry={retrySaves}
+              onLeave={finish}
+            />
+          ),
+        };
+    }
+  };
+
+  /* El paso que se lee va un momento por detrás: se va el de antes y entra este.
+     Con un reloj, y no esperando a que acabe su animación: si algo de dentro no
+     terminaba de irse, el siguiente no llegaba nunca. */
+  const [shown, setShown] = useState(step);
+  useEffect(() => {
+    if (shown === step) return;
+    const t = setTimeout(() => setShown(step), LEAVE);
+    return () => clearTimeout(t);
+  }, [shown, step]);
+
+  const now = pageOf(step);
+  const page = pageOf(shown);
+  return (
+    <Frame
+      page={{ ...page, id: shown }}
+      leaving={shown !== step}
+      // el sitio lo cambia con lo que se lee: antes empujaba lo que se estaba yendo
+      foot={{ button: page.button, action: now.action }}
+      stage={(className) => <Stage scene={{ ...sceneOf(), id: step }} className={className} style={bandOf(now)} />}
+      steps={
+        atHello
+          ? undefined
+          : STEPS.filter((x) => x !== "hola" && (x === step || applies(x))).map((x) => {
+              const i = STEPS.indexOf(x);
+              const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && check.blocked);
+              return { label: LABEL[x], current: x === step, go: open ? () => (i > at ? advance(x) : go(x)) : undefined };
+            })
+      }
+      onBack={atHello ? undefined : back}
+      onLater={atHello || atPage ? undefined : onLater}
+    />
+  );
 }
 
 /** Un recorrido a medio hacer, para abrir la vista de prueba en cualquier paso. */

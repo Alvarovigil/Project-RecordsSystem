@@ -125,8 +125,15 @@ export default function RecordDeck({ cards, onAnswer }: { cards: StartItem[]; on
       </div>
 
       <div aria-live="polite" className="mt-14 [@media(max-height:700px)]:mt-8 w-full max-w-xs">
-        <p className="truncate text-heading font-medium text-paper">{top.title}</p>
-        <p className="truncate text-sub text-content-muted">{top.artist}</p>
+        <motion.div
+          key={keyOf(top)}
+          initial={{ opacity: 0, y: still ? 0 : 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <p className="truncate text-heading font-medium text-paper">{top.title}</p>
+          <p className="truncate text-sub text-content-muted">{top.artist}</p>
+        </motion.div>
       </div>
 
       <div className="mt-6 [@media(max-height:700px)]:mt-3 grid grid-cols-3 gap-3">
@@ -138,8 +145,8 @@ export default function RecordDeck({ cards, onAnswer }: { cards: StartItem[]; on
             className="pressable group flex w-20 flex-col items-center gap-2 [@media(max-height:700px)]:gap-1 text-caption text-content-secondary"
           >
             <span
-              className={`flex h-14 w-14 items-center justify-center rounded-full transition-colors duration-fast ${
-                lean === a.key ? "bg-paper text-ink" : "bg-fill text-paper group-hover:bg-fill-strong"
+              className={`flex h-14 w-14 items-center justify-center rounded-full transition-[background-color,color,transform] duration-base ease-out ${
+                lean === a.key ? "scale-110 bg-paper text-ink" : "bg-fill text-paper group-hover:bg-fill-strong"
               }`}
             >
               {a.icon ? (

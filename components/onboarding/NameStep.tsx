@@ -6,6 +6,7 @@ import { fileToAvatar } from "@/lib/avatar";
 import { normaliseHandle } from "@/lib/handle";
 import { FAKE_SESSION } from "@/lib/dev-session";
 import { haptic, publicUrl } from "@/lib/platform";
+import { YouDisc } from "./Stage";
 import type { useHandleCheck } from "@/hooks/useHandleCheck";
 
 export type Identity = { username: string; displayName: string; avatarUrl: string | null };
@@ -38,7 +39,11 @@ export default function NameStep({
   const { username, displayName, avatarUrl } = value;
   return (
     <>
-      <div className="flex flex-col items-center">
+      <div className="relative flex flex-col items-center [@media(min-height:700px)]:py-[88px] lg:!py-0">
+        {/* tu vinilo, con tu cara de galleta; en un ordenador está al lado, en grande */}
+        <span className="absolute top-0 hidden h-[264px] w-[264px] lg:!hidden [@media(min-height:700px)]:block">
+          <YouDisc who={{ name: displayName, handle: username, photo: null }} />
+        </span>
         <button
           type="button"
           onClick={() => fileRef.current?.click()}
@@ -89,7 +94,7 @@ export default function NameStep({
         autoComplete="name"
         enterKeyHint="next"
         maxLength={60}
-        className={`${FIELD} mt-8 h-12 w-full border-b border-line text-center !text-title font-medium transition-colors focus:border-line-focus`}
+        className={`${FIELD} mt-8 h-12 [@media(min-height:700px)]:mt-4 lg:!mt-8 w-full border-b border-line text-center !text-title font-medium transition-colors focus:border-line-focus`}
       />
       <label className="flex h-14 w-full items-center justify-center border-b border-line text-body transition-colors focus-within:border-line-focus">
         <span aria-hidden className="text-content-faint">@</span>
