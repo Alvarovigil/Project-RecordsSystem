@@ -1,5 +1,6 @@
 "use client";
 
+import { openSearch } from "@/lib/search-door";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ShareSheet from "@/components/ShareSheet";
@@ -879,7 +880,7 @@ function CoverGrid({
         <EmptyState
           title="Este rack está vacío"
           body="Busca un disco por título, artista o código de barras y aparecerá aquí."
-          action={{ label: "Buscar discos", href: "/explorar?buscar=1" }}
+          action={{ label: "Buscar discos", onClick: () => openSearch() }}
         />
       </div>
     );

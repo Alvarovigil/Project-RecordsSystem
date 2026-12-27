@@ -13,10 +13,13 @@ export default function AnyRecordSheet({
   vinyl,
   onClose,
   back,
+  pickOnOpen = false,
 }: {
   vinyl: Vinyl;
   onClose: () => void;
   back?: { title: string; onBack: () => void };
+  /** recién guardado: llega con la hoja de racks desplegada */
+  pickOnOpen?: boolean;
 }) {
   const lib = useLibrary();
   const audio = usePlaybackContext();
@@ -25,6 +28,7 @@ export default function AnyRecordSheet({
       vinyl={vinyl}
       onClose={onClose}
       back={back}
+      pickOnOpen={pickOnOpen}
       canEdit={false}
       collections={lib.lists.map((l) => ({
         id: l.id,

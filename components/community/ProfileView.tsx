@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Link from "next/link";
 import { Cover } from "@/components/ui/Avatar";
+import { useDevice } from "@/hooks/useDevice";
+import { openSearch } from "@/lib/search-door";
 import SplitButton, { SPLIT_TAIL } from "@/components/ui/SplitButton";
 import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
@@ -437,7 +439,7 @@ export default function ProfileView({
               }
               action={
                 isYou
-                  ? { label: "Buscar discos", href: "/explorar?buscar=1" }
+                  ? { label: "Buscar discos", onClick: () => openSearch() }
                   : { label: "Explorar colecciones", href: "/explorar" }
               }
             />
@@ -575,18 +577,19 @@ export default function ProfileView({
   );
 }
 
-/** En el teléfono esta es la única puerta a los ajustes. */
+/**
+ * En el teléfono esta es la única puerta a los ajustes. Con la barra de arriba
+ * no hace falta: Ajustes está en el menú de tu cuenta.
+ */
 function SettingsLink() {
+  const { isPhone } = useDevice();
+  if (!isPhone) return null;
   return (
     <Link href="/ajustes" aria-label="Ajustes" className={SPLIT_TAIL}>
-      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
-        <circle cx="9" cy="9" r="2.6" stroke="currentColor" strokeWidth="1.4" />
-        <path
-          d="M9 1.8v1.6M9 14.6v1.6M16.2 9h-1.6M3.4 9H1.8M14.1 3.9l-1.1 1.1M5 13l-1.1 1.1M14.1 14.1L13 13M5 5 3.9 3.9"
-          stroke="currentColor"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-        />
+      {/* un engranaje con dientes: el círculo con rayas se leía como un sol */}
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </svg>
     </Link>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { openSearch } from "@/lib/search-door";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
@@ -109,7 +110,7 @@ export default function ActivityView() {
           title="Aquí se ve lo que mueve tu gente"
           body="Cuando entres y sigas a alguien, verás los discos que añade, los racks que publica y quién se guarda los tuyos."
           action={{ label: "Entrar", href: "/entrar" }}
-          secondary={{ label: "Buscar gente", href: "/explorar" }}
+          secondary={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
         />
       </Page>
     );
@@ -174,7 +175,7 @@ export default function ActivityView() {
         <EmptyState
           title="Aquí verás lo que hace la gente a la que sigues"
           body="Lo que añaden, los racks que publican y quién se fija en los tuyos."
-          action={{ label: "Buscar gente", href: "/explorar" }}
+          action={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
           secondary={{ label: "Ver mi colección", href: "/coleccion" }}
         />
       ) : (

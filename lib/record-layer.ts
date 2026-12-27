@@ -11,9 +11,9 @@ import type { Vinyl } from "@/lib/types";
  * encima de ella y no debajo) y de qué disco es (para no abrirla dos veces).
  */
 type Layer = { id: string | null };
-type State = { layers: Layer[]; asked: Vinyl | null };
+type State = { layers: Layer[]; asked: Vinyl | null; pick: boolean };
 
-let state: State = { layers: [], asked: null };
+let state: State = { layers: [], asked: null, pick: false };
 const EMPTY = state;
 const subs = new Set<() => void>();
 const set = (next: Partial<State>) => {
@@ -37,8 +37,9 @@ export function useRecordLayer(open: boolean, id: string | null = null) {
 
 export function useRecordLayers() {
   const s = useSyncExternalStore(subscribe, () => state, () => EMPTY);
-  return { over: s.layers.length > 0, top: s.layers.at(-1)?.id ?? null, asked: s.asked };
+  return { over: s.layers.length > 0, top: s.layers.at(-1)?.id ?? null, asked: s.asked, pick: s.pick };
 }
 
-/** pedir la ficha de lo que suena; `null` la cierra */
-export const askRecord = (v: Vinyl | null) => set({ asked: v });
+/** pedir la ficha de un disco (lo que suena, uno del buscador); `null` la
+ *  cierra. Con `pick` llega con la hoja de racks desplegada. */
+export const askRecord = (v: Vinyl | null, pick = false) => set({ asked: v, pick });

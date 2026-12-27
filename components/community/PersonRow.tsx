@@ -24,6 +24,7 @@ export default function PersonRow({
   action = true,
   compact = false,
   pick,
+  onNavigate,
 }: {
   profile: Pick<Profile, "id" | "username" | "displayName" | "avatarUrl"> & {
     bio?: string;
@@ -32,6 +33,8 @@ export default function PersonRow({
   /** overrides the handle line — "añadió 4 discos", "vía Sonido de sótano" */
   subtitle?: React.ReactNode;
   action?: boolean;
+  /** se va a su perfil: cierra la capa en la que está la fila */
+  onNavigate?: () => void;
   compact?: boolean;
   /**
    * La misma persona, cuando se está eligiendo a quién: la fila entera marca y
@@ -76,6 +79,7 @@ export default function PersonRow({
           row and hovering it should not light up a face it does not lead to */}
       <LayerLink
         href={`/u/${profile.username}`}
+        onNavigate={onNavigate}
         className="group pressable flex min-w-0 flex-1 items-center gap-3 py-2.5"
       >
         <Avatar

@@ -77,6 +77,8 @@ export function useCatalogueSearch({
   const [communityLists, setCommunityLists] = useState<ListWithRecord[]>([]);
   /** personas y racks no han podido buscarse: no es que no haya ninguno */
   const [peopleFailed, setPeopleFailed] = useState(false);
+  /** la frase a la que ya han contestado: antes de eso no hay «nadie» que decir */
+  const [peopleFor, setPeopleFor] = useState("");
   const [peopleAttempt, setPeopleAttempt] = useState(0);
   const [loading, setLoading] = useState(false);
   /**
@@ -296,7 +298,10 @@ export function useCatalogueSearch({
         setCommunityLists([]);
         setPeopleFailed(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setPeopleFor(query);
+          setLoading(false);
+        }
       }
     }, 250);
     return () => {
@@ -497,7 +502,8 @@ export function useCatalogueSearch({
      * El catálogo todavía no ha contestado a la frase de ahora: en la espera,
      * en vuelo o sin preguntar. Mientras sea true, no hay «nada» que decir.
      */
-    pending: mode === "vinyls" && Boolean(key) && answeredKey !== key,
+    pending:
+      mode === "vinyls" ? Boolean(key) && answeredKey !== key : Boolean(query.trim()) && peopleFor !== query,
     /** menos de tres letras y sin «Buscar»: el catálogo no se pregunta solo */
     belowMinimum: mode === "vinyls" && Boolean(key) && !force && !shouldSearchCatalogue(key),
     addFromCatalogue,

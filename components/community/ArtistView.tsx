@@ -1,5 +1,6 @@
 "use client";
 
+import { openSearch } from "@/lib/search-door";
 import { stepsIn } from "@/lib/steps";
 import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
@@ -256,7 +257,7 @@ export default function ArtistView({
     if (have) return setOpen(have);
     const row = (more ?? []).find((r) => key(titleOf(r)) === key(title));
     if (row) return setLooking(named(row));
-    router.push(`/explorar?q=${encodeURIComponent(`${who} ${title}`)}`);
+    openSearch({ query: `${who} ${title}` });
   };
   const go = (k: "mostHad" | "mostWanted" | "alsoHad") => facts?.[k] && openTitle(facts[k].title);
   const goAlbum = (k: "first" | "last") => facts?.albums && openTitle(facts.albums[k].title);
@@ -368,7 +369,7 @@ export default function ArtistView({
               compact
               title="No hemos encontrado más"
               body="O lo tienes todo suyo, o el catálogo no ha querido contestar esta vez."
-              action={{ label: "Buscar a mano", href: "/explorar?buscar=1" }}
+              action={{ label: "Buscar a mano", onClick: () => openSearch({ query: who }) }}
             />
           </section>
         ) : (

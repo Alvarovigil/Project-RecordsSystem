@@ -2,30 +2,23 @@
 
 import { stepsIn } from "@/lib/steps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import Link from "next/link";
 import { Page, Section } from "@/components/app/AppShell";
-import { Cover } from "@/components/ui/Avatar";
+
 import EmptyState from "@/components/ui/EmptyState";
-import {
-  Hold,
-  SkeletonFindRail,
-  SkeletonPersonRail,
-  SkeletonRackRail,
-} from "@/components/ui/Skeleton";
-import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
-import { countryLabel, isCatalogueGenre } from "@/lib/doors";
+import { Hold, SkeletonFindRail, SkeletonPersonRail, SkeletonRackRail } from "@/components/ui/Skeleton";
+
+import { isCatalogueGenre } from "@/lib/doors";
 import { anniversaryYear, todaySound } from "@/lib/catalogue-picks";
 import { dayNumber, todayRack } from "@/lib/today-rack";
-import CatalogueNotice from "@/components/ui/CatalogueNotice";
+
 import CataloguePick from "@/components/explore/CataloguePick";
 import MostWanted, { type Saving, type WantedRow } from "@/components/explore/MostWanted";
 import TodayRack from "@/components/explore/TodayRack";
 import FromOthersRail from "@/components/explore/FromOthersRail";
 import PulseRail from "@/components/explore/PulseRail";
-import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
-import PersonRow from "@/components/community/PersonRow";
+
 import PersonCard from "@/components/community/PersonCard";
 import ListCard from "@/components/community/ListCard";
 import { useRepository } from "@/hooks/useRepository";
@@ -34,68 +27,39 @@ import RecordSheet from "@/components/mobile/RecordSheet";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useEntryGate, useSession } from "@/hooks/useSession";
-import { layersBusy } from "@/hooks/useBackToClose";
+
 import { useCatalogueSearch } from "@/hooks/useCatalogueSearch";
 import { useToast } from "@/components/ui/Toast";
-import { coverFor } from "@/lib/cover";
+
 import type { ActivityEvent, ListWithRecord, SuggestedProfile } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 
-import RetryImg from "@/components/ui/RetryImg";
-import {
-  OTHERS,
-  RACKS,
-  RECENTS_KEY,
-  RecentChip,
-  SearchBar,
-  SearchField,
-} from "@/components/explore/ExploreFrame";
+import { OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
+import { openSearch } from "@/lib/search-door";
 import Rail from "@/components/ui/Rail";
-import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
-import { useTileSound } from "@/hooks/useRecordTiles";
-import { takeTyping } from "@/lib/type-ahead";
+
 import { isColdStartOn } from "@/lib/launch";
 /** the sample shelf is nobody's, so for a visitor nothing counts as owned */
 const NOTHING: Set<string> = new Set();
+const NONE: Vinyl[] = [];
 
 const es = (n: number) => n.toLocaleString("es-ES", { useGrouping: true });
 
 /**
- * Where you go when you don't know what you're looking for — and where you go
- * when you know exactly.
+ * Where you go when you don't know what you're looking for.
  *
- * Those are two different jobs and most apps build two screens for them. One
- * screen is better, and Spotify's Search is the proof: an empty field shows you
- * things to browse, and typing turns the same surface into results. You never
- * navigate to "search" — search is what this place does when you use it.
- *
- * The decisions inside it:
- *
- * - **Scopes, not separate searches.** Todo / Discos / Listas / Gente filter one
- *   query. Making someone pick the category *before* typing means guessing where
- *   the thing they want lives, and they are usually wrong.
- * - **Old results stay while new ones load.** Clearing to a spinner on every
- *   keystroke makes a fast connection feel broken and a slow one feel hostile.
- * - **Recent searches are the real feature.** Most searching is re-searching.
- *   Stored locally, removable one by one — a history you cannot edit is a
- *   liability, not a convenience.
- * - **One place to search for a record.** "Discos" used to mean only what you
- *   already own, while finding something to *add* lived in a different box on
- *   a different screen. Nobody holds that distinction in their head: you look
- *   for a record, and the app's job is to tell you whether you have it or can
- *   get it. Both answers now arrive here, in that order.
+ * Searching used to live here too, as a second search with its own field and
+ * its own results. There is one search in the app now, and it opens over any
+ * screen (`lib/search-door`): this page is only for looking around. On the
+ * phone the field at the top is still here, as the door to it.
  */
-
-type Scope = "all" | "records" | "lists" | "people";
-
-const MAX_RECENTS = 8;
 
 /**
  * Lo que el servidor ya pintó, si lo pintó: el armazón de `ExploreShell`.
  *
  * Solo existe en la primera carga, y solo mientras este componente se monta
  * encima por primera vez. Quien sustituye al armazón tiene que empezar
- * diciendo lo mismo que él — mismo título, mismas búsquedas recientes —, o
+ * diciendo lo mismo que él — mismo título —, o
  * el relevo mueve la pantalla.
  */
 function readShell(): { visitor: boolean } | null {
@@ -109,22 +73,13 @@ export default function ExploreView() {
   const lib = useLibrary();
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
-  const sound = useTileSound();
   const toast = useToast();
-  const router = useRouter();
-  const params = useSearchParams();
-  const inputRef = useRef<HTMLInputElement>(null);
+  /* No se usa el valor: leer la dirección es lo que deja esta pantalla para el
+     navegador y hace que el servidor pinte en su lugar `ExploreShell`, con sus
+     esqueletos. Sin esto pintaría este componente a medias. */
+  useSearchParams();
   const [shell] = useState(readShell);
 
-  /**
-   * The search lives in the address as `?q=`, not only in this component.
-   *
-   * «Guardar» without a session goes to /entrar, and coming back — «atrás»,
-   * or the `next` after signing in — remounts this screen: a search held only
-   * in state came back empty, and the person had to type it again to find
-   * the record they had just tried to keep.
-   */
-  const [query, setQuery] = useState(() => params.get("q") ?? "");
   /** the client has mounted: what only it knows (your shelf) can be drawn */
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -143,7 +98,6 @@ export default function ExploreView() {
    * todo y el plazo volvía a empezar — a los 35 s seguía el esqueleto (F8).
    */
   const waitingSince = useRef<number | null>(null);
-  const waitingFor = useRef<string | null>(null);
   /** los racks (y la gente) ya han contestado, con algo o con nada */
   const [listsSettled, setListsSettled] = useState(false);
   /**
@@ -176,32 +130,9 @@ export default function ExploreView() {
     };
   }, [reread]);
 
-  // the query into the address, replacing the entry (typing is not a place to
-  // go back to). Not while a layer owns history: its entry has this address
-  // and a different one would read as a navigation.
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    const q = query.trim();
-    if ((url.searchParams.get("q") ?? "") === q) return;
-    if (layersBusy()) return;
-    if (q) url.searchParams.set("q", q);
-    else url.searchParams.delete("q");
-    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-  }, [query]);
-  const [scope, setScope] = useState<Scope>("all");
   const [lists, setLists] = useState<ListWithRecord[]>([]);
-  /**
-   * Suggestions carry their reason, search results do not.
-   *
-   * The same slot holds both — what to look at before you type, and who
-   * matched after — so it keeps the richer shape and searching fills in zeros.
-   * The card then simply has nothing to say about affinity, which is true.
-   */
   const [people, setPeople] = useState<SuggestedProfile[]>([]);
-  const [library, setLibrary] = useState<Vinyl[]>([]);
   const [loading, setLoading] = useState(false);
-  // tras el armazón, las mismas que ya ha pintado; si no, al montar (abajo)
-  const [recents, setRecents] = useState<string[]>(() => (shell ? readRecents() : []));
   /** the record whose sheet is open, opened from a result */
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
   /** el carril o los resultados desde los que se abrió: es lo que se recorre */
@@ -209,39 +140,20 @@ export default function ExploreView() {
   /* recién guardado desde el catálogo: llega con la hoja de racks puesta */
   const [justSaved, setJustSaved] = useState(false);
 
-  const searching = query.trim().length > 0;
   /** lo que saca el catálogo hoy (lib/catalogue-picks) */
   const [{ genre: soundToday, fifty }] = useState(() => {
     const now = new Date();
     return { genre: todaySound(dayNumber(now)), fifty: anniversaryYear(now) };
   });
-  /** buscando, `lists` son los resultados, no los racks de portada */
-  const today = useMemo(
-    () => (searching ? null : todayRack(lists, dayNumber(new Date()))),
-    [lists, searching],
-  );
+  const today = useMemo(() => todayRack(lists, dayNumber(new Date())), [lists]);
   /** el de hoy ya sale arriba, en grande */
   const otherRacks = useMemo(
     () => (todayGone ? lists : lists.filter((l) => l.id !== today?.id)),
     [lists, today, todayGone],
   );
 
-  useEffect(() => {
-    setRecents(readRecents());
-    repo
-      .listReleases()
-      .then(setLibrary)
-      .catch(() => {});
-  }, [repo]);
-
-  // The same searching the shelf does, so "¿lo tengo?" and "¿puedo tenerlo?"
-  // are one question with one answer, wherever you happen to ask it.
-  const catalogue = useCatalogueSearch({
-    query,
-    mode: "vinyls",
-    localVinilos: library,
-    allVinilos: library,
-  });
+  // solo para guardar: traer la edición del catálogo y meterla en tu rack
+  const catalogue = useCatalogueSearch({ query: "", mode: "vinyls", localVinilos: NONE, allVinilos: lib.releases });
   /**
    * The genre this shelf is mostly made of.
    *
@@ -320,20 +232,6 @@ export default function ExploreView() {
     savedIds: wantedSaved,
   };
 
-  const records = catalogue.localResults;
-  const addable = catalogue.addable;
-
-  /** Un solo carril de resultados: primero los tuyos, después el catálogo. */
-  const found = useMemo(
-    () => [
-      ...records.map((v) => ({ kind: "mine" as const, v })),
-      ...addable.map((r) => ({ kind: "add" as const, r })),
-    ],
-    [records, addable],
-  );
-
-  /** el disco del catálogo que se está mirando, si hay alguno */
-  const [looking, setLooking] = useState<CatalogueItem | null>(null);
   /* el pulso de la comunidad: lo que alguien acaba de colocar en su estantería */
   const [pulse, setPulse] = useState<ActivityEvent[] | null>(null);
   /**
@@ -342,7 +240,7 @@ export default function ExploreView() {
    * Es la única sección que va encima de todo y la que más a menudo sale
    * vacía (quien no sigue a nadie no tiene pulso). Reservarle sitio dejaría
    * un agujero arriba del todo; no reservarlo y meterlo cuando llega empuja
-   * la pantalla entera hacia abajo. Así que lo de debajo del buscador espera
+   * la pantalla entera hacia abajo. Así que lo de debajo espera
    * a saberlo, con un plazo muy corto (300 ms, lo que tarda en contestar
    * casi siempre): si contesta antes, va arriba; si no, la pantalla se monta
    * sin él con sus esqueletos y, si luego trae algo, se pone al final, donde
@@ -368,43 +266,14 @@ export default function ExploreView() {
   /** discos que ha enseñado «Lo que todo el mundo busca» (del catálogo) */
   const [wantedRows, setWantedRows] = useState(0);
 
-  /** guardar desde la esquina de la portada, sin abrir nada */
-  const saveRow = async (r: (typeof addable)[number]) => {
-    // el «+» de la portada: sin cuenta, lleva a entrar en vez de guardar
-    if (gate()) return null;
-    remember(query);
-    const v = await catalogue.addFromCatalogue(r, lib.activeListId, (vinyl, listId) =>
-      void lib.saveToList(vinyl, listId, { onUndo: () => catalogue.forgetSave(`d${r.id}`) }),
-    );
-    if (!v)
-      return toast.show(catalogue.lastError.current ?? "No hemos podido añadir ese disco.", {
-        tone: "error",
-      });
-    repo.listReleases().then(setLibrary).catch(() => {});
-    return v;
-  };
-
-  // arriving from the bar's search puts the cursor where you expect it
-  useEffect(() => {
-    if (!params.get("buscar")) return;
-    // lo que se ha ido escribiendo mientras llegaba esta pantalla
-    const held = takeTyping();
-    if (held) setQuery((q) => q + held);
-    inputRef.current?.focus();
-  }, [params]);
-
   useEffect(() => {
     let alive = true;
-    const q = query.trim();
     /* A read that never answers (offline, the session refreshing against no
        network) is a failure too: past this, it says so instead of pulsing.
        Una lectura repetida no borra el error de la anterior: lo borra la
        respuesta buena, o «Reintentar». Si no, el aviso parpadeaba con cada
        repetición y, entre medias, el hueco volvía a decir «Todavía no hay». */
-    if (waitingSince.current === null || waitingFor.current !== q) {
-      waitingSince.current = Date.now();
-      waitingFor.current = q;
-    }
+    waitingSince.current ??= Date.now();
     const left = Math.max(0, 8000 - (Date.now() - waitingSince.current));
     const slow = setTimeout(() => alive && setFailed(true), left);
     const done = () => {
@@ -419,108 +288,54 @@ export default function ExploreView() {
       setFailed(true);
     };
 
-    if (!q) {
-      setLoading(true);
-      /* Lo que contestó una lectura anterior no vale para esta: si falló y
-         luego se volvió a leer, el hueco se quedaba con «ya ha contestado»
-         sin error y decía «Todavía no hay racks» mientras la nueva lectura
-         seguía en el aire (F8). Con racks ya en pantalla no cambia nada. */
-      setListsSettled(false);
-      // lo de quien has bloqueado no sale en tu Explorar
-      const blocked = blockedPeople(repo);
-      const placePulse = (e: ActivityEvent[]) => {
-        setPulse(e);
-        setPulseAt((at) => at ?? (pulseLate.current ? "end" : "top"));
-      };
-      Promise.all([repo.activity(), blocked])
-        .then(([e, b]) =>
-          placePulse(
-            e.filter(
-              (x) =>
-                !x.mine &&
-                !b.some((p) => p.id === x.actor.id || p.id === x.target?.id || p.username === x.list?.ownerHandle),
-            ),
-          ),
-        )
-        .catch(() => placePulse([]));
-      /* Cada mitad por su lado: si fallan los racks, se dice; si solo
-         fallan las personas, los racks se enseñan igual. */
-      Promise.all([Promise.allSettled([repo.popularLists(), repo.suggestedProfiles()]), blocked])
-        .then(([[l, p], b]) => {
-          if (!alive) return;
-          if (l.status === "rejected") {
-            setListsSettled(true);
-            return fail();
-          }
-          done();
-          setFailed(false);
-          setLists(l.value.filter((x) => !b.some((who) => who.id === x.ownerId)));
-          setPeople(p.status === "fulfilled" ? p.value.filter((x) => !b.some((who) => who.id === x.id)) : []);
-          setPeopleFailed(p.status === "rejected");
-          setListsSettled(true);
-          setLoading(false);
-        })
-        // without this a failed read leaves the skeleton pulsing for ever,
-        // which is the one state that never resolves itself
-        .catch(fail);
-      return () => {
-        alive = false;
-        clearTimeout(slow);
-      };
-    }
-
     setLoading(true);
-    // 220ms is roughly the gap between words when someone types a title; below
-    // it you fire a request per letter, above it the results feel detached
-    const t = setTimeout(() => {
-      Promise.all([repo.searchLists(q), repo.searchProfiles(q), blockedPeople(repo)])
-        .then(([l, p, b]) => {
-          if (!alive) return;
-          done();
-          setFailed(false);
-          setLists(l.filter((x) => !b.some((who) => who.id === x.ownerId)));
-          setPeople(
-            p
-              .filter((x) => !b.some((who) => who.id === x.id))
-              .map((x) => ({ ...x, shared: 0, mutuals: 0, followers: 0, covers: [], chosen: false })),
-          );
-          setLoading(false);
-        })
-        .catch(() => {
-          // lo que hubiera (los racks de portada, otra frase) no es la respuesta
-          if (alive) {
-            setLists([]);
-            setPeople([]);
-          }
-          fail();
-        });
-    }, 220);
-
+    /* Lo que contestó una lectura anterior no vale para esta: si falló y
+       luego se volvió a leer, el hueco se quedaba con «ya ha contestado»
+       sin error y decía «Todavía no hay racks» mientras la nueva lectura
+       seguía en el aire (F8). Con racks ya en pantalla no cambia nada. */
+    setListsSettled(false);
+    // lo de quien has bloqueado no sale en tu Explorar
+    const blocked = blockedPeople(repo);
+    const placePulse = (e: ActivityEvent[]) => {
+      setPulse(e);
+      setPulseAt((at) => at ?? (pulseLate.current ? "end" : "top"));
+    };
+    Promise.all([repo.activity(), blocked])
+      .then(([e, b]) =>
+        placePulse(
+          e.filter(
+            (x) =>
+              !x.mine &&
+              !b.some((p) => p.id === x.actor.id || p.id === x.target?.id || p.username === x.list?.ownerHandle),
+          ),
+        ),
+      )
+      .catch(() => placePulse([]));
+    /* Cada mitad por su lado: si fallan los racks, se dice; si solo
+       fallan las personas, los racks se enseñan igual. */
+    Promise.all([Promise.allSettled([repo.popularLists(), repo.suggestedProfiles()]), blocked])
+      .then(([[l, p], b]) => {
+        if (!alive) return;
+        if (l.status === "rejected") {
+          setListsSettled(true);
+          return fail();
+        }
+        done();
+        setFailed(false);
+        setLists(l.value.filter((x) => !b.some((who) => who.id === x.ownerId)));
+        setPeople(p.status === "fulfilled" ? p.value.filter((x) => !b.some((who) => who.id === x.id)) : []);
+        setPeopleFailed(p.status === "rejected");
+        setListsSettled(true);
+        setLoading(false);
+      })
+      // without this a failed read leaves the skeleton pulsing for ever,
+      // which is the one state that never resolves itself
+      .catch(fail);
     return () => {
       alive = false;
-      clearTimeout(t);
       clearTimeout(slow);
     };
-    // `library` (tu estantería) no entra: esta lectura no la usa, y cuando
-    // llegaba volvía a lanzarla, borrando el error de la anterior
-  }, [repo, query, retry]);
-
-  const remember = useCallback((q: string) => {
-    const clean = q.trim();
-    if (clean.length < 2) return;
-    const next = [clean, ...readRecents().filter((r) => r !== clean)].slice(
-      0,
-      MAX_RECENTS,
-    );
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
-    setRecents(next);
-  }, []);
-
-  const forget = (q: string) => {
-    const next = readRecents().filter((r) => r !== q);
-    localStorage.setItem(RECENTS_KEY, JSON.stringify(next));
-    setRecents(next);
-  };
+  }, [repo, retry]);
 
   /**
    * Covers come from the backend, not from your own shelf.
@@ -548,40 +363,6 @@ export default function ExploreView() {
     };
   }, [repo, lists]);
 
-  const counts = useMemo(
-    () => ({
-      records: records.length + addable.length,
-      lists: lists.length,
-      people: people.length,
-    }),
-    [records, addable, lists, people],
-  );
-  const total = counts.records + counts.lists + counts.people;
-  const loadingAnything = loading || catalogue.loading;
-  /**
-   * Buscar pregunta a dos sitios: a la comunidad (racks y personas) y al
-   * catálogo. Si uno no contesta, de esa parte no se sabe nada — ni «nada
-   * para…» ni un «0» en su pestaña. Lo que sí llegó se enseña, con una nota
-   * corta para lo que falta (F8).
-   */
-  const communityDown = searching && (offline || failed) && !loading;
-  const catalogueDown = catalogue.degraded === "down" || catalogue.degraded === "rate-limit";
-  /** alguna de las dos todavía no ha contestado a esta frase */
-  const waitingAny = loadingAnything || catalogue.pending;
-  const retrySearch = () => {
-    reread();
-    catalogue.retry();
-  };
-  /** el número de una pestaña, solo si su fuente ha contestado */
-  const tabCount = {
-    records:
-      catalogueDown || (counts.records === 0 && (catalogue.pending || catalogue.loading))
-        ? null
-        : counts.records,
-    lists: communityDown || (counts.lists === 0 && loading) ? null : counts.lists,
-    people: communityDown || (counts.people === 0 && loading) ? null : counts.people,
-  };
-  const show = (s: Scope) => scope === "all" || scope === s;
   /** sin red o con la lectura caída tampoco va a llegar nada más */
   const listsDone = listsSettled || offline || failed;
   /**
@@ -589,7 +370,7 @@ export default function ExploreView() {
    *
    * «Todavía no hay…» es una afirmación sobre la comunidad, y solo se puede
    * hacer con una respuesta buena y vacía delante. Sin red, o con la lectura
-   * caída, lo dice un solo aviso bajo el buscador, con un solo «Reintentar»
+   * caída, lo dice un solo aviso arriba, con un solo «Reintentar»
    * que lo vuelve a pedir todo; las secciones que dependen de esa lectura se
    * cierran enteras, sin título (F8). Tres avisos iguales, uno por sección,
    * hacían dudar de cuál tocar y parecía que lo demás sí había cargado.
@@ -618,108 +399,10 @@ export default function ExploreView() {
       {/* Sin título visible (ver abajo), pero quien recorre la página por
           títulos con el lector de pantalla sí necesita uno. */}
       <h1 className="sr-only">Explorar</h1>
-      {/**
-       * The field is the top of the page, because it is the page.
-       *
-       * There was a title above it saying "Explorar" over a subtitle saying
-       * what could be searched — under a navigation bar with the word
-       * Explorar in it, marked as the place you are. A heading that repeats
-       * the tab you just pressed is a line of type that costs the screen its
-       * first eighty pixels and tells you something you already knew. The
-       * placeholder says what can be typed; the bar says where you are.
-       *
-       * It is a field now rather than an underline. A rule under some grey
-       * placeholder text is a typographic idea of a search box; people look
-       * for something with edges, and on a page this wide a lone line does not
-       * read as a place to type at all.
-       */}
-      {/* La barra y el campo son los mismos que pinta el servidor antes de
-          que llegue este código (ver ExploreFrame): no se mueven al relevarlo. */}
-      <SearchBar>
-        <SearchField
-          ref={inputRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onBlur={() => remember(query)}
-          after={
-            searching && (
-              <button
-                onClick={() => {
-                  setQuery("");
-                  inputRef.current?.focus();
-                }}
-                aria-label="Borrar búsqueda"
-                className="pressable -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center text-content-faint transition-colors hover:text-paper sm:absolute sm:right-0 sm:top-1/2 sm:mr-0 sm:-translate-y-1/2"
-              >
-                <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-                  <path
-                    d="M2 2 L12 12 M12 2 L2 12"
-                    stroke="currentColor"
-                    strokeWidth="1.4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            )
-          }
-        />
+      {/* La puerta del buscador, en el teléfono. En pantalla ancha ya está
+          «Buscar» en la barra. La pinta igual el servidor (ExploreFrame). */}
+      <SearchBar onOpen={() => openSearch()} />
 
-        {/**
-         * The scopes as a line of words, not as a switch.
-         *
-         * A segmented pill is a control you press; these are the four shapes
-         * one answer can take, and they read better as a caption under the
-         * question — the same mono micro-type that names every region on
-         * every other screen. It also stops the two most prominent objects
-         * on the page from both being rounded rectangles fighting for the
-         * middle of the screen.
-         *
-         * The counts do the work the pill was doing: they say where the
-         * answers are before you choose, so choosing is informed rather than
-         * exploratory.
-         */}
-        {/* Una sola fila, siempre: con letra grande (360 al 130 %) se
-            partía en dos y «Personas» quedaba sola debajo. Si no cabe, se
-            desliza de lado (`rail`); si cabe, centrada en el móvil (`w-max mx-auto`)
-            y a la izquierda, con el campo, en pantalla ancha. */}
-        {searching && (
-          <div className="rail mt-4">
-          <div className="mx-auto flex w-max items-baseline gap-x-6 whitespace-nowrap sm:mx-0">
-            {(
-              [
-                ["all", "Todo", null],
-                ["records", "Discos", tabCount.records],
-                ["lists", "Racks", tabCount.lists],
-                ["people", "Personas", tabCount.people],
-              ] as const
-            ).map(([value, label, n]) => {
-              const active = scope === value;
-              return (
-                <button
-                  key={value}
-                  onClick={() => setScope(value)}
-                  aria-pressed={active}
-                  className={`pressable label transition-colors ${
-                    active ? "text-paper" : "text-content-faint hover:text-content-secondary"
-                  }`}
-                >
-                  {label}
-                  {n !== null && (
-                    <span className={`ml-1.5 ${active ? "text-content-muted" : "text-content-faint"}`}>
-                      {n}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          </div>
-        )}
-      </SearchBar>
-
-      {/* ------------------------------------------------ nothing typed yet */}
-      {!searching && (
-        <>
           {homeDown && (
             <div className="mt-6">
               <EmptyState
@@ -739,21 +422,6 @@ export default function ExploreView() {
                 action={{ label: "Reintentar", onClick: reread }}
               />
             </div>
-          )}
-
-          {recents.length > 0 && (
-            <Section title="Búsquedas recientes">
-              <ul className="flex flex-wrap gap-2">
-                {recents.map((r) => (
-                  <RecentChip
-                    key={r}
-                    text={r}
-                    onPick={() => setQuery(r)}
-                    onForget={() => forget(r)}
-                  />
-                ))}
-              </ul>
-            </Section>
           )}
 
           {/**
@@ -997,228 +665,10 @@ export default function ExploreView() {
           {pulseAt === "end" && pulseSection}
           </>
           )}
-        </>
-      )}
 
-      {/* ---------------------------------------------------------- results */}
-      {searching && (
-        <div className="mt-6">
-          {/* said before the results, not after: someone who reads "nada para
-              «x»" and then scrolls past a note explaining why has already
-              drawn their conclusion */}
-          {total === 0 && !waitingAny && (communityDown || catalogueDown) ? (
-            /* «Nada para…» es una respuesta; sin ella delante, no se dice */
-            <EmptyState
-              title={offline ? "Sin conexión" : "No hemos podido buscar"}
-              body={
-                offline
-                  ? "Cuando vuelva la conexión, esto se carga solo."
-                  : "Puede ser la conexión. Prueba otra vez en un momento."
-              }
-              action={{ label: "Reintentar", onClick: retrySearch }}
-              secondary={{ label: "Borrar búsqueda", onClick: () => setQuery("") }}
-            />
-          ) : total === 0 && !waitingAny ? (
-            <EmptyState
-              title={`Nada para «${query}»`}
-              body="Prueba con menos palabras, o solo con el nombre del artista. Para un disco que todavía no tienes, el código de barras acierta más que el título."
-              action={{ label: "Escanear un código", href: "/coleccion?escanear=1" }}
-              secondary={{
-                label: "Borrar búsqueda",
-                onClick: () => setQuery(""),
-              }}
-            />
-          ) : (
-            <div className="space-y-9">
-              {/* Llegó una parte: lo que falta lo dice una nota corta, antes
-                  de los resultados y no después (quien lee una lista sin
-                  aviso ya ha sacado su conclusión). */}
-              {(catalogueDown || communityDown) && !waitingAny && (
-                <div className="space-y-3">
-                  {catalogueDown && (
-                    <CatalogueNotice
-                      degraded={catalogue.degraded}
-                      empty={addable.length === 0}
-                      onRetry={catalogue.retry}
-                    />
-                  )}
-                  {communityDown && (
-                    <PartNote onRetry={reread}>
-                      {offline
-                        ? "Sin conexión: faltan racks y personas."
-                        : "No hemos podido buscar racks ni personas."}
-                    </PartNote>
-                  )}
-                </div>
-              )}
-              {catalogue.degraded === "partial" && <CatalogueNotice degraded="partial" />}
-              {/**
-               * Un solo resultado por disco, lo tengas o no.
-               *
-               * Estaban en dos bloques — «En tu colección» arriba y «Añadir a
-               * tu colección» debajo — y eso convertía una pregunta («¿está
-               * esto?») en dos listas que hay que recorrer enteras para
-               * responderla. Quien busca un disco busca el disco; que ya lo
-               * tengas es un dato sobre él, no otra categoría de cosa.
-               *
-               * Así que una rejilla, los tuyos primero porque son la respuesta
-               * más probable, y una marca en la esquina de la portada para los
-               * que ya están en casa. La misma esquina es el botón de guardar
-               * en los que no: se ve de un vistazo qué falta y se añade sin
-               * abrir nada, y tocando la portada se abre la ficha.
-               */}
-              {/* todavía nada y aún buscando: el sitio de las portadas, no negro */}
-              {show("records") && found.length === 0 && (catalogue.loading || catalogue.pending) && (
-                <ResultBlock title="Discos" onAll={() => setScope("records")} showAll={false}>
-                  <SkeletonRecordGrid n={12} />
-                </ResultBlock>
-              )}
-              {show("records") && found.length > 0 && (
-                <ResultBlock
-                  title="Discos"
-                  onAll={() => setScope("records")}
-                  showAll={scope === "all"}
-                >
-                  <RecordGrid>
-                    {(scope === "all" ? found.slice(0, 12) : found.slice(0, 48)).map((row) => {
-                      if (row.kind === "mine")
-                        return (
-                          <RecordTile
-                            key={row.v.id}
-                            vinyl={row.v}
-                            title={row.v.title}
-                            subtitle={row.v.artist}
-                            onOpen={() => {
-                              remember(query);
-                              setAmong(records);
-                              setOpenRecord(row.v);
-                            }}
-                            {...sound.of(row.v)}
-                            corner={{ kind: "owned" }}
-                          />
-                        );
-                      const { r } = row;
-                      // el catálogo da «Artista - Título» en un solo campo
-                      const title = albumFromCatalogueTitle(r.title);
-                      const artist = artistFromCatalogueTitle(r.title) ?? "";
-                      return (
-                        <RecordTile
-                          key={`d${r.id}`}
-                          src={r.cover_image ?? r.thumb}
-                          title={title}
-                          subtitle={artist}
-                          note={[r.year, countryLabel(r.country)].filter(Boolean).join(" · ")}
-                          onOpen={() => {
-                            remember(query);
-                            setLooking(r);
-                          }}
-                          {...sound.ofItem(r, artist, title)}
-                          corner={{
-                            kind: "save",
-                            label: `Guardar ${title} en ${lib.activeList?.title ?? "Mi Colección"}`,
-                            busy: catalogue.adding === r.id,
-                            onClick: () => void saveRow(r),
-                          }}
-                        />
-                      );
-                    })}
-                  </RecordGrid>
-                </ResultBlock>
-              )}
-
-              {show("lists") && lists.length > 0 && (
-                <ResultBlock
-                  title="Racks"
-                  onAll={() => setScope("lists")}
-                  showAll={scope === "all"}
-                >
-                  <ul className="grid grid-cols-2 gap-x-9 gap-y-14 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-8">
-                    {(scope === "all" ? lists.slice(0, 4) : lists).map((l) => (
-                      <li key={l.id}>
-                        <ListCard list={l} covers={coversOf(l)} />
-                      </li>
-                    ))}
-                  </ul>
-                </ResultBlock>
-              )}
-
-              {show("people") && people.length > 0 && (
-                <ResultBlock
-                  title="Personas"
-                  onAll={() => setScope("people")}
-                  showAll={scope === "all"}
-                >
-                  <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3 [&>li]:border-b [&>li]:border-line">
-                    {(scope === "all" ? people.slice(0, 4) : people).map(
-                      (p) => (
-                        <li key={p.id}>
-                          <PersonRow
-                            profile={p}
-                            subtitle={p.bio || `@${p.username}`}
-                          />
-                        </li>
-                      ),
-                    )}
-                  </ul>
-                </ResultBlock>
-              )}
-
-              {/* A scope with nothing in it still has to say something — but
-                  not while it is still being fetched. "Aquí no hay resultados"
-                  shown for the second before the answer lands is the same
-                  mistake as an empty shelf on a cold start: saying something
-                  false quickly is worse than saying nothing slowly. */}
-              {scope !== "all" &&
-                !waitingAny &&
-                ((scope === "records" && found.length === 0) ||
-                  (scope === "lists" && lists.length === 0) ||
-                  (scope === "people" && people.length === 0)) &&
-                (((scope === "lists" || scope === "people") && communityDown) ||
-                (scope === "records" && catalogueDown) ? (
-                  /* racks y usuarios vienen de la misma lectura: si cayó, no
-                     se sabe si los hay */
-                  <EmptyState
-                    compact
-                    title={offline ? "Sin conexión" : "No hemos podido buscar"}
-                    body={
-                      offline
-                        ? "Cuando vuelva la conexión, esto se carga solo."
-                        : "Puede ser la conexión. Prueba otra vez en un momento."
-                    }
-                    action={{ label: "Reintentar", onClick: retrySearch }}
-                  />
-                ) : (
-                  <EmptyState
-                    compact
-                    title="Aquí no hay resultados"
-                    body="Puede que lo que buscas esté en otra pestaña."
-                    action={{
-                      label: "Buscar en todo",
-                      onClick: () => setScope("all"),
-                    }}
-                  />
-                ))}
-            </div>
-          )}
-        </div>
-      )}
       {/* The same sheet as everywhere else: listen, read, put it in a list.
           Editing rows are hidden — a search result is not a place you can
           take something out of. */}
-      <CatalogueSheet
-        item={looking}
-        steps={stepsIn(addable, looking?.id, setLooking)}
-        onClose={() => setLooking(null)}
-        targetName={lib.activeList?.title ?? "Mi Colección"}
-        saved={Boolean(looking && catalogue.savedIn[`d${looking.id}`])}
-        busy={catalogue.adding === looking?.id}
-        onSave={() => (looking ? saveRow(looking) : null)}
-        onSaved={(v) => {
-          setJustSaved(true);
-          setOpenRecord(v);
-        }}
-      />
-
       <RecordSheet
         vinyl={openRecord}
         steps={justSaved ? undefined : stepsIn(among, openRecord?.id, setOpenRecord)}
@@ -1246,37 +696,6 @@ export default function ExploreView() {
   );
 }
 
-function ResultBlock({
-  title,
-  children,
-  onAll,
-  showAll,
-}: {
-  title: string;
-  children: React.ReactNode;
-  onAll: () => void;
-  showAll: boolean;
-}) {
-  return (
-    <section>
-      <div className="flex items-baseline justify-between border-b border-line pb-2">
-        <h2 className="label text-content-muted">
-          {title}
-        </h2>
-        {showAll && (
-          <button
-            onClick={onAll}
-            className="label text-content-faint transition-colors hover:text-paper"
-          >
-            Ver todo
-          </button>
-        )}
-      </div>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
-}
-
 /**
  * Una sección que se ha quedado vacía estando a la vista.
  *
@@ -1288,25 +707,6 @@ function ResultBlock({
  * No es `EmptyState`: ese trae su propio título, que repetiría el de la
  * sección, y una acción obligatoria que el hueco de la gente no tiene.
  */
-/**
- * Lo que falta de una búsqueda que llegó a medias: una línea y su reintento,
- * con la misma superficie que el aviso del catálogo.
- */
-function PartNote({ children, onRetry }: { children: React.ReactNode; onRetry: () => void }) {
-  return (
-    <div role="status" className="rounded-lg bg-fill-subtle px-4 py-3 text-sub text-content-muted">
-      <p className="leading-snug">{children}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="pressable hit mt-2 font-medium text-paper underline underline-offset-4"
-      >
-        Reintentar
-      </button>
-    </div>
-  );
-}
-
 /**
  * Una sección cuya lectura ha fallado se cierra entera, en 200 ms de alto (y
  * sin transición si se ha pedido menos movimiento): desaparecer de golpe
@@ -1329,7 +729,7 @@ function Closing({
       {open && (
         <motion.div
           key="abierta"
-          className={first ? "mt-6 sm:mt-2" : "mt-12 [overflow-y:clip]"}
+          className={first ? "mt-6 md:mt-0" : "mt-12 [overflow-y:clip]"}
           exit={{ overflowY: "clip", height: 0, marginTop: 0, opacity: 0 }}
           transition={{ duration: reduce ? 0 : 0.2, ease: [0.2, 0, 0, 1] }}
         >
@@ -1366,15 +766,4 @@ function EmptySlot({
       </div>
     </Section>
   );
-}
-
-function readRecents(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(RECENTS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENTS) : [];
-  } catch {
-    return [];
-  }
 }

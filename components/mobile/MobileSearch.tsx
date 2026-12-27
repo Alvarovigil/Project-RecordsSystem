@@ -5,9 +5,12 @@ import PlayerBar from "@/components/app/PlayerBar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron, NewRackRow } from "@/components/community/RackRow";
-import PersonRow from "@/components/community/PersonRow";
-import { useRackCovers } from "@/hooks/useRackCovers";
-import { rackOfCollection, rackOfList } from "@/lib/rack";
+import PeopleAndRacks from "@/components/search/PeopleAndRacks";
+import Recents from "@/components/search/Recents";
+import { useRecentSearches } from "@/hooks/useRecentSearches";
+import { useSearchSuggestions } from "@/hooks/useSearchSuggestions";
+import type { SearchMode } from "@/lib/search-door";
+import { rackOfCollection } from "@/lib/rack";
 import Avatar from "@/components/ui/Avatar";
 import Segmented from "@/components/ui/Segmented";
 import Sheet from "@/components/ui/Sheet";
@@ -72,12 +75,15 @@ export default function MobileSearch({
   onUndoAdd,
   onJumpTo,
   initialQuery = "",
+  initialMode = "vinyls",
 }: {
   open: boolean;
   onClose: () => void;
   autoScan?: boolean;
   /** la frase con la que abrirse: volver de /entrar con `?buscar=` (F8) */
   initialQuery?: string;
+  /** la pestaña con la que abrirse: «Buscar gente» llega a la suya */
+  initialMode?: SearchMode;
   collections: Collection[];
   activeCollectionId: string;
   allVinilos: Vinyl[];
@@ -99,7 +105,7 @@ export default function MobileSearch({
   const canScan = useCanScan();
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
-  const [mode, setMode] = useState<"vinyls" | "people">("vinyls");
+  const [mode, setMode] = useState<SearchMode>("vinyls");
   const [targetId, setTargetId] = useState(activeCollectionId);
   const [picking, setPicking] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -134,7 +140,15 @@ export default function MobileSearch({
   /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
   const latest = useRef(collections);
   latest.current = collections;
-  const rackCovers = useRackCovers(search.communityLists);
+  const suggestions = useSearchSuggestions(open && mode === "people");
+  const history = useRecentSearches(
+    open,
+    mode,
+    q,
+    mode === "vinyls"
+      ? !search.pending && search.localResults.length + search.addable.length + search.artists.length > 0
+      : !search.pending && search.people.length + search.communityLists.length > 0,
+  );
 
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
   // «atrás» del sistema cierra el buscador, no la colección
@@ -157,11 +171,12 @@ export default function MobileSearch({
       return;
     }
     if (initialQuery) setQ(initialQuery);
+    setMode(initialMode);
     // the delay lets the sheet finish rising; focusing mid-animation on iOS
     // raises the keyboard against a moving target and the layout jumps
     const t = setTimeout(() => inputRef.current?.focus(), 320);
     return () => clearTimeout(t);
-  }, [open, autoScan, initialQuery]);
+  }, [open, autoScan, initialQuery, initialMode]);
 
   if (!open) return null;
 
@@ -187,16 +202,13 @@ export default function MobileSearch({
      vacía: ni en la espera, ni con dos letras sin «Buscar», ni con el catálogo
      sin contestar. */
   const nothing =
+    mode === "vinyls" &&
     q.trim() &&
     !search.loading &&
-    (mode === "vinyls"
-      ? !search.pending &&
-        !catalogueFailed &&
-        search.localResults.length === 0 &&
-        search.addable.length === 0
-      : !search.peopleFailed &&
-        search.people.length === 0 &&
-        search.communityLists.length === 0);
+    !search.pending &&
+    !catalogueFailed &&
+    search.localResults.length === 0 &&
+    search.addable.length === 0;
   /** la pregunta está en camino y todavía no hay filas del catálogo */
   const waiting =
     mode === "vinyls" &&
@@ -261,7 +273,7 @@ export default function MobileSearch({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Buscar un disco"
+        aria-label="Buscar"
         className="fixed inset-0 z-[60] flex flex-col bg-surface"
       >
         {/* ------------------------------------------------------- the field */}
@@ -298,8 +310,23 @@ export default function MobileSearch({
                 autoCorrect="off"
                 aria-label={mode === "vinyls" ? "Buscar un disco" : "Buscar personas o racks"}
                 placeholder={mode === "vinyls" ? "Un disco, tuyo o por añadir" : "Personas o racks"}
-                className="h-11 w-full bg-transparent pl-7 pr-2 text-body text-paper outline-none placeholder:text-content-faint"
+                className="h-11 w-full bg-transparent pl-7 pr-10 text-body text-paper outline-none placeholder:text-content-faint"
               />
+              {q && (
+                <button
+                  type="button"
+                  aria-label="Borrar lo escrito"
+                  onClick={() => {
+                    setQ("");
+                    inputRef.current?.focus();
+                  }}
+                  className="pressable hit absolute right-0 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center text-content-muted"
+                >
+                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+                    <path d="M2 2 L12 12 M12 2 L2 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                  </svg>
+                </button>
+              )}
             </form>
             <button onClick={onClose} className="pressable hit shrink-0 py-2 text-body text-content-secondary">
               Cancelar
@@ -351,22 +378,20 @@ export default function MobileSearch({
           )}
           {mode === "vinyls" && song.heard && <HeardSong song={song.heard} onAgain={listen} />}
 
-          {!q.trim() && !canScan && (
+          {mode === "vinyls" && !q.trim() && !canScan && history.recents.length === 0 && (
             <p className="mt-6 text-sub text-content-muted">
               Escribe el título o el artista. Si no lo tienes, aparecerá abajo para añadirlo.
             </p>
           )}
 
-          {/* sin respuesta no hay «nada»: lo dice, con su reintento */}
-          {mode === "people" && q.trim() && !search.loading && search.peopleFailed && (
-            <div className="mt-5">
-              <EmptyState
-                compact
-                title="No hemos podido buscar"
-                body="Puede ser la conexión. Prueba otra vez en un momento."
-                action={{ label: "Reintentar", onClick: search.retryPeople }}
-              />
-            </div>
+          {!q.trim() && (
+            <Recents
+              className="pt-6"
+              recents={history.recents}
+              onPick={(r) => setQ(r.q)}
+              onForget={history.forget}
+              onClear={history.clear}
+            />
           )}
 
           {nothing && (
@@ -374,15 +399,11 @@ export default function MobileSearch({
               <EmptyState
                 compact
                 title={`Nada para «${q}»`}
-                body={
-                  mode === "vinyls"
-                    ? "Prueba con menos palabras, o solo con el artista. El código de barras acierta más que el título."
-                    : "Ningún nombre ni ningún rack con eso."
-                }
+                body="Prueba con menos palabras, o solo con el artista. El código de barras acierta más que el título."
                 action={
-                  mode === "vinyls" && song.widen
+                  song.widen
                     ? { label: `Ver discos de ${song.widen.artist}`, onClick: song.widen.search }
-                    : canScan && mode === "vinyls"
+                    : canScan
                     ? { label: "Escanear el código", onClick: () => setScanning(true) }
                     : { label: "Borrar búsqueda", onClick: () => setQ("") }
                 }
@@ -574,35 +595,17 @@ export default function MobileSearch({
             </>
           )}
 
-          {mode === "people" && search.people.length > 0 && (
-            <>
-              <Label>Personas</Label>
-              <ul className="divide-y divide-line">
-                {search.people.map((u) => (
-                  <li key={u.id}>
-                    <PersonRow profile={u} />
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {mode === "people" && search.communityLists.length > 0 && (
-            <>
-              <Label>Racks</Label>
-              <ul className="divide-y divide-line">
-                {search.communityLists.map((l) => (
-                  <li key={l.id}>
-                    <RackRow
-                      rack={rackOfList(l, (rackCovers[l.id] ?? [])[0] ?? null)}
-                      density="compact"
-                      showOwner
-                      onClick={onClose}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </>
+          {mode === "people" && (
+            <PeopleAndRacks
+              query={q}
+              people={search.people}
+              racks={search.communityLists}
+              loading={search.loading || search.pending}
+              failed={search.peopleFailed}
+              onRetry={search.retryPeople}
+              suggestions={suggestions}
+              onLeave={onClose}
+            />
           )}
         </div>
         {/* lo que suena sigue a mano: esta pantalla tapa la barra de siempre */}

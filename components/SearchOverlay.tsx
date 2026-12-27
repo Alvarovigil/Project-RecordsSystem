@@ -7,10 +7,14 @@ import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { addsSomething, alreadyIn, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import LayerLink from "@/components/ui/LayerLink";
-import RackRow, { Chevron } from "@/components/community/RackRow";
-import PersonRow from "@/components/community/PersonRow";
-import { useRackCovers } from "@/hooks/useRackCovers";
-import { rackOfList } from "@/lib/rack";
+import { Chevron } from "@/components/community/RackRow";
+import PeopleAndRacks from "@/components/search/PeopleAndRacks";
+import Recents from "@/components/search/Recents";
+import { useBackToClose } from "@/hooks/useBackToClose";
+import { useDevice } from "@/hooks/useDevice";
+import { useRecentSearches } from "@/hooks/useRecentSearches";
+import { useSearchSuggestions } from "@/hooks/useSearchSuggestions";
+import type { SearchMode } from "@/lib/search-door";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
@@ -51,11 +55,13 @@ type Props = {
   autoScan?: boolean;
   /** la frase con la que abrirse: volver de /entrar con `?buscar=` (F8) */
   initialQuery?: string;
+  /** la pestaña con la que abrirse: «Buscar gente» llega a la suya */
+  initialMode?: SearchMode;
 };
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="mono px-2 pb-2 pt-4 text-[12px] uppercase tracking-[0.2em] text-paper/50">
+    <div className="label px-2 pb-2 pt-5 text-content-muted">
       {children}
     </div>
   );
@@ -103,12 +109,13 @@ export default function SearchOverlay({
   onJumpTo,
   autoScan = false,
   initialQuery = "",
+  initialMode = "vinyls",
 }: Props) {
   // the chosen destination sticks between saves, like a pinboard would
   const [targetId, setTargetId] = useState(activeCollectionId);
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
   useRecordLayer(open);
-  const [mode, setMode] = useState<"vinyls" | "people">("vinyls");
+  const [mode, setMode] = useState<SearchMode>("vinyls");
   const [q, setQ] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -133,7 +140,21 @@ export default function SearchOverlay({
     addFromCatalogue,
     noteSave,
     forgetSave,
+    pending,
+    belowMinimum,
   } = useCatalogueSearch({ query: q, mode, localVinilos, allVinilos });
+  // «atrás» cierra el buscador, no la pantalla de debajo
+  useBackToClose(open, onClose);
+  const { touch } = useDevice();
+  const suggestions = useSearchSuggestions(open && mode === "people");
+  const history = useRecentSearches(
+    open,
+    mode,
+    q,
+    mode === "vinyls"
+      ? !pending && localResults.length + addable.length + artists.length > 0
+      : !pending && people.length + communityLists.length > 0,
+  );
   const showSong = (query: string) => {
     setMode("vinyls");
     setQ(query);
@@ -158,6 +179,7 @@ export default function SearchOverlay({
       setScanning(true);
     } else if (open) {
       if (initialQuery) setQ(initialQuery);
+      setMode(initialMode);
       const held = takeTyping();
       if (held) setQ((q) => q + held);
       // sin esperar: quien abre escribiendo ya va por la segunda letra
@@ -172,7 +194,7 @@ export default function SearchOverlay({
       setLooking(null);
       setAsking(null);
     }
-  }, [open, autoScan, initialQuery]);
+  }, [open, autoScan, initialQuery, initialMode]);
 
   // Saving keeps the search open on purpose: adding several records in a row
   // is the common case, and a closing overlay would punish it.
@@ -224,7 +246,6 @@ export default function SearchOverlay({
   };
 
   // one cursor over the visible list: ↑↓ to move, ↵ to act on it
-  const rackCovers = useRackCovers(communityLists);
   const [cursor, setCursor] = useState(0);
   useEffect(() => setCursor(0), [q, mode]);
   // one cursor walks both sections in reading order
@@ -237,11 +258,12 @@ export default function SearchOverlay({
     if (!open || scanning) return;
     const onKey = (e: KeyboardEvent) => {
       // con la ficha de un disco encima, las teclas son suyas
-      if (rowCount === 0 || document.body.dataset.sheetOpen) return;
+      if (document.body.dataset.sheetOpen) return;
       const on = e.target instanceof Element ? e.target : null;
       // y con el desplegable de racks abierto, del desplegable
       if (on?.closest("[data-picker]")) return;
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        if (rowCount === 0) return;
         e.preventDefault();
         // las flechas vuelven a la lista: el siguiente Intro es de la fila
         inputRef.current?.focus();
@@ -256,12 +278,16 @@ export default function SearchOverlay({
         e.preventDefault();
         if (e.repeat) return;
         const row = rows[cursor];
-        if (!row) return;
-        if (row.kind === "local") {
+        if (row?.kind === "local") {
           onJumpTo(row.v);
           onClose();
+        } else if (row && !pending) {
+          // se enseña, no se guarda: quien escribe y pulsa Intro está
+          // buscando, y se encontraba el primer disco metido en su colección
+          setLooking(row.r);
         } else {
-          add(row.r, targetId);
+          // aún no hay respuesta a esta frase (o son dos letras, «U2»): ya
+          searchNow();
         }
       }
     };
@@ -305,7 +331,8 @@ export default function SearchOverlay({
     const onWheel = (e: WheelEvent) => {
       const on = e.target as Element;
       // ctrl + rueda es el zoom del navegador; el escáner lleva lo suyo
-      if (e.ctrlKey || on.closest('[role="dialog"]')) return;
+      const dialog = on.closest('[role="dialog"]');
+      if (e.ctrlKey || (dialog && dialog !== root)) return;
       const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
       if (sideways || !on.closest("[data-scrollable]")) e.preventDefault();
     };
@@ -329,24 +356,30 @@ export default function SearchOverlay({
      * pictures, which is what tells you the shelf is still there without
      * asking you to look at it.
      */
-    <div ref={rootRef} className="fixed inset-0 z-50 flex items-start justify-center bg-ink/85 pt-[12vh] backdrop-blur-2xl">
-      <div
-        className="absolute inset-0"
-        onClick={onClose}
-        aria-label="close search"
-      />
+    <div
+      ref={rootRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Buscar"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-ink/85 pt-[12vh] backdrop-blur-2xl"
+    >
+      <div className="absolute inset-0" onClick={onClose} aria-hidden />
       <div className="relative w-full max-w-[640px] mx-6">
         {/* mode tabs */}
         <div className="flex items-center gap-5 mb-1">
           {(["vinyls", "people"] as const).map((m) => (
             <button
               key={m}
-              onClick={() => setMode(m)}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m);
+                inputRef.current?.focus();
+              }}
               className={`text-[12px] uppercase tracking-[0.22em] py-2 transition relative ${
                 mode === m ? "text-paper" : "text-paper/50 hover:text-paper/70"
               }`}
             >
-              {m === "vinyls" ? "Vinilos" : "Personas y racks"}
+              {m === "vinyls" ? "Discos" : "Personas y racks"}
               {mode === m && (
                 <span className="absolute left-0 right-0 -bottom-px h-px bg-paper" />
               )}
@@ -358,6 +391,7 @@ export default function SearchOverlay({
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            aria-label={mode === "vinyls" ? "Buscar un disco" : "Buscar personas o racks"}
             placeholder={
               mode === "vinyls"
                 ? "Buscar un disco, tuyo o por añadir…"
@@ -385,9 +419,16 @@ export default function SearchOverlay({
               <MicIcon />
             </button>
           )}
-          <kbd className="mono inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-[3px] border border-paper/20 text-[12px] text-paper/50">
-            Esc
-          </kbd>
+          {/* también es un botón: en una tableta no hay tecla Esc */}
+          <button type="button" onClick={onClose} aria-label="Cerrar el buscador" className="hit group shrink-0">
+            {touch ? (
+              <span className="text-sub text-content-secondary">Cerrar</span>
+            ) : (
+              <kbd className="mono inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[3px] border border-paper/20 px-1.5 text-[12px] text-paper/50 transition-colors group-hover:border-paper/40 group-hover:text-paper">
+                Esc
+              </kbd>
+            )}
+          </button>
         </div>
         {/* one destination for everything you save here */}
         <div className={`mt-3 ${mode === "people" ? "hidden" : ""}`}>
@@ -412,6 +453,18 @@ export default function SearchOverlay({
               <MicIcon size={15} />
             </WayIn>
           )}
+          {!q.trim() && (
+            <Recents
+              className={mode === "vinyls" ? "px-2 pb-2 pt-6" : "px-2 pb-1 pt-3"}
+              recents={history.recents}
+              onPick={(r) => {
+                setQ(r.q);
+                inputRef.current?.focus();
+              }}
+              onForget={history.forget}
+              onClear={history.clear}
+            />
+          )}
           {mode === "vinyls" && song.heard && <HeardSong song={song.heard} />}
           {mode === "vinyls" && (
             <div className="px-2 pb-1 pt-2">
@@ -427,13 +480,30 @@ export default function SearchOverlay({
               />
             </div>
           )}
-          {mode === "vinyls" && loading && rowCount === 0 && (
-            <div className="text-paper/50 text-sm py-3">Buscando…</div>
+          {mode === "vinyls" && !belowMinimum && (loading || pending) && rowCount === 0 && (
+            <div role="status" className="px-2 py-3 text-sm text-paper/50">
+              Buscando…
+            </div>
+          )}
+          {/* dos letras («U2»): el catálogo no se pregunta solo, pero se puede */}
+          {mode === "vinyls" && belowMinimum && (
+            <button
+              type="button"
+              onClick={() => {
+                searchNow();
+                inputRef.current?.focus();
+              }}
+              className="flex w-full items-center justify-between gap-3 px-2 py-3 text-left text-body text-paper transition hover:bg-paper/5"
+            >
+              Buscar «{q.trim()}» en el catálogo
+              {!touch && <span className="text-caption text-content-muted">Intro</span>}
+            </button>
           )}
           {/* con el catálogo sin contestar no es «sin resultados»: lo dice el aviso de arriba */}
-          {mode === "vinyls" && !loading && rowCount === 0 && q.trim() && degraded !== "down" && degraded !== "rate-limit" && (
-            <div className="text-paper/50 text-sm py-3">
-              Sin resultados
+          {mode === "vinyls" && !loading && !pending && rowCount === 0 && q.trim() && degraded !== "down" && degraded !== "rate-limit" && (
+            <div className="px-2 py-3 text-sm text-paper/50">
+              Nada para «{q.trim()}». Prueba con menos palabras, o solo con el artista
+              {!song.widen && "."}
               {song.widen && (
                 <>
                   .{" "}
@@ -449,53 +519,19 @@ export default function SearchOverlay({
             </div>
           )}
 
-          {/* people and lists */}
           {mode === "people" && (
-            <>
-              {people.length > 0 && (
-                <>
-                  <SectionLabel>Personas</SectionLabel>
-                  <ul className="divide-y divide-line">
-                    {people.map((u) => (
-                      <li key={u.id}>
-                        <PersonRow profile={u} />
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-
-              {communityLists.length > 0 && (
-                <>
-                  <SectionLabel>Racks</SectionLabel>
-                  <ul className="divide-y divide-line">
-                    {communityLists.map((l) => (
-                      <li key={l.id}>
-                        <RackRow rack={rackOfList(l, (rackCovers[l.id] ?? [])[0] ?? null)} density="compact" showOwner />
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-
-              {!loading && q.trim() && peopleFailed && (
-                <div className="py-3 text-sm text-paper/50">
-                  No hemos podido buscar. Puede ser la conexión.{" "}
-                  <button
-                    type="button"
-                    onClick={retryPeople}
-                    className="hit text-paper underline underline-offset-4"
-                  >
-                    Reintentar
-                  </button>
-                </div>
-              )}
-              {!loading && q.trim() && !peopleFailed && people.length === 0 && communityLists.length === 0 && (
-                <div className="py-3 text-sm text-paper/50">
-                  Nadie con ese nombre, ningún rack con ese título.
-                </div>
-              )}
-            </>
+            <div className="px-2">
+              <PeopleAndRacks
+                query={q}
+                people={people}
+                racks={communityLists}
+                loading={loading || pending}
+                failed={peopleFailed}
+                onRetry={retryPeople}
+                suggestions={suggestions}
+                onLeave={onClose}
+              />
+            </div>
           )}
 
           {/* Artists first when somebody typed a name: the question behind a

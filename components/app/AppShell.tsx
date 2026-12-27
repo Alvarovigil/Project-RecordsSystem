@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { recordVisit } from "@/lib/nav-history";
 import TopNav from "./TopNav";
 import TabBar from "./TabBar";
+import SearchHost from "./SearchHost";
 import RotateLock from "./RotateLock";
 import { useDevice } from "@/hooks/useDevice";
 import { useScreenScroll } from "@/hooks/useScreenScroll";
@@ -85,6 +86,7 @@ export default function AppShell({
           <RotateLock />
         </div>
       )}
+      <SearchHost />
     </>
   );
 }

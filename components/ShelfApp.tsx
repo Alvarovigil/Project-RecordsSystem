@@ -18,9 +18,10 @@ import { ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
 import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
-import { setAuthenticated, type List, type ListWithRecord } from "@/lib/data";
+import { setAuthenticated, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
-import { type SaySave, useLibrary } from "@/hooks/useLibrary";
+import { useLibrary } from "@/hooks/useLibrary";
+import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
 import { useCanScan } from "@/components/BarcodeScanner";
@@ -44,10 +45,12 @@ import Card from "@/components/ui/Card";
 import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
+import { askRecord } from "@/lib/record-layer";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import Loading from "@/components/ui/Loading";
 import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
+import { useSearchOwner, type SearchMode } from "@/lib/search-door";
 import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
@@ -119,18 +122,6 @@ const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { s
 const AnyRecordSheet = dynamic(() => import("@/components/record/AnyRecordSheet"), { ssr: false });
 const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), { ssr: false });
 
-/** las listas de la biblioteca, con la forma que hablan las hojas */
-const collectionsOf = (lists: List[], idsOf: (id: string) => string[]): Collection[] =>
-  lists.map((l) => ({
-    id: l.id,
-    name: l.title,
-    vinylIds: idsOf(l.id),
-    sortBy: l.sortBy,
-    kind: l.kind,
-    visibility: l.visibility,
-    sharedBy: l.sharedBy,
-  }));
-
 /** how much of the window the spec sheet takes when it is open */
 
 export default function ShelfApp({ authenticated = false }: { authenticated?: boolean }) {
@@ -142,18 +133,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const lib = useLibrary();
   const allVinilos = lib.releases;
   const activeCollectionId = lib.activeListId;
-  /* la biblioteca del último render: los «Deshacer» se ejecutan segundos
-     después, desde cierres que vieron otra */
-  const libRef = useRef(lib);
-  libRef.current = lib;
-  const addedBefore = useRef(new Map<string, { inLibrary: boolean; lists: string[] }>());
-  const membershipOf = (vinylId: string) => {
-    const l = libRef.current;
-    return {
-      inLibrary: l.releases.some((v) => v.id === vinylId),
-      lists: l.lists.filter((x) => l.idsOf(x.id).includes(vinylId)).map((x) => x.id),
-    };
-  };
+  const {
+    libRef,
+    collections: resolvedCollections,
+    mine: mineAll,
+    readLibrary,
+    membershipOf,
+    saveToList: handleSaveToList,
+    undoAdd: handleUndoAdd,
+    createList: handleCreateCollection,
+  } = useLibrarySaves(lib);
 
   /**
    * A list you kept that somebody else made, opened here rather than sent away.
@@ -245,16 +234,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // The overlays speak the older Collection shape; adapting here keeps them
   // untouched while the data underneath moves to the repository.
-  const { lists: libLists, idsOf: libIdsOf, fromCache: libFromCache, readLibrary: libRead } = lib;
-  const resolvedCollections = useMemo<Collection[]>(
-    () => collectionsOf(libLists, libIdsOf),
-    [libLists, libIdsOf],
-  );
-  /** los buscadores, antes de guardar: con los racks leídos de verdad */
-  const readLibrary = useCallback(async () => {
-    const now = await libRead();
-    return now && { collections: collectionsOf(now.lists, (id) => now.items[id] ?? []), vinilos: now.releases };
-  }, [libRead]);
+  const { fromCache: libFromCache } = lib;
   const activeCollection =
     resolvedCollections.find((c) => c.id === activeCollectionId) ?? null;
   const activeListKind = activeCollection?.kind ?? "custom";
@@ -526,6 +506,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     setSearchScanning(scan);
     setSearchOpen(true);
   };
+  // quien pida el buscador desde dentro de la estantería abre este
+  const [searchMode, setSearchMode] = useState<SearchMode>("vinyls");
+  useSearchOwner((ask) => {
+    setSearchSeed(ask.query ?? "");
+    setSearchMode(ask.mode ?? "vinyls");
+    openSearch(ask.scan);
+  });
   /* ?buscar=<frase>: se vuelve de /entrar (con «atrás» o con su `next`) al
      buscador que se dejó, con la misma frase (F8). La dirección se limpia al
      leerla, pasando por el coordinador de «atrás», para que cerrar el buscador
@@ -624,16 +611,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * the surfaces that had no feedback at all (creating a list, deleting a
    * record) get the same treatment as the ones that did.
    */
-  const handleCreateCollection = async (name: string, visibility?: ListVisibility, description?: string) => {
-    const id = await lib.createList({
-      title: name,
-      ...(description ? { description } : {}),
-      ...(visibility ? { visibility } : {}),
-    });
-    toast.show(visibility === "private" ? `«${name}» creado: solo lo ves tú` : `«${name}» creado`, { media: { icon: ToastIcon.list } });
-    return id;
-  };
-
   // devuelven si se ha guardado: quien confirma «hecho» espera a saberlo
   const handleRenameCollection = (id: string, name: string) => lib.renameList(id, name);
   const handleDeleteCollection = async (id: string) => {
@@ -815,30 +792,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     if (shifted || pulled) setSeen(openId);
   }, [shifted, pulled, openId]);
   const sideDelay = seen === openId ? 0.3 : 0.45 + travel / 1000;
-
-  /**
-   * Guardar un disco, apuntando antes dónde estaba.
-   *
-   * «Deshacer» tras añadir quitaba nada o volvía a añadir: los dos cierres
-   * que lo hacían leían el estado de antes del guardado (F5, QA n.º 5). Ahora
-   * cada guardado deja aquí, en una ref, dónde estaba ese disco justo antes, y
-   * `handleUndoAdd` lo devuelve exactamente ahí con el id que devolvió la
-   * operación: fuera de la biblioteca si era nuevo, de vuelta a deseos si
-   * venía de deseos, fuera del rack si no.
-   */
-  const handleSaveToList = (v: Vinyl, listId: string, say?: SaySave) => {
-    addedBefore.current.set(`${listId}:${v.id}`, membershipOf(v.id));
-    return lib.saveToList(v, listId, say);
-  };
-
-  const handleUndoAdd = (vinylId: string, listId: string, quiet?: boolean) => {
-    const key = `${listId}:${vinylId}`;
-    const before = addedBefore.current.get(key);
-    addedBefore.current.delete(key);
-    const v = libRef.current.releases.find((x) => x.id === vinylId);
-    if (!before || !v) return void lib.removeFromList(listId, vinylId, { quiet });
-    void lib.restoreRecord(v, before, { quiet });
-  };
 
   /**
    * "Ya lo tengo": the wishlist's exit.
@@ -1248,15 +1201,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           open={searchOpen}
           autoScan={searchScanning}
           initialQuery={searchSeed}
+          initialMode={searchMode}
           onClose={() => {
             setSearchOpen(false);
             setSearchScanning(false);
             setSearchSeed("");
+            setSearchMode("vinyls");
           }}
           collections={resolvedCollections}
           activeCollectionId={activeCollectionId}
           allVinilos={allVinilos}
-          localVinilos={vinilos}
+          localVinilos={mineAll}
           onJumpTo={openRecord}
           onCreateList={handleCreateCollection}
           readLibrary={readLibrary}
@@ -2063,18 +2018,22 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         open={searchOpen}
         autoScan={searchScanning}
         initialQuery={searchSeed}
+        initialMode={searchMode}
         onClose={() => {
           setSearchOpen(false);
           setSearchScanning(false);
           setSearchSeed("");
+          setSearchMode("vinyls");
         }}
         collections={resolvedCollections}
         activeCollectionId={activeCollectionId}
         allVinilos={allVinilos}
-        localVinilos={vinilos}
+        localVinilos={mineAll}
         onJumpTo={(v, pick) => {
           const idx = vinilos.findIndex((x) => x.id === v.id);
           if (idx >= 0) shelfRef.current?.goTo(idx);
+          // no está en el rack que hay delante: su ficha, encima
+          else if (!pick) askRecord(v);
           if (pick) openRecord(v, true);
         }}
         onCreateList={handleCreateCollection}

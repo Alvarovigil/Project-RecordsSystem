@@ -7,6 +7,7 @@ import { useImagesReady } from "@/hooks/useImagesReady";
 import Verified from "@/components/ui/Verified";
 import type { SuggestedProfile } from "@/lib/data/types";
 
+import { whyPerson } from "@/lib/why-person";
 import RetryImg from "@/components/ui/RetryImg";
 /** The sleeve that stands for a record nobody has chosen yet. */
 const EMPTY_SLEEVE = "/sleeve-vacio.jpg";
@@ -35,14 +36,7 @@ export default function PersonCard({ profile }: { profile: SuggestedProfile }) {
   const covers = profile.covers.slice(0, 3);
   const ready = useImagesReady(covers.length ? covers : [EMPTY_SLEEVE]);
 
-  const reason =
-    profile.shared > 0
-      ? `${profile.shared} ${profile.shared === 1 ? "disco" : "discos"} en común`
-      : profile.mutuals > 0
-        ? `Le sigue ${profile.mutuals === 1 ? "alguien" : `${profile.mutuals} personas`} que sigues`
-        : profile.followers > 0
-          ? `${profile.followers} ${profile.followers === 1 ? "seguidor" : "seguidores"}`
-          : profile.bio || "Nuevo por aquí";
+  const reason = whyPerson(profile);
 
   return (
     <div className="group/card relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-surface-raised ring-1 ring-inset ring-paper/[0.06]">

@@ -37,7 +37,7 @@ export default function MiniPlayer() {
   }, [silent]);
   const pathname = usePathname();
   const { isPhone } = useDevice();
-  const { over, asked } = useRecordLayers();
+  const { over, asked, pick } = useRecordLayers();
 
   const onShelf =
     !isPhone && !over && (pathname.startsWith("/coleccion") || pathname.startsWith("/demo"));
@@ -64,7 +64,7 @@ export default function MiniPlayer() {
         (isCatalogueSound(asked) ? (
           <CatalogueSound vinyl={asked} onClose={close} />
         ) : (
-          <PlayingSheet vinyl={asked} onClose={close} />
+          <PlayingSheet vinyl={asked} pick={pick} onClose={close} />
         ))}
     </>
   );
@@ -86,7 +86,7 @@ function CatalogueSound({ vinyl, onClose }: { vinyl: Vinyl; onClose: () => void 
   );
 }
 
-function PlayingSheet({ vinyl: sound, onClose }: { vinyl: Vinyl; onClose: () => void }) {
+function PlayingSheet({ vinyl: sound, pick, onClose }: { vinyl: Vinyl; pick: boolean; onClose: () => void }) {
   const lib = useLibrary();
   // suena una canción: la ficha es la de su disco
   const id = recordIdOf(sound.id);
@@ -94,5 +94,5 @@ function PlayingSheet({ vinyl: sound, onClose }: { vinyl: Vinyl; onClose: () => 
     id === sound.id
       ? sound
       : lib.releases.find((v) => v.id === id) ?? { ...sound, id, title: sound.album ?? sound.title };
-  return <AnyRecordSheet vinyl={vinyl} onClose={onClose} />;
+  return <AnyRecordSheet vinyl={vinyl} pickOnOpen={pick} onClose={onClose} />;
 }

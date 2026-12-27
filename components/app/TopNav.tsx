@@ -3,15 +3,13 @@
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useSession } from "@/hooks/useSession";
 import { useUnreadCount } from "@/hooks/useNotifications";
 import { useDevice } from "@/hooks/useDevice";
+import { openSearch } from "@/lib/search-door";
 import { holdTyping, startsTyping } from "@/lib/type-ahead";
-
-/** el campo de una pantalla que ya es un buscador (Explorar) */
-const pageSearch = () => document.querySelector<HTMLInputElement>("[data-page-search]");
 
 const isTyping = (el: Element | null) =>
   el instanceof HTMLElement &&
@@ -39,8 +37,8 @@ export default function TopNav({
   /** surface-specific controls, sharing the row instead of stacking bars */
   right?: React.ReactNode;
   /**
-   * A screen that has its own search takes it over; everything else falls
-   * through to Explorar. Either way the control is in the same corner of the
+   * The shelf mounts the search itself (it can turn to the record you pick);
+   * everywhere else `SearchHost` does. Either way the control is in the same corner of the
    * same bar on every screen, which is the only reason anyone learns it is
    * there. It used to appear only on screens that had nothing else to put in
    * that corner — so the shelf had a search and the rest of the app looked
@@ -51,7 +49,6 @@ export default function TopNav({
   typeToSearch?: boolean;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { available, loading, user } = useSession();
   // A tablet gets this bar, not the phone's tab bar — but it drives it with a
   // finger, and 15px of text with no padding is a 20px-tall target. The ink
@@ -84,13 +81,7 @@ export default function TopNav({
     return () => window.removeEventListener("scroll", onScroll);
   }, [transparent]);
 
-  const search = () => {
-    if (onSearch) return onSearch();
-    // ya en Explorar no hay a dónde ir: el campo está delante
-    const field = pageSearch();
-    if (field) return field.focus();
-    router.push("/explorar?buscar=1");
-  };
+  const search = () => (onSearch ? onSearch() : openSearch());
 
   // "/" opens search from anywhere, the way it does in every tool that has one
   // — except while you are typing, where a slash is a slash.
@@ -108,10 +99,10 @@ export default function TopNav({
   /**
    * Escribir en la nada es buscar.
    *
-   * Solo en las pantallas principales: en Ajustes o en un perfil, una tecla
-   * suelta no puede sacarte de donde estás.
+   * En cualquier pantalla: el buscador sale encima, así que una tecla suelta
+   * ya no te saca de donde estás.
    */
-  const typeable = typeToSearch && (Boolean(onSearch) || /^\/(actividad|explorar)\/?$/.test(pathname));
+  const typeable = typeToSearch && pathname !== "/entrar";
   useEffect(() => {
     if (!typeable) return;
     const onKey = (e: KeyboardEvent) => {
