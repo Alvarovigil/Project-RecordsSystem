@@ -7,6 +7,9 @@ import { decades, distribution, topArtists } from "@/lib/collection-portrait";
 import type { Vinyl } from "@/lib/types";
 import Ruled, { RuledRow } from "./Ruled";
 
+/** las mismas filas en las tres listas, para que los cuatro bloques acaben a la vez */
+const ROWS = 5;
+
 /**
  * El retrato de una estantería, dibujado.
  *
@@ -25,17 +28,17 @@ import Ruled, { RuledRow } from "./Ruled";
  * cosa que hace que una aplicación tarde en abrir.
  */
 export default function ProfileCharts({ records }: { records: Vinyl[] }) {
-  const genres = distribution(records.map((r) => genreLabel(r.genre)));
+  const genres = distribution(records.map((r) => genreLabel(r.genre)), ROWS);
   const dec = decades(records);
-  const labels = distribution(records.map((r) => r.label), 3);
-  const artists = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) })));
+  const labels = distribution(records.map((r) => r.label), ROWS);
+  const artists = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) }))).slice(0, ROWS);
 
   if (records.length < 5) return null;
 
   const peak = Math.max(...dec.map((d) => d.count), 1);
 
   return (
-    <div className="grid gap-x-6 gap-y-10 pb-12 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-x-6 gap-y-10 pb-12 pt-8 sm:grid-cols-2 lg:grid-cols-4">
       {genres.length > 0 && (
         <Ruled title="Géneros principales">
           <ul>
@@ -49,19 +52,22 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
       )}
 
       {dec.length > 1 && (
-        <Ruled title="Discos por década">
+        <Ruled title="Discos por década" className="flex flex-col">
           {/* Un histograma con sus huecos: sin las décadas vacías esto sería
               un ranking, y el agujero de los ochenta dice tanto como el pico
               de los setenta. */}
-          <ul className="mt-4 flex h-[8.5rem] items-end gap-1">
+          <ul className="mt-4 flex min-h-[8.5rem] flex-1 gap-1">
             {dec.map((d) => (
-              <li key={d.decade} className="flex h-full flex-1 flex-col justify-end gap-1.5">
-                <span
-                  className={`w-full ${d.count === peak ? "bg-paper" : "bg-paper/25"}`}
-                  style={{ height: `${Math.max((d.count / peak) * 100, 1)}%` }}
-                  title={`${d.decade}: ${d.count}`}
-                />
-                <span className="text-center text-micro tabular-nums text-content-muted">{String(d.decade).slice(2)}</span>
+              <li key={d.decade} className="flex flex-1 flex-col gap-1.5" title={`${d.decade}: ${d.count}`}>
+                <span className="relative flex-1">
+                  <span
+                    className={`absolute inset-x-0 bottom-0 ${d.count === peak ? "bg-paper" : "bg-paper/25"}`}
+                    style={{ height: `${Math.max((d.count / peak) * 100, 1)}%` }}
+                  />
+                </span>
+                <span className="text-center text-micro tabular-nums leading-none text-content-muted">
+                  {String(d.decade).slice(2)}
+                </span>
               </li>
             ))}
           </ul>

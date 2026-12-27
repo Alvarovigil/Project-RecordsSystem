@@ -700,6 +700,24 @@ html {
   }
 }
 
+/* Un carril dentro de un marco (components/community/frame.ts): empieza en su
+   columna y solo se sale por la derecha, hasta la línea del marco. */
+.rail-framed .rail-page {
+  margin-left: 0;
+  margin-right: calc(-1 * var(--frame-pad));
+  padding-left: 0;
+  padding-right: var(--frame-pad);
+  scroll-padding-left: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .rail-framed .rail-arrow.rail-arrow[data-dir="prev"] {
+    left: -1.25rem;
+  }
+  .rail-framed .rail-arrow.rail-arrow[data-dir="next"] {
+    right: -1.25rem;
+  }
+}
+
 /* ================================================================ layout
    El armazón de cada pantalla, dicho una vez.
 

@@ -26,11 +26,9 @@ import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { standoutsOf } from "@/lib/collection-portrait";
-import { CoverRail, InCommon, Standouts } from "./ProfileShowcase";
+import { CoverFrame, InCommon, Standouts } from "./ProfileShowcase";
 import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
-import Ruled, { RuledRow } from "./Ruled";
-import { Tabs } from "@/components/ui/Segmented";
 import PickThreeSheet from "./PickThreeSheet";
 import { cleanArtist } from "@/lib/artist";
 import RecordSheet from "@/components/mobile/RecordSheet";
@@ -290,10 +288,10 @@ export default function ProfileView({
 
   return (
     <Page width="full">
-      {/* Una ficha de archivo: quién es, sus datos en columnas y, al lado, las
-          formas de mirar lo que tiene. El fondo es su propia portada: cada
+      {/* Una caja en celdas: quién es, cuánta gente y, al pie, las formas de
+          mirar lo que tiene. El fondo es su propia portada: cada
           pantalla se pinta con aquello de lo que habla. */}
-      <header className="mb-10 sm:mb-14">
+      <header className="mb-4 sm:mb-6">
         <ProfileHero
           profile={{
             displayName: profile?.displayName ?? "",
@@ -380,8 +378,9 @@ export default function ProfileView({
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 
-          <CoverRail
+          <CoverFrame
             title="Últimos discos añadidos"
+            note={isYou ? "Los más recientes de tu colección" : "Los más recientes de su colección"}
             records={latest}
             onOpen={openFrom(latest)}
           />
@@ -533,10 +532,10 @@ export default function ProfileView({
 
 type View = "perfil" | "coleccion" | "racks";
 
-/** La marca de lo que se está viendo: un disco que da media vuelta al ponerse. */
+/** La marca de la sección que se está viendo: un disco que da media vuelta al ponerse. */
 function TinyDisc() {
   return (
-    <svg aria-hidden viewBox="0 0 16 16" className="tiny-disc h-3.5 w-3.5 shrink-0">
+    <svg aria-hidden viewBox="0 0 16 16" className="tiny-disc hidden h-3.5 w-3.5 shrink-0 sm:block">
       <circle cx="8" cy="8" r="8" className="fill-paper" />
       {/* los surcos, a medias: enteros no se vería girar */}
       <path d="M8 2.2 A5.8 5.8 0 0 1 13.8 8 M8 13.8 A5.8 5.8 0 0 1 2.2 8" fill="none" className="stroke-ink/50" strokeWidth="1" />
@@ -546,7 +545,7 @@ function TinyDisc() {
   );
 }
 
-/** Las secciones del perfil: filas como las de «Info». En el teléfono, pestañas. */
+/** Las secciones del perfil: tres celdas al pie de su caja. */
 function Views({
   views,
   value,
@@ -557,37 +556,26 @@ function Views({
   onChange: (v: View) => void;
 }) {
   return (
-    <>
-      <div className="sm:hidden">
-        <Tabs segments={views} value={value} onChange={onChange} />
-      </div>
-      <Ruled title="Secciones" className="hidden sm:block">
-        <div role="tablist" aria-orientation="vertical">
-          {views.map((v) => {
-            const on = v.value === value;
-            return (
-              <button
-                key={v.value}
-                role="tab"
-                aria-selected={on}
-                onClick={() => onChange(v.value)}
-                className={`block w-full text-left transition-opacity ${on ? "" : "hover:opacity-70"}`}
-              >
-                <RuledRow
-                  label={
-                    <span className={`flex items-center gap-2 transition-colors ${on ? "text-paper" : ""}`}>
-                      {v.label}
-                      {on && <TinyDisc />}
-                    </span>
-                  }
-                  value={v.count || ""}
-                />
-              </button>
-            );
-          })}
-        </div>
-      </Ruled>
-    </>
+    <div role="tablist" className="grid grid-cols-[1fr_1.4fr_1fr] divide-x divide-line sm:grid-cols-3">
+      {views.map((v) => {
+        const on = v.value === value;
+        return (
+          <button
+            key={v.value}
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(v.value)}
+            className={`flex h-12 min-w-0 items-center justify-center gap-1.5 px-1 text-sub transition-colors sm:h-14 sm:gap-2 sm:text-body ${
+              on ? "bg-fill text-paper" : "text-content-muted hover:bg-fill-subtle hover:text-paper"
+            }`}
+          >
+            {on && <TinyDisc />}
+            <span className="truncate">{v.label}</span>
+            {!!v.count && <span className="tabular-nums text-content-muted">{v.count}</span>}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -615,7 +603,7 @@ function RackList({
   if (lists === null) return <SkeletonRackStrips />;
   if (lists.length === 0) return <>{empty}</>;
   return (
-    <ul className="appear space-y-8 sm:space-y-10">
+    <ul className="appear space-y-4 sm:space-y-6">
       {lists.map((l) => (
         <li key={l.id}>
           <RackStrip list={l} mine={mine} showOwner={showOwner} covers={coversOf(l)} canLike={canLike} />
