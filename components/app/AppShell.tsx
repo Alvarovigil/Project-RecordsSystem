@@ -7,6 +7,7 @@ import TopNav from "./TopNav";
 import TabBar from "./TabBar";
 import RotateLock from "./RotateLock";
 import { useDevice } from "@/hooks/useDevice";
+import { useScreenScroll } from "@/hooks/useScreenScroll";
 import { isColdStartOn, noteEntry, noteScreen } from "@/lib/launch";
 import { settleLayers } from "@/hooks/useBackToClose";
 
@@ -36,6 +37,7 @@ export default function AppShell({
 }) {
   const { isPhone, measured } = useDevice();
   const pathname = usePathname();
+  useScreenScroll(pathname);
 
   // the trail every back link reads; kept here because this is the one
   // component that survives navigation
