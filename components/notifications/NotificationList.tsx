@@ -70,7 +70,7 @@ export default function NotificationList({ onNavigate }: { onNavigate: () => voi
             onClick={() => void markRead()}
             className="pressable hit shrink-0 text-caption font-medium text-content-secondary transition-colors hover:text-paper"
           >
-            Marcar como leídas
+            Marcar leídas
           </button>
         )}
       </div>

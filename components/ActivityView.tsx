@@ -294,7 +294,7 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
           thing to the same object */}
       <div className={`hidden shrink-0 -space-x-2 sm:flex ${g.releases[0]?.cover ? "" : "!flex"}`}>
         {g.actors.slice(0, 3).map((a) => (
-          <Link key={a.id} href={`/u/${a.username}`} className="pressable">
+          <Link key={a.id} href={`/u/${a.username}`} className={`pressable ${g.actors.length > 1 ? "hit-y" : "hit"}`}>
             <span className="block rounded-full ring-2 ring-surface">
               <Avatar
                 name={a.displayName}

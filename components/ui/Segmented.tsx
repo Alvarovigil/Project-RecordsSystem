@@ -55,7 +55,7 @@ export default function Segmented<T extends string>({
   return (
     <div
       role="tablist"
-      className={`relative inline-flex select-none items-center rounded-full bg-fill p-1 backdrop-blur-md ${className}`}
+      className={`relative inline-flex select-none items-center whitespace-nowrap rounded-full bg-fill p-1 backdrop-blur-md ${className}`}
     >
       {segments.map((s) => {
         const active = s.value === value;
