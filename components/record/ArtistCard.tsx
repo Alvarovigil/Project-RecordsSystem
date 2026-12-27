@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import FadeImage from "@/components/ui/FadeImage";
-import { artistSlug, cleanArtist } from "@/lib/artist";
+import { artistSlug, cleanArtist, isNobody } from "@/lib/artist";
 import { getArtist } from "@/lib/artist-cache";
 
 /**
@@ -28,7 +28,7 @@ export default function ArtistCard({
 }) {
   const name = cleanArtist(artist);
   const [photo, setPhoto] = useState<{ of: string; src: string } | null>(null);
-  const known = Boolean(name) && !/^(various|varios)\b/i.test(name);
+  const known = Boolean(name) && !isNobody(name);
 
   useEffect(() => {
     if (!known) return;

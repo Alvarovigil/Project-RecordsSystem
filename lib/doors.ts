@@ -6,7 +6,7 @@
  * Rosalía?», y la respuesta ya está en los discos: aquí solo se cuenta.
  */
 import type { Vinyl } from "@/lib/types";
-import { artistSlug, cleanArtist } from "@/lib/artist";
+import { artistSlug, cleanArtist, isNobody } from "@/lib/artist";
 
 /** El catálogo nombra los géneros en inglés; aquí se dicen en castellano. */
 const GENRES: Record<string, string> = {
@@ -57,7 +57,7 @@ export function artistDoors(vinilos: Vinyl[]): ArtistDoor[] {
   const by = new Map<string, ArtistDoor>();
   for (const v of vinilos) {
     const name = cleanArtist(v.artist ?? "");
-    if (!name || /^various( artists)?$/i.test(name)) continue;
+    if (!name || isNobody(name)) continue;
     const slug = artistSlug(name);
     const d = by.get(slug);
     if (d) d.count++;

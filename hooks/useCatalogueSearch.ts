@@ -5,7 +5,7 @@ import { blockedPeople } from "./useSocial";
 import { getRepository, type ListWithRecord, type Profile } from "@/lib/data";
 import type { Vinyl } from "@/lib/types";
 import { useWriteBlocked } from "./useSession";
-import { artistFromCatalogueTitle, artistSlug, matchArtists } from "@/lib/artist";
+import { artistFromCatalogueTitle, artistSlug, isNobody, matchArtists } from "@/lib/artist";
 import {
   CATALOGUE_DEBOUNCE_MS,
   catalogueQueryKey,
@@ -338,7 +338,7 @@ export function useCatalogueSearch({
     const fromCatalogue: { name: string; slug: string; records: Vinyl[] }[] = [];
     for (const r of results) {
       const name = artistFromCatalogueTitle(r.title);
-      if (!name || !name.toLowerCase().includes(q)) continue;
+      if (!name || isNobody(name) || !name.toLowerCase().includes(q)) continue;
       const slug = artistSlug(name);
       if (seen.has(slug)) continue;
       seen.add(slug);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
+import SplitButton from "@/components/ui/SplitButton";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useDevice } from "@/hooks/useDevice";
@@ -32,6 +33,7 @@ export default function FollowButton({
   size = "md",
   block = false,
   icon = false,
+  tail,
 }: {
   profileId: string;
   displayName: string;
@@ -53,6 +55,8 @@ export default function FollowButton({
    * siendo la etiqueta allí donde el botón es el asunto de la pantalla.
    */
   icon?: boolean;
+  /** el remate de la pastilla (SplitButton): lo demás que se hace con esa persona */
+  tail?: React.ReactNode;
 }) {
   const { rel, loading, toggle } = useRelationship(profileId);
   const again = useRef(toggle);
@@ -156,20 +160,33 @@ export default function FollowButton({
     );
   }
 
+  const press = {
+    variant: following ? ("secondary" as const) : ("primary" as const),
+    onMouseEnter: () => setHovering(true),
+    onMouseLeave: () => setHovering(false),
+    onClick: onPress,
+    "aria-label": following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`,
+  };
+
   return (
     <>
-      <Button
-        variant={following ? "secondary" : "primary"}
-        size={size}
-        block={block}
-        onMouseEnter={() => setHovering(true)}
-        onMouseLeave={() => setHovering(false)}
-        onClick={onPress}
-        aria-label={following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`}
-        style={block ? undefined : { minWidth: size === "sm" ? 96 : 118 }}
-      >
-        {label}
-      </Button>
+      {tail ? (
+        // mide lo que su texto, y no cambia de ancho al pasar por encima
+        <SplitButton {...press} tail={tail}>
+          {following ? (
+            <span className="grid">
+              <span aria-hidden className="invisible col-start-1 row-start-1">Siguiendo</span>
+              <span className="col-start-1 row-start-1">{hover && hovering ? "Dejar" : "Siguiendo"}</span>
+            </span>
+          ) : (
+            label
+          )}
+        </SplitButton>
+      ) : (
+        <Button {...press} size={size} block={block} style={block ? undefined : { minWidth: size === "sm" ? 96 : 118 }}>
+          {label}
+        </Button>
+      )}
 
       <Confirm
         open={confirming}

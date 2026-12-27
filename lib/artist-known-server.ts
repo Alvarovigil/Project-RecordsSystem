@@ -2,7 +2,7 @@ import { cache } from "react";
 import { headers } from "next/headers";
 import data from "@/data/vinilos.json";
 import type { Vinyl } from "@/lib/types";
-import { findArtist } from "@/lib/artist";
+import { findArtist, isNobody } from "@/lib/artist";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import {
   catalogueFetch,
@@ -47,6 +47,8 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
   if (slug === "artista") return DOUBT;
   // una dirección desmesurada no es un nombre: ni se consulta ni se niega
   if (slug.length > 80 || slug.split("-").filter(Boolean).length > 8) return DOUBT;
+  // un recopilatorio no lo firma nadie: «Various» no tiene página
+  if (isNobody(nameFromSlug(slug))) return { verdict: "unknown", name: null };
   const sample = findArtist(data as Vinyl[], slug);
   if (sample) return { verdict: "known", name: sample.name };
 

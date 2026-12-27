@@ -4,6 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { artistHref, isNobody } from "./artist";
 import {
   isPlainSlug,
   knownCacheFresh,
@@ -60,4 +61,10 @@ test("un sí dura un mes; un no, un día", () => {
   assert.ok(knownCacheFresh(false, hours(12), now));
   assert.ok(!knownCacheFresh(false, hours(25), now));
   assert.ok(!knownCacheFresh(false, "basura", now));
+});
+
+test("«Various» no es nadie: ni enlace, ni grupo; un grupo que empieza así, sí", () => {
+  assert.equal(isNobody("Various (2)"), true);
+  assert.equal(artistHref("Varios artistas"), null);
+  assert.equal(artistHref("Various Cruelties"), "/artista/various-cruelties");
 });

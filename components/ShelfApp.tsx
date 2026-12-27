@@ -29,7 +29,7 @@ import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
 import { publicUrl } from "@/lib/platform";
 import { coverFor } from "@/lib/cover";
-import { artistSlug, cleanArtist } from "@/lib/artist";
+import { artistHref, artistSlug, cleanArtist } from "@/lib/artist";
 import {
   findCollection,
   isWished,
@@ -1367,7 +1367,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             className="pointer-events-none absolute left-6 top-[42%] -translate-y-1/2 z-10 text-right text-paper/80"
           >
             <div ref={(el) => keepSide(0, el)} data-side="left" className="shelf-side">
-              <Field label="Artista" value={cleanArtist(open.artist)} href={`/artista/${artistSlug(open.artist)}`} />
+              <Field label="Artista" value={cleanArtist(open.artist)} href={artistHref(open.artist)} />
               <Field label="Año" value={String(open.year)} />
               <Field label="Género" value={genreLabel(open.genre) ?? open.genre} />
             </div>
@@ -2049,7 +2049,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   );
 }
 
-function Field({ label, value, href }: { label: string; value: string; href?: string }) {
+function Field({ label, value, href }: { label: string; value: string; href?: string | null }) {
   return (
     <div className="mb-4 last:mb-0">
       <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">{label}</div>

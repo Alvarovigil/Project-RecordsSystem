@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
+import { SPLIT_TAIL } from "@/components/ui/SplitButton";
 import ReportSheet from "./ReportSheet";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { resetRepository } from "@/lib/data";
@@ -33,8 +34,8 @@ export default function SafetyMenu({
   blocked?: boolean;
   /** después de bloquear o desbloquear, para que la pantalla se ponga al día */
   onBlocked?: (blocked: boolean) => void;
-  /** `glass`: como BackButton, sobre una imagen. `button`: como los redondos de un rack */
-  look?: "plain" | "glass" | "button";
+  /** `glass`: como BackButton, sobre una imagen. `button`: como los redondos de un rack; `tail`: el remate de una pastilla */
+  look?: "plain" | "glass" | "button" | "tail";
 }) {
   const { repo, features } = useSocial();
   const toast = useToast();
@@ -81,13 +82,17 @@ export default function SafetyMenu({
         }}
         aria-label={`Más opciones de ${person.displayName}`}
         aria-haspopup="dialog"
-        className={`pressable hit flex shrink-0 items-center justify-center rounded-full transition-colors ${
-          look === "glass"
-            ? "h-10 w-10 bg-ink/38 text-paper ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl hover:bg-ink/60"
-            : look === "button"
-              ? "h-12 w-12 bg-fill text-paper hover:bg-fill-strong"
-              : "h-8 w-8 text-content-muted hover:text-paper"
-        }`}
+        className={
+          look === "tail"
+            ? SPLIT_TAIL
+            : `pressable hit flex shrink-0 items-center justify-center rounded-full transition-colors ${
+                look === "glass"
+                  ? "h-10 w-10 bg-ink/38 text-paper ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl hover:bg-ink/60"
+                  : look === "button"
+                    ? "h-12 w-12 bg-fill text-paper hover:bg-fill-strong"
+                    : "h-8 w-8 text-content-muted hover:text-paper"
+              }`
+        }
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
           <circle cx="3" cy="8" r="1.35" />

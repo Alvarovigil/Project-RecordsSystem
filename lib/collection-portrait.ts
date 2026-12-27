@@ -1,3 +1,4 @@
+import { isNobody } from "@/lib/artist";
 import type { Vinyl } from "@/lib/types";
 
 /**
@@ -100,7 +101,8 @@ export function topArtists(records: { artist: string }[], max = 6) {
   const tally = new Map<string, number>();
   for (const r of records) {
     const a = (r.artist ?? "").trim();
-    if (a) tally.set(a, (tally.get(a) ?? 0) + 1);
+    // un recopilatorio es de «Various», y ese no es nadie
+    if (a && !isNobody(a)) tally.set(a, (tally.get(a) ?? 0) + 1);
   }
   return [...tally.entries()]
     .filter(([, n]) => n >= 2)
@@ -161,4 +163,30 @@ export function standoutsOf(
       return (b.year ?? 0) - (a.year ?? 0);
     })
     .slice(0, n);
+}
+
+/**
+ * Lo que se cuenta de una colección en la frase del perfil.
+ *
+ * Lo que dice algo de su gusto, no curiosidades: el disco más antiguo, por
+ * ejemplo, es un dato y no un rasgo. Y solo lo que es verdad sin matices: a
+ * quien más vuelve puede ser a dos empatados, pero no a tres.
+ */
+export type Highlights = {
+  /** el que manda, y el segundo si le anda cerca */
+  genres: string[];
+  /** uno, o dos empatados; vacío si no destaca nadie */
+  artists: { name: string; count: number }[];
+};
+
+export function highlightsOf(records: Vinyl[]): Highlights {
+  if (records.length < 5) return { genres: [], artists: [] };
+
+  const most = topArtists(records, 3);
+  const tied = most.filter((a) => a.count === most[0].count);
+  const genres = distribution(records.map((r) => r.genre), 2);
+  return {
+    genres: genres.filter((g) => g.count >= 2 && g.count >= genres[0].count * 0.6).map((g) => g.name),
+    artists: tied.length < 3 ? tied : [],
+  };
 }

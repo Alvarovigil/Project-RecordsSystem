@@ -22,7 +22,8 @@ import { useHydrated } from "@/hooks/useHydrated";
 import { useDevice } from "@/hooks/useDevice";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { usePlaybackContext } from "@/lib/playback-context";
-import { artistSlug } from "@/lib/artist";
+import { artistHref } from "@/lib/artist";
+import { artistText } from "@/lib/record-text";
 import { countryLabel } from "@/lib/doors";
 import { isWished } from "@/lib/collections";
 import { publicUrl, share as shareNative } from "@/lib/platform";
@@ -196,12 +197,16 @@ export default function RecordView({ record }: { record: PublicRecord }) {
 
         <div className="relative z-10 mx-auto mt-6 max-w-[34rem] px-gutter lg:mx-0 lg:mt-0 lg:px-0 lg:text-left">
           <h1 className="text-title font-medium text-paper lg:text-display">{record.title}</h1>
-          <Link
-            href={`/artista/${artistSlug(record.artist)}`}
-            className="pressable mt-1 inline-block text-body text-content-secondary transition-colors hover:text-paper"
-          >
-            {record.artist}
-          </Link>
+          {artistHref(record.artist) ? (
+            <Link
+              href={artistHref(record.artist)!}
+              className="pressable mt-1 inline-block text-body text-content-secondary transition-colors hover:text-paper"
+            >
+              {record.artist}
+            </Link>
+          ) : (
+            <p className="mt-1 text-body text-content-secondary">{artistText(record.artist)}</p>
+          )}
           {meta && <p className="mt-1.5 text-sub text-content-muted">{meta}</p>}
         </div>
       </header>

@@ -4,6 +4,7 @@ import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { decades, distribution, topArtists } from "@/lib/collection-portrait";
+import { labelText } from "@/lib/record-text";
 import type { Vinyl } from "@/lib/types";
 import Ruled, { RuledRow } from "./Ruled";
 
@@ -30,7 +31,7 @@ const ROWS = 5;
 export default function ProfileCharts({ records }: { records: Vinyl[] }) {
   const genres = distribution(records.map((r) => genreLabel(r.genre)), ROWS);
   const dec = decades(records);
-  const labels = distribution(records.map((r) => r.label), ROWS);
+  const labels = distribution(records.map((r) => labelText(r.label)), ROWS);
   const artists = topArtists(records.map((r) => ({ artist: cleanArtist(r.artist) }))).slice(0, ROWS);
 
   if (records.length < 5) return null;

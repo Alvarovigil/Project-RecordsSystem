@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { writeCatalogueCache } from "@/lib/catalogue-cache";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { artistSlug } from "@/lib/artist";
+import { artistFacts, type MasterRow } from "@/lib/artist-facts";
 import { releaseKind } from "@/lib/artist-kind";
 import { bigCovers } from "@/lib/artist-covers";
 import { throughOurCover } from "@/lib/cover";
@@ -203,7 +204,10 @@ export async function GET(req: NextRequest) {
     const { data } = await sbPeek
       .from("discogs_search_cache")
       .select("results")
-      .eq("query", `artist:v6:${id}`)
+      // la ficha anterior también vale: aquí solo se busca una cara
+      .in("query", [`artist:v7:${id}`, `artist:v6:${id}`])
+      .order("query", { ascending: false })
+      .limit(1)
       .maybeSingle();
     return Response.json(data?.results ?? { artist: null, releases: [] });
   }
@@ -223,8 +227,9 @@ export async function GET(req: NextRequest) {
   /* La versión en la clave: v2 se filtró con la regla vieja (la que dejaba
      pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco;
      v4 solo guarda fichas enteras, con el nombre que dice el catálogo;
-     v5 trae la portada grande además de la miniatura. */
-  const key = `artist:v6:${ident.id}`;
+     v5 trae la portada grande además de la miniatura; v7, lo que se cuenta
+     de él (lib/artist-facts). */
+  const key = `artist:v7:${ident.id}`;
   if (sb) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -251,11 +256,11 @@ export async function GET(req: NextRequest) {
    * arrastra a otro artista homónimo, sus ids no coinciden con ninguno de
    * estos y no estorban.
    */
-  const mastersOf = (n: string) =>
+  const mastersOf = (n: string, order = "") =>
     discogs(
       `/database/search?type=master&per_page=100&artist=${encodeURIComponent(
         n.replace(/\s*\(\d+\)\s*$/, ""),
-      )}`,
+      )}${order}`,
       asker,
     );
   const [profile, discography, early] = await Promise.all([
@@ -266,6 +271,13 @@ export async function GET(req: NextRequest) {
   ]);
   // llegado por id y sin nombre: se pregunta ya con el del perfil
   const masters = early ?? ((givenId || !ident.name) && profile?.name ? await mastersOf(String(profile.name)) : null);
+  /* Con más de cien, los que han venido no son los conocidos: se piden también
+     los que más gente tiene, o «el más coleccionado» de Miles Davis no sería
+     Kind Of Blue. Es una llamada más, y solo para discografías así. */
+  const known =
+    profile?.name && Number(masters?.pagination?.items ?? 0) > 100
+      ? await mastersOf(String(profile.name), "&sort=have&sort_order=desc")
+      : masters;
   const masterFormat = new Map<number, string[]>();
   /* La discografía solo trae miniaturas de 150 píxeles, y estiradas en la
      ficha se veían a cuadros. La misma búsqueda de masters trae la portada a
@@ -376,6 +388,7 @@ export async function GET(req: NextRequest) {
       image,
       profile: typeof profile?.profile === "string" ? profile.profile.slice(0, 600) : null,
       url: profile?.uri ?? null,
+      facts: profile ? artistFacts(profile, (known?.results ?? []) as MasterRow[]) : null,
     },
     releases,
   };
@@ -387,7 +400,7 @@ export async function GET(req: NextRequest) {
   // a medias por el límite no se guarda: volvería un mes sin sus discos (ni
   // sin sus tipos, si la búsqueda de masters no contestó). Sin perfil tampoco:
   // el nombre sería el que mandó quien pregunta
-  if (!asker.limited && profile && discography && masters) await writeCatalogueCache(sb, key, payload);
+  if (!asker.limited && profile && discography && masters && known) await writeCatalogueCache(sb, key, payload);
 
   return Response.json(payload);
 }

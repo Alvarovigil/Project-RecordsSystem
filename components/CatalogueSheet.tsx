@@ -21,7 +21,7 @@ import RecordScreen, {
   useScrolledPast,
 } from "@/components/record/RecordScreen";
 import { catalogueId } from "@/lib/catalogue-sound";
-import { albumFromCatalogueTitle, artistFromCatalogueTitle, artistSlug } from "@/lib/artist";
+import { albumFromCatalogueTitle, artistFromCatalogueTitle, artistHref } from "@/lib/artist";
 
 /**
  * A record from the catalogue, read rather than taken.
@@ -263,7 +263,7 @@ export default function CatalogueSheet({
                 cover={cover}
                 title={album}
                 artist={artist}
-                artistHref={artist ? `/artista/${artistSlug(artist)}` : null}
+                artistHref={artist ? artistHref(artist) : null}
                 facts={[
                   { label: "Año", value: item.year },
                   { label: "Género", value: genreLabel(item.genre) },

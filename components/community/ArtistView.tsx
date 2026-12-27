@@ -3,6 +3,7 @@
 import { stepsIn } from "@/lib/steps";
 import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import EmptyState from "@/components/ui/EmptyState";
@@ -17,10 +18,11 @@ import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useToast } from "@/components/ui/Toast";
 import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist, findArtist } from "@/lib/artist";
-import { getArtist, type ArtistRelease } from "@/lib/artist-cache";
+import { ARTIST_ROWS, getArtist, type ArtistRelease } from "@/lib/artist-cache";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
+import type { ArtistFacts } from "@/lib/artist-facts";
 import type { Vinyl } from "@/lib/types";
-import { Fact, FACTS, many } from "./Facts";
+import { endsSentence, Fact, FACTS, many } from "./Facts";
 import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 import BackButton from "@/components/ui/BackButton";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
@@ -58,7 +60,7 @@ export default function ArtistView({
   const visitor = useIsVisitor();
   const gate = useEntryGate();
 
-  const [portrait, setPortrait] = useState<{ image: string | null; name: string } | null>(null);
+  const [portrait, setPortrait] = useState<{ image: string | null; name: string; facts: ArtistFacts | null } | null>(null);
   const [looking, setLooking] = useState<CatalogueItem | null>(null);
   const [open, setOpen] = useState<Vinyl | null>(null);
   /* recién guardado: la pantalla del disco llega con la hoja de racks puesta */
@@ -109,7 +111,7 @@ export default function ArtistView({
 
     getArtist(name, anchor).then((d) => {
       if (!alive) return;
-      if (d.artist) setPortrait({ image: d.artist.image ?? null, name: d.artist.name });
+      if (d.artist) setPortrait({ image: d.artist.image ?? null, name: d.artist.name, facts: d.artist.facts ?? null });
       setCatalogue(d.releases);
     });
     return () => {
@@ -200,6 +202,8 @@ export default function ArtistView({
 
   /** cuántos suyos se conocen en total: los tuyos más los que te faltan */
   const total = owned.length + (more?.length ?? 0);
+  /** la discografía viene cortada: ni el total ni lo que falta se saben */
+  const cut = (catalogue?.length ?? 0) >= ARTIST_ROWS;
 
   /**
    * Una sola puerta de carga para toda la pantalla.
@@ -229,6 +233,17 @@ export default function ArtistView({
   /** con su artista: la ficha lo enseña y lleva a él */
   const named = (r: ArtistRelease) => ({ ...r, title: `${who} - ${titleOf(r)}` });
 
+  const facts = portrait?.facts ?? null;
+  const about = facts?.styles.length ? facts.styles.join(" y ") : genre?.toLowerCase();
+  /** un disco de la frase: se abre si está en la página, y si no se busca */
+  const openTitle = (title: string) => () => {
+    const have = owned.find((v) => key(v.title) === key(title));
+    if (have) return setOpen(have);
+    const row = (more ?? []).find((r) => key(titleOf(r)) === key(title));
+    if (row) return setLooking(named(row));
+    router.push(`/explorar?q=${encodeURIComponent(`${who} ${title}`)}`);
+  };
+
   return (
     <Page width="full">
       {/* La misma caja que un perfil y un rack: su foto y su nombre en la celda
@@ -241,7 +256,7 @@ export default function ArtistView({
             <RetryImg src={heroImage} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
           </div>
         )}
-        <div className={`${FRAME} relative sm:max-lg:pt-16`}>
+        <div className={`${FRAME} relative sm:max-xl:pt-16`}>
           <BackButton className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />
           <button
             onClick={share}
@@ -289,32 +304,55 @@ export default function ArtistView({
                 <Skeleton className="mx-auto h-7 w-3/5 sm:mx-0 lg:h-9" />
               </div>
             ) : (
-              total > 0 && (
+              <>
                 <p className={`${FACTS} lg:text-display`}>
+                  {about && (
+                    <>
+                      <Fact>{about.charAt(0).toUpperCase() + about.slice(1)}</Fact>
+                      {". "}
+                    </>
+                  )}
+                  {facts?.mostHad && (
+                    <>
+                      {"Su disco más coleccionado es "}
+                      <Fact wrap onClick={openTitle(facts.mostHad.title)}>
+                        {facts.mostHad.title}
+                      </Fact>
+                      {facts.mostWanted && (
+                        <>
+                          {" y el más buscado, "}
+                          <Fact wrap onClick={openTitle(facts.mostWanted.title)}>
+                            {facts.mostWanted.title}
+                          </Fact>
+                        </>
+                      )}
+                      {endsSentence((facts.mostWanted ?? facts.mostHad).title) ? " " : ". "}
+                    </>
+                  )}
                   {owned.length > 0 ? (
                     <>
                       Tienes <Fact>{many(owned.length, "disco suyo", "discos suyos")}</Fact>
-                      {total > owned.length && (
+                      {!cut && total > owned.length && (
                         <>
                           {total - owned.length === 1 ? " y te falta " : " y te faltan "}
                           <Fact>{total - owned.length}</Fact>
                         </>
                       )}
+                      .
                     </>
                   ) : (
-                    <>
-                      <Fact>{many(total, "disco", "discos")}</Fact> en el catálogo
-                    </>
-                  )}
-                  .{owned.length === 0 && !visitor && " Todavía no tienes ninguno."}
-                  {genre && (
-                    <>
-                      {" Sobre todo, "}
-                      <Fact>{genre.toLowerCase()}</Fact>.
-                    </>
+                    total > 0 && (
+                      <>
+                        {cut && "Más de "}
+                        <Fact>{many(total, "disco", "discos")}</Fact> en el catálogo
+                        {visitor ? "." : ", y todavía no tienes ninguno."}
+                      </>
+                    )
                   )}
                 </p>
-              )
+                {facts && facts.members.length > 1 && <People label="Formación" list={facts.members} />}
+                {facts && facts.groups.length > 0 && <People label="También en" list={facts.groups} />}
+              </>
             )}
           </div>
         </div>
@@ -447,6 +485,30 @@ export default function ArtistView({
         onDelete={(v) => void lib.deleteRelease(v.id)}
       />
     </Page>
+  );
+}
+
+/** Con quién toca. Cada nombre lleva a su página, si es seguro cuál es. */
+function People({ label, list }: { label: string; list: ArtistFacts["members"] }) {
+  return (
+    <p className="mt-4 max-w-[70ch] text-pretty text-sub leading-relaxed text-content-muted sm:mt-5">
+      {label}:{" "}
+      {list.map((m, i) => (
+        <span key={m.name}>
+          {i > 0 && ", "}
+          {m.page ? (
+            <Link
+              href={`/artista/${artistSlug(m.name)}`}
+              className="text-content-secondary transition-colors hover:text-paper"
+            >
+              {m.name}
+            </Link>
+          ) : (
+            <span className="text-content-secondary">{m.name}</span>
+          )}
+        </span>
+      ))}
+    </p>
   );
 }
 

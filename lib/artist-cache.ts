@@ -1,12 +1,16 @@
 import type { CatalogueItem } from "@/components/CatalogueSheet";
 
+import type { ArtistFacts } from "@/lib/artist-facts";
 import type { ReleaseKind } from "@/lib/artist-kind";
+
+/** hasta dónde se enseña una discografía: con esto, hay más */
+export const ARTIST_ROWS = 60;
 
 /** una fila de la discografía: la del catálogo, con su tipo si se sabe */
 export type ArtistRelease = CatalogueItem & { kind?: ReleaseKind | null };
 
 export type ArtistPayload = {
-  artist: { id: number; name: string; image: string | null } | null;
+  artist: { id: number; name: string; image: string | null; facts?: ArtistFacts | null } | null;
   releases: ArtistRelease[];
 };
 
@@ -38,7 +42,7 @@ export function getArtist(name: string, release?: number | null): Promise<Artist
     .then((r) => r.json())
     .then((d) => ({
       artist: d.artist ?? null,
-      releases: (d.releases ?? []).slice(0, 60) as ArtistRelease[],
+      releases: (d.releases ?? []).slice(0, ARTIST_ROWS) as ArtistRelease[],
     }))
     .catch(() => {
       // un fallo no se queda cacheado: la próxima vez se vuelve a intentar

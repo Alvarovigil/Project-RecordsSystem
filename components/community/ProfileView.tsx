@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Link from "next/link";
 import { Cover } from "@/components/ui/Avatar";
-import Button from "@/components/ui/Button";
+import SplitButton, { SPLIT_TAIL } from "@/components/ui/SplitButton";
 import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
@@ -25,13 +25,13 @@ import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
-import { decades, distribution, standoutsOf } from "@/lib/collection-portrait";
+import { highlightsOf, standoutsOf } from "@/lib/collection-portrait";
 import { genreLabel } from "@/lib/doors";
 import { CoverFrame, InCommon, Standouts } from "./ProfileShowcase";
-import ProfileHero from "./ProfileHero";
+import ProfileHero, { type Taste } from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
 import PickThreeSheet from "./PickThreeSheet";
-import { cleanArtist } from "@/lib/artist";
+import { artistSlug, cleanArtist } from "@/lib/artist";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { coverFor } from "@/lib/cover";
 import Loading from "@/components/ui/Loading";
@@ -266,18 +266,6 @@ export default function ProfileView({
 
   const owned = useMemo(() => (theirs ?? []).filter((v) => !wished.has(v.id)), [theirs, wished]);
 
-  /** de qué es, para la frase de arriba; con cuatro discos no es un gusto */
-  const taste = useMemo(() => {
-    if (theirs === null) return undefined;
-    const genre = distribution(owned.map((v) => genreLabel(v.genre)), 1)[0]?.name;
-    if (!genre || owned.length < 5) return null;
-    const peak = decades(owned).reduce<{ decade: number; count: number } | null>(
-      (top, d) => (d.count > (top?.count ?? 0) ? d : top),
-      null,
-    );
-    return { genre: genre.toLowerCase(), decade: peak?.decade ?? null };
-  }, [theirs, owned]);
-
   /** lo último que ha entrado, que es lo que hace que alguien vuelva */
   const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
 
@@ -289,6 +277,28 @@ export default function ProfileView({
     setOpenRecord(v);
   };
   const [tab, setTab] = useState<View>("perfil");
+
+  /** con quién se compara; de una estantería de prueba, con nadie (arriba) */
+  const comparing = !isYou && !(isRealId(profileId) && repositoryKey() !== "supabase");
+  /** lo que cuenta la frase de arriba; `undefined` hasta saberlo todo */
+  const taste = useMemo((): Taste | undefined => {
+    if (theirs === null || !stats || (comparing && mineIds === null)) return undefined;
+    const found = highlightsOf(
+      owned.map((v) => ({ ...v, artist: cleanArtist(v.artist), genre: genreLabel(v.genre) ?? "" })),
+    );
+    // de una colección a medias no se puede decir cuál es el más nada
+    const whole = owned.length >= stats.records;
+    return {
+      genres: found.genres,
+      artists: whole ? found.artists : [],
+      shared,
+      onArtist: (name) => router.push(`/artista/${artistSlug(name)}`),
+      onRecord: (v) => {
+        setAmong([]);
+        setOpenRecord(v);
+      },
+    };
+  }, [theirs, stats, comparing, mineIds, owned, shared, router]);
   const [picking, setPicking] = useState(false);
 
 
@@ -301,6 +311,10 @@ export default function ProfileView({
    * de la aplicación, que es honesto: esa estantería está vacía.
    */
   const backdrop = standouts[0] ? coverFor(standouts[0]) : null;
+
+  const more = rel && profile && (
+    <SafetyMenu target="profile" id={profileId} person={profile} blocked={blocked} onBlocked={onBlocked} look="tail" />
+  );
 
   return (
     <Page width="full">
@@ -327,47 +341,15 @@ export default function ProfileView({
           back={!isYou && <BackButton />}
           primary={
             isYou ? (
-              <Button variant="secondary" block onClick={() => setEditing(true)}>
+              <SplitButton variant="secondary" onClick={() => setEditing(true)} tail={<SettingsLink />}>
                 Editar perfil
-              </Button>
+              </SplitButton>
             ) : blocked ? (
-              <Button variant="secondary" block onClick={() => void unblock()}>
+              <SplitButton variant="secondary" onClick={() => void unblock()} tail={more}>
                 Desbloquear
-              </Button>
+              </SplitButton>
             ) : (
-              <FollowButton profileId={profileId} displayName={profile?.displayName ?? ""} block />
-            )
-          }
-          corner={
-            isYou ? (
-              // en el teléfono esta es la única puerta a los ajustes
-        <Link
-          href="/ajustes"
-          aria-label="Ajustes"
-          className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-content transition-colors hover:bg-fill-strong"
-        >
-          <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
-            <circle cx="9" cy="9" r="2.6" stroke="currentColor" strokeWidth="1.4" />
-            <path
-              d="M9 1.8v1.6M9 14.6v1.6M16.2 9h-1.6M3.4 9H1.8M14.1 3.9l-1.1 1.1M5 13l-1.1 1.1M14.1 14.1L13 13M5 5 3.9 3.9"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            />
-          </svg>
-        </Link>
-            ) : (
-              rel &&
-              profile && (
-                <SafetyMenu
-                  target="profile"
-                  id={profileId}
-                  person={profile}
-                  blocked={blocked}
-                  onBlocked={onBlocked}
-                  look="glass"
-                />
-              )
+              <FollowButton profileId={profileId} displayName={profile?.displayName ?? ""} block tail={more} />
             )
           }
           views={
@@ -547,6 +529,23 @@ export default function ProfileView({
         />
       )}
     </Page>
+  );
+}
+
+/** En el teléfono esta es la única puerta a los ajustes. */
+function SettingsLink() {
+  return (
+    <Link href="/ajustes" aria-label="Ajustes" className={SPLIT_TAIL}>
+      <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
+        <circle cx="9" cy="9" r="2.6" stroke="currentColor" strokeWidth="1.4" />
+        <path
+          d="M9 1.8v1.6M9 14.6v1.6M16.2 9h-1.6M3.4 9H1.8M14.1 3.9l-1.1 1.1M5 13l-1.1 1.1M14.1 14.1L13 13M5 5 3.9 3.9"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      </svg>
+    </Link>
   );
 }
 

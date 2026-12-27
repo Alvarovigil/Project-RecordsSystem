@@ -41,6 +41,19 @@ export function artistSlug(name: string): string {
   );
 }
 
+/**
+ * «Various» es como el catálogo dice que un disco no es de nadie en concreto.
+ * No se cuenta, no se ofrece y no tiene página.
+ */
+export function isNobody(name: string): boolean {
+  return /^(various|varios)( artists| artistas| intérpretes| interpretes)?$/i.test(cleanArtist(name));
+}
+
+/** a dónde lleva el nombre de un artista; `null` si no es nadie */
+export function artistHref(name: string): string | null {
+  return !cleanArtist(name) || isNobody(name) ? null : `/artista/${artistSlug(name)}`;
+}
+
 export type ArtistGroup = {
   name: string;
   slug: string;
@@ -52,7 +65,7 @@ export function groupByArtist(vinilos: Vinyl[]): ArtistGroup[] {
   const by = new Map<string, ArtistGroup>();
   for (const v of vinilos) {
     const name = cleanArtist(v.artist);
-    if (!name) continue;
+    if (!name || isNobody(name)) continue;
     const slug = artistSlug(name);
     const g = by.get(slug) ?? { name, slug, records: [] };
     g.records.push(v);

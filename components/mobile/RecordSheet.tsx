@@ -34,7 +34,7 @@ import { publicUrl } from "@/lib/platform";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { coverFor } from "@/lib/cover";
-import { artistSlug, cleanArtist } from "@/lib/artist";
+import { artistHref, cleanArtist } from "@/lib/artist";
 import { warmArtist } from "@/lib/artist-cache";
 import type { Vinyl } from "@/lib/types";
 import type { Steps } from "@/lib/steps";
@@ -340,7 +340,7 @@ export default function RecordSheet({
               cover={coverFor(vinyl)}
               title={vinyl.title}
               artist={cleanArtist(vinyl.artist)}
-              artistHref={`/artista/${artistSlug(vinyl.artist)}`}
+              artistHref={artistHref(vinyl.artist)}
               facts={[
                   { label: "Año", value: vinyl.year },
                   { label: "Género", value: genreLabel(vinyl.genre) },

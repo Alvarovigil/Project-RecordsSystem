@@ -5,14 +5,21 @@ import Avatar from "@/components/ui/Avatar";
 import RetryImg from "@/components/ui/RetryImg";
 import Verified from "@/components/ui/Verified";
 import type { Profile, ProfileStats } from "@/lib/data/types";
-import { Fact, FACTS, many } from "./Facts";
+import type { Highlights } from "@/lib/collection-portrait";
+import type { Vinyl } from "@/lib/types";
+import { endsSentence, Fact, FACTS, many } from "./Facts";
 
-/** de qué es una colección, en dos palabras */
-export type Taste = { genre: string; decade: number | null };
+/** lo que se cuenta de una colección, y a dónde lleva cada cosa */
+export type Taste = Highlights & {
+  /** los que tenéis los dos */
+  shared: Vinyl[];
+  onArtist: (name: string) => void;
+  onRecord: (v: Vinyl) => void;
+};
 
 /**
- * La cabecera de una persona: quién es, en una línea; debajo, sus datos en una
- * frase; y al pie, las secciones de su perfil.
+ * La cabecera de una persona: quién es y su gente, en una línea; debajo, su
+ * colección en una frase; y al pie, las secciones de su perfil.
  *
  * Aparte de la pantalla del perfil para que «Editar perfil» pueda enseñar al
  * lado cómo queda lo que se está escribiendo con la misma pieza, y no con una
@@ -30,7 +37,6 @@ export default function ProfileHero({
   mine = false,
   back,
   primary,
-  corner,
   views,
 }: {
   profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "bio" | "verified">;
@@ -40,20 +46,18 @@ export default function ProfileHero({
   preview?: boolean;
   /** los racks que se enseñan, cuando se saben */
   racks?: number;
-  /** de qué es su colección; `undefined` mientras se averigua, `null` si no se sabe */
+  /** qué tiene su colección; `undefined` mientras se averigua, `null` si no se sabe */
   taste?: Taste | null;
   /** es tu perfil: la frase te habla a ti */
   mine?: boolean;
   /** ir a una de sus secciones desde la frase */
   onView?: (view: "coleccion" | "racks") => void;
-  /** abrir su gente desde la frase */
+  /** abrir su gente */
   onPeople?: (which: "followers" | "following") => void;
   /** la vuelta atrás, si se ha entrado desde algún sitio */
   back?: React.ReactNode;
   /** lo que se hace con esta persona: seguirla, o editarte */
   primary?: React.ReactNode;
-  /** lo de menos peso, en la esquina */
-  corner?: React.ReactNode;
   /** las secciones, en la fila de abajo */
   views?: React.ReactNode;
 }) {
@@ -68,8 +72,11 @@ export default function ProfileHero({
         </div>
       )}
 
-      <div className="relative border border-line">
-        <div className="px-4 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
+      {/* sin caja: se presenta sobre su propio fondo, con el mismo borde
+          izquierdo que las cajas de debajo. En «Editar perfil» sí, que ahí es
+          la muestra de una página */}
+      <div className={`relative ${preview ? "border border-line" : ""}`}>
+        <div className={preview ? "px-6 py-6" : "pb-6 pt-2 sm:pb-8 sm:pt-3"}>
           {/* Quién es, en una línea: la foto y el nombre presentan, no ocupan. */}
           <div className="flex items-center gap-3">
             {back}
@@ -83,14 +90,30 @@ export default function ProfileHero({
                   </span>
                 )}
               </Name>
-              <p className="truncate text-sub text-content-muted">@{profile.username}</p>
+              {/* en el teléfono la gente baja a su propia línea */}
+              <div className="flex flex-wrap gap-x-3 text-sub text-content-muted">
+                <span className="max-w-full truncate">@{profile.username}</span>
+                {stats && stats.followers + stats.following > 0 && (
+                  <span className="flex gap-x-3">
+                    {stats.followers > 0 && (
+                      <People onClick={onPeople && (() => onPeople("followers"))}>
+                        {many(stats.followers, "seguidor", "seguidores")}
+                      </People>
+                    )}
+                    {stats.following > 0 && (
+                      <People onClick={onPeople && (() => onPeople("following"))}>
+                        {mine ? "Sigues a" : "Sigue a"} {stats.following.toLocaleString("es-ES")}
+                      </People>
+                    )}
+                  </span>
+                )}
+              </div>
             </div>
-            {primary && <div className="hidden min-w-[8.5rem] shrink-0 sm:block">{primary}</div>}
-            {corner && <div className="shrink-0">{corner}</div>}
+            {primary && <div className="hidden shrink-0 sm:block">{primary}</div>}
           </div>
 
           <div className="mt-5 max-w-[60rem] sm:mt-7">
-            <Intro preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onPeople={onPeople} onView={onView} />
+            <Intro preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
             {profile.bio && (
               <p className="mt-3 max-w-[60ch] text-pretty break-words text-sub leading-relaxed text-content-secondary sm:mt-4">
                 {profile.bio}
@@ -99,17 +122,32 @@ export default function ProfileHero({
             {primary && <div className="mt-5 sm:hidden">{primary}</div>}
           </div>
         </div>
-        {views && <div className="border-t border-line">{views}</div>}
+        {views && <div className="border border-line">{views}</div>}
       </div>
     </div>
   );
 }
 
+/** Su gente, al lado del nombre: discreta, pero se toca. */
+function People({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
+  if (!onClick) return <span className="whitespace-nowrap">{children}</span>;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative whitespace-nowrap text-content-secondary transition-colors after:absolute after:-inset-x-1.5 after:-inset-y-3 hover:text-paper"
+    >
+      {children}
+    </button>
+  );
+}
+
 /**
- * Sus datos, contados en una frase en vez de repartidos en casillas.
+ * Su colección, contada en una frase en vez de repartida en casillas.
  *
- * Lo que es dato va en claro y se toca; lo que lo une, apagado. Así se lee de
- * corrido quién es, y de un vistazo cuánto.
+ * Lo que es dato va en claro y se toca; lo que lo une, apagado. Cuenta lo que
+ * la hace suya —de qué es, a quién vuelve, qué tenéis los dos—, que es
+ * lo que no dicen las cifras.
  */
 function Intro({
   preview,
@@ -117,7 +155,6 @@ function Intro({
   racks,
   taste,
   mine,
-  onPeople,
   onView,
 }: {
   preview: boolean;
@@ -125,7 +162,6 @@ function Intro({
   racks?: number;
   taste?: Taste | null;
   mine: boolean;
-  onPeople?: (which: "followers" | "following") => void;
   onView?: (view: "coleccion" | "racks") => void;
 }) {
   // todo a la vez: una frase que crece mientras se lee empuja la página
@@ -137,6 +173,7 @@ function Intro({
       </div>
     );
   const rackCount = racks ?? stats.lists;
+  const { genres = [], artists = [], shared = [] } = taste ?? {};
   return (
     <p className={`${FACTS} ${preview ? "" : "lg:text-display"}`}>
       <Fact onClick={onView && (() => onView("coleccion"))}>{many(stats.records, "disco", "discos")}</Fact>
@@ -146,36 +183,43 @@ function Intro({
           <Fact onClick={onView && (() => onView("racks"))}>{many(rackCount, "rack", "racks")}</Fact>
         </>
       )}
-      {taste && (
+      {genres.length > 0 && (
         <>
-          {", sobre todo "}
-          <Fact>{taste.genre}</Fact>
-          {taste.decade && (
+          {genres.length > 1 ? ", entre " : ", sobre todo "}
+          <Fact>{genres[0].toLowerCase()}</Fact>
+          {genres[1] && (
             <>
-              {" y de la década de "}
-              <Fact>{taste.decade}</Fact>
+              {" y "}
+              <Fact>{genres[1].toLowerCase()}</Fact>
             </>
           )}
         </>
       )}
       .
-      {/* un cero no presenta a nadie: la gente sale cuando la hay */}
-      {stats.followers > 0 && (
+      {artists.length > 0 && (
         <>
-          {" "}
-          <Fact onClick={onPeople && (() => onPeople("followers"))}>
-            {many(stats.followers, "seguidor", "seguidores")}
-          </Fact>
-          {stats.following === 0 && "."}
+          {artists.length > 1
+            ? `${mine ? " Tus" : " Sus"} artistas de cabecera son `
+            : `${mine ? " Tu" : " Su"} artista de cabecera es `}
+          {artists.map((a, i) => (
+            <span key={a.name}>
+              {i > 0 && " y "}
+              <Fact wrap onClick={() => taste?.onArtist(a.name)}>
+                {a.name}
+              </Fact>
+            </span>
+          ))}
+          {`, con ${artists[0].count} discos${artists.length > 1 ? " de cada" : ""}.`}
         </>
       )}
-      {stats.following > 0 && (
+      {shared.length > 0 && (
         <>
-          {stats.followers > 0 ? (mine ? " y sigues a " : " y sigue a ") : mine ? " Sigues a " : " Sigue a "}
-          <Fact onClick={onPeople && (() => onPeople("following"))}>
-            {many(stats.following, "persona", "personas")}
+          {" Tenéis en común "}
+          <Fact wrap onClick={() => taste?.onRecord(shared[0])}>
+            {shared[0].title}
           </Fact>
-          .
+          {shared.length > 1 && ` y ${many(shared.length - 1, "disco", "discos")} más`}
+          {(shared.length > 1 || !endsSentence(shared[0].title)) && "."}
         </>
       )}
     </p>

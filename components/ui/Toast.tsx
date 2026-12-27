@@ -50,7 +50,7 @@ type Toast = {
   media?: Media;
   action?: { label: string; onClick: () => void };
   tone?: "default" | "error";
-  /** enseña lo que queda para deshacer: el anillo de la portada y los segundos */
+  /** enseña lo que queda para deshacer: el anillo de la portada */
   countdown?: boolean;
 };
 
@@ -320,7 +320,6 @@ function ToastCard({
           >
             <span className="rounded-full bg-fill-strong px-3 py-1.5 text-sub font-medium text-paper transition-colors group-hover:bg-paper group-hover:text-ink">
               {toast.action.label}
-              {toast.countdown && <Seconds clock={clock} />}
             </span>
           </button>
         </div>
@@ -361,32 +360,6 @@ function Ring({ clock }: { clock: Clock }) {
         className="stroke-paper"
       />
     </svg>
-  );
-}
-
-/** Los segundos, al lado de «Deshacer». Callados para el lector de pantalla. */
-function Seconds({ clock }: { clock: Clock }) {
-  const [n, setN] = useState(Math.ceil(clock.left / 1000));
-  useEffect(() => {
-    setN(Math.max(1, Math.ceil(clock.left / 1000)));
-    if (clock.held) return;
-    const end = performance.now() + clock.left;
-    let next: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      const left = end - performance.now();
-      if (left <= 0) return;
-      setN(Math.ceil(left / 1000));
-      next = setTimeout(tick, (left % 1000) + 10);
-    };
-    tick();
-    return () => clearTimeout(next);
-  }, [clock]);
-  return (
-    <span aria-hidden className="ml-1.5 inline-block w-[1ch] text-center tabular-nums opacity-50">
-      <span key={n} className="tick-in inline-block">
-        {n}
-      </span>
-    </span>
   );
 }
 
