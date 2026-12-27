@@ -1,18 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import SwitchRow from "@/components/ui/SwitchRow";
+import Segmented from "@/components/ui/Segmented";
 import { useToast } from "@/components/ui/Toast";
 import { usePush } from "@/hooks/usePush";
 import { useSocial } from "@/hooks/useSocial";
 import type { List } from "@/lib/data/types";
 
 const FAILED = "No se ha guardado. Inténtalo otra vez.";
-const BOX = "overflow-hidden rounded-lg bg-fill-subtle";
 
 /**
  * Quién ve qué y de qué se te avisa: lo que se deja sin mirar hasta que un día
- * sorprende. Cada interruptor viene puesto como está y se guarda al tocarlo.
+ * sorprende. Cada pregunta viene contestada como está y se guarda al tocarla.
  */
 export default function ChoiceStep() {
   const { repo, features } = useSocial();
@@ -68,49 +67,76 @@ export default function ChoiceStep() {
   };
 
   return (
-    <div className="space-y-6">
-      <section>
-        <h3 className="mb-2.5 px-1 text-sub text-content-muted">Lo que ven los demás</h3>
-        <ul className={BOX}>
-          <SwitchRow
-            label="Tu colección"
-            note={isOpen("collection") === false ? "Ahora solo la ves tú" : "Sale en tu perfil"}
-            on={isOpen("collection")}
-            onFlip={() => void flipShelf("collection")}
-          />
-          <SwitchRow
-            label="Tu lista de deseos"
-            note={isOpen("wishlist") ? "Sale en tu perfil: da ideas para regalarte" : "Ahora solo la ves tú"}
-            on={isOpen("wishlist")}
-            onFlip={() => void flipShelf("wishlist")}
-          />
-        </ul>
-      </section>
-
-      {(features?.recommendations || push.state === "on" || push.state === "off") && (
-        <section>
-          <h3 className="mb-2.5 px-1 text-sub text-content-muted">Lo que te llega</h3>
-          <ul className={BOX}>
-            {features?.recommendations && (
-              <SwitchRow
-                label="Recomendaciones"
-                note="Discos y racks, solo de la gente a la que sigues"
-                on={accepts}
-                onFlip={() => void flipAccepts()}
-              />
-            )}
-            {(push.state === "on" || push.state === "off") && (
-              <SwitchRow
-                label="Notificaciones"
-                note="Cuando te sigan, te inviten a un rack o guarden uno tuyo"
-                on={push.state === "on"}
-                busy={push.busy}
-                onFlip={() => void (push.state === "on" ? push.turnOff() : push.turnOn())}
-              />
-            )}
-          </ul>
-        </section>
+    <div className="flex flex-col items-center gap-9">
+      <Question
+        label="Tu colección"
+        yes="La ven todos"
+        no="Solo yo"
+        on={isOpen("collection")}
+        onFlip={() => void flipShelf("collection")}
+      />
+      <Question
+        label="Tu lista de deseos"
+        yes="La ven todos"
+        no="Solo yo"
+        on={isOpen("wishlist")}
+        onFlip={() => void flipShelf("wishlist")}
+      />
+      {features?.recommendations && (
+        <Question
+          label="Recomendaciones de quien sigues"
+          yes="Sí"
+          no="No"
+          on={accepts}
+          onFlip={() => void flipAccepts()}
+        />
+      )}
+      {(push.state === "on" || push.state === "off") && (
+        <Question
+          label="Notificaciones"
+          yes="Sí"
+          no="No"
+          on={push.state === "on"}
+          busy={push.busy}
+          onFlip={() => void (push.state === "on" ? push.turnOff() : push.turnOn())}
+        />
       )}
     </div>
+  );
+}
+
+function Question({
+  label,
+  yes,
+  no,
+  on,
+  busy = false,
+  onFlip,
+}: {
+  label: string;
+  yes: string;
+  no: string;
+  /** null: aún no se sabe */
+  on: boolean | null;
+  busy?: boolean;
+  onFlip: () => void;
+}) {
+  return (
+    <section
+      aria-label={label}
+      className={`flex flex-col items-center gap-3 transition-opacity ${on === null || busy ? "pointer-events-none opacity-50" : ""}`}
+    >
+      <h3 className="max-w-[26ch] text-balance text-body text-content-secondary">{label}</h3>
+      <Segmented
+        value={on === null ? "" : on ? "yes" : "no"}
+        onChange={(v) => {
+          if ((v === "yes") !== on) onFlip();
+        }}
+        segments={[
+          { value: "yes", label: yes },
+          { value: "no", label: no },
+        ]}
+      />
+    </section>
   );
 }

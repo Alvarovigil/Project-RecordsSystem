@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import { useHandleCheck } from "@/hooks/useHandleCheck";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useRepository } from "@/hooks/useRepository";
+import Button from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { blockedPeople } from "@/hooks/useSocial";
 import { coverFor } from "@/lib/cover";
@@ -43,8 +44,7 @@ export const STEPS = [
   "nombre",
   "subir",
   "gustos",
-  "tengo",
-  "quiero",
+  "discos",
   "favoritos",
   "linea",
   "gente",
@@ -52,12 +52,25 @@ export const STEPS = [
   "pagina",
 ] as const;
 export type Step = (typeof STEPS)[number];
+/** cómo se llama cada paso en los puntos de arriba */
+const LABEL: Record<Step, string> = {
+  hola: "Bienvenida",
+  nombre: "Tu nombre",
+  subir: "Tus discos de este aparato",
+  gustos: "Tus gustos",
+  discos: "Tus discos",
+  favoritos: "Tus favoritos",
+  linea: "Tu línea",
+  gente: "A quién seguir",
+  ajustes: "Privacidad",
+  pagina: "Tu perfil",
+};
 export const isStep = (s: string | null | undefined): s is Step => STEPS.includes(s as Step);
 
 const NO_RECORDS: Vinyl[] = [];
 
 /**
- * La primera vez, paso a paso: quién eres, qué escuchas, qué tienes, qué
+ * La primera vez, paso a paso: quién eres, qué escuchas, qué tienes y qué
  * buscas, con qué te presentas, a quién sigues y quién ve qué.
  *
  * Al acabar, la estantería, los deseos, el perfil y Actividad ya tienen algo
@@ -85,6 +98,8 @@ export default function Flow({
   useFullLayer(true);
 
   const [step, setStep] = useState<Step>(isStep(start?.step) ? start.step : "hola");
+  /** hasta dónde se ha llegado: a lo ya visto se vuelve de un toque */
+  const [reached, setReached] = useState(() => (dry ? STEPS.length - 1 : STEPS.indexOf(step)));
   const [forward, setForward] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +131,6 @@ export default function Flow({
   const own = useMemo(() => start?.own ?? [], [start?.own]);
   const wish = useMemo(() => start?.wish ?? [], [start?.wish]);
   const tastes = useMemo(() => start?.tastes ?? [], [start?.tastes]);
-  const hideWish = useMemo(() => new Set([...hide, ...own.map(albumKey)]), [hide, own]);
 
   const candidates: Candidate[] = useMemo(
     () => [
@@ -161,6 +175,7 @@ export default function Flow({
     setForward(STEPS.indexOf(to) > STEPS.indexOf(step));
     setError(null);
     setStep(to);
+    setReached((n) => Math.max(n, STEPS.indexOf(to)));
     patchStart({ step: to });
     if (dry) {
       const url = new URL(window.location.href);
@@ -173,10 +188,6 @@ export default function Flow({
     while (STEPS[i] && !applies(STEPS[i])) i += dir;
     return STEPS[i];
   };
-  const next = () => {
-    const to = near(1);
-    if (to) go(to);
-  };
   const back = () => {
     const to = near(-1);
     if (to) go(to);
@@ -186,15 +197,18 @@ export default function Flow({
 
   // el paso de la gente, si al final no hay nadie, no se queda en blanco
   const skipPeople = step === "gente" && people?.length === 0;
-  const nextRef = useRef(next);
+  const skipRef = useRef(() => {});
   useEffect(() => {
-    nextRef.current = next;
+    skipRef.current = () => {
+      const to = near(1);
+      if (to) go(to);
+    };
   });
   useEffect(() => {
-    if (skipPeople) nextRef.current();
+    if (skipPeople) skipRef.current();
   }, [skipPeople]);
 
-  const saveName = async () => {
+  const saveName = async (to: Step) => {
     const username = normaliseHandle(who.username);
     if (!HANDLE_RULE.test(username)) return setError(handleHint(handleProblem(username)));
     const displayName = who.displayName.trim() || username;
@@ -204,7 +218,7 @@ export default function Flow({
       if (!dry) await repo.updateProfile({ username, displayName, avatarUrl: who.avatarUrl });
       setWho({ ...who, username, displayName });
       haptic("success");
-      next();
+      go(to);
     } catch (e) {
       const taken = e instanceof Error && /duplicate|unique/i.test(e.message);
       setError(taken ? "Ese usuario lo acaba de coger otra persona." : "No se ha podido guardar. Inténtalo otra vez.");
@@ -212,7 +226,7 @@ export default function Flow({
       setBusy(false);
     }
   };
-  const saveLine = async () => {
+  const saveLine = async (to: Step) => {
     const line = bio.trim();
     if (!dry && line !== profile.bio) {
       setBusy(true);
@@ -225,7 +239,7 @@ export default function Flow({
         setBusy(false);
       }
     }
-    next();
+    go(to);
   };
   const upload = async () => {
     setBusy(true);
@@ -241,21 +255,36 @@ export default function Flow({
     }
   };
 
-  /** los favoritos que quedan al salir de los discos, si no hay que elegirlos */
-  const settlePicks = useCallback((keys: string[]) => commitPicks(keys), []);
+  /**
+   * Seguir: lo que deja hecho cada paso, y al siguiente.
+   *
+   * Lo mismo con el botón que con los puntos: saltar hacia delante no puede
+   * ser la manera de perder lo que se acaba de elegir.
+   */
+  const advance = (to: Step) => {
+    if (busy) return;
+    if (step === "nombre") return void saveName(to);
+    if (step === "linea") return void saveLine(to);
+    if (step === "discos") {
+      commitRecords();
+      // hasta tres no hay nada que elegir: son esos
+      if (candidates.length <= 3) commitPicks(candidates.map((c) => c.key));
+    }
+    if (step === "favoritos" && picks.length) commitPicks(picks);
+    go(to);
+  };
+  const next = () => {
+    const to = near(1);
+    if (to) advance(to);
+  };
 
   const [following, setFollowing] = useState(0);
-  const [racks, setRacks] = useState(1);
   const atPage = step === "pagina";
   useEffect(() => {
     if (!atPage) return;
     let alive = true;
-    Promise.all([repo.profileStats(profile.id), repo.listsOfProfile(profile.id)]).then(
-      ([s, l]) => {
-        if (!alive) return;
-        setFollowing(dry ? 0 : s.following);
-        setRacks(dry ? 0 : l.filter((x) => x.kind !== "collection").length);
-      },
+    repo.profileStats(profile.id).then(
+      (st) => alive && setFollowing(dry ? 0 : st.following),
       () => {},
     );
     return () => {
@@ -268,19 +297,23 @@ export default function Flow({
     onDone();
   };
 
+  const at = STEPS.indexOf(step);
   const frame = {
     id: step,
     forward,
-    // la bienvenida y el final no son camino
-    progress: atPage ? undefined : STEPS.indexOf(step) / (STEPS.length - 1),
+    steps: STEPS.filter((x) => x !== "hola" && (x === step || applies(x))).map((x) => {
+      const i = STEPS.indexOf(x);
+      const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && check.blocked);
+      return { label: LABEL[x], current: x === step, go: open ? () => (i > at ? advance(x) : go(x)) : undefined };
+    }),
     onBack: back,
     onLater: atPage ? undefined : onLater,
   };
-  const go1 = (some: boolean, onPress: () => void) => ({
-    label: some ? "Continuar" : "Ahora no",
+  const step1 = (some: boolean) => ({
+    label: some ? "Continuar" : "Saltar",
     quiet: !some,
     loading: busy,
-    onPress,
+    onPress: next,
   });
 
   switch (step) {
@@ -292,9 +325,8 @@ export default function Flow({
       return (
         <Frame
           {...frame}
-          title="¿Cómo te encuentran?"
-          note="Tu foto y tu nombre, tal como los verán los demás."
-          action={{ label: "Continuar", disabled: check.blocked || busy, loading: busy, onPress: () => void saveName() }}
+          title="¿Cómo te llamas?"
+          action={{ label: "Continuar", disabled: check.blocked || busy, loading: busy, onPress: next }}
         >
           <NameStep
             value={who}
@@ -311,7 +343,7 @@ export default function Flow({
         <Frame
           {...frame}
           title={`Tienes ${pending} ${pending === 1 ? "disco" : "discos"} en este aparato`}
-          note="Los subimos a tu cuenta con sus racks y los ves desde cualquier sitio."
+          note="Súbelos a tu cuenta y los verás en cualquier sitio."
           action={{
             label: busy ? (uploaded ? `Subiendo ${uploaded}` : "Subiendo") : "Subirlos",
             loading: busy,
@@ -319,88 +351,33 @@ export default function Flow({
           }}
         >
           {!busy && (
-            <button
-              type="button"
-              onClick={next}
-              className="pressable h-11 text-sub text-content-muted transition-colors hover:text-paper"
-            >
+            <Button variant="ghost" onClick={next}>
               Empezar de cero
-            </button>
+            </Button>
           )}
         </Frame>
       );
     case "gustos":
       return (
-        <Frame
-          {...frame}
-          wide
-          title="¿Qué escuchas?"
-          note="Toca lo que más suene en casa. Con eso te enseñamos discos que te suenen."
-          action={go1(tastes.length > 0, next)}
-        >
+        <Frame {...frame} wide title="¿Qué escuchas?" note="Elige todo lo que te guste." action={step1(tastes.length > 0)}>
           <TasteStep chosen={tastes} onChange={(t) => patchStart({ tastes: t })} />
         </Frame>
       );
-    case "tengo":
+    case "discos":
       return (
-        <Frame
-          {...frame}
-          wide
-          title="¿Cuáles tienes?"
-          note="Toca los que estén en tu estantería. Luego puedes escanear el resto o traerlos de golpe."
-          action={{
-            ...go1(own.length > 0, () => {
-              commitRecords();
-              if (candidates.length <= 3) settlePicks(own.map(keyOf).concat(before.map((v) => HAD + v.id)));
-              next();
-            }),
-            ...(own.length ? { label: own.length === 1 ? "Añadir 1 disco" : `Añadir ${own.length} discos` } : {}),
-          }}
-        >
-          <RecordStep key="tengo" tastes={tastes} chosen={own} onChange={(o) => patchStart({ own: o })} hide={hide} />
-        </Frame>
-      );
-    case "quiero":
-      return (
-        <Frame
-          {...frame}
-          wide
-          title="¿Cuáles te gustaría tener?"
-          note="Van a tu lista de deseos, para llevarla encima cuando salgas a buscar."
-          action={{
-            ...go1(wish.length > 0, () => {
-              commitRecords();
-              next();
-            }),
-            ...(wish.length ? { label: wish.length === 1 ? "Apuntar 1 disco" : `Apuntar ${wish.length} discos` } : {}),
-          }}
-        >
-          <RecordStep key="quiero" tastes={tastes} chosen={wish} onChange={(w) => patchStart({ wish: w })} hide={hideWish} />
+        <Frame {...frame} wide title="¿Lo tienes?" action={step1(own.length + wish.length > 0)}>
+          <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />
         </Frame>
       );
     case "favoritos":
       return (
-        <Frame
-          {...frame}
-          wide
-          title="Tus tres favoritos"
-          note="Lo primero que se ve en tu perfil. El primero manda."
-          action={go1(picks.length > 0, () => {
-            if (picks.length) settlePicks(picks);
-            next();
-          })}
-        >
+        <Frame {...frame} title="Tus tres favoritos" note="Lo primero que se ve en tu perfil." action={step1(picks.length > 0)}>
           <FavouriteStep records={candidates} chosen={picks} onChange={(p) => patchStart({ picks: p })} />
         </Frame>
       );
     case "linea":
       return (
-        <Frame
-          {...frame}
-          title="Una línea sobre ti"
-          note="Para que quien llegue a tu perfil sepa de qué van tus discos."
-          action={go1(bio.trim().length > 0, () => void saveLine())}
-        >
+        <Frame {...frame} title="Preséntate en una línea" action={step1(bio.trim().length > 0)}>
           <LineStep
             value={bio}
             onChange={setBio}
@@ -417,8 +394,8 @@ export default function Flow({
         <Frame
           {...frame}
           wide
-          title="Gente con discos"
-          note="Sigue a quien te llame la atención y verás lo que va añadiendo."
+          title="¿A quién quieres seguir?"
+          note="Verás los discos que añadan."
           action={{ label: "Continuar", onPress: next }}
         >
           <PeopleStep people={people ?? []} />
@@ -428,8 +405,8 @@ export default function Flow({
       return (
         <Frame
           {...frame}
-          title="Tú decides qué se ve"
-          note="Déjalo como te guste. Se cambia cuando quieras."
+          title="Tú decides"
+          note="Se cambia cuando quieras."
           action={{ label: "Continuar", onPress: next }}
         >
           <ChoiceStep />
@@ -439,10 +416,9 @@ export default function Flow({
       return (
         <Frame
           {...frame}
-          title="Tu página ya está lista"
-          note="Así te ve quien entra. Pásasela a quien quieras."
+          title="Tu perfil está listo"
           action={{
-            label: "Ir a mi estantería",
+            label: "Ver mi estantería",
             onPress: () => {
               haptic("success");
               finish();
@@ -452,10 +428,9 @@ export default function Flow({
           <PageStep
             who={who}
             bio={bio.trim()}
-            own={own}
-            had={before}
+            owned={own.length + before.length}
+            wished={wish.length}
             following={following}
-            racks={racks}
             picks={picks.slice(0, 3).flatMap((k) => candidates.find((c) => c.key === k) ?? [])}
             saving={{ ...savesProgress(start), stalled }}
             onRetry={retrySaves}
@@ -471,12 +446,12 @@ export function sample(step: Step) {
   const tastes = ["jazz", "soul", "indie"];
   const all = recordsFor(tastes);
   const past = (s: Step) => STEPS.indexOf(step) > STEPS.indexOf(s);
-  const own = past("tengo") ? all.slice(0, 7) : [];
+  const own = past("discos") ? all.slice(0, 9) : [];
   return {
     step,
     tastes: past("gustos") ? tastes : [],
     own,
-    wish: past("quiero") ? all.slice(9, 12) : [],
+    wish: past("discos") ? all.slice(9, 12) : [],
     picks: past("favoritos") ? own.slice(0, 3).map(keyOf) : [],
   };
 }

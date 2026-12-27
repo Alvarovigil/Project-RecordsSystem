@@ -15,9 +15,9 @@ export const shownUrl = (handle: string) =>
   // en local la dirección sería localhost: en la prueba se enseña la de verdad
   FAKE_SESSION ? `rackr.club/u/${handle}` : publicUrl(`/u/${handle}`).replace(/^https?:\/\//, "");
 
-const FIELD = "w-full min-w-0 bg-transparent py-3.5 text-body text-paper outline-none placeholder:text-content-faint";
+const FIELD = "bg-transparent text-paper outline-none placeholder:text-content-faint";
 
-/** Tu cara, tu nombre y tu @, con la dirección que sale de él escrita debajo. */
+/** Tu cara, tu nombre y tu @, escritos donde van a salir: sin casillas. */
 export default function NameStep({
   value,
   onChange,
@@ -57,7 +57,7 @@ export default function NameStep({
           <button
             type="button"
             onClick={() => onChange({ avatarUrl: googleAvatar })}
-            className="pressable hit mt-4 text-sub text-content-muted transition-colors hover:text-paper"
+            className="pressable hit mt-5 text-sub text-content-muted transition-colors hover:text-paper"
           >
             Volver a la de Google
           </button>
@@ -81,50 +81,46 @@ export default function NameStep({
         }}
       />
 
-      <div className="mt-8 divide-y divide-line overflow-hidden rounded-lg bg-fill-subtle">
-        <label className="flex items-center gap-3 px-4">
-          <span className="w-20 shrink-0 text-sub text-content-muted">Nombre</span>
-          <input
-            value={displayName}
-            onChange={(e) => onChange({ displayName: e.target.value })}
-            placeholder="Como te llaman"
-            autoComplete="name"
-            enterKeyHint="next"
-            maxLength={60}
-            className={FIELD}
-          />
-        </label>
-        <label className="flex items-center gap-3 px-4">
-          <span className="w-20 shrink-0 text-sub text-content-muted">Usuario</span>
-          <span className="flex min-w-0 flex-1 items-center">
-            <span aria-hidden className="text-body text-content-faint">@</span>
-            <input
-              value={username}
-              onChange={(e) => {
-                onChange({ username: normaliseHandle(e.target.value) });
-                onError(null);
-              }}
-              aria-describedby="handle-status"
-              aria-invalid={check.state === "invalid" || check.state === "taken"}
-              placeholder="tu_nombre"
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoComplete="username"
-              spellCheck={false}
-              enterKeyHint="done"
-              maxLength={24}
-              className={FIELD}
-            />
-          </span>
-        </label>
-      </div>
+      <input
+        value={displayName}
+        onChange={(e) => onChange({ displayName: e.target.value })}
+        aria-label="Tu nombre"
+        placeholder="Tu nombre"
+        autoComplete="name"
+        enterKeyHint="next"
+        maxLength={60}
+        className={`${FIELD} mt-8 h-12 w-full border-b border-line text-center !text-title font-medium transition-colors focus:border-line-focus`}
+      />
+      <label className="flex h-14 w-full items-center justify-center border-b border-line text-body transition-colors focus-within:border-line-focus">
+        <span aria-hidden className="text-content-faint">@</span>
+        <input
+          value={username}
+          onChange={(e) => {
+            onChange({ username: normaliseHandle(e.target.value) });
+            onError(null);
+          }}
+          aria-label="Tu usuario"
+          aria-describedby="handle-status"
+          aria-invalid={check.state === "invalid" || check.state === "taken"}
+          placeholder="tu_nombre"
+          autoCapitalize="none"
+          autoCorrect="off"
+          autoComplete="username"
+          spellCheck={false}
+          enterKeyHint="done"
+          maxLength={24}
+          // tan ancho como lo escrito: así la @ y el nombre van juntos y al centro
+          className={`${FIELD} min-w-0 max-w-full [field-sizing:content]`}
+          size={Math.max(username.length, 9)}
+        />
+      </label>
 
       {/* la dirección que sale del nombre y si está libre, mientras se escribe;
           con su alto puesto, para que lo de debajo no salte */}
       <div
         id="handle-status"
         aria-live="polite"
-        className="mt-3 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 px-4 text-caption"
+        className="mt-4 flex min-h-5 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-caption"
       >
         {check.state === "invalid" ? (
           <span className="text-content-secondary">{check.hint}</span>
@@ -145,14 +141,14 @@ export default function NameStep({
             onChange({ username: check.suggestion! });
             onError(null);
           }}
-          className="pressable ml-4 mt-2 inline-flex h-11 max-w-full items-center gap-1.5 rounded-full bg-fill px-4 text-sub text-paper transition-colors hover:bg-fill-strong"
+          className="pressable mt-3 inline-flex h-11 max-w-full items-center gap-1.5 rounded-full bg-fill px-4 text-sub text-paper transition-colors hover:bg-fill-strong"
         >
           <span className="text-content-muted">Prueba</span>
           <span className="truncate">@{check.suggestion}</span>
         </button>
       )}
       {error && (
-        <p role="alert" className="mt-3 px-4 text-sub text-danger">
+        <p role="alert" className="mt-3 text-sub text-danger">
           {error}
         </p>
       )}

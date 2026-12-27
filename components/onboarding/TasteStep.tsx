@@ -1,50 +1,41 @@
 "use client";
 
-import RetryImg from "@/components/ui/RetryImg";
-import { Check } from "@/components/record/PickTile";
 import { haptic } from "@/lib/platform";
 import { faceOf, TASTES } from "@/lib/starter/tastes";
+import Fan, { BLANKS } from "./Fan";
 
-/** Qué escuchas: cada gusto es una portada, y se toca. */
+/** Qué escuchas: palabras que se encienden, y arriba un disco por cada una. */
 export default function TasteStep({ chosen, onChange }: { chosen: string[]; onChange: (keys: string[]) => void }) {
+  // las últimas cinco: con más, el abanico deja de caber
+  const faces = TASTES.filter((t) => chosen.includes(t.key))
+    .sort((a, b) => chosen.indexOf(a.key) - chosen.indexOf(b.key))
+    .slice(-5)
+    .map((t) => ({ key: t.key as string, src: faceOf(t.key) }));
   return (
-    <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
-      {TASTES.map((t, i) => {
-        const on = chosen.includes(t.key);
-        return (
-          <li key={t.key}>
-            <button
-              type="button"
-              aria-pressed={on}
-              onClick={() => {
-                haptic("tick");
-                onChange(on ? chosen.filter((k) => k !== t.key) : [...chosen, t.key]);
-              }}
-              className={`pressable relative block aspect-[4/3] w-full overflow-hidden rounded-lg text-left ring-2 ring-offset-2 ring-offset-surface transition-shadow duration-fast sm:aspect-square ${
-                on ? "ring-paper" : "ring-transparent"
-              }`}
-            >
-              <RetryImg
-                src={faceOf(t.key)}
-                alt=""
-                loading={i < 8 ? "eager" : "lazy"}
-                draggable={false}
-                className={`absolute inset-0 h-full w-full bg-fill-subtle object-cover transition-opacity duration-base ${on ? "" : "opacity-75"}`}
-              />
-              <span aria-hidden className="absolute inset-0 bg-gradient-to-t from-ink via-ink/55 via-35% to-transparent" />
-              <span className="absolute inset-x-0 bottom-0 p-3 text-body font-medium leading-tight text-paper">{t.label}</span>
-              {on && (
-                <span
-                  aria-hidden
-                  className="animate-saved absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-paper text-ink shadow-pill"
-                >
-                  <Check />
-                </span>
-              )}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <Fan items={faces.length ? faces : BLANKS} size="min(30vw, 15dvh, 140px)" />
+      <ul className="mt-10 flex max-w-xl flex-wrap justify-center gap-x-5 sm:gap-x-7">
+        {TASTES.map((t) => {
+          const on = chosen.includes(t.key);
+          return (
+            <li key={t.key}>
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  haptic("tick");
+                  onChange(on ? chosen.filter((k) => k !== t.key) : [...chosen, t.key]);
+                }}
+                className={`pressable h-11 text-title font-medium transition-colors duration-fast ${
+                  on ? "text-paper" : "text-content-faint hover:text-content-secondary"
+                }`}
+              >
+                {t.label}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

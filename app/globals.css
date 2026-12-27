@@ -2055,20 +2055,3 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
   .sonando-drift { animation-name: sonando-fade; }
 }
 @keyframes sonando-fade { 50% { opacity: 0.72; } }
-
-/* ---------------------------------------------------------------- la llegada
-   El muro de portadas de la bienvenida: columnas que suben y bajan despacio, y
-   se pierden en el fondo donde empieza el texto. */
-.start-wall {
-  mask-image: linear-gradient(to bottom, #000 45%, transparent 96%);
-  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 96%);
-}
-@keyframes start-drift {
-  to { transform: translate3d(0, -50%, 0); }
-}
-.start-drift { animation: start-drift 70s linear infinite; }
-.start-drift-back { animation: start-drift 85s linear infinite reverse; }
-@media (prefers-reduced-motion: reduce) {
-  .start-drift,
-  .start-drift-back { animation: none; }
-}
