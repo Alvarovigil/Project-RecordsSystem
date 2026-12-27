@@ -775,6 +775,28 @@ html {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 4px), transparent calc(100% - 1px));
 }
 
+/* El color de una persona, detrás de su ficha. Entra poco a poco bajo la barra
+   y se va sin que se vea dónde: las paradas siguen una curva suave, porque un
+   degradado de dos paradas se lee como un corte. En el teléfono no hay barra
+   arriba y el color empieza en el borde de la pantalla. */
+.person-ground {
+  --fade: rgb(0 0 0 / 0.84) 38%, rgb(0 0 0 / 0.62) 50%, rgb(0 0 0 / 0.36) 61%, rgb(0 0 0 / 0.16) 75%, rgb(0 0 0 / 0.05) 88%, transparent;
+  position: absolute;
+  top: calc(-1 * max(1.5rem, var(--safe-top)));
+  height: 34rem;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0.42;
+  -webkit-mask-image: linear-gradient(to bottom, #000, var(--fade));
+  mask-image: linear-gradient(to bottom, #000, var(--fade));
+}
+@media (min-width: 768px) {
+  .person-ground {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.08) 7%, rgb(0 0 0 / 0.28) 15%, rgb(0 0 0 / 0.58) 24%, rgb(0 0 0 / 0.8) 32%, var(--fade));
+    mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.08) 7%, rgb(0 0 0 / 0.28) 15%, rgb(0 0 0 / 0.58) 24%, rgb(0 0 0 / 0.8) 32%, var(--fade));
+  }
+}
+
 /* ------------------------------------------------------------- el vinilo
    La funda y su disco. `--peek`: cuánto asoma, en partes de la funda.
    `--pull`: cuánto sale al tocarla. `--fit`: lo que encoge la pareja entera

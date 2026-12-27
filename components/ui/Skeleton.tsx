@@ -127,22 +127,6 @@ function RackCardShape() {
   );
 }
 
-/** racks in a grid — a profile's own, and the ones it keeps */
-export function SkeletonRackGrid({ n = 6 }: { n?: number }) {
-  return (
-    <ul
-      aria-hidden
-      className="grid grid-cols-2 gap-x-9 gap-y-14 sm:grid-cols-3 lg:grid-cols-4"
-    >
-      {Array.from({ length: n }).map((_, i) => (
-        <li key={i}>
-          <RackCardShape />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 /**
  * Racks in a rail — Explorar.
  *

@@ -11,12 +11,11 @@ import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
-import { SkeletonRackGrid } from "@/components/ui/Skeleton";
 import FollowButton from "./FollowButton";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
-import ListCard from "./ListCard";
+import RackStrip, { SkeletonRackStrips } from "./RackStrip";
 import EditProfileSheet from "./EditProfileSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useLibrary } from "@/hooks/useLibrary";
@@ -27,9 +26,11 @@ import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { standoutsOf } from "@/lib/collection-portrait";
-import { InCommon, Standouts } from "./ProfileShowcase";
+import { CoverRail, InCommon, Standouts } from "./ProfileShowcase";
 import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
+import Ruled from "./Ruled";
+import { Tabs } from "@/components/ui/Segmented";
 import PickThreeSheet from "./PickThreeSheet";
 import { cleanArtist } from "@/lib/artist";
 import RecordSheet from "@/components/mobile/RecordSheet";
@@ -273,7 +274,7 @@ export default function ProfileView({
     setAmong(list);
     setOpenRecord(v);
   };
-  const [tab, setTab] = useState<"perfil" | "coleccion" | "racks">("perfil");
+  const [tab, setTab] = useState<View>("perfil");
   const [picking, setPicking] = useState(false);
 
 
@@ -288,48 +289,11 @@ export default function ProfileView({
   const backdrop = standouts[0] ? coverFor(standouts[0]) : null;
 
   return (
-    <Page width="content">
-      {/**
-       * La misma cabecera que un disco o un artista, con una persona dentro.
-       *
-       * Fondo hecho con sus propias portadas, difuminado y llevado a negro, y
-       * encima el retrato, el nombre y los datos. No es decoración: el fondo de
-       * la ficha de un disco es su portada, el de un artista su foto, y el de
-       * una colección son los discos que tiene. Cada pantalla se pinta con
-       * aquello de lo que habla.
-       */}
-      <header
-        className="bleed-screen relative mb-8 pb-2"
-        style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
-      >
-        {/* La vuelta atrás, como en la ficha de un disco y en la de un
-            artista: en el perfil de otra persona has entrado desde algún sitio
-            y tiene que haber salida. En el tuyo no — es una pestaña, no un
-            destino al que se llega. */}
-        {!isYou && (
-          <BackButton
-            className="absolute left-gutter z-10"
-            style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
-          />
-        )}
-        {rel && !isYou && profile && (
-          <div
-            className="absolute right-gutter z-10"
-            style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
-          >
-            <SafetyMenu
-              target="profile"
-              id={profileId}
-              person={profile}
-              blocked={blocked}
-              onBlocked={onBlocked}
-              look="glass"
-            />
-          </div>
-        )}
-
-        {/* Las cifras siguen siendo la navegación hacia la gente: nadie busca
-            un menú llamado «seguidores». */}
+    <Page width="full">
+      {/* Una ficha de archivo: quién es, sus datos en columnas y, al lado, las
+          formas de mirar lo que tiene. El fondo es su propia portada: cada
+          pantalla se pinta con aquello de lo que habla. */}
+      <header className="mb-10 sm:mb-14">
         <ProfileHero
           profile={{
             displayName: profile?.displayName ?? "",
@@ -341,100 +305,69 @@ export default function ProfileView({
           backdrop={backdrop}
           stats={stats}
           onPeople={setPeople}
-        >
-          {/**
-           * Un solo botón en el tuyo.
-           *
-           * «Editar perfil» y «Ajustes» abrían dos sitios que pedían lo mismo:
-           * nombre, usuario y bio, en una hoja y en una página. Dos formularios
-           * para un dato es dos sitios donde arreglarlo y uno donde olvidarse.
-           * Aquí se edita el perfil; Ajustes se queda con lo que es de la
-           * cuenta y no de la persona — la sesión, el correo, la aplicación —
-           * y se llega desde allí.
-           */}
-          <div className="mx-auto mt-5 flex max-w-[420px] gap-2.5">
-            {isYou ? (
-              <>
-                <Button variant="secondary" block onClick={() => setEditing(true)}>
-                  Editar perfil
-                </Button>
-                {/* Los ajustes ya no repiten el perfil, así que dejan de ser un
-                    segundo botón con el mismo peso: son la rueda de al lado, y
-                    en el teléfono esta es su única puerta. */}
-                <Link
-                  href="/ajustes"
-                  aria-label="Ajustes"
-                  className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-content transition-colors hover:bg-fill-strong"
-                >
-                  <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
-                    <circle cx="9" cy="9" r="2.6" stroke="currentColor" strokeWidth="1.4" />
-                    <path
-                      d="M9 1.8v1.6M9 14.6v1.6M16.2 9h-1.6M3.4 9H1.8M14.1 3.9l-1.1 1.1M5 13l-1.1 1.1M14.1 14.1L13 13M5 5 3.9 3.9"
-                      stroke="currentColor"
-                      strokeWidth="1.4"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </Link>
-              </>
+          // en el tuyo no: es una pestaña, no un destino al que se llega
+          back={!isYou && <BackButton />}
+          primary={
+            isYou ? (
+              <Button variant="secondary" block onClick={() => setEditing(true)}>
+                Editar perfil
+              </Button>
             ) : blocked ? (
               <Button variant="secondary" block onClick={() => void unblock()}>
                 Desbloquear
               </Button>
             ) : (
-              <FollowButton
-                profileId={profileId}
-                displayName={profile?.displayName ?? ""}
-                block
-              />
-            )}
-          </div>
-          {blocked && <p className="mt-3 text-sub text-content-muted">La tienes bloqueada.</p>}
-        </ProfileHero>
+              <FollowButton profileId={profileId} displayName={profile?.displayName ?? ""} block />
+            )
+          }
+          corner={
+            isYou ? (
+              // en el teléfono esta es la única puerta a los ajustes
+        <Link
+          href="/ajustes"
+          aria-label="Ajustes"
+          className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-content transition-colors hover:bg-fill-strong"
+        >
+          <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
+            <circle cx="9" cy="9" r="2.6" stroke="currentColor" strokeWidth="1.4" />
+            <path
+              d="M9 1.8v1.6M9 14.6v1.6M16.2 9h-1.6M3.4 9H1.8M14.1 3.9l-1.1 1.1M5 13l-1.1 1.1M14.1 14.1L13 13M5 5 3.9 3.9"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            />
+          </svg>
+        </Link>
+            ) : (
+              rel &&
+              profile && (
+                <SafetyMenu
+                  target="profile"
+                  id={profileId}
+                  person={profile}
+                  blocked={blocked}
+                  onBlocked={onBlocked}
+                  look="glass"
+                />
+              )
+            )
+          }
+          views={
+            /* Tres preguntas distintas: quién es, qué tiene y cómo lo ordena.
+               Las mismas tres en tu perfil y en el de otra persona. */
+            <Views
+              value={tab}
+              onChange={setTab}
+              views={[
+                { value: "perfil", label: "Perfil" },
+                { value: "coleccion", label: "Colección", count: stats?.records },
+                { value: "racks", label: "Racks", count: stats?.lists },
+              ]}
+            />
+          }
+        />
+        {blocked && <p className="relative mt-4 text-sub text-content-muted">La tienes bloqueada.</p>}
       </header>
-
-      {/**
-       * Tres pestañas, y son tres preguntas distintas.
-       *
-       * «¿Quién es esta persona?» se responde con lo que ha elegido y con la
-       * forma de lo que tiene; «¿qué tiene?» con todos sus discos; «¿cómo lo
-       * ordena?» con sus cajones. Antes estaba todo en una columna y había que
-       * bajar tres pantallas para llegar a lo tercero, que en un perfil ajeno
-       * es justo lo que más se busca.
-       *
-       * La diferencia entre tu perfil y el de otro no son las pestañas: son
-       * las mismas tres. Lo que cambia es lo que hay dentro — a ti se te
-       * ofrece cambiar tus tres y a un visitante se le enseña primero lo que
-       * tenéis en común, porque es lo que convierte a un desconocido en
-       * alguien a quien seguir.
-       */}
-      <div className="rail bleed-pad -mt-1.5 mb-5 flex gap-2 py-1.5 sm:mx-0 sm:mb-7 sm:mt-0 sm:px-0 sm:py-0">
-        {(
-          [
-            ["perfil", "Perfil"],
-            ["coleccion", "Colección", stats?.records],
-            ["racks", "Racks", stats?.lists],
-          ] as const
-        ).map(([value, label, count]) => (
-          <button
-            key={value}
-            onClick={() => setTab(value)}
-            className={`pressable hit shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-sub transition-colors ${
-              tab === value ? "bg-paper text-ink" : "bg-fill text-content-secondary hover:bg-fill-strong"
-            }`}
-          >
-            {label}
-            {typeof count === "number" && count > 0 && (
-              <span
-                className={`ml-1.5 text-caption ${tab === value ? "text-ink/50" : "text-content-faint"}`}
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {count}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
 
       {tab === "perfil" && (
         <>
@@ -447,42 +380,20 @@ export default function ProfileView({
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 
-          <ProfileCharts records={owned} mine={isYou} />
+          <CoverRail
+            title={isYou ? "Últimas adquisiciones" : "Lo último que ha entrado"}
+            records={latest}
+            onOpen={openFrom(latest)}
+          />
 
-          {latest.length > 0 && (
-            <section className="pb-10">
-              <h2 className="text-heading font-medium leading-tight text-paper">
-                {isYou ? "Últimas adquisiciones" : "Lo último que ha entrado"}
-              </h2>
-              <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-4 flex gap-3 pb-2">
-                {latest.map((v) => (
-                  <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
-                    <button
-                      onClick={() => openFrom(latest)(v)}
-                      className="pressable block w-full text-left"
-                    >
-                      <RetryImg
-                        src={coverFor(v)}
-                        alt=""
-                        loading="lazy"
-                        className="aspect-square w-full rounded-[3px] object-cover"
-                      />
-                      <span className="mt-2 block truncate text-caption text-content-secondary">
-                        {v.title}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </Rail>
-            </section>
-          )}
+          <ProfileCharts records={owned} />
         </>
       )}
 
       {tab === "coleccion" && (
         <section className="pb-12">
           {theirs === null ? (
-            <SkeletonRecordGrid width="content" />
+            <SkeletonRecordGrid />
           ) : theirs.length === 0 ? (
             <EmptyState
               title={isYou ? "Tu colección está vacía" : "Todavía no ha enseñado ningún disco"}
@@ -498,7 +409,7 @@ export default function ProfileView({
               }
             />
           ) : (
-            <RecordGrid width="content">
+            <RecordGrid>
               {theirs.map((v, i) => (
                 <RecordTile
                   key={v.id}
@@ -518,7 +429,7 @@ export default function ProfileView({
 
       {tab === "racks" && (
         <section className="pb-12">
-          <ListGrid
+          <RackList
             lists={lists}
             mine={isYou}
             canLike={!blocked}
@@ -549,12 +460,8 @@ export default function ProfileView({
               nombre puesto. */}
           {isYou && saved.length > 0 && (
             <div className="mt-12">
-              <h2 className="label text-content-muted">
-                Guardados de otra gente
-              </h2>
-              <div className="mt-4">
-                <ListGrid lists={saved} mine={false} coversOf={coversOf} empty={null} />
-              </div>
+              <h2 className="mb-4 text-sub text-content-secondary">Guardados de otra gente</h2>
+              <RackList lists={saved} mine={false} showOwner coversOf={coversOf} empty={null} />
             </div>
           )}
         </section>
@@ -624,32 +531,81 @@ export default function ProfileView({
   );
 }
 
+type View = "perfil" | "coleccion" | "racks";
+
+/** La columna «Ver»: una lista con su marca. En el teléfono, pestañas. */
+function Views({
+  views,
+  value,
+  onChange,
+}: {
+  views: { value: View; label: string; count?: number }[];
+  value: View;
+  onChange: (v: View) => void;
+}) {
+  return (
+    <>
+      <div className="sm:hidden">
+        <Tabs segments={views} value={value} onChange={onChange} />
+      </div>
+      <Ruled title="Ver" className="hidden sm:block">
+        <div role="tablist" aria-orientation="vertical" className="relative mt-2 pl-3.5">
+          <span aria-hidden className="absolute inset-y-1 left-0 w-1 rounded-full bg-fill" />
+          <span
+            aria-hidden
+            className="absolute left-0 top-0 flex h-8 w-1 items-center transition-transform duration-200 ease-out motion-reduce:transition-none"
+            style={{ transform: `translateY(${views.findIndex((v) => v.value === value) * 100}%)` }}
+          >
+            <span className="h-3 w-1 rounded-full bg-paper" />
+          </span>
+          {views.map((v) => (
+            <button
+              key={v.value}
+              role="tab"
+              aria-selected={v.value === value}
+              onClick={() => onChange(v.value)}
+              className={`flex h-8 w-full items-center justify-between text-sub transition-colors ${
+                v.value === value ? "text-paper" : "text-content-muted hover:text-paper"
+              }`}
+            >
+              {v.label}
+              {!!v.count && <span className="tabular-nums">{v.count}</span>}
+            </button>
+          ))}
+        </div>
+      </Ruled>
+    </>
+  );
+}
+
 /** tus discos primero, y los de tus racks detrás, sin repetir */
 function mergeById(a: Vinyl[], b: Vinyl[]) {
   const seen = new Set(a.map((v) => v.id));
   return [...a, ...b.filter((v) => !seen.has(v.id))];
 }
 
-function ListGrid({
+function RackList({
   lists,
   mine,
+  showOwner,
   coversOf,
   empty,
   canLike = true,
 }: {
   lists: ListWithRecord[] | null;
   mine: boolean;
+  showOwner?: boolean;
   canLike?: boolean;
   coversOf: (l: ListWithRecord) => string[];
   empty: React.ReactNode;
 }) {
-  if (lists === null) return <SkeletonRackGrid n={6} />;
+  if (lists === null) return <SkeletonRackStrips />;
   if (lists.length === 0) return <>{empty}</>;
   return (
-    <ul className="appear grid grid-cols-2 gap-x-9 gap-y-14 sm:grid-cols-3 lg:grid-cols-4">
+    <ul className="appear space-y-4 sm:space-y-6">
       {lists.map((l) => (
         <li key={l.id}>
-          <ListCard list={l} mine={mine} covers={coversOf(l)} canLike={canLike} />
+          <RackStrip list={l} mine={mine} showOwner={showOwner} covers={coversOf(l)} canLike={canLike} />
         </li>
       ))}
     </ul>

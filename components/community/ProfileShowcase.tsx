@@ -7,6 +7,7 @@ import type { Vinyl } from "@/lib/types";
 import Rail from "@/components/ui/Rail";
 
 import RetryImg from "@/components/ui/RetryImg";
+import Ruled from "./Ruled";
 /**
  * Tus tres: los discos con los que alguien decide presentarse.
  *
@@ -44,7 +45,7 @@ export function Standouts({
       <section className="pb-10">
         <button
           onClick={onEdit}
-          className="pressable flex w-full items-center gap-3 rounded-lg border border-dashed border-line-strong px-4 py-5 text-left transition-colors hover:border-line-focus"
+          className="pressable flex w-full items-center gap-3 border border-dashed border-line-strong px-4 py-5 text-left transition-colors hover:border-line-focus"
         >
           <span className="flex shrink-0 gap-1.5">
             {[0, 1, 2].map((i) => (
@@ -62,46 +63,65 @@ export function Standouts({
     ) : null;
 
   return (
-    <section className="pb-10">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-heading font-medium leading-tight text-paper">
-          {mine ? "Tus tres" : "Sus tres"}
-        </h2>
+    <section className="mb-12 grid gap-3 border border-line-strong p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">
+      <div className="flex items-start justify-between gap-3 sm:flex-col">
+        <div>
+          <h2 className="text-heading font-medium leading-tight text-paper">{mine ? "Tus tres" : "Sus tres"}</h2>
+          <p className="mt-1 text-sub text-content-muted">
+            {mine ? "Con lo que te presentas." : "Con lo que se presenta."}
+          </p>
+        </div>
         {mine && onEdit && (
-          <button
-            onClick={onEdit}
-            className="pressable label text-content-faint transition-colors hover:text-paper"
-          >
+          <button onClick={onEdit} className="pressable hit text-sub text-content-muted transition-colors hover:text-paper">
             Cambiar
           </button>
         )}
       </div>
-      <p className="mt-1.5 text-sub text-content-muted">
-        {mine
-          ? "Con lo que te presentas, elegido por ti."
-          : "Con lo que se presenta, elegidos por quien los tiene."}
-      </p>
 
-      <ul className="mt-4 grid grid-cols-3 gap-3 sm:gap-5">
+      <ul className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-4">
         {records.map((v, i) => (
-          <li key={v.id}>
+          <li key={v.id} className="min-w-0">
             <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
-              <Cover
-                src={coverFor(v)}
-                eager={i < 3}
-                className="aspect-square w-full rounded-[3px]"
-              />
-              <span className="mt-2.5 block truncate text-sub font-medium text-paper">
-                {v.title}
-              </span>
-              <span className="block truncate text-caption text-content-muted">
-                {cleanArtist(v.artist)}
-              </span>
+              <Cover src={coverFor(v)} eager={i < 3} className="aspect-square w-full rounded-[3px]" />
+              <span className="mt-2.5 block truncate text-sub font-medium text-paper">{v.title}</span>
+              <span className="block truncate text-caption text-content-muted">{cleanArtist(v.artist)}</span>
             </button>
           </li>
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Portadas en fila, para pasarlas: lo que tenéis en común, lo último. */
+export function CoverRail({
+  title,
+  records,
+  onOpen,
+}: {
+  title: string;
+  records: Vinyl[];
+  onOpen: (v: Vinyl) => void;
+}) {
+  if (records.length === 0) return null;
+  return (
+    <Ruled title={title} className="pb-12">
+      <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-4 flex gap-3 pb-2">
+        {records.map((v) => (
+          <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
+            <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
+              <RetryImg
+                src={coverFor(v)}
+                alt=""
+                loading="lazy"
+                className="aspect-square w-full rounded-[3px] object-cover"
+              />
+              <span className="mt-2 block truncate text-caption text-content-secondary">{v.title}</span>
+            </button>
+          </li>
+        ))}
+      </Rail>
+    </Ruled>
   );
 }
 
@@ -120,30 +140,11 @@ export function InCommon({
   records: Vinyl[];
   onOpen: (v: Vinyl) => void;
 }) {
-  if (records.length === 0) return null;
-
   return (
-    <section className="pb-10">
-      <h2 className="label text-content-muted">
-        {records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
-      </h2>
-      <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-3.5 flex gap-3 pb-2">
-        {records.slice(0, 20).map((v) => (
-          <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
-            <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
-              <RetryImg
-                src={coverFor(v)}
-                alt={v.title}
-                loading="lazy"
-                className="aspect-square w-full rounded-[3px] object-cover"
-              />
-              <span className="mt-2 block truncate text-caption text-content-secondary">
-                {v.title}
-              </span>
-            </button>
-          </li>
-        ))}
-      </Rail>
-    </section>
+    <CoverRail
+      title={records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
+      records={records.slice(0, 20)}
+      onOpen={onOpen}
+    />
   );
 }

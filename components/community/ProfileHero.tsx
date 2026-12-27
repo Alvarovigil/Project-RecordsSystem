@@ -4,10 +4,11 @@ import Avatar from "@/components/ui/Avatar";
 import RetryImg from "@/components/ui/RetryImg";
 import Verified from "@/components/ui/Verified";
 import type { Profile, ProfileStats } from "@/lib/data/types";
+import Ruled, { RuledRow } from "./Ruled";
 
 /**
- * La cabecera de una persona: el fondo con sus portadas, la cara, el nombre,
- * la frase y las cifras.
+ * La cabecera de una persona, como la ficha de un archivo: la cara y el nombre
+ * a la izquierda, y debajo columnas con su filete.
  *
  * Aparte de la pantalla del perfil para que «Editar perfil» pueda enseñar al
  * lado cómo queda lo que se está escribiendo con la misma pieza, y no con una
@@ -19,87 +20,85 @@ export default function ProfileHero({
   stats,
   preview = false,
   onPeople,
-  children,
+  back,
+  primary,
+  corner,
+  views,
 }: {
   profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "bio" | "verified">;
   backdrop: string | null;
   stats: ProfileStats | null;
-  /** dentro del formulario: un poco más bajo, y el nombre no es el título de nada */
+  /** dentro del formulario: una columna, y el nombre no es el título de nada */
   preview?: boolean;
   /** abrir su gente desde las cifras */
   onPeople?: (which: "followers" | "following") => void;
-  /** lo que se puede hacer con esta persona, debajo de las cifras */
-  children?: React.ReactNode;
+  /** la vuelta atrás, si se ha entrado desde algún sitio */
+  back?: React.ReactNode;
+  /** lo que se hace con esta persona: seguirla, o editarte */
+  primary?: React.ReactNode;
+  /** lo de menos peso, en la esquina */
+  corner?: React.ReactNode;
+  /** la columna «Ver» */
+  views?: React.ReactNode;
 }) {
   const Name = preview ? "p" : "h1";
+  const people = (which: "followers" | "following", label: string) => {
+    const row = <RuledRow label={label} value={stats?.[which] ?? "—"} />;
+    if (!onPeople) return row;
+    return (
+      <button onClick={() => onPeople(which)} className="block w-full text-left transition-opacity hover:opacity-70">
+        {row}
+      </button>
+    );
+  };
   return (
-    <>
-      <div className={`ground-edge relative w-full overflow-hidden ${preview ? "h-44" : "h-[26svh] max-h-[230px]"}`}>
-        {backdrop ? (
-          <RetryImg src={backdrop} alt="" className="h-full w-full scale-125 object-cover blur-2xl" />
-        ) : (
-          <div className="h-full w-full bg-fill-subtle" />
-        )}
+    <div className={`relative ${preview ? "px-6 pt-6" : ""}`}>
+      {/* Sus portadas, difuminadas. Nace y muere en el fondo de la página
+          (globals.css, `person-ground`): sin borde en ningún lado. */}
+      {backdrop && (
+        <div aria-hidden className={`person-ground ${preview ? "inset-x-0 top-0" : "left-1/2 w-screen -translate-x-1/2"}`}>
+          <RetryImg src={backdrop} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
+        </div>
+      )}
+
+      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-5">
+        {back}
         <div
-          className="absolute inset-0"
-          style={{
-            background:
-              "linear-gradient(to bottom," +
-              "rgba(10,10,10,0.45) 0%," +
-              "rgba(10,10,10,0.30) 30%," +
-              "rgba(10,10,10,0.48) 55%," +
-              "rgba(10,10,10,0.80) 76%," +
-              "rgba(10,10,10,0.95) 90%," +
-              "#0a0a0a 100%)",
-          }}
-        />
+          className={`flex min-w-0 items-center gap-3.5 sm:order-none sm:flex-1 sm:basis-0 ${
+            back ? "order-3 basis-full" : "flex-1"
+          }`}
+        >
+          <Avatar name={profile.displayName || "?"} handle={profile.username} src={profile.avatarUrl} size="lg" />
+          <Name className="flex min-w-0 items-center gap-2 text-title font-medium text-paper sm:text-display">
+            <span className="line-clamp-2 break-words">{profile.displayName || "…"}</span>
+            {profile.verified && (
+              <span className="shrink-0 text-accent">
+                <Verified size={18} />
+              </span>
+            )}
+          </Name>
+        </div>
+        {primary && <div className="order-4 basis-full sm:order-none sm:min-w-[8.5rem] sm:basis-auto">{primary}</div>}
+        {corner && <div className="order-2 ml-auto sm:order-none sm:ml-0">{corner}</div>}
       </div>
 
-      <div className="relative -mt-[86px] px-5 text-center sm:px-6">
-        <div className="mx-auto w-[132px]">
-          <Avatar name={profile.displayName || "?"} handle={profile.username} src={profile.avatarUrl} size="xl" />
-        </div>
-        <Name className="mt-3.5 flex items-center justify-center gap-2 text-title font-medium text-paper">
-          <span className="truncate">{profile.displayName || "…"}</span>
-          {profile.verified && (
-            <span className="shrink-0 text-accent">
-              <Verified size={18} />
-            </span>
+      <div className={`relative mt-7 grid gap-x-6 gap-y-8 ${preview ? "" : "sm:mt-10 sm:grid-cols-2 lg:grid-cols-4"}`}>
+        <Ruled title="Info">
+          {profile.bio && (
+            <p className="whitespace-normal break-words pb-2 pt-3 text-sub leading-relaxed text-paper">{profile.bio}</p>
           )}
-        </Name>
-        <p className="mono mt-1 truncate text-sub text-content-muted">@{profile.username}</p>
-        {profile.bio && (
-          <p className="mx-auto mt-3 max-w-[46ch] whitespace-normal break-words text-sub leading-relaxed text-content-secondary">
-            {profile.bio}
-          </p>
-        )}
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 sm:gap-x-5">
-          <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-            <Stat n={stats?.records} label={stats?.records === 1 ? "disco" : "discos"} />
-            <Stat n={stats?.lists} label={stats?.lists === 1 ? "rack" : "racks"} />
-          </span>
-          <span className="flex items-center gap-x-4 whitespace-nowrap sm:gap-x-5">
-            <Stat n={stats?.followers} label={stats?.followers === 1 ? "seguidor" : "seguidores"} onClick={onPeople && (() => onPeople("followers"))} />
-            <Stat n={stats?.following} label="siguiendo" onClick={onPeople && (() => onPeople("following"))} />
-          </span>
-        </div>
-        {children}
+          <RuledRow label="Usuario" value={`@${profile.username}`} />
+          {preview && (
+            <>
+              <RuledRow label="Discos" value={stats?.records ?? "—"} />
+              <RuledRow label="Racks" value={stats?.lists ?? "—"} />
+            </>
+          )}
+          {people("followers", "Seguidores")}
+          {people("following", "Siguiendo")}
+        </Ruled>
+        {views}
       </div>
-    </>
-  );
-}
-
-function Stat({ n, label, onClick }: { n?: number; label: string; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className="text-body font-semibold text-paper">{n ?? "—"}</span>{" "}
-      <span className="text-sub text-content-muted">{label}</span>
-    </>
-  );
-  if (!onClick) return <span>{body}</span>;
-  return (
-    <button onClick={onClick} className="pressable hit transition-opacity hover:opacity-70">
-      {body}
-    </button>
+    </div>
   );
 }
