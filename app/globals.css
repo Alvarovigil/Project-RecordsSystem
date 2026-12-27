@@ -840,7 +840,7 @@ html {
  * quieta: (1 + pull) × fit = 1 + peek. El texto de al lado no se entera.
  */
 .gift {
-  --gift-sleeve: 13.5rem;
+  --gift-sleeve: 8.5rem;
   --gift-peek: 0.14;
 }
 .gift .sleeve {
@@ -864,7 +864,7 @@ html {
 }
 @media (min-width: 640px) {
   .gift {
-    --gift-sleeve: 14rem;
+    --gift-sleeve: 11.5rem;
   }
   .gift-light {
     -webkit-mask-image: linear-gradient(100deg, #000 12%, rgb(0 0 0 / 0.14) 72%);

@@ -97,7 +97,7 @@ export default function Recommendations({
       >
         <ul
           ref={pile}
-          className={spread ? "relative flex flex-col gap-3" : "relative grid"}
+          className={spread ? "relative isolate flex flex-col gap-3" : "relative isolate"}
           style={spread ? undefined : { paddingTop: (shown.length - 1) * PEEK }}
         >
           <AnimatePresence initial={false} mode="popLayout" custom={side.current}>
@@ -123,8 +123,10 @@ export default function Recommendations({
                   transition={MOVE}
                   // las de debajo solo asoman: ni se pulsan ni se leen
                   inert={under}
-                  className="flex min-w-0"
-                  style={{ zIndex: shown.length - i, ...(spread ? {} : { gridArea: "1 / 1" }) }}
+                  /* las de debajo miden lo que la de arriba: cada carta ocupa
+                     lo suyo, sin huecos por culpa de una nota más larga */
+                  className={under ? "absolute inset-x-0 bottom-0 flex min-w-0" : "relative flex min-w-0"}
+                  style={{ zIndex: shown.length - i, ...(under ? { top: (shown.length - 1) * PEEK } : {}) }}
                 >
                   {/* aparte de la pieza que se recoloca: el encogido sale del
                       borde de arriba, que es el que asoma */}
@@ -219,66 +221,74 @@ function Gift({
       {/* el canto: una luz de un píxel en vez de un borde dibujado */}
       <span aria-hidden className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-paper/[0.06]" />
 
-      <div className="relative flex flex-1 flex-col p-4 sm:flex-row sm:gap-6 sm:p-5">
-          <div className="order-2 my-auto flex justify-center pt-5 sm:order-none sm:my-0 sm:block sm:shrink-0 sm:self-center sm:pt-0">
+      <div className="relative w-full p-4 sm:p-5">
+        {/* de quién viene, y lo que se hace con la carta: verla más o quitarla */}
+        <header className="flex items-center gap-1">
+          <Link href={`/u/${r.from.username}`} className="pressable hit mr-auto flex min-w-0 items-center gap-2.5">
+            <Avatar name={r.from.displayName} handle={r.from.username} src={r.from.avatarUrl} size="xs" />
+            <span className="flex min-w-0 gap-1 text-sub text-content-secondary">
+              <span className="truncate font-medium text-paper">{r.from.displayName}</span>
+              <span className="shrink-0">te recomienda</span>
+            </span>
+          </Link>
+          {menu}
+          <button
+            type="button"
+            onClick={onDismiss}
+            disabled={busy}
+            aria-label={`Descartar ${thing.title}`}
+            className="pressable hit -mr-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-content-muted transition-colors hover:text-paper disabled:opacity-45"
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+              <path d="M3 3 L11 11 M11 3 L3 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+          </button>
+        </header>
+
+        {/* Un solo bloque de texto, pegado al disco y centrado con él: qué es,
+            qué te dicen y qué haces. En el teléfono la nota y los botones bajan
+            a lo ancho, que al lado de la funda no cabían. */}
+        <div className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 sm:grid-rows-[1fr_auto_1fr] sm:gap-x-6">
+          <div className="sm:row-span-3 sm:self-center">
             {r.release ? (
               <Sleeve r={r.release} href={thing.href} sound={sound} />
             ) : (
-              <Link
-                href={thing.href}
-                tabIndex={-1}
-                aria-hidden
-                className="pressable block w-[var(--gift-sleeve)] sm:w-[calc(var(--gift-sleeve)*1.14)]"
-              >
+              <Link href={thing.href} tabIndex={-1} aria-hidden className="gift-object pressable block">
                 <Crate covers={covers.slice(0, 3)} />
               </Link>
             )}
           </div>
 
-        <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-col">
-          <Said r={r} menu={menu} />
+          <Link href={thing.href} className="pressable block self-center sm:self-end">
+            <span className="line-clamp-3 text-title font-medium leading-tight text-paper [text-wrap:balance] sm:line-clamp-2">
+              {thing.title}
+            </span>
+            <span className="mt-1 block truncate text-sub text-content-secondary">{thing.under}</span>
+          </Link>
 
-          <div className="order-3 pt-5 text-center sm:order-none sm:mt-auto sm:text-left">
-            <Link href={thing.href} className="pressable block">
-              <span className="line-clamp-2 text-title font-medium text-paper [text-wrap:balance]">{thing.title}</span>
-              <span className="mt-1 block truncate text-sub text-content-secondary">{thing.under}</span>
-            </Link>
-          </div>
+          {r.note && (
+            <p className="col-span-2 mt-4 whitespace-pre-line break-words text-sub leading-relaxed text-paper/80 [text-wrap:pretty] sm:col-span-1 sm:col-start-2 sm:row-start-2 sm:mt-3">
+              «{r.note}»
+            </p>
+          )}
 
-          <div className="order-4 mt-4 flex items-center gap-2 sm:order-none [&_.act]:flex-1 [&_.act]:whitespace-nowrap [&_.act]:px-3.5 [&_.act]:text-sub sm:[&_.act]:flex-none [@media(pointer:fine)]:[&_.act]:h-9">
+          <div className="col-span-2 mt-4 flex items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-3 sm:self-start [&_button]:h-10 [&_button]:flex-1 sm:[&_button]:flex-none [@media(pointer:fine)]:[&_button]:h-8">
             {owned ? (
-              <>
-                <p className="flex flex-1 items-center gap-2 text-sub text-content-secondary">
-                  <Tick />
-                  En tu colección
-                </p>
-                <Button className="act" variant="quiet" onClick={onDismiss}>
-                  Quitar
-                </Button>
-              </>
+              // nada que hacer con ella: se quita con la X, como todas
+              <p className="flex items-center gap-2 text-sub text-content-secondary">
+                <Tick />
+                Ya está en tu colección
+              </p>
             ) : (
               <>
-                <Button className="act" variant="primary" loading={busy} onClick={onSave}>
+                <Button size="sm" variant="primary" loading={busy} onClick={onSave}>
                   {r.release ? "Lo quiero" : "Guardar rack"}
                 </Button>
                 {r.release && (
-                  <Button className="act" variant="quiet" disabled={busy} onClick={onOwned}>
+                  <Button size="sm" variant="quiet" disabled={busy} onClick={onOwned}>
                     Ya lo tengo
                   </Button>
                 )}
-                <span className="ml-auto shrink-0">
-                    <button
-                      type="button"
-                      onClick={onDismiss}
-                      disabled={busy}
-                      aria-label={`Descartar ${thing.title}`}
-                      className="pressable hit flex h-11 w-11 items-center justify-center rounded-full text-content-secondary transition-colors hover:bg-fill hover:text-paper disabled:opacity-45 [@media(pointer:fine)]:h-9 [@media(pointer:fine)]:w-9"
-                    >
-                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
-                        <path d="M3 3 L11 11 M11 3 L3 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                      </svg>
-                    </button>
-                </span>
               </>
             )}
           </div>
@@ -290,36 +300,6 @@ function Gift({
         style={{ opacity: under * 0.22 }}
       />
     </article>
-  );
-}
-
-/**
- * Quién te lo pasa y qué te dice, como un mensaje.
- *
- * La nota manda: es lo único de aquí que alguien ha escrito para ti. Sin nota,
- * se dice lo que ha hecho, con menos voz.
- */
-function Said({ r, menu }: { r: Recommendation; menu?: React.ReactNode }) {
-  return (
-    <div className="order-1 sm:order-none">
-      <div className="flex items-center gap-2.5">
-        <Link href={`/u/${r.from.username}`} className="pressable hit flex min-w-0 flex-1 items-center gap-2.5">
-          <Avatar name={r.from.displayName} handle={r.from.username} src={r.from.avatarUrl} size="sm" />
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate text-sub font-medium text-paper">{r.from.displayName}</span>
-            <span className="block text-caption text-content-secondary">
-              te recomienda {r.release ? "un disco" : "un rack"}
-            </span>
-          </span>
-        </Link>
-        {menu}
-      </div>
-      {r.note && (
-        <p className="mt-3 whitespace-pre-line break-words text-body leading-relaxed text-paper/90 [text-wrap:pretty]">
-          {r.note}
-        </p>
-      )}
-    </div>
   );
 }
 
@@ -335,8 +315,8 @@ function Sleeve({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
-  /* El vinilo se pregunta al catálogo, y puede haber sesenta recomendaciones en
-     el carril: solo por las que se llegan a ver. */
+  /* El vinilo se pregunta al catálogo, y puede haber sesenta recomendaciones
+     desplegadas: solo por las que se llegan a ver. */
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -376,7 +356,7 @@ function Sleeve({
             type="button"
             onClick={sound.onPlay}
             aria-label={on ? `Pausar ${r.title}` : `Escuchar ${r.title}`}
-            className="pressable hit absolute bottom-2.5 right-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-ink/60 text-paper ring-1 ring-inset ring-paper/15 backdrop-blur-xl transition-colors hover:bg-ink/78"
+            className="pressable hit absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink/60 text-paper ring-1 ring-inset ring-paper/15 backdrop-blur-xl transition-colors hover:bg-ink/78"
           >
             {sound.sounding && sound.loading ? (
               <Spinner size={14} />
