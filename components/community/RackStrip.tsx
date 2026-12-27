@@ -30,13 +30,13 @@ export default function RackStrip({
   canLike?: boolean;
 }) {
   return (
-    <article className={`${FRAME} relative transition-colors duration-fast hover:border-paper lg:grid-cols-6`}>
+    <article className={`${FRAME} relative transition-colors duration-fast hover:border-paper xl:grid-cols-6`}>
       <div className={FRAME_TEXT}>
         <div className="min-w-0">
           {/* el enlace es el marco entero; el corazón va por encima */}
           <LayerLink
             href={`/u/${list.owner.username}/${list.slug}`}
-            className={`${FRAME_TITLE} line-clamp-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus`}
+            className={`${FRAME_TITLE} line-clamp-4 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus`}
           >
             {listTitleFor(list, mine)}
           </LayerLink>
@@ -57,9 +57,9 @@ export default function RackStrip({
 /** cinco en pantalla ancha y tres donde no caben; el hueco, mientras llegan */
 function Covers({ covers, count }: { covers: string[]; count: number }) {
   return (
-    <div aria-hidden className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5 lg:col-span-5 lg:grid-cols-5">
+    <div aria-hidden className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5 xl:col-span-5 xl:grid-cols-5">
       {Array.from({ length: Math.min(count, 5) }).map((_, i) => (
-        <span key={i} className={`aspect-square ${i > 2 ? "hidden lg:block" : ""}`}>
+        <span key={i} className={`aspect-square ${i > 2 ? "hidden xl:block" : ""}`}>
           {covers[i] ? (
             <RetryImg src={covers[i]} alt="" loading="lazy" className="h-full w-full rounded-[3px] object-cover" />
           ) : (
@@ -75,7 +75,7 @@ export function SkeletonRackStrips({ n = 3 }: { n?: number }) {
   return (
     <div aria-hidden className="space-y-4 sm:space-y-6">
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className={`${FRAME} opacity-40 lg:grid-cols-6`}>
+        <div key={i} className={`${FRAME} opacity-40 xl:grid-cols-6`}>
           <span className="h-16 sm:h-auto" />
           <Covers covers={[]} count={5} />
         </div>
