@@ -1,3 +1,4 @@
+import InlineScript from "@/components/ui/InlineScript";
 import { RECENTS_KEY } from "@/lib/site";
 import type React from "react";
 import { Page, Section } from "@/components/app/AppShell";
@@ -186,13 +187,7 @@ export function ExploreShell() {
         {/* Aquí, antes de las secciones: lo que decide se aplica antes de
             que el navegador pueda pintarlas, nunca después (con la CPU lenta
             pintaba la versión con sesión y un fotograma después saltaba). */}
-        <script
-          // solo cuenta lo que llega del servidor: pintado aquí no correría, y
-          // React avisa de ello si sigue diciendo que es código
-          type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{ __html: script }}
-        />
+        <InlineScript code={script} />
 
         <div className="group-data-[q]:hidden">
           {/* el envoltorio de `Hold`, con su margen (aquí nunca es el primero) */}
