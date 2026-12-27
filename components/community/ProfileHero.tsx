@@ -5,6 +5,7 @@ import Avatar from "@/components/ui/Avatar";
 import RetryImg from "@/components/ui/RetryImg";
 import Verified from "@/components/ui/Verified";
 import type { Profile, ProfileStats } from "@/lib/data/types";
+import { Fact, FACTS, many } from "./Facts";
 import { FRAME_GRID, FRAME_TEXT, FRAME_TITLE } from "./frame";
 
 /** de qué es una colección, en dos palabras */
@@ -108,8 +109,6 @@ export default function ProfileHero({
   );
 }
 
-const many = (n: number, one: string, more: string) => `${n.toLocaleString("es-ES")} ${n === 1 ? one : more}`;
-
 /**
  * Sus datos, contados en una frase en vez de repartidos en casillas.
  *
@@ -143,7 +142,7 @@ function Intro({
     );
   const rackCount = racks ?? stats.lists;
   return (
-    <p className={`text-pretty text-title text-content-muted ${preview ? "" : "lg:text-display"}`}>
+    <p className={`${FACTS} ${preview ? "" : "lg:text-display"}`}>
       <Fact onClick={onView && (() => onView("coleccion"))}>{many(stats.records, "disco", "discos")}</Fact>
       {rackCount > 0 && (
         <>
@@ -184,18 +183,5 @@ function Intro({
         </>
       )}
     </p>
-  );
-}
-
-function Fact({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
-  if (!onClick) return <span className="whitespace-nowrap text-paper">{children}</span>;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="whitespace-nowrap text-paper underline decoration-paper/20 decoration-1 underline-offset-[0.18em] transition-colors hover:decoration-paper"
-    >
-      {children}
-    </button>
   );
 }

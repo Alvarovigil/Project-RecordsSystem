@@ -9,7 +9,7 @@ import EmptyState from "@/components/ui/EmptyState";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import FadeImage from "@/components/ui/FadeImage";
 import RetryImg from "@/components/ui/RetryImg";
-import { Reveal, SkeletonLine, useDeadline } from "@/components/ui/Skeleton";
+import Skeleton, { Reveal, SkeletonLine, useDeadline } from "@/components/ui/Skeleton";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { useLibrary } from "@/hooks/useLibrary";
@@ -20,6 +20,8 @@ import { artistSlug, cleanArtist, findArtist } from "@/lib/artist";
 import { getArtist, type ArtistRelease } from "@/lib/artist-cache";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
 import type { Vinyl } from "@/lib/types";
+import { Fact, FACTS, many } from "./Facts";
+import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 import BackButton from "@/components/ui/BackButton";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSound } from "@/hooks/useRecordTiles";
@@ -229,34 +231,22 @@ export default function ArtistView({
 
   return (
     <Page width="full">
-      {/**
-       * La misma cabecera que un disco, con una persona dentro.
-       *
-       * Era un encabezado de documento: una miniatura de 92px, la palabra
-       * «Artista» en versalitas y un título a la izquierda. La ficha de un
-       * disco, a dos pantallas de distancia, es una portada grande sobre su
-       * propio color con el nombre centrado debajo — y las dos son la misma
-       * clase de página: una cosa del catálogo que has ido a mirar.
-       *
-       * Así que la foto ocupa la parte de arriba entera y se disuelve hacia
-       * abajo en el fondo de la aplicación, con el nombre apoyado en ese
-       * degradado. Sin marco: una funda tiene bordes que respetar y una cara
-       * no, y meter el retrato en un círculo sobre una copia difuminada de sí
-       * mismo era dibujar dos veces la misma imagen. Debajo, los números que
-       * sí se pueden contar de un artista en lugar de los chips de una
-       * edición.
-       */}
-      <header
-        className="bleed relative mb-8 pb-2"
-        style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
-      >
-        <div className="relative z-10 flex h-16 items-center justify-between px-gutter">
-          <BackButton />
-
+      {/* La misma caja que un perfil y un rack: su foto y su nombre en la celda
+          de la izquierda, y al lado, en una frase, por dónde vas con sus discos.
+          Las fotos del catálogo son pequeñas: aquí van a un tamaño que
+          aguantan, y a sangre solo su color (globals.css, `person-ground`). */}
+      <header className="relative mb-8">
+        {ready && (
+          <div aria-hidden className="person-ground left-1/2 w-screen -translate-x-1/2">
+            <RetryImg src={heroImage} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
+          </div>
+        )}
+        <div className={`${FRAME} relative sm:max-lg:pt-16`}>
+          <BackButton className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />
           <button
             onClick={share}
-            aria-label={`Compartir a ${portrait?.name || name}`}
-            className="pressable hit flex h-10 w-10 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
+            aria-label={`Compartir a ${who}`}
+            className="pressable hit absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60 sm:right-4 sm:top-4"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
               <path
@@ -274,131 +264,60 @@ export default function ArtistView({
               />
             </svg>
           </button>
-        </div>
 
-        {/**
-         * La foto a sangre, y el nombre encima de ella.
-         *
-         * El retrato estaba metido en un círculo sobre un fondo difuminado —
-         * un marco dentro de otro marco, con la misma imagen dos veces. Una
-         * cara no es una funda: no tiene bordes que respetar ni proporción que
-         * defender, así que ocupa el ancho entero y se disuelve hacia abajo en
-         * el fondo de la aplicación. El degradado hace de suelo donde apoyar el
-         * nombre, que es lo que evita tener que oscurecer la foto entera para
-         * poder leerlo.
-         */}
-        <Reveal
-          ready={ready}
-          className="relative -mt-16"
-          skeleton={
-            /* El mismo hueco, a la misma altura y con las mismas piezas: si el
-               esqueleto no mide lo que va a medir el contenido, el salto que
-               evita se lo provoca él. */
-            <div>
-              <div className="skeleton h-[58svh] max-h-[520px] w-full" style={{ borderRadius: 0 }} />
-              <div className="relative -mt-28 mx-auto w-full max-w-[440px] px-5">
-                <div className="skeleton mx-auto h-7 w-1/2 rounded-full" />
-                <div className="mt-5 flex justify-center gap-1.5">
-                  <div className="skeleton h-6 w-20 rounded-full" />
-                  <div className="skeleton h-6 w-28 rounded-full" />
-                </div>
-              </div>
-            </div>
-          }
-        >
-          <div>
-
-          <div className="relative h-[58svh] max-h-[520px] w-full overflow-hidden">
-            {/* La foto puede cambiar bajo los pies: hasta que el catálogo
-                contesta, ahí está la portada de uno de sus discos difuminada.
-                El cambio se funde en vez de parpadear. */}
-            <FadeImage
-              src={heroImage}
-              alt={portrait?.image ? `Foto de ${portrait?.name || name}` : ""}
-              eager
-              className="h-full w-full"
-              imgClassName={`object-cover object-top ${
-                portrait?.image ? "lg:scale-110 lg:opacity-60 lg:blur-2xl" : "scale-125 blur-2xl"
-              }`}
-            />
-            {/**
-             * En escritorio, el retrato a su tamaño y no a sangre.
-             *
-             * El catálogo guarda las fotos de artista pequeñas — seiscientos
-             * píxeles, a veces menos —, y estiradas a 1.920 de ancho se veían
-             * borrosas. Así que en pantalla ancha la foto a sangre pasa a ser
-             * fondo (difuminada, donde la resolución no se nota) y encima va
-             * el retrato entero, que nunca crece más allá de su tamaño real:
-             * `w-auto h-auto` con topes, nunca un ancho impuesto. En el móvil
-             * no cambia nada: ahí la foto sí da para el ancho.
-             */}
-            {portrait?.image && (
-              <span className="absolute inset-x-0 top-16 hidden h-[calc(100%-13rem)] justify-center lg:flex">
-                <RetryImg
-                  src={portrait.image}
-                  alt=""
-                  aria-hidden
-                  draggable={false}
-                  className="h-auto max-h-full w-auto max-w-[min(100%,560px)] self-start rounded-[3px] object-contain shadow-popover"
+          <div className={FRAME_TEXT}>
+            <div className="aspect-square w-[62%] max-w-[13rem] overflow-hidden rounded-[3px] sm:w-full">
+              {ready ? (
+                <FadeImage
+                  src={heroImage}
+                  alt={portrait?.image ? `Foto de ${who}` : ""}
+                  eager
+                  className="h-full w-full"
+                  imgClassName="object-cover object-[50%_25%]"
                 />
-              </span>
-            )}
-            {/* El mismo degradado de seis paradas que la ficha de un disco: casi
-                nada durante el primer tercio, y negro con sitio de sobra antes
-                de las palabras. */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(to bottom," +
-                  "rgba(10,10,10,0.35) 0%," +
-                  "rgba(10,10,10,0.06) 22%," +
-                  "rgba(10,10,10,0.14) 44%," +
-                  "rgba(10,10,10,0.44) 62%," +
-                  "rgba(10,10,10,0.78) 78%," +
-                  "rgba(10,10,10,0.95) 90%," +
-                  "#0a0a0a 100%)",
-              }}
-            />
+              ) : (
+                <Skeleton className="h-full w-full" />
+              )}
+            </div>
+            <h1 className={`${FRAME_TITLE} mt-4 max-w-full`}>{who}</h1>
           </div>
 
-          <div className="relative -mt-28 mx-auto w-full max-w-[440px] px-5 text-center">
-            <h1 className="text-title font-medium leading-tight text-paper">
-              {portrait?.name || name}
-            </h1>
-
-            {/**
-             * Dos datos, y los dos dicen algo.
-             *
-             * «Artista» era una etiqueta que repetía lo que ya se ve — hay una
-             * cara y un nombre encima —, y «4 discos tuyos» junto a «24 por
-             * descubrir» son dos mitades de la misma cuenta puestas a
-             * competir. Un género sitúa a quien no lo conoce, y una fracción
-             * dice de un vistazo por dónde vas: 4 de 28 es una respuesta, 4 y
-             * 24 son dos números que hay que sumar.
-             */}
-            <ul className="mt-4 flex flex-wrap justify-center gap-1.5">
-              {genre && (
-                <li className="rounded-full bg-fill px-3 py-1 text-caption text-content-secondary">
-                  {genre}
-                </li>
-              )}
-              {total > 0 && !visitor && (
-                <li className="rounded-full bg-fill px-3 py-1 text-caption text-content-secondary">
-                  <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {owned.length}/{total}
-                  </span>{" "}
-                  discos
-                </li>
-              )}
-            </ul>
-
-            {owned.length === 0 && !visitor && (
-              <p className="mt-4 text-sub text-content-muted">Todavía no tienes ninguno suyo.</p>
+          <div className="min-w-0 text-center sm:col-span-3 sm:pr-10 sm:text-left">
+            {!ready ? (
+              <div aria-hidden className="space-y-3">
+                <Skeleton className="mx-auto h-7 w-4/5 sm:mx-0 lg:h-9" />
+                <Skeleton className="mx-auto h-7 w-3/5 sm:mx-0 lg:h-9" />
+              </div>
+            ) : (
+              total > 0 && (
+                <p className={`${FACTS} lg:text-display`}>
+                  {owned.length > 0 ? (
+                    <>
+                      Tienes <Fact>{many(owned.length, "disco suyo", "discos suyos")}</Fact>
+                      {total > owned.length && (
+                        <>
+                          {total - owned.length === 1 ? " y te falta " : " y te faltan "}
+                          <Fact>{total - owned.length}</Fact>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Fact>{many(total, "disco", "discos")}</Fact> en el catálogo
+                    </>
+                  )}
+                  .{owned.length === 0 && !visitor && " Todavía no tienes ninguno."}
+                  {genre && (
+                    <>
+                      {" Sobre todo, "}
+                      <Fact>{genre.toLowerCase()}</Fact>.
+                    </>
+                  )}
+                </p>
+              )
             )}
           </div>
-          </div>
-        </Reveal>
+        </div>
       </header>
 
       {/* Las rejillas entran con la cabecera y no antes: la de tu colección es
