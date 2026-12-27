@@ -2,18 +2,16 @@
 
 import LayerLink from "@/components/ui/LayerLink";
 import RetryImg from "@/components/ui/RetryImg";
+import Skeleton from "@/components/ui/Skeleton";
 import type { ListWithRecord } from "@/lib/data/types";
-import { listTitleFor } from "@/lib/list-title";
-import ListMetrics from "./ListMetrics";
-import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
+import ListCard from "./ListCard";
 
 /**
- * Un rack en un perfil: un marco de lado a lado, su nombre y lo último que ha
- * entrado.
+ * Un rack en un perfil: su cajón, como en todas partes, y al lado lo que lleva
+ * dentro.
  *
- * En una estantería ajena lo que se busca es qué hay dentro, y el cajón solo
- * enseña una portada. Aquí se ven cinco sin abrirlo. El cajón sigue siendo el
- * rack en todas las demás pantallas, donde es un objeto entre otros.
+ * En una estantería ajena lo que se busca es qué hay, y el cajón solo enseña la
+ * portada de delante. Las siguientes van fuera, del tamaño del cajón.
  */
 export default function RackStrip({
   list,
@@ -30,54 +28,52 @@ export default function RackStrip({
   canLike?: boolean;
 }) {
   return (
-    <article className={`${FRAME} relative transition-colors duration-fast hover:border-line-strong xl:grid-cols-6`}>
-      <div className={FRAME_TEXT}>
-        <div className="min-w-0">
-          {/* el enlace es el marco entero; el corazón va por encima */}
-          <LayerLink
-            href={`/u/${list.owner.username}/${list.slug}`}
-            className={`${FRAME_TITLE} line-clamp-4 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus`}
-          >
-            {listTitleFor(list, mine)}
-          </LayerLink>
-          {showOwner && <p className="mt-1.5 truncate text-sub font-medium text-paper">de {list.owner.displayName}</p>}
-          <p className="mt-1 text-sub text-content-secondary">
-            {list.itemCount} {list.itemCount === 1 ? "disco" : "discos"}
-          </p>
-        </div>
-        <div className="relative z-10 mt-3">
-          <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} />
-        </div>
-      </div>
-      <Covers covers={covers} count={list.itemCount} />
+    <article className={ROW}>
+      <ListCard list={list} mine={mine} covers={covers} canLike={canLike} showOwner={showOwner} wrap />
+      {list.itemCount > 1 && (
+        /* el cajón de al lado ya es el enlace: este es el mismo, para el ratón y el dedo */
+        <LayerLink
+          href={`/u/${list.owner.username}/${list.slug}`}
+          tabIndex={-1}
+          aria-hidden
+          className="pressable block sm:col-span-3 xl:col-span-5"
+        >
+          {/* la primera ya está en el cajón */}
+          <Covers covers={covers.slice(1)} count={list.itemCount - 1} />
+        </LayerLink>
+      )}
     </article>
   );
 }
 
-/** cinco en pantalla ancha y tres donde no caben; el hueco, mientras llegan */
+const ROW = "grid grid-cols-2 gap-4 border-t border-line pt-5 max-sm:[li:first-child>&]:border-0 max-sm:[li:first-child>&]:pt-0 sm:grid-cols-4 sm:gap-6 sm:pt-6 xl:grid-cols-6";
+
+/** cuatro en cuadro en el teléfono, tres en fila en mediano y cinco en ancho */
 function Covers({ covers, count }: { covers: string[]; count: number }) {
   return (
-    <div aria-hidden className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5 xl:col-span-5 xl:grid-cols-5">
+    <span className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 sm:gap-6 xl:grid-cols-5">
       {Array.from({ length: Math.min(count, 5) }).map((_, i) => (
-        <span key={i} className={`aspect-square ${i > 2 ? "hidden xl:block" : ""}`}>
+        <span key={i} className={`aspect-square ${i === 3 ? "sm:hidden xl:block" : i === 4 ? "hidden xl:block" : ""}`}>
           {covers[i] ? (
             <RetryImg src={covers[i]} alt="" loading="lazy" className="h-full w-full rounded-[3px] object-cover" />
           ) : (
-            <span className="block h-full w-full border border-line" />
+            <span className="block h-full w-full rounded-[3px] bg-fill-subtle" />
           )}
         </span>
       ))}
-    </div>
+    </span>
   );
 }
 
 export function SkeletonRackStrips({ n = 3 }: { n?: number }) {
   return (
-    <div aria-hidden className="space-y-4 sm:space-y-6">
+    <div aria-hidden className="space-y-8 sm:space-y-10">
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className={`${FRAME} opacity-40 xl:grid-cols-6`}>
-          <span className="h-16 sm:h-auto" />
-          <Covers covers={[]} count={5} />
+        <div key={i} className={ROW}>
+          <Skeleton className="aspect-square w-full" radius={3} />
+          <div className="sm:col-span-3 xl:col-span-5">
+            <Covers covers={[]} count={5} />
+          </div>
         </div>
       ))}
     </div>

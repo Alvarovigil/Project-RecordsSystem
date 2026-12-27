@@ -24,6 +24,8 @@ export default function ListCard({
   mine = false,
   href,
   canLike = true,
+  showOwner = true,
+  wrap = false,
 }: {
   list: Pick<ListWithRecord, "id" | "title" | "description" | "itemCount" | "slug" | "kind"> & {
     owner?: ListWithRecord["owner"];
@@ -36,6 +38,10 @@ export default function ListCard({
   href?: string;
   /** falso en los racks de alguien a quien has bloqueado */
   canLike?: boolean;
+  /** falso en el perfil de quien lo ha hecho: ya se sabe de quién es */
+  showOwner?: boolean;
+  /** el nombre en dos líneas en vez de cortado */
+  wrap?: boolean;
 }) {
   const to = href ?? (list.owner ? `/u/${list.owner.username}/${list.slug}` : `/coleccion`);
 
@@ -51,11 +57,11 @@ export default function ListCard({
         <Crate covers={covers} />
 
         <span className="mt-2.5 block">
-          <span className="block truncate text-body font-medium text-paper">
+          <span className={`${wrap ? "line-clamp-2 break-words" : "block truncate"} text-body font-medium text-paper`}>
             {listTitleFor(list, mine)}
           </span>
           <span className="mt-1 flex items-center gap-1.5 text-sub text-content-muted">
-            {!mine && list.owner && (
+            {!mine && showOwner && list.owner && (
               <>
                 {/* the name alone. An avatar repeated down a grid of cards is
                     fourteen copies of the same face saying the same thing, and

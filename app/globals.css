@@ -700,24 +700,6 @@ html {
   }
 }
 
-/* Un carril dentro de un marco (components/community/frame.ts): empieza en su
-   columna y solo se sale por la derecha, hasta la línea del marco. */
-.rail-framed .rail-page {
-  margin-left: 0;
-  margin-right: calc(-1 * var(--frame-pad));
-  padding-left: 0;
-  padding-right: var(--frame-pad);
-  scroll-padding-left: 0;
-}
-@media (hover: hover) and (pointer: fine) {
-  .rail-framed .rail-arrow.rail-arrow[data-dir="prev"] {
-    left: -1.25rem;
-  }
-  .rail-framed .rail-arrow.rail-arrow[data-dir="next"] {
-    right: -1.25rem;
-  }
-}
-
 /* ================================================================ layout
    El armazón de cada pantalla, dicho una vez.
 
@@ -871,6 +853,44 @@ html {
 }
 .sleeve-small .disc {
   box-shadow: none;
+}
+/* expuesta en un perfil: funda y disco se reparten el ancho de su columna, y al
+   pasar el ratón el disco sale un poco más y gira */
+.sleeve-shown {
+  --shown: 0.24;
+}
+.sleeve-shown .sleeve {
+  --peek: 0.15;
+  width: calc(100% / (1 + var(--shown)));
+}
+.sleeve-shown .sleeve[data-disc] {
+  transform: none;
+}
+.sleeve-shown .sleeve-disc {
+  transition-duration: 500ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .sleeve-shown:hover .sleeve {
+    --peek: 0.24;
+  }
+  .sleeve-shown:hover .disc-body {
+    animation-play-state: running;
+  }
+}
+.tiny-disc {
+  animation: tiny-disc 450ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes tiny-disc {
+  from {
+    opacity: 0;
+    transform: rotate(-0.5turn) scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tiny-disc,
+  .sleeve-shown:hover .disc-body {
+    animation: none;
+  }
 }
 /* un álbum famoso trae trescientas: solo se pintan las que se ven */
 .edition-row {

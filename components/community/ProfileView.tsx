@@ -26,10 +26,10 @@ import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { standoutsOf } from "@/lib/collection-portrait";
-import { CoverFrame, InCommon, Standouts } from "./ProfileShowcase";
+import { CoverRail, InCommon, Standouts } from "./ProfileShowcase";
 import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
-import Ruled from "./Ruled";
+import Ruled, { RuledRow } from "./Ruled";
 import { Tabs } from "@/components/ui/Segmented";
 import PickThreeSheet from "./PickThreeSheet";
 import { cleanArtist } from "@/lib/artist";
@@ -380,9 +380,8 @@ export default function ProfileView({
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 
-          <CoverFrame
+          <CoverRail
             title="Últimos discos añadidos"
-            note={isYou ? "Los más recientes de tu colección" : "Los más recientes de su colección"}
             records={latest}
             onOpen={openFrom(latest)}
           />
@@ -534,7 +533,20 @@ export default function ProfileView({
 
 type View = "perfil" | "coleccion" | "racks";
 
-/** La columna «Ver»: una lista con su marca. En el teléfono, pestañas. */
+/** La marca de lo que se está viendo: un disco que da media vuelta al ponerse. */
+function TinyDisc() {
+  return (
+    <svg aria-hidden viewBox="0 0 16 16" className="tiny-disc h-3.5 w-3.5 shrink-0">
+      <circle cx="8" cy="8" r="8" className="fill-paper" />
+      {/* los surcos, a medias: enteros no se vería girar */}
+      <path d="M8 2.2 A5.8 5.8 0 0 1 13.8 8 M8 13.8 A5.8 5.8 0 0 1 2.2 8" fill="none" className="stroke-ink/50" strokeWidth="1" />
+      <circle cx="8" cy="8" r="2.9" className="fill-accent" />
+      <circle cx="8" cy="8" r="0.8" className="fill-ink" />
+    </svg>
+  );
+}
+
+/** Las secciones del perfil: filas como las de «Info». En el teléfono, pestañas. */
 function Views({
   views,
   value,
@@ -549,30 +561,30 @@ function Views({
       <div className="sm:hidden">
         <Tabs segments={views} value={value} onChange={onChange} />
       </div>
-      <Ruled title="Ver" className="hidden sm:block">
-        <div role="tablist" aria-orientation="vertical" className="relative mt-2 pl-3.5">
-          <span aria-hidden className="absolute inset-y-1 left-0 w-1 rounded-full bg-fill" />
-          <span
-            aria-hidden
-            className="absolute left-0 top-0 flex h-8 w-1 items-center transition-transform duration-200 ease-out motion-reduce:transition-none"
-            style={{ transform: `translateY(${views.findIndex((v) => v.value === value) * 100}%)` }}
-          >
-            <span className="h-3 w-1 rounded-full bg-paper" />
-          </span>
-          {views.map((v) => (
-            <button
-              key={v.value}
-              role="tab"
-              aria-selected={v.value === value}
-              onClick={() => onChange(v.value)}
-              className={`flex h-8 w-full items-center justify-between text-sub transition-colors ${
-                v.value === value ? "text-paper" : "text-content-muted hover:text-paper"
-              }`}
-            >
-              {v.label}
-              {!!v.count && <span className="tabular-nums">{v.count}</span>}
-            </button>
-          ))}
+      <Ruled title="Secciones" className="hidden sm:block">
+        <div role="tablist" aria-orientation="vertical">
+          {views.map((v) => {
+            const on = v.value === value;
+            return (
+              <button
+                key={v.value}
+                role="tab"
+                aria-selected={on}
+                onClick={() => onChange(v.value)}
+                className={`block w-full text-left transition-opacity ${on ? "" : "hover:opacity-70"}`}
+              >
+                <RuledRow
+                  label={
+                    <span className={`flex items-center gap-2 transition-colors ${on ? "text-paper" : ""}`}>
+                      {v.label}
+                      {on && <TinyDisc />}
+                    </span>
+                  }
+                  value={v.count || ""}
+                />
+              </button>
+            );
+          })}
         </div>
       </Ruled>
     </>
@@ -603,7 +615,7 @@ function RackList({
   if (lists === null) return <SkeletonRackStrips />;
   if (lists.length === 0) return <>{empty}</>;
   return (
-    <ul className="appear space-y-4 sm:space-y-6">
+    <ul className="appear space-y-8 sm:space-y-10">
       {lists.map((l) => (
         <li key={l.id}>
           <RackStrip list={l} mine={mine} showOwner={showOwner} covers={coversOf(l)} canLike={canLike} />

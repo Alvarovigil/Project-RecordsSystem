@@ -35,7 +35,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
   const peak = Math.max(...dec.map((d) => d.count), 1);
 
   return (
-    <div className="grid gap-x-6 gap-y-10 pb-12 pt-8 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid gap-x-6 gap-y-10 pb-12 sm:grid-cols-2 lg:grid-cols-4">
       {genres.length > 0 && (
         <Ruled title="Géneros principales">
           <ul>
