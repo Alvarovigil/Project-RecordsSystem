@@ -56,6 +56,9 @@ export default function Recommendations({
 }) {
   const still = useReducedMotion() === true;
   const [open, setOpen] = useState(false);
+  /** desplegadas, de cinco en cinco: pueden ser sesenta */
+  const [many, setMany] = useState(PAGE);
+  const section = useRef<HTMLElement>(null);
   const pile = useRef<HTMLUListElement>(null);
   const height = useHeight(pile);
   /** hacia dónde se va la contestada: a la derecha se queda, a la izquierda se descarta */
@@ -63,19 +66,26 @@ export default function Recommendations({
   if (items.length === 0) return null;
 
   const spread = open && items.length > 1;
-  const shown = spread ? items : items.slice(0, DEPTH);
+  const shown = items.slice(0, spread ? many : DEPTH);
+  const flip = () => {
+    setOpen(!open);
+    setMany(PAGE);
+    // recogidas desde abajo, el montón se queda arriba: se vuelve a él
+    const top = section.current?.getBoundingClientRect().top ?? 0;
+    if (spread && top < 0) section.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  };
   const answer = (to: 1 | -1, act: () => void) => () => {
     side.current = to;
     act();
   };
   return (
-    <section aria-label="Recomendaciones" className="appear mb-10">
-      <header className="mb-4 flex items-baseline justify-between gap-4">
+    <section ref={section} aria-label="Recomendaciones" className="appear mb-10 scroll-mt-4 sm:scroll-mt-20">
+      <header className={`mb-2 flex py-2 ${spread ? "gift-head sticky z-10 bg-surface/90 backdrop-blur-md" : ""} items-baseline justify-between gap-4`}>
         <h2 className="text-heading font-medium leading-tight text-paper">Para ti</h2>
         {items.length > 1 && (
           <button
             type="button"
-            onClick={() => setOpen(!open)}
+            onClick={flip}
             aria-expanded={spread}
             className="pressable hit text-sub text-content-secondary transition-colors hover:text-paper"
           >
@@ -156,12 +166,21 @@ export default function Recommendations({
           </AnimatePresence>
         </ul>
       </motion.div>
+      {spread && items.length > many && (
+        <div className="mt-4 flex justify-center">
+          <Button size="sm" variant="quiet" onClick={() => setMany(many + PAGE)}>
+            Ver más
+          </Button>
+        </div>
+      )}
     </section>
   );
 }
 
 /** cuántas se ven en el montón, y cuánto asoma cada una por arriba */
 const DEPTH = 3;
+/** cuántas se añaden cada vez que se despliega */
+const PAGE = 5;
 const PEEK = 12;
 const MOVE = { duration: 0.28, ease: [0.23, 1, 0.32, 1] as [number, number, number, number] };
 

@@ -15,6 +15,7 @@ import RecordScreen, {
   RecordTopBar,
   useScrolledPast,
 } from "@/components/record/RecordScreen";
+import { catalogueId } from "@/lib/catalogue-sound";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle, artistSlug } from "@/lib/artist";
 
 /**
@@ -202,6 +203,7 @@ export default function CatalogueSheet({
     <RecordScreen
       open={Boolean(item)}
       onClose={onClose}
+      recordId={item ? catalogueId(item.id) : undefined}
       label={item ? (artist ? `${album}, de ${artist}` : album) : undefined}
     >
       {item && (

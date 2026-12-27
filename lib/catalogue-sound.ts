@@ -10,11 +10,12 @@ import type { Vinyl } from "@/lib/types";
  * el iPhone ya no lo deja sonar.
  */
 const MARK = "catalogo:";
+export const catalogueId = (id: number) => `${MARK}${id}`;
 
 export function catalogueSound(item: CatalogueItem, artist: string, title: string): Vinyl {
   const q = new URLSearchParams({ artist, album: title, listen: "1" });
   return {
-    id: `${MARK}${item.id}`,
+    id: catalogueId(item.id),
     title,
     artist,
     year: item.year ?? 0,

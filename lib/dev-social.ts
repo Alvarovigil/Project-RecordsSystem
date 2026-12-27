@@ -18,7 +18,7 @@ import type { Vinyl } from "@/lib/types";
  * lado. Solo lo carga hooks/useSocial cuando FAKE_SESSION está puesto.
  *
  * Para ver los otros caminos: `localStorage["rackr.dev.social"]` = "fail" |
- * "partial" | "empty".
+ * "partial" | "empty" | un número («20»: tantas recomendaciones).
  */
 const vinyls = data as Vinyl[];
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -143,7 +143,12 @@ export const devSocial: Partial<LibraryRepository> = {
       return { ok: false, error: "A esta persona no le puedes recomendar nada ahora mismo." };
     return { ok: true };
   },
-  recommendations: async () => (mode() === "empty" ? [] : received),
+  recommendations: async () => {
+    if (mode() === "empty") return [];
+    const many = Number(mode());
+    if (!many) return received;
+    return Array.from({ length: many }, (_, i) => ({ ...received[i % received.length], id: `dev-many-${i}` }));
+  },
   activity: async () => (mode() === "empty" ? [] : river),
   coversOfLists: async (ids) =>
     Object.fromEntries(ids.map((id) => [id, vinyls.slice(4, 7).flatMap((v) => v.cover ?? [])])),

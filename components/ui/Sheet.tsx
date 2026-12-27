@@ -185,7 +185,7 @@ export default function Sheet({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 6, scale: 0.99 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-              style={{ width, maxHeight: "min(78vh, 720px)" }}
+              style={{ width, maxHeight: "min(78vh, 720px, 100vh - 2 * var(--player-h) - 24px)" }}
               /**
                * Square, black, and outlined by almost nothing.
                *

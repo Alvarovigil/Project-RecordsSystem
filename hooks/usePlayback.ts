@@ -38,6 +38,9 @@ export type Playback = {
   toggle: (v: Vinyl | null) => void;
   toggleCurrent: () => void;
   stop: () => void;
+  /** por dónde va y cuánto dura, en segundos; se pregunta, no avisa */
+  clock: () => { at: number; of: number };
+  seek: (to: number) => void;
 };
 
 export function usePlayback(): Playback {
@@ -58,6 +61,7 @@ export function usePlayback(): Playback {
     audio.preload = "auto";
     audio.addEventListener("playing", () => setLoading(false));
     audio.addEventListener("ended", () => {
+      audio.currentTime = 0;
       setPlaying(false);
       setLoading(false);
     });
@@ -125,6 +129,14 @@ export function usePlayback(): Playback {
       .catch(() => setPlaying(false));
   }, [nowPlaying, playing]);
 
+  const clock = useCallback(() => {
+    const a = audioRef.current;
+    return { at: a?.currentTime ?? 0, of: a && Number.isFinite(a.duration) ? a.duration : 0 };
+  }, []);
+  const seek = useCallback((to: number) => {
+    if (audioRef.current) audioRef.current.currentTime = to;
+  }, []);
+
   /** the transport button: same record → pause/resume, other record → takes over */
   const toggle = useCallback(
     (v: Vinyl | null) => {
@@ -163,5 +175,5 @@ export function usePlayback(): Playback {
     if (nowPlaying) setPlaybackState(playing ? "playing" : "paused");
   }, [nowPlaying, playing]);
 
-  return { nowPlaying, playing, loading, silent, pausedByUser, play, toggle, toggleCurrent, stop };
+  return { nowPlaying, playing, loading, silent, pausedByUser, play, toggle, toggleCurrent, stop, clock, seek };
 }

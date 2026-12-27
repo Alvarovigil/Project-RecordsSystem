@@ -1,5 +1,6 @@
 "use client";
 
+import PlayerBar from "@/components/app/PlayerBar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron, NewRackRow } from "@/components/community/RackRow";
@@ -616,6 +617,8 @@ export default function MobileSearch({
             </>
           )}
         </div>
+        {/* lo que suena sigue a mano: esta pantalla tapa la barra de siempre */}
+        <PlayerBar className="relative shrink-0" style={{ paddingBottom: "var(--safe-bottom)" }} />
       </div>
 
       {/* changing the destination: a sheet over the search, which stays put */}

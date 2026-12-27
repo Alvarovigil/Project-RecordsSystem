@@ -934,9 +934,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     audio.stop();
   }, [active, nowPlaying, soundingId, playing, loadingPreview, audio, view]);
 
-  // if the record that sounds leaves the current collection, stop
+  // if the record that sounds leaves the current collection, stop. Solo si
+  // estaba: lo que se escucha del buscador o viene de otra pantalla sigue
+  const soundedHere = useRef<string | null>(null);
   useEffect(() => {
-    if (soundingId && !vinilos.some((v) => v.id === soundingId)) audio.stop();
+    const here = Boolean(soundingId) && vinilos.some((v) => v.id === soundingId);
+    if (here) soundedHere.current = soundingId!;
+    else if (soundingId && soundedHere.current === soundingId) {
+      soundedHere.current = null;
+      audio.stop();
+    }
   }, [vinilos, soundingId, audio]);
 
   // The transport always acts on one record: the one centred in the shelf, or

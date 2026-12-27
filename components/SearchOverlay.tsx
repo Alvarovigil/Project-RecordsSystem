@@ -1,5 +1,6 @@
 "use client";
 
+import { useRecordLayer } from "@/lib/record-layer";
 import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import { addsSomething, alreadyIn, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
@@ -104,6 +105,7 @@ export default function SearchOverlay({
   // the chosen destination sticks between saves, like a pinboard would
   const [targetId, setTargetId] = useState(activeCollectionId);
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
+  useRecordLayer(open);
   const [mode, setMode] = useState<"vinyls" | "people">("vinyls");
   const [q, setQ] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);

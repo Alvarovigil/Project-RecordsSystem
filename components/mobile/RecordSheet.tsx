@@ -415,6 +415,7 @@ export default function RecordSheet({
       <RecordScreen
         open={Boolean(vinyl)}
         onClose={onClose}
+        recordId={vinyl.id}
         label={vinyl ? `${vinyl.title}, de ${vinyl.artist}` : undefined}
       >
         <RecordTopBar

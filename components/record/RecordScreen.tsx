@@ -6,6 +6,8 @@ import Sheet from "@/components/ui/Sheet";
 import { useDevice } from "@/hooks/useDevice";
 import { useBackToClose } from "@/hooks/useBackToClose";
 
+import PlayerBar from "@/components/app/PlayerBar";
+import { useRecordLayer } from "@/lib/record-layer";
 import RetryImg from "@/components/ui/RetryImg";
 /**
  * La superficie sobre la que vive un disco. Cualquier disco.
@@ -30,12 +32,15 @@ export default function RecordScreen({
   open,
   onClose,
   label,
+  recordId,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   /** el nombre del diálogo para quien escucha la página: «Tusk, de Fleetwood Mac» */
   label?: string;
+  /** qué disco es, con el id con el que suena */
+  recordId?: string;
   children: React.ReactNode;
 }) {
   const { isPhone } = useDevice();
@@ -44,6 +49,7 @@ export default function RecordScreen({
   // cuenta la pantalla del teléfono: dos entradas por un mismo disco
   // obligarían a pulsar atrás dos veces.
   useBackToClose(isPhone && open, onClose);
+  useRecordLayer(open, recordId ?? null);
 
   if (!isPhone) {
     return (
@@ -77,10 +83,12 @@ export default function RecordScreen({
              del marco, que no se mueve. */
           /* Negro, no el gris elevado: esta pantalla no está encima de nada, y
              cualquier gris detrás compite con la portada. */
-          className="fixed inset-0 z-[60] bg-ink"
+          className="fixed inset-0 z-[60] flex flex-col bg-ink"
           style={{ paddingTop: "var(--safe-top)", paddingBottom: "var(--safe-bottom)" }}
         >
-          <div className="scroll-y h-full overflow-y-auto">{children}</div>
+          <div className="scroll-y min-h-0 flex-1 overflow-y-auto">{children}</div>
+          {/* lo que suena sigue a mano: esta pantalla tapa la barra de siempre */}
+          <PlayerBar className="relative shrink-0" />
         </motion.div>
       )}
     </AnimatePresence>
