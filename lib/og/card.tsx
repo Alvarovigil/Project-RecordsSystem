@@ -22,11 +22,11 @@ export const OG_TYPE = "image/jpeg";
  * salen. Solo se piden a nuestro propio origen: las de fuera pasan por
  * /api/cover, que ya tiene su lista de sitios permitidos.
  */
-async function pullCover(raw: string): Promise<string | null> {
+export async function pullCover(raw: string, origin = SITE_URL): Promise<string | null> {
   const path = raw.startsWith("http") ? `/api/cover?url=${encodeURIComponent(raw)}` : raw;
   if (!path.startsWith("/covers/") && !path.startsWith("/api/cover?")) return null;
   try {
-    const r = await fetch(`${SITE_URL}${path}`, { signal: AbortSignal.timeout(4000) });
+    const r = await fetch(`${origin}${path}`, { signal: AbortSignal.timeout(4000) });
     const type = r.headers.get("content-type")?.split(";")[0] ?? "";
     // lo que ImageResponse sabe dibujar; un webp la haría fallar
     if (!r.ok || !["image/jpeg", "image/png"].includes(type)) return null;
@@ -53,7 +53,7 @@ export async function ogCard({
   missing?: boolean;
 }) {
   const wanted = covers.filter((c): c is string => Boolean(c)).slice(0, 4);
-  const got = (await Promise.all(wanted.map(pullCover))).filter((c): c is string => Boolean(c));
+  const got = (await Promise.all(wanted.map((c) => pullCover(c)))).filter((c): c is string => Boolean(c));
   const art = got.length >= 4 ? got : got.slice(0, 1);
   const side = art.length === 4 ? OG_SIZE.height / 2 : OG_SIZE.height;
   const titleSize = title.length > 40 ? 44 : title.length > 20 ? 54 : 68;

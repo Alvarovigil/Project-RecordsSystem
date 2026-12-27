@@ -12,6 +12,8 @@ import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
 import FollowButton from "./FollowButton";
+import ShareSheet from "@/components/ShareSheet";
+import { SITE_NAME, SITE_URL } from "@/lib/site";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
@@ -81,6 +83,7 @@ export default function ProfileView({
   const [covers, setCovers] = useState<Record<string, string[]>>({});
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [editing, setEditing] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   const isYou = rel?.isYou ?? false;
   const sound = useTileSound();
@@ -312,8 +315,37 @@ export default function ProfileView({
    */
   const backdrop = standouts[0] ? coverFor(standouts[0]) : null;
 
-  const more = rel && profile && (
-    <SafetyMenu target="profile" id={profileId} person={profile} blocked={blocked} onBlocked={onBlocked} look="tail" />
+  const shareIt = (
+    <button
+      type="button"
+      onClick={() => setSharing(true)}
+      aria-label={isYou ? "Compartir tu perfil" : `Compartir el perfil de ${profile?.displayName ?? ""}`}
+      className={SPLIT_TAIL}
+    >
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+        <path
+          d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </svg>
+    </button>
+  );
+  const more = (
+    <>
+      {shareIt}
+      {rel && profile && (
+        <SafetyMenu target="profile" id={profileId} person={profile} blocked={blocked} onBlocked={onBlocked} look="tail" />
+      )}
+    </>
   );
 
   return (
@@ -341,7 +373,7 @@ export default function ProfileView({
           back={!isYou && <BackButton />}
           primary={
             isYou ? (
-              <SplitButton variant="secondary" onClick={() => setEditing(true)} tail={<SettingsLink />}>
+              <SplitButton variant="secondary" onClick={() => setEditing(true)} tail={<>{shareIt}<SettingsLink /></>}>
                 Editar perfil
               </SplitButton>
             ) : blocked ? (
@@ -509,6 +541,17 @@ export default function ProfileView({
         onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
         onDelete={() => {}}
       />
+
+      {profile?.username && (
+        <ShareSheet
+          open={sharing}
+          onClose={() => setSharing(false)}
+          image={`/api/share/profile?user=${encodeURIComponent(profile.username)}`}
+          link={`${SITE_URL}/u/${profile.username}`}
+          title={`${profile.displayName} en ${SITE_NAME}`}
+          filename={`${profile.username}.png`}
+        />
+      )}
 
       <PeopleSheet
         which={people}
