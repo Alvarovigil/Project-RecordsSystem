@@ -1,5 +1,6 @@
 "use client";
 
+import type { SaySave } from "@/hooks/useLibrary";
 import PlayerBar from "@/components/app/PlayerBar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
@@ -82,13 +83,13 @@ export default function MobileSearch({
   allVinilos: Vinyl[];
   localVinilos: Vinyl[];
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
-  onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
+  onSaveToList: (v: Vinyl, listId: string, say?: SaySave) => Promise<boolean> | void;
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   /** la biblioteca con los racks ya leídos, para mirar antes de guardar */
   readLibrary: ReadLibrary;
   onRemoveFromList: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
-  onUndoAdd: (vinylId: string, listId: string) => void;
+  onUndoAdd: (vinylId: string, listId: string, quiet?: boolean) => void;
   /** ya no lo usa el «Deshacer» (ver onUndoAdd); se acepta por compatibilidad */
   onDeleteVinyl?: (vinylId: string) => void;
   /** abre la pantalla del disco; `pick` despliega además la hoja de racks */
@@ -204,9 +205,9 @@ export default function MobileSearch({
     search.addable.length === 0;
 
   /** de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya */
-  const saveUnlessHeld = (vin: Vinyl, listId: string, saving: Saving) => {
+  const saveUnlessHeld = (r: DiscogsResult, vin: Vinyl, listId: string, saving: Saving) => {
     saving.held = visitor ? null : alreadyIn(vin.id, listId, latest.current);
-    if (!saving.held) saving.done = onSaveToList(vin, listId);
+    if (!saving.held) saving.done = onSaveToList(vin, listId, { onUndo: () => search.forgetSave(`d${r.id}`) });
   };
   const saidHeld = (r: DiscogsResult, saving: Saving) => {
     if (!saving.held) return false;
@@ -220,7 +221,7 @@ export default function MobileSearch({
     const list = findWishlist(collections);
     if (!list) return null;
     const saving: Saving = {};
-    const v = await search.addFromCatalogue(r, list.id, (vin, l) => saveUnlessHeld(vin, l, saving));
+    const v = await search.addFromCatalogue(r, list.id, (vin, l) => saveUnlessHeld(r, vin, l, saving));
     if (!v) {
       toast.show("No se pudo apuntar ese disco.", { tone: "error" });
       return null;
@@ -231,7 +232,6 @@ export default function MobileSearch({
       search.forgetSave(`d${r.id}`);
       return null;
     }
-    toast.show(`${v.title} añadido a ${list.name}`, { media: { src: r.thumb } });
     setLooking(null);
     return null;
   };
@@ -242,7 +242,7 @@ export default function MobileSearch({
        si se guardó. */
     const saving: Saving = {};
     const listId = targetId;
-    const v = await search.addFromCatalogue(r, listId, (vin, l) => saveUnlessHeld(vin, l, saving));
+    const v = await search.addFromCatalogue(r, listId, (vin, l) => saveUnlessHeld(r, vin, l, saving));
     if (!v) {
       toast.show(search.lastError.current ?? "No se pudo añadir ese disco.", { tone: "error" });
       return null;
@@ -253,18 +253,6 @@ export default function MobileSearch({
       search.forgetSave(`d${r.id}`);
       return null;
     }
-    /* «Deshacer» con el id que devolvió la operación, nunca con `savedIn`:
-       ese objeto es el del render de antes del guardado, y ahí el disco aún
-       no estaba. Quien lo deshace (ShelfApp) sabe dónde estaba antes. */
-    toast.undo(
-      // con el nombre del disco: «Añadido a Mi Colección» no dice cuál
-      `${v.title} añadido a ${target?.name ?? "Mi Colección"}`,
-      () => {
-        onUndoAdd(v.id, listId);
-        search.forgetSave(`d${r.id}`);
-      },
-      { media: { src: r.thumb } },
-    );
     return v;
   };
 

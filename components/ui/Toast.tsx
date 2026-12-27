@@ -50,12 +50,15 @@ type Toast = {
   media?: Media;
   action?: { label: string; onClick: () => void };
   tone?: "default" | "error";
+  /** enseña lo que queda para deshacer: el anillo de la portada y los segundos */
+  countdown?: boolean;
 };
 
 type ShowOptions = {
   media?: Media;
   action?: Toast["action"];
   tone?: Toast["tone"];
+  countdown?: boolean;
   /** el aviso ya no está (caducó, se quitó o llegó otro): se acabó la ocasión de deshacer */
   onGone?: () => void;
 };
@@ -106,22 +109,25 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pause = useCallback((id: number) => {
+  /** los dos devuelven lo que queda, o null si no ha cambiado nada */
+  const pause = useCallback((id: number): number | null => {
     const t = timers.current.get(id);
-    if (!t || !t.handle) return;
+    if (!t || !t.handle) return null;
     clearTimeout(t.handle);
     t.handle = undefined;
     t.left = Math.max(0, t.left - (performance.now() - t.since));
+    return t.left;
   }, []);
 
   const resume = useCallback(
-    (id: number) => {
+    (id: number): number | null => {
       const t = timers.current.get(id);
-      if (!t || t.handle) return;
+      if (!t || t.handle) return null;
       // lo que quedaba, y nunca menos de un respiro para leerlo otra vez
       t.left = Math.max(t.left, 1500);
       t.since = performance.now();
       t.handle = setTimeout(() => dismiss(id), t.left);
+      return t.left;
     },
     [dismiss],
   );
@@ -162,7 +168,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     () => ({
       show,
       undo: (message, onUndo, options) =>
-        show(message, { ...options, action: { label: "Deshacer", onClick: onUndo } }),
+        show(message, { ...options, countdown: true, action: { label: "Deshacer", onClick: onUndo } }),
     }),
     [show],
   );
@@ -206,9 +212,18 @@ function ToastCard({
   /** en el teléfono sube desde abajo, y se tira hacia abajo para quitarlo */
   fromBelow: boolean;
   onDismiss: () => void;
-  onHold: () => void;
-  onRelease: () => void;
+  onHold: () => number | null;
+  onRelease: () => number | null;
 }) {
+  const [clock, setClock] = useState<Clock>({ left: LIFETIME_ACTION, held: false });
+  const hold = () => {
+    const left = onHold();
+    if (left !== null) setClock({ left, held: true });
+  };
+  const release = () => {
+    const left = onRelease();
+    if (left !== null) setClock({ left, held: false });
+  };
   const dir = fromBelow ? 1 : -1;
   /* En el teléfono el mensaje puede ir a dos líneas (con la letra al 130 %,
      «No se ha guard…» no decía nada). A dos líneas la píldora pasa a un
@@ -247,7 +262,7 @@ function ToastCard({
   const onDragEnd = (_: unknown, info: PanInfo) => {
     // flick it back where it came from
     if (info.offset.y * dir > 30 || info.velocity.y * dir > 400) onDismiss();
-    onRelease();
+    release();
   };
 
   return (
@@ -263,12 +278,12 @@ function ToastCard({
       dragElastic={fromBelow ? { top: 0.02, bottom: 0.6 } : { top: 0.6, bottom: 0.02 }}
       onDragEnd={onDragEnd}
       // el reloj se para con el dedo, el ratón o el foco encima
-      onPointerEnter={onHold}
-      onPointerDown={onHold}
-      onPointerLeave={onRelease}
-      onPointerCancel={onRelease}
-      onFocus={onHold}
-      onBlur={onRelease}
+      onPointerEnter={hold}
+      onPointerDown={hold}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onFocus={hold}
+      onBlur={release}
       className={`pointer-events-auto flex max-w-[min(92vw,420px)] items-center ${
         stacked ? "flex-wrap gap-x-3 gap-y-1" : "gap-3"
       } ${wrapped || stacked ? "rounded-capsule" : "rounded-full"} border py-2 pl-2 pr-3 shadow-toast backdrop-blur-2xl ${
@@ -277,7 +292,10 @@ function ToastCard({
           : "border-line-overlay bg-surface-overlay/95"
       }`}
     >
-      <Thumb media={toast.media} error={toast.tone === "error"} />
+      <span className="relative shrink-0">
+        <Thumb media={toast.media} error={toast.tone === "error"} />
+        {toast.countdown && <Ring clock={clock} />}
+      </span>
 
       <span
         ref={textRef}
@@ -302,11 +320,73 @@ function ToastCard({
           >
             <span className="rounded-full bg-fill-strong px-3 py-1.5 text-sub font-medium text-paper transition-colors group-hover:bg-paper group-hover:text-ink">
               {toast.action.label}
+              {toast.countdown && <Seconds clock={clock} />}
             </span>
           </button>
         </div>
       )}
     </motion.div>
+  );
+}
+
+/** lo que queda, y si está parado porque hay alguien encima */
+type Clock = { left: number; held: boolean };
+
+/** El anillo de la portada, que se vacía como corre el tiempo para deshacer. */
+function Ring({ clock }: { clock: Clock }) {
+  const arc = useRef<SVGCircleElement>(null);
+  useLayoutEffect(() => {
+    const el = arc.current;
+    if (!el) return;
+    const from = clock.left / LIFETIME_ACTION - 1;
+    el.style.strokeDashoffset = String(from);
+    if (clock.held) return;
+    const run = el.animate([{ strokeDashoffset: from }, { strokeDashoffset: -1 }], {
+      duration: clock.left,
+      fill: "forwards",
+    });
+    return () => run.cancel();
+  }, [clock]);
+  return (
+    <svg viewBox="0 0 40 40" fill="none" aria-hidden className="pointer-events-none absolute -inset-1 -rotate-90">
+      <circle cx="20" cy="20" r="18.75" strokeWidth="1.5" className="stroke-line" />
+      <circle
+        ref={arc}
+        cx="20"
+        cy="20"
+        r="18.75"
+        pathLength={1}
+        strokeDasharray="1"
+        strokeWidth="1.5"
+        className="stroke-paper"
+      />
+    </svg>
+  );
+}
+
+/** Los segundos, al lado de «Deshacer». Callados para el lector de pantalla. */
+function Seconds({ clock }: { clock: Clock }) {
+  const [n, setN] = useState(Math.ceil(clock.left / 1000));
+  useEffect(() => {
+    setN(Math.max(1, Math.ceil(clock.left / 1000)));
+    if (clock.held) return;
+    const end = performance.now() + clock.left;
+    let next: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const left = end - performance.now();
+      if (left <= 0) return;
+      setN(Math.ceil(left / 1000));
+      next = setTimeout(tick, (left % 1000) + 10);
+    };
+    tick();
+    return () => clearTimeout(next);
+  }, [clock]);
+  return (
+    <span aria-hidden className="ml-1.5 inline-block w-[1ch] text-center tabular-nums opacity-50">
+      <span key={n} className="tick-in inline-block">
+        {n}
+      </span>
+    </span>
   );
 }
 

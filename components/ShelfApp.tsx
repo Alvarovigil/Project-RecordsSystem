@@ -20,7 +20,7 @@ import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
 import { setAuthenticated, type List, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
-import { useLibrary } from "@/hooks/useLibrary";
+import { type SaySave, useLibrary } from "@/hooks/useLibrary";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
 import { useCanScan } from "@/components/BarcodeScanner";
@@ -623,7 +623,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // devuelven si se ha guardado: quien confirma «hecho» espera a saberlo
   const handleRenameCollection = (id: string, name: string) => lib.renameList(id, name);
-  const handleDeleteCollection = (id: string) => lib.deleteList(id);
+  const handleDeleteCollection = async (id: string) => {
+    const name = lib.lists.find((l) => l.id === id)?.title ?? "Rack";
+    const ok = await lib.deleteList(id);
+    if (ok) toast.show(`«${name}» borrado`, { media: { icon: ToastIcon.trash } });
+    return ok;
+  };
 
   /**
    * Dejar de guardar el rack de otra persona.
@@ -635,16 +640,25 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     const before = { saved, followed };
     setSaved((prev) => prev.filter((l) => l.id !== id));
     setFollowed((prev) => prev.filter((l) => l.id !== id));
-    try {
-      await repo.unsaveList(id);
-    } catch {
-      const putBack = <T extends { id: string }>(now: T[], was: T[]) => {
-        const at = was.findIndex((l) => l.id === id);
-        if (at < 0 || now.some((l) => l.id === id)) return now;
-        return [...now.slice(0, at), was[at], ...now.slice(at)];
-      };
+    const putBack = <T extends { id: string }>(now: T[], was: T[]) => {
+      const at = was.findIndex((l) => l.id === id);
+      if (at < 0 || now.some((l) => l.id === id)) return now;
+      return [...now.slice(0, at), was[at], ...now.slice(at)];
+    };
+    const back = () => {
       setSaved((prev) => putBack(prev, before.saved));
       setFollowed((prev) => putBack(prev, before.followed));
+    };
+    try {
+      await repo.unsaveList(id);
+      toast.undo(
+        "Ya no guardas ese rack",
+        () =>
+          void repo.saveList(id).then(back, () => toast.show("No se ha podido deshacer.", { tone: "error" })),
+        { media: { icon: ToastIcon.list } },
+      );
+    } catch {
+      back();
       toast.show("No se ha quitado de tu colección.", {
         tone: "error",
         action: { label: "Reintentar", onClick: () => void handleForgetList(id) },
@@ -661,28 +675,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     lib.activate(id);
   };
 
-  /**
-   * Adding a record somewhere — and the way back.
-   *
-   * This said "Guardado en X" and left you there. Every other write in the app
-   * hands you the reversal in the same breath, and adding is not the harmless
-   * one of the set: saving into any list is *also* what takes a record out of
-   * the wishlist, so one careless click can end a want you had been keeping
-   * for a year, and "quitar de la lista" would not bring it back — it would
-   * leave the record owned by nothing and wished by nobody.
-   *
-   * So the undo restores the state that actually existed before: back to the
-   * wishlist if that is where it was, out of the rack if it was not.
-   */
-  const handleAddVinylTo = async (colId: string, vinylId: string) => {
+  // el aviso, con su «Deshacer», sale de useLibrary en todas las escrituras
+  const handleAddVinylTo = (colId: string, vinylId: string) => {
     const release = allVinilos.find((v) => v.id === vinylId);
-    if (!release) return;
-    // el aviso solo cuando está guardado: si falla, useLibrary ya lo ha dicho
-    if (!(await handleSaveToList(release, colId))) return;
-    const name = libRef.current.lists.find((l) => l.id === colId)?.title ?? "tu colección";
-    toast.undo(`Añadido a ${name}`, () => handleUndoAdd(vinylId, colId), {
-      media: { src: coverFor(release) },
-    });
+    if (release) void handleSaveToList(release, colId);
   };
 
   const coverOf = (id: string) => {
@@ -690,32 +686,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     return v ? coverFor(v) : null;
   };
 
-  const handleRemoveVinylFrom = async (listId: string, vinylId: string) => {
-    const v = allVinilos.find((x) => x.id === vinylId);
-    const name = lib.lists.find((l) => l.id === listId)?.title ?? "el rack";
-    const before = membershipOf(vinylId);
-    if (!(await lib.removeFromList(listId, vinylId))) return;
-    if (v) {
-      toast.undo(`Fuera de ${name}`, () => void lib.restoreRecord(v, before), {
-        media: { src: coverFor(v) },
-      });
-    }
-  };
-
-  const handleDeleteVinylPermanently = async (vinylId: string) => {
-    const v = allVinilos.find((x) => x.id === vinylId);
-    // dónde estaba, para que «Deshacer» lo devuelva ahí y no solo al rack abierto
-    const before = membershipOf(vinylId);
-    if (!(await lib.deleteRelease(vinylId))) return;
-    // Undo-able even though it is the destructive one: putting it back is a
-    // save, and a delete you cannot take back for five seconds is a delete
-    // people are afraid to use.
-    if (v) {
-      toast.undo(`${v.title} fuera de tu colección`, () => void lib.restoreRecord(v, before), {
-        media: { src: coverFor(v) },
-      });
-    }
-  };
+  const handleRemoveVinylFrom = (listId: string, vinylId: string) => lib.removeFromList(listId, vinylId);
+  const handleDeleteVinylPermanently = (vinylId: string) => lib.deleteRelease(vinylId);
 
   /** el disco abierto que la estantería aún no tiene delante: hasta que llegue,
    *  el que diga ella es el vecino, no uno que se haya elegido */
@@ -786,7 +758,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     // lo último que se pintó, no lo que vio el cierre que llama
     const inList = libRef.current.idsOf(colId).includes(vinylId);
     if (inList) void lib.removeFromList(colId, vinylId);
-    else void handleAddVinylTo(colId, vinylId);
+    else handleAddVinylTo(colId, vinylId);
   };
 
   /** Save a record — new to the library or already in it — into a list. */
@@ -841,18 +813,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * operación: fuera de la biblioteca si era nuevo, de vuelta a deseos si
    * venía de deseos, fuera del rack si no.
    */
-  const handleSaveToList = (v: Vinyl, listId: string) => {
+  const handleSaveToList = (v: Vinyl, listId: string, say?: SaySave) => {
     addedBefore.current.set(`${listId}:${v.id}`, membershipOf(v.id));
-    return lib.saveToList(v, listId);
+    return lib.saveToList(v, listId, say);
   };
 
-  const handleUndoAdd = (vinylId: string, listId: string) => {
+  const handleUndoAdd = (vinylId: string, listId: string, quiet?: boolean) => {
     const key = `${listId}:${vinylId}`;
     const before = addedBefore.current.get(key);
     addedBefore.current.delete(key);
     const v = libRef.current.releases.find((x) => x.id === vinylId);
-    if (!before || !v) return void lib.removeFromList(listId, vinylId);
-    void lib.restoreRecord(v, before);
+    if (!before || !v) return void lib.removeFromList(listId, vinylId, { quiet });
+    void lib.restoreRecord(v, before, { quiet });
   };
 
   /**
@@ -1181,7 +1153,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onRemoveFromList={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
           onOpenSaved={(l) => void openForeign(l)}
           onRemoveRecordFromList={(listId, vinylId) => handleToggleVinyl(listId, vinylId)}
-          onAddRecordToList={(listId, v) => handleSaveToList(v, listId)}
+          // un rack nuevo con sus discos: lo dice una vez el del rack
+          onAddRecordToList={(listId, v) => void handleSaveToList(v, listId, { quiet: true })}
           onAcquire={handleAcquire}
           loading={!lib.ready}
           readOnly={readOnly}
@@ -1516,7 +1489,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               isInWishlist={activeListKind === "wishlist"}
               coverOf={coverOf}
               onAddTo={(cid) => {
-                void handleAddVinylTo(cid, open.id);
+                handleAddVinylTo(cid, open.id);
                 // a deseos sale de la colección y de los racks: de este también
                 if (lib.lists.find((l) => l.id === cid)?.kind === "wishlist") handleClose();
               }}

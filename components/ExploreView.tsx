@@ -268,7 +268,12 @@ export default function ExploreView() {
     if (gate()) return null;
     setWantedSaving(row.id);
     const v = await catalogue.addFromCatalogue(row, lib.activeListId, (vinyl, listId) =>
-      void lib.saveToList(vinyl, listId),
+      void lib.saveToList(vinyl, listId, {
+        onUndo: () => {
+          catalogue.forgetSave(`d${row.id}`);
+          setWantedSaved((s) => new Set([...s].filter((id) => id !== row.id)));
+        },
+      }),
     );
     setWantedSaving(null);
     if (!v)
@@ -276,7 +281,6 @@ export default function ExploreView() {
         tone: "error",
       });
     setWantedSaved((s) => new Set(s).add(row.id));
-    toast.show(`${v.title} · guardado`, { media: { src: row.thumb ?? coverFor(v) } });
     return v;
   };
 
@@ -334,13 +338,12 @@ export default function ExploreView() {
     if (gate()) return null;
     remember(query);
     const v = await catalogue.addFromCatalogue(r, lib.activeListId, (vinyl, listId) =>
-      void lib.saveToList(vinyl, listId),
+      void lib.saveToList(vinyl, listId, { onUndo: () => catalogue.forgetSave(`d${r.id}`) }),
     );
     if (!v)
       return toast.show(catalogue.lastError.current ?? "No hemos podido añadir ese disco.", {
         tone: "error",
       });
-    toast.show(`${v.title} · guardado`, { media: { src: r.thumb ?? coverFor(v) } });
     repo.listReleases().then(setLibrary).catch(() => {});
     return v;
   };
@@ -1193,6 +1196,7 @@ export default function ExploreView() {
         onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
         onAddTo={(listId, v) => lib.saveToList(v, listId)}
         onRemoveFromActive={() => {}}
+        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
         onDelete={() => {}}
       />
     </Page>

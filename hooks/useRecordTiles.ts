@@ -45,7 +45,6 @@ export function useTileSave(lib: ReturnType<typeof useLibrary>) {
   const mine = home && { id: home.id, name: home.title, vinylIds: lib.idsOf(home.id) };
   const visitor = useIsVisitor();
   const gate = useEntryGate();
-  const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
 
   return (v: Vinyl): TileCorner | null => {
@@ -60,7 +59,6 @@ export function useTileSave(lib: ReturnType<typeof useLibrary>) {
         // si falla, useLibrary ya lo dice, con «Reintentar»
         void lib
           .saveToList(v, mine.id)
-          .then((ok) => ok && toast.show(`${v.title} → ${mine.name}`, { media: { src: coverFor(v) } }))
           .finally(() => setBusy(null));
       },
     };

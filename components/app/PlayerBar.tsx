@@ -218,7 +218,6 @@ function SoundMenu({
   const { lib, collections, mine, save, wish } = useCatalogueSave();
   const visitor = useIsVisitor();
   const gate = useEntryGate();
-  const toast = useToast();
   const { isPhone } = useDevice();
 
   const id = recordIdOf(sound.id);
@@ -242,7 +241,6 @@ function SoundMenu({
     } else {
       const record = known ?? { ...sound, id, title };
       if (!(await lib.saveToList(record, list.id))) return;
-      toast.show(`${title} → ${list.name}`, { media: { src: coverFor(sound) } });
     }
     // la pantalla de detrás lleva su propia cuenta de lo que tienes
     window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));

@@ -19,6 +19,7 @@ import {
   type Swapped,
 } from "@/lib/swap-edition";
 import { haptic } from "@/lib/platform";
+import { coverFor } from "@/lib/cover";
 
 /** lo que la estantería sabe de tu biblioteca en un momento dado */
 type LibState = {
@@ -52,6 +53,16 @@ type ActSay = {
   failed?: string;
   /** lo que se confirma cuando «Reintentar» sí lo consigue */
   retried?: () => string | null;
+  /** en cuanto está escrito, sin esperar a releer: aquí sale el aviso */
+  done?: () => void;
+};
+
+/** cómo se anuncia una escritura sobre un disco */
+export type SaySave = {
+  /** sin aviso: quien llama guarda varios y lo dice una sola vez */
+  quiet?: boolean;
+  /** al deshacerlo desde el aviso, lo que la pantalla tenga que soltar */
+  onUndo?: () => void;
 };
 
 /** el disco añadido a una lista, con lo que eso arrastra según su tipo */
@@ -308,6 +319,7 @@ export function useLibrary() {
         });
         return false;
       }
+      say?.done?.();
       // el primer intento lo confirma quien lo pidió; un reintento no tiene a
       // nadie esperando, así que lo confirma aquí
       if (retrying) {
@@ -357,6 +369,50 @@ export function useLibrary() {
     }
   }, [repo]);
 
+  /**
+   * Dónde está un disco ahora, para poder devolverlo ahí. Null es «no lo sé»:
+   * sin haber leído la biblioteca parecería que no lo tenías, y deshacer lo
+   * borraría.
+   */
+  const placeOf = async (id: string): Promise<Membership | null> => {
+    const now = await readLibrary();
+    if (!now) return null;
+    return {
+      inLibrary: now.releases.some((v) => v.id === id),
+      lists: now.lists.filter((l) => now.items[l.id]?.includes(id)).map((l) => l.id),
+    };
+  };
+
+  const restoreRecord = (release: Vinyl, before: Membership, say?: SaySave) =>
+    act(
+      () => restoreMembership(repo, release, before),
+      (s) => withMembership(s, release, before),
+      {
+        failed: "No se ha podido deshacer",
+        done: () => {
+          say?.onUndo?.();
+          // las demás pantallas llevan su propia cuenta de lo que tienes
+          window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+          if (!say?.quiet) toast.show("Deshecho", { media: { src: coverFor(release) } });
+        },
+      },
+    );
+
+  /**
+   * El aviso de que un disco ha entrado o salido, con su «Deshacer».
+   *
+   * Sale de aquí y de ningún otro sitio: cuando cada pantalla ponía el suyo,
+   * unas lo tenían, otras no podían deshacer y otras no decían nada.
+   */
+  const announce = (message: string, release: Vinyl, before: Membership | null, say?: SaySave) => {
+    if (say?.quiet) return;
+    const media = { src: coverFor(release) };
+    if (before) toast.undo(message, () => void restoreRecord(release, before, { onUndo: say?.onUndo }), { media });
+    else toast.show(message, { media });
+  };
+  const nameOf = (listId: string) =>
+    stateRef.current.lists.find((l) => l.id === listId)?.title ?? "tu colección";
+
   return {
     ready,
     /** the first paint came from the snapshot, not from the network */
@@ -369,38 +425,53 @@ export function useLibrary() {
     activate,
     readLibrary,
 
-    saveToList: (release: Vinyl, listId: string) =>
-      act(
+    saveToList: async (release: Vinyl, listId: string, say?: SaySave) => {
+      const before = await placeOf(release.id);
+      const ok = await act(
         async () => {
           await repo.upsertRelease(release);
           await repo.addToList(listId, release.id);
         },
         (s) => withAdded(s, release, listId),
         {
-          retried: () => {
-            const title = stateRef.current.lists.find((l) => l.id === listId)?.title;
-            return title ? `Añadido a ${title}` : "Añadido";
+          done: () => {
+            // guardar un disco se nota en la mano, no solo en la pantalla
+            haptic("success");
+            if (before?.lists.includes(listId)) {
+              if (!say?.quiet) toast.show(`Ya estaba en ${nameOf(listId)}`, { media: { src: coverFor(release) } });
+            } else announce(`${release.title} → ${nameOf(listId)}`, release, before, say);
           },
         },
-      ).then((ok) => {
-        // guardar un disco se nota en la mano, no solo en la pantalla
-        if (ok) haptic("success");
-        return ok;
-      }),
-    removeFromList: (listId: string, releaseId: string) =>
-      act(
+      );
+      return ok;
+    },
+    removeFromList: async (listId: string, releaseId: string, say?: SaySave) => {
+      const before = await placeOf(releaseId);
+      const release = stateRef.current.releases.find((v) => v.id === releaseId);
+      return act(
         () => repo.removeFromList(listId, releaseId),
         (s) => ({
           ...s,
           items: { ...s.items, [listId]: (s.items[listId] ?? []).filter((x) => x !== releaseId) },
         }),
-      ),
-    deleteRelease: (releaseId: string) =>
-      act(
+        {
+          failed: "No se ha quitado",
+          done: () => release && announce(`${release.title} fuera de ${nameOf(listId)}`, release, before, say),
+        },
+      );
+    },
+    deleteRelease: async (releaseId: string, say?: SaySave) => {
+      const before = await placeOf(releaseId);
+      const release = stateRef.current.releases.find((v) => v.id === releaseId);
+      return act(
         () => repo.deleteRelease(releaseId),
         (s) => withoutRecord(s, releaseId),
-        { failed: "No se ha borrado" },
-      ),
+        {
+          failed: "No se ha borrado",
+          done: () => release && announce(`${release.title} fuera de tu colección`, release, before, say),
+        },
+      );
+    },
     /**
      * Dejar un disco exactamente donde estaba: el «Deshacer» de verdad.
      *
@@ -408,11 +479,7 @@ export function useLibrary() {
      * Si no, se quita de donde no estaba y se devuelve a donde sí, primero la
      * colección o los deseos (que deciden lo demás) y después los racks.
      */
-    restoreRecord: (release: Vinyl, before: Membership) =>
-      act(
-        () => restoreMembership(repo, release, before),
-        (s) => withMembership(s, release, before),
-      ),
+    restoreRecord,
     /**
      * Cambiar un disco por otra edición, entero o nada (lib/swap-edition).
      *

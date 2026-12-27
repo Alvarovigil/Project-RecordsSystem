@@ -85,7 +85,8 @@ export default function ProfileView({
   const isYou = rel?.isYou ?? false;
   const sound = useTileSound();
   const audio = usePlaybackContext();
-  const corner = useTileSave(useLibrary());
+  const lib = useLibrary();
+  const corner = useTileSave(lib);
 
   /** si la tienes bloqueada: nadie más lo sabe, y se deshace desde aquí */
   const social = useSocial();
@@ -586,12 +587,18 @@ export default function ProfileView({
         steps={stepsIn(among, openRecord?.id, setOpenRecord)}
         onClose={() => setOpenRecord(null)}
         canEdit={false}
-        collections={[]}
+        collections={lib.lists.map((l) => ({
+          id: l.id,
+          name: l.title,
+          vinylIds: lib.idsOf(l.id),
+          kind: l.kind,
+        }))}
         activeListId=""
         playing={audio.playing && audio.nowPlaying?.id === openRecord?.id}
         onTogglePlay={(v) => audio.toggle(v)}
-        onAddTo={() => {}}
+        onAddTo={(listId, v) => lib.saveToList(v, listId)}
         onRemoveFromActive={() => {}}
+        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
         onDelete={() => {}}
       />
 

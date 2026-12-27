@@ -14,7 +14,7 @@ import type { Vinyl } from "@/lib/types";
  *
  * Lo usaban igual la pantalla de un artista y ahora la de un disco: traer la
  * edición del catálogo al nuestro, meterla en Mi Colección (o en deseos) y
- * decirlo con un aviso con su portada. Escrito una vez para que las dos
+ * (el aviso, con su «Deshacer», lo da useLibrary). Escrito una vez para que las dos
  * pantallas guarden igual y fallen igual.
  *
  * Sin cuenta, `gate()` lleva a entrar antes de tocar nada.
@@ -49,7 +49,7 @@ export function useCatalogueSave() {
     return payload.vinyl as Vinyl;
   };
 
-  const save = async (item: CatalogueItem): Promise<Vinyl | null> => {
+  const save = async (item: CatalogueItem, onUndo?: () => void): Promise<Vinyl | null> => {
     // sin cuenta no hay «lo tuyo» donde meterlo: a entrar, sin importar nada
     if (gate() || !mine) return null;
     let kept: Vinyl | null = null;
@@ -57,10 +57,16 @@ export function useCatalogueSave() {
     try {
       const vinyl = await fetchRelease(item);
       // si no se guardó, useLibrary ya lo ha dicho (con «Reintentar»)
-      if (!(await lib.saveToList(vinyl, mine.id))) return null;
+      const undo = () => {
+        setSaved((s) => {
+          const { [item.id]: _, ...rest } = s;
+          return rest;
+        });
+        onUndo?.();
+      };
+      if (!(await lib.saveToList(vinyl, mine.id, { onUndo: undo }))) return null;
       setSaved((s) => ({ ...s, [item.id]: true }));
       kept = vinyl;
-      toast.show(`${vinyl.title} → ${mine.name}`, { media: { src: coverFor(vinyl) } });
     } catch (e) {
       const why = e instanceof Error && e.message !== "no vinyl" ? e.message : null;
       toast.show(why ?? "No se pudo añadir ese disco.", { tone: "error" });
@@ -71,15 +77,13 @@ export function useCatalogueSave() {
   };
 
   /** `true` si quedó apuntado */
-  const wish = async (item: CatalogueItem): Promise<boolean> => {
+  const wish = async (item: CatalogueItem, onUndo?: () => void): Promise<boolean> => {
     if (gate()) return false;
     const list = findWishlist(collections);
     if (!list) return false;
     try {
       const vinyl = await fetchRelease(item);
-      if (!(await lib.saveToList(vinyl, list.id))) return false;
-      toast.show(`${vinyl.title} → ${list.name}`, { media: { src: coverFor(vinyl) } });
-      return true;
+      return await lib.saveToList(vinyl, list.id, { onUndo });
     } catch {
       toast.show("No se pudo apuntar ese disco.", { tone: "error" });
       return false;

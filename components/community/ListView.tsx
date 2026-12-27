@@ -405,6 +405,7 @@ export default function ListView({
         onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
         onAddTo={(listId, v) => lib.saveToList(v, listId)}
         onRemoveFromActive={() => {}}
+        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
         onDelete={() => {}}
       />
 

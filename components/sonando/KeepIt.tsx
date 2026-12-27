@@ -34,12 +34,13 @@ export default function KeepIt({ song }: { song: Song }) {
   const toast = useToast();
   const [busy, setBusy] = useState<"save" | "wish" | null>(null);
   const [done, setDone] = useState<"save" | "wish" | null>(null);
+  const undone = () => setDone(null);
   const keep = async (how: "save" | "wish") => {
     setBusy(how);
     try {
       const item = await lookUp(song);
       if (!item) toast.show("No hemos encontrado ese disco en vinilo.");
-      else if (how === "save" ? await save(item) : await wish(item)) setDone(how);
+      else if (how === "save" ? await save(item, undone) : await wish(item, undone)) setDone(how);
     } catch {
       toast.show("El catálogo no contesta. Prueba en unos segundos.", { tone: "error" });
     } finally {

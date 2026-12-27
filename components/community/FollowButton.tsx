@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
@@ -55,6 +55,10 @@ export default function FollowButton({
   icon?: boolean;
 }) {
   const { rel, loading, toggle } = useRelationship(profileId);
+  const again = useRef(toggle);
+  useEffect(() => {
+    again.current = toggle;
+  });
   const { hover } = useDevice();
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -77,10 +81,19 @@ export default function FollowButton({
   // en cuanto se releyera. El gesto lleva a entrar, que es lo que hace falta.
   const following = !visitor && (rel?.following ?? false);
 
+  /* el de ahora: el del momento de pulsar volvería a dejar de seguir */
   const run = async () => {
     try {
       await toggle();
-      if (!following) toast.show(`Sigues a ${displayName}`, { media: { icon: ToastIcon.person } });
+      const media = { icon: ToastIcon.person };
+      if (!following) toast.show(`Sigues a ${displayName}`, { media });
+      else
+        toast.undo(
+          `Ya no sigues a ${displayName}`,
+          () =>
+            void again.current().catch(() => toast.show("No se ha podido deshacer.", { tone: "error" })),
+          { media },
+        );
     } catch {
       toast.show("No se pudo guardar. Inténtalo otra vez.", { tone: "error" });
     }

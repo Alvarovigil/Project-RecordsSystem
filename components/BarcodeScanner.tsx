@@ -1,5 +1,6 @@
 "use client";
 
+import type { SaySave } from "@/hooks/useLibrary";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
@@ -77,9 +78,9 @@ type Props = {
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   allVinilos: Vinyl[];
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
-  onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
+  onSaveToList: (v: Vinyl, listId: string, say?: SaySave) => Promise<boolean> | void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
-  onUndoAdd: (vinylId: string, listId: string) => void;
+  onUndoAdd: (vinylId: string, listId: string, quiet?: boolean) => void;
   /** hand an unreadable code back to the text search, so the trail never ends */
   onSearchManually: (query: string) => void;
   /**
@@ -654,7 +655,7 @@ export default function BarcodeScanner({
         continue;
       }
       // uno detrás de otro y esperando cada guardado: solo cuenta lo guardado
-      if ((await onSaveToList(vinyl, listId)) === false) {
+      if ((await onSaveToList(vinyl, listId, { quiet: true })) === false) {
         saveFailed = true;
         failed.push(match?.title ?? s.code);
         continue;
@@ -689,7 +690,7 @@ export default function BarcodeScanner({
       failed.length ? `${what} · ${failed.length} sin añadir` : what,
       // cada disco vuelve a donde estaba antes (ver ShelfApp.handleUndoAdd),
       // con el id que devolvió el guardado, nunca alternando
-      () => done.forEach((d) => onUndoAdd(d.vinylId, listId)),
+      () => done.forEach((d, i) => onUndoAdd(d.vinylId, listId, i > 0)),
       { media: { src: list[0].results[list[0].pick]?.thumb } },
     );
   };

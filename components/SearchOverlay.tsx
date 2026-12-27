@@ -1,5 +1,6 @@
 "use client";
 
+import type { SaySave } from "@/hooks/useLibrary";
 import { stepsIn } from "@/lib/steps";
 import { useRecordLayer } from "@/lib/record-layer";
 import type { ListVisibility } from "@/lib/data/types";
@@ -31,13 +32,13 @@ type Props = {
   open: boolean;
   onClose: () => void;
   /** put a record (new or already in the library) into a list */
-  onSaveToList: (v: Vinyl, listId: string) => Promise<boolean> | void;
+  onSaveToList: (v: Vinyl, listId: string, say?: SaySave) => Promise<boolean> | void;
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
   /** la biblioteca con los racks ya leídos, para mirar antes de guardar */
   readLibrary: ReadLibrary;
   onRemoveFromList?: (vinylId: string, listId: string) => void;
   /** «Deshacer» de un añadido: deja el disco donde estaba antes, sin alternar */
-  onUndoAdd: (vinylId: string, listId: string) => void;
+  onUndoAdd: (vinylId: string, listId: string, quiet?: boolean) => void;
   /** ya no lo usa el «Deshacer» (ver onUndoAdd); se acepta por compatibilidad */
   onDeleteVinyl?: (vinylId: string) => void;
   collections: Collection[];
@@ -196,7 +197,7 @@ export default function SearchOverlay({
     const v = await addFromCatalogue(r, listId, (vin, l) => {
       // de una obra no se sabe la edición hasta tenerla delante: puede ser la tuya
       saving.held = alreadyIn(vin.id, l, latest.current);
-      if (!saving.held) saving.done = onSaveToList(vin, l);
+      if (!saving.held) saving.done = onSaveToList(vin, l, { onUndo: () => forgetSave(`d${r.id}`) });
     });
     if (!v) {
       toast.show(lastError.current ?? "No se pudo añadir ese disco.", { tone: "error" });
@@ -582,7 +583,7 @@ export default function SearchOverlay({
                     containedIn={listsHolding(v.id)}
                     savedIn={savedIn[v.id]?.listId ?? null}
                     onSave={(listId: string) => {
-                      onSaveToList(v, listId);
+                      onSaveToList(v, listId, { onUndo: () => forgetSave(v.id) });
                       noteSave(v.id, { listId, vinylId: v.id, wasNew: false });
                     }}
                     onUndo={(listId: string) => {

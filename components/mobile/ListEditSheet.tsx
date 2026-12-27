@@ -297,7 +297,7 @@ export default function ListEditSheet({
         }
         confirmLabel="Borrar el rack"
         onConfirm={() => {
-          void confirmed(onDelete(list.id), "Rack borrado", ToastIcon.trash);
+          void onDelete(list.id);
           onClose();
         }}
       />

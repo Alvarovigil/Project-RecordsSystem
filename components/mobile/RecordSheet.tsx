@@ -167,7 +167,6 @@ export default function RecordSheet({
     settled.current = { id, saved: savedNow };
     if (was.id === id && !was.saved && savedNow) setSettle((n) => n + 1);
   }, [vinyl?.id, savedNow]);
-  const toast = useToast();
   const [picking, setPicking] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -226,34 +225,12 @@ export default function RecordSheet({
   const wishlist = findWishlist(collections);
 
   /**
-   * Acquiring is one write and its reversal, not a flow.
-   *
-   * The undo has to put it back in the wishlist explicitly — saving into a
-   * list is what took it out, so "deshacer" cannot be "remove from the list
-   * we just added to" or the record would end up owned and unwished, which is
-   * neither of the two states it was ever in.
-   */
-  const acquire = async (listId?: string) => {
-    const v = vinyl;
-    if (!listId || !v) return;
-    // «hecho» solo si está hecho: si falla, el aviso de error ya ha salido
-    if ((await onAddTo(listId, v)) === false) return;
-    const name = collections.find((c) => c.id === listId)?.name ?? "tu colección";
-    toast.undo(
-      `Añadido a ${name}`,
-      () => wishlist && onAddTo(wishlist.id, v),
-      { media: { src: coverFor(v) } },
-    );
-  };
-
-  /**
    * A deseos, con la cuenta delante y el camino de vuelta detrás.
    *
    * Pasar a deseos saca el disco de tu colección y de todos sus racks (la
    * regla de 0021: o lo tienes o lo quieres). Desde «Guardar en» se hacía sin
-   * avisar y sin deshacer. Ahora se confirma diciendo cuántos racks pierde, y
-   * «Deshacer» lo vuelve a meter donde estaba: primero en la colección (que lo
-   * saca de deseos) y después en cada rack, al final de cada uno.
+   * avisar. Ahora se confirma diciendo cuántos racks pierde; «Deshacer» va en
+   * el aviso, como en todo lo demás (useLibrary).
    */
   const ownedIn = vinyl
     ? collections.filter(
@@ -261,25 +238,6 @@ export default function RecordSheet({
       )
     : [];
   const racksHolding = ownedIn.filter((c) => (c.kind ?? "custom") === "custom").length;
-  const moveToWishlist = async () => {
-    const v = vinyl;
-    if (!v || !wishlist) return;
-    // la colección primero: es la que lo saca de deseos al volver
-    const before = [...ownedIn].sort(
-      (a, b) => Number((a.kind ?? "custom") === "custom") - Number((b.kind ?? "custom") === "custom"),
-    );
-    if ((await onAddTo(wishlist.id, v)) === false) return;
-    toast.undo(
-      "Movido a tus deseos",
-      async () => {
-        for (const c of before) {
-          if ((await onAddTo(c.id, v)) === false) return;
-        }
-      },
-      { media: { src: coverFor(v) } },
-    );
-  };
-
   /**
    * Sides and containers used to be worked out here. Both moved: the tracklist
    * knows about discs and sides now (it has to, to page between them), and
@@ -520,7 +478,7 @@ export default function RecordSheet({
             {wished && canEdit && !visitor && (
               <div className="mt-2.5 flex items-center gap-2.5">
                 <button
-                  onClick={() => acquire(mine?.id)}
+                  onClick={() => mine && void onAddTo(mine.id, vinyl)}
                   className="pressable flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-line-strong text-body font-medium text-content"
                 >
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -703,7 +661,7 @@ export default function RecordSheet({
         danger={false}
         onConfirm={() => {
           setToWishlist(false);
-          void moveToWishlist();
+          if (wishlist) void onAddTo(wishlist.id, vinyl);
         }}
       />
 
@@ -750,21 +708,13 @@ export default function RecordSheet({
           setPicking(false);
           if (acquiring) {
             setAcquiring(false);
-            return void acquire(listId);
+            return void onAddTo(listId, vinyl);
           }
           // a deseos desde aquí también pasa por la confirmación, si lo tienes
           if (listId === wishlist?.id && ownedIn.length > 0) return setToWishlist(true);
-          const name = collections.find((c) => c.id === listId)?.name ?? "tu rack";
-          void (async () => {
-            if ((await onAddTo(listId, vinyl)) === false) return;
-            toast.show(`Añadido a ${name}`, { media: { src: coverFor(vinyl) } });
-          })();
+          void onAddTo(listId, vinyl);
         }}
-        onRemove={(listId) => {
-          const name = collections.find((c) => c.id === listId)?.name ?? "ese rack";
-          onRemoveFromList?.(listId, vinyl);
-          toast.show(`Fuera de ${name}`, { media: { src: coverFor(vinyl) } });
-        }}
+        onRemove={(listId) => onRemoveFromList?.(listId, vinyl)}
       />
 
       <Confirm
