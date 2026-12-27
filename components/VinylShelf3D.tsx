@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { useReducedMotion } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
 import { COVER_RETRY_MS, coverFor } from "@/lib/cover";
+import { glide, glideMs, NEARLY, nearestSpot, type Motion } from "@/lib/shelf-glide";
 import { hasWebGL, markWebGLLost } from "@/lib/webgl";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 
@@ -209,9 +210,17 @@ export type VinylShelfHandle = {
   goTo: (idx: number) => void;
   next: () => void;
   prev: () => void;
-  open: (idx: number) => void;
+  /**
+   * Lleva el disco al centro y lo abre. Devuelve los milisegundos que tarda en
+   * llegar, para que lo que sale alrededor espere lo mismo. `now` se salta el
+   * camino: cuando la estantería aún no se ha visto, no hay de dónde venir.
+   */
+  open: (idx: number, now?: boolean) => number;
   close: () => void;
 };
+
+/** de camino al centro para abrirse; `sleeve` es la funda que se ha tocado */
+type Glide = { speed: number; sleeve: number | null };
 
 
 
@@ -715,11 +724,17 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   const openTarget = useRef(startAt.open ? 1 : 0);
   const openProgress = useRef(startAt.open ? 1 : 0);
   const [openIdx, setOpenIdx] = useState<number | null>(startAt.open ? active : null);
+  const gliding = useRef<Glide | null>(null);
+  /** la funda que se acaba de tocar, y el sitio en el que se ve */
+  const picked = useRef<{ sleeve: number; at: number } | null>(null);
+  /** abierta o abriéndose: la tira no atiende a la rueda, al dedo ni a las flechas */
+  const busy = () => openTarget.current > 0 || gliding.current !== null;
 
 
 
   const LOOP_THRESHOLD = 8;
   const goToIdx = (idx: number) => {
+    if (openTarget.current > 0) gliding.current = null;
     const N = lengthRef.current;
     if (N <= LOOP_THRESHOLD) {
       target.current = Math.max(0, Math.min(N - 1, idx));
@@ -732,6 +747,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   };
 
   const stepTarget = (dir: 1 | -1) => {
+    if (openTarget.current > 0) gliding.current = null;
     const N = lengthRef.current;
     const next = Math.round(target.current) + dir;
     target.current = N <= LOOP_THRESHOLD ? Math.max(0, Math.min(N - 1, next)) : next;
@@ -745,12 +761,29 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       goTo: goToIdx,
       next: () => stepTarget(1),
       prev: () => stepTarget(-1),
-      open: (idx: number) => {
-        goToIdx(idx);
-        openTarget.current = 1;
+      open: (idx: number, now = false) => {
+        const touched = picked.current;
+        picked.current = null;
+        const N = lengthRef.current;
+        // en una lista corta la misma funda sale varias veces: va la que se ha
+        // tocado, no la copia que quede más cerca
+        const mine = touched && ((touched.at % N) + N) % N === idx ? touched : null;
+        if (mine) target.current = mine.at;
+        else goToIdx(idx);
+        velocity.current = 0;
         setOpenIdx(idx);
+        setActive(idx);
+        const far = Math.abs(target.current - current.current);
+        if (now || reduceMotionRef.current || openTarget.current > 0 || far <= NEARLY) {
+          gliding.current = null;
+          openTarget.current = 1;
+          return 0;
+        }
+        gliding.current = { speed: 0, sleeve: mine?.sleeve ?? null };
+        return glideMs(far);
       },
       close: () => {
+        gliding.current = null;
         openTarget.current = 0;
         setOpenIdx(null);
       },
@@ -789,7 +822,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     let snapTimer: ReturnType<typeof setTimeout> | null = null;
     const snapToNearest = () => {
       snapTimer = null;
-      if (openTarget.current > 0) return;
+      if (busy()) return;
       target.current = clampToList(Math.round(target.current));
     };
     const scheduleSnap = () => {
@@ -811,7 +844,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       // let scrolling pass through inside any overlay that opts in
       if (t.closest("[data-scrollable]")) return;
-      if (openTarget.current > 0) return;
+      if (busy()) return;
       e.preventDefault();
       const delta = vertical
         ? e.deltaY
@@ -835,7 +868,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     let lastPos = 0;
     let lastAt = 0;
     const onDown = (e: PointerEvent) => {
-      if (openTarget.current > 0) return; // no drag while opened
+      if (busy()) return; // no drag while opened
       dragging.current = true;
       velocity.current = 0; // catching a moving shelf stops it, like a list
       /**
@@ -930,7 +963,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     window.addEventListener("pointercancel", onUp);
 
     const onKey = (e: KeyboardEvent) => {
-      if (openTarget.current > 0 || covered()) return;
+      if (busy() || covered()) return;
       // en un campo, las flechas mueven el cursor del texto
       if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName ?? "")) return;
       const fwd = vertical ? "ArrowDown" : "ArrowRight";
@@ -1028,7 +1061,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
                volver a Colección era una pantalla vacía, y elegir un disco en
                la cuadrícula no abría nada. */
             if (!canvas.isConnected) return;
-            onContextLost({ at: Math.round(target.current), open: openTarget.current > 0 });
+            onContextLost({ at: Math.round(target.current), open: busy() });
           });
         }}
       >
@@ -1099,6 +1132,8 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             targetRef={target}
             currentRef={current}
             openTargetRef={openTarget}
+            glidingRef={gliding}
+            pickedRef={picked}
             openProgressRef={openProgress}
             onSettle={setActive}
             onClick={onOpen}
@@ -1266,6 +1301,8 @@ function Strip({
   targetRef,
   currentRef,
   openTargetRef,
+  glidingRef,
+  pickedRef,
   openProgressRef,
   onSettle,
   onClick,
@@ -1298,6 +1335,8 @@ function Strip({
   targetRef: React.MutableRefObject<number>;
   currentRef: React.MutableRefObject<number>;
   openTargetRef: React.MutableRefObject<number>;
+  glidingRef: React.MutableRefObject<Glide | null>;
+  pickedRef: React.MutableRefObject<{ sleeve: number; at: number } | null>;
   openProgressRef: React.MutableRefObject<number>;
   onSettle: (idx: number) => void;
   onClick: (v: Vinyl) => void;
@@ -1446,8 +1485,21 @@ function Strip({
       }
     }
 
-    // while opened, snap directly to the new vinyl (no inter-vinyl animation)
-    if (openTargetRef.current > 0) {
+    if (glidingRef.current) {
+      // de camino al centro: cuando casi ha llegado empieza a abrirse, y el
+      // último trozo lo hace ya abriéndose
+      const next: Motion = glide(
+        { at: currentRef.current, speed: glidingRef.current.speed },
+        targetRef.current,
+        Math.min(delta, 0.05),
+      );
+      currentRef.current = next.at;
+      glidingRef.current.speed = next.speed;
+      const left = Math.abs(targetRef.current - next.at);
+      if (left <= NEARLY) openTargetRef.current = 1;
+      if (left === 0) glidingRef.current = null;
+    } else if (openTargetRef.current > 0) {
+      // while opened, snap directly to the new vinyl (no inter-vinyl animation)
       currentRef.current = targetRef.current;
     } else {
       /**
@@ -1490,7 +1542,9 @@ function Strip({
     }
 
     const idx = ((Math.round(currentRef.current) % N) + N) % N;
-    if (idx !== lastIdx.current) {
+    // los que pasan por el centro de camino al que se abre no son «el de delante»
+    const passing = glidingRef.current !== null && openTargetRef.current === 0;
+    if (idx !== lastIdx.current && !passing) {
       lastIdx.current = idx;
       onSettle(idx);
     }
@@ -1564,7 +1618,12 @@ function Strip({
             hoverSpring={hoverSpring}
             hoverLift={hoverLift}
             hoveredRef={hoveredRef}
-            onClick={() => onClick(v)}
+            glidingRef={glidingRef}
+            onClick={() => {
+              const sleeve = i + c * N;
+              pickedRef.current = { sleeve, at: nearestSpot(sleeve, currentRef.current, modulus) };
+              onClick(v);
+            }}
           />
         )),
       )}
@@ -1597,6 +1656,7 @@ function Sleeve({
   hoverSpring,
   hoverLift,
   hoveredRef,
+  glidingRef,
   onClick,
 }: {
   vinyl: Vinyl;
@@ -1623,6 +1683,7 @@ function Sleeve({
   hoverSpring: number;
   hoverLift: number;
   hoveredRef: React.MutableRefObject<number | null>;
+  glidingRef: React.MutableRefObject<Glide | null>;
   onClick: () => void;
 }) {
   const url = useMemo(() => coverFor(vinyl), [vinyl]);
@@ -1822,7 +1883,10 @@ function Sleeve({
     //   raised several positions behind while you kept pressing Next.
     //   cursor — springs, because it switches on and off abruptly.
     const spotlight = Math.max(0, Math.min(1, (centerWeight - 0.35) / 0.5));
-    const cursorOver = hoveredRef.current === baseIndex;
+    // la que se ha tocado viaja levantada: ni baja al salir ni sube al llegar
+    const cursorOver = glidingRef.current
+      ? glidingRef.current.sleeve === baseIndex
+      : hoveredRef.current === baseIndex;
     hoverRef.current += ((cursorOver ? 1 : 0) - hoverRef.current) * hoverSpring;
 
     // Sharp flip: only sleeves VERY close to center (|x| < spacing * 0.15)

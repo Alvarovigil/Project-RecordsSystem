@@ -547,14 +547,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const [fullyOpen, setFullyOpen] = useState(false); // true after the open animation finishes
   const [active, setActive] = useState<Vinyl | null>(allVinilos[0] ?? null);
 
+  /* lo que tarda en llegar al centro el disco que se acaba de tocar */
+  const [trip, setTrip] = useState<{ id: string; ms: number } | null>(null);
+  const travel = trip && open?.id === trip.id ? trip.ms : 0;
+
   // delay the edit overlay until the open animation is done (~1600ms in shelf)
   useEffect(() => {
     if (open) {
-      const t = setTimeout(() => setFullyOpen(true), 1600);
+      const t = setTimeout(() => setFullyOpen(true), 1600 + travel);
       return () => clearTimeout(t);
     }
     setFullyOpen(false);
-  }, [open]);
+  }, [open, travel]);
 
   // ensure active is always one from the current collection (or first if empty)
   useEffect(() => {
@@ -807,8 +811,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     if (idx < 0) return;
     const t = setTimeout(() => {
       shelfRef.current?.goTo(idx);
+      setTrip(null);
       setOpen(vinilos[idx]);
-      shelfRef.current?.open(idx);
+      shelfRef.current?.open(idx, true);
     }, 60);
     return () => clearTimeout(t);
   }, [view, vinilos]);
@@ -845,8 +850,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     (v: Vinyl) => {
       const idx = vinilos.findIndex((x) => x.id === v.id);
       if (idx < 0) return;
+      // los tres a la vez: si «el de delante» llega más tarde, por un momento
+      // se lee la ficha del que estaba antes
+      setTrip({ id: v.id, ms: shelfRef.current?.open(idx) ?? 0 });
+      setActive(v);
       setOpen(v);
-      shelfRef.current?.open(idx);
     },
     [vinilos],
   );
@@ -1292,7 +1300,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                on one side and underneath the panel on the other. The sheet
                says all of this and more anyway. */
             animate={{ opacity: shifted ? 0 : 1, x: 0 }}
-            transition={{ duration: shifted ? 0.2 : 0.5, delay: shifted ? 0 : 0.45 }}
+            transition={{ duration: shifted ? 0.2 : 0.5, delay: shifted ? 0 : 0.45 + travel / 1000 }}
             ref={(el) => {
               sideRefs.current[0] = el;
             }}
@@ -1312,7 +1320,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                on one side and underneath the panel on the other. The sheet
                says all of this and more anyway. */
             animate={{ opacity: shifted || pulled ? 0 : 1, x: 0 }}
-            transition={{ duration: shifted || pulled ? 0.2 : 0.5, delay: shifted || pulled ? 0 : 0.45 }}
+            transition={{ duration: shifted || pulled ? 0.2 : 0.5, delay: shifted || pulled ? 0 : 0.45 + travel / 1000 }}
             ref={(el) => {
               sideRefs.current[1] = el;
             }}
@@ -1636,13 +1644,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             <CommunityBridge
               vinyl={open}
               allVinilos={allVinilos}
-              onOpenOwn={(v) => {
-                const idx = vinilos.findIndex((x) => x.id === v.id);
-                if (idx >= 0) {
-                  setOpen(v);
-                  shelfRef.current?.open(idx);
-                }
-              }}
+              onOpenOwn={handleVinylClick}
               onSave={(v) => handleSaveToList(v, activeCollectionId)}
             />
             )}
