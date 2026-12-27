@@ -116,5 +116,9 @@ export function shareCard(path: string, title: string, description: string) {
 /** la biblioteca ha cambiado por fuera de useLibrary (una importación): a releerla */
 export const LIBRARY_EVENT = "rackr:biblioteca";
 
+/** `?editar=<rack>` en la colección: llega con ese rack abierto para editarlo */
+export const EDIT_PARAM = "editar";
+export const editRackHref = (listId: string) => `/coleccion?${EDIT_PARAM}=${encodeURIComponent(listId)}`;
+
 /** lo último que se ha buscado, en este navegador */
 export const RECENTS_KEY = "vinilos.recent-searches.v1";

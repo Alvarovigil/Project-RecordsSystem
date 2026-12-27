@@ -28,6 +28,7 @@ const world = () =>
     list_follows: [],
     list_collaborators: [{ list_id: RACK, user_id: OTHER, status: "accepted" }],
     notifications: [],
+    profiles: [],
     copies: [],
   });
 
@@ -207,4 +208,82 @@ test("copiar un rack que no se deja leer no crea uno vacío", async () => {
   db.rows("list_items").length = 0;
   await assert.rejects(createSupabaseRepository(db.client).duplicateList(RACK), /Guarda este rack/);
   assert.equal(db.rows("lists").length, 1);
+});
+
+// ---- racks con más gente ----------------------------------------------------
+
+/** a mí me han invitado a un rack de otra persona */
+const invited = (status: string | null) => {
+  const db = world();
+  db.rows("list_collaborators").length = 0;
+  if (status) db.rows("list_collaborators").push({ list_id: RACK, user_id: ME, status });
+  db.rows("notifications").push({ id: uuid(70), user_id: ME, list_id: RACK, kind: "invite", actionable: true });
+  return db;
+};
+
+test("aceptar una invitación deja editar, y el aviso se cierra", async () => {
+  const db = invited("pending");
+  assert.equal(await createSupabaseRepository(db.client).respondToInvite(uuid(70), true), "ok");
+  assert.equal(db.rows("list_collaborators")[0].status, "accepted");
+  assert.equal(db.rows("notifications")[0].actionable, false);
+});
+
+test("aceptar una invitación que han retirado lo dice, y no se queda ahí para siempre", async () => {
+  const db = invited(null);
+  assert.equal(await createSupabaseRepository(db.client).respondToInvite(uuid(70), true), "gone");
+  assert.equal(db.rows("notifications")[0].actionable, false);
+});
+
+test("decir que no quita la invitación, pero un aviso viejo no te saca del rack", async () => {
+  const no = invited("pending");
+  await createSupabaseRepository(no.client).respondToInvite(uuid(70), false);
+  assert.equal(no.rows("list_collaborators").length, 0);
+  const inside = invited("accepted");
+  await createSupabaseRepository(inside.client).respondToInvite(uuid(70), false);
+  assert.equal(inside.rows("list_collaborators").length, 1);
+});
+
+for (const [status, ok] of [
+  [null, true],
+  ["declined", true],
+  ["pending", false],
+  ["accepted", false],
+] as const) {
+  test(`invitar a quien está ${status ?? "fuera"}: ${ok ? "le llega" : "se explica"}`, async () => {
+    const db = world();
+    db.rows("profiles").push({ id: OTHER, username: "marta" });
+    db.rows("list_collaborators").length = 0;
+    if (status) db.rows("list_collaborators").push({ list_id: RACK, user_id: OTHER, status });
+    const res = await createSupabaseRepository(db.client).inviteCollaborator(RACK, "@Marta");
+    assert.equal(res.ok, ok);
+    assert.equal(db.rows("list_collaborators").length, 1);
+    if (!ok) assert.match(res.error ?? "", /@marta/);
+  });
+}
+
+test("quitar de un rack compartido un disco que no puse no pasa por hecho", async () => {
+  const db = world();
+  db.readOnly.add("list_items");
+  await assert.rejects(createSupabaseRepository(db.client).removeFromList(RACK, "disco-1"));
+  // y quitar uno que ya no estaba no es un fallo
+  await createSupabaseRepository(db.client).removeFromList(RACK, "disco-4");
+});
+
+test("dos racks con el mismo nombre: el segundo también se crea", async () => {
+  const db = world();
+  const repo = createSupabaseRepository(db.client);
+  await repo.createList({ title: "Jazz" });
+  await repo.createList({ title: "Jazz" });
+  assert.deepEqual(db.rows("lists").map((l) => [l.title, l.slug]), [
+    ["Jazz", "jazz"],
+    ["Jazz", "jazz-2"],
+    ["Jazz", "jazz-3"],
+  ]);
+});
+
+test("cambiar el nombre de un rack no rompe el enlace que ya se compartió", async () => {
+  const db = world();
+  await createSupabaseRepository(db.client).renameList(RACK, "Soul");
+  assert.equal(db.rows("lists")[0].title, "Soul");
+  assert.equal(db.rows("lists")[0].slug, "jazz");
 });

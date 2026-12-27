@@ -25,6 +25,7 @@ export default function PersonRow({
   compact = false,
   pick,
   onNavigate,
+  trailing,
 }: {
   profile: Pick<Profile, "id" | "username" | "displayName" | "avatarUrl"> & {
     bio?: string;
@@ -33,6 +34,8 @@ export default function PersonRow({
   /** overrides the handle line — "añadió 4 discos", "vía Sonido de sótano" */
   subtitle?: React.ReactNode;
   action?: boolean;
+  /** lo que va donde «Seguir», cuando aquí se le hace otra cosa (invitar) */
+  trailing?: React.ReactNode;
   /** se va a su perfil: cierra la capa en la que está la fila */
   onNavigate?: () => void;
   compact?: boolean;
@@ -112,7 +115,9 @@ export default function PersonRow({
           </span>
         </span>
       </LayerLink>
-      {action && (
+      {trailing ? (
+        <div className="relative z-10 shrink-0">{trailing}</div>
+      ) : action && (
         <div className="relative z-10 shrink-0">
           <FollowButton icon profileId={profile.id} displayName={profile.displayName} size="sm" />
         </div>

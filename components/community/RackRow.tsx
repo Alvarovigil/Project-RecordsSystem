@@ -292,6 +292,8 @@ export function NewRackRow({
       setVisibility("public");
       setName("");
       setWriting(false);
+    } catch {
+      // useLibrary ya ha dicho por qué; lo escrito sigue aquí para reintentarlo
     } finally {
       setBusy(false);
     }

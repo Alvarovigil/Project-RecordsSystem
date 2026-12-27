@@ -248,6 +248,23 @@ export function useLibrary() {
 
   const idsOf = useCallback((listId: string) => itemsByList[listId] ?? [], [itemsByList]);
 
+  /**
+   * Los tuyos. `releases` trae además lo que hay en los racks de otros que
+   * editas, que se enseña en ese rack y en ningún sitio más.
+   *
+   * `own` incluye los deseos; `owned` no: lo que quieres no lo tienes.
+   */
+  const { own, owned } = useMemo(() => {
+    const shared = new Set(lists.filter((l) => l.sharedBy).flatMap((l) => itemsByList[l.id] ?? []));
+    const mine = new Set(lists.filter((l) => !l.sharedBy).flatMap((l) => itemsByList[l.id] ?? []));
+    const home = new Set(
+      lists.filter((l) => !l.sharedBy && l.kind !== "wishlist").flatMap((l) => itemsByList[l.id] ?? []),
+    );
+    // sin los racks leídos aún, lo que no está en uno ajeno es tuyo
+    const own = releases.filter((v) => mine.has(v.id) || !shared.has(v.id));
+    return { own, owned: own.filter((v) => home.has(v.id) || !mine.has(v.id)) };
+  }, [releases, lists, itemsByList]);
+
   const activate = useCallback((listId: string) => {
     setActiveListId(listId);
     saveActiveId(listId);
@@ -418,6 +435,8 @@ export function useLibrary() {
     /** the first paint came from the snapshot, not from the network */
     fromCache: Boolean(seed),
     releases,
+    own,
+    owned,
     lists,
     activeList,
     activeListId,
@@ -455,7 +474,9 @@ export function useLibrary() {
           items: { ...s.items, [listId]: (s.items[listId] ?? []).filter((x) => x !== releaseId) },
         }),
         {
-          failed: "No se ha quitado",
+          failed: stateRef.current.lists.find((l) => l.id === listId)?.sharedBy
+            ? "No se ha quitado: en un rack compartido solo quitas los discos que has puesto tú"
+            : "No se ha quitado",
           done: () => release && announce(`${release.title} fuera de ${nameOf(listId)}`, release, before, say),
         },
       );
@@ -524,9 +545,14 @@ export function useLibrary() {
         failed: "No se ha guardado la portada",
       }),
     createList: async (input: NewListInput | string) => {
-      const list = await repo.createList(
-        typeof input === "string" ? { title: input } : input,
-      );
+      let list: List;
+      try {
+        list = await repo.createList(typeof input === "string" ? { title: input } : input);
+      } catch (e) {
+        // se dice aquí: ninguna de las pantallas que crean un rack lo contaba
+        toast.show(failureOf(e, "No se ha creado el rack").text, { tone: "error" });
+        throw e;
+      }
       await act(async () => {});
       return list.id;
     },

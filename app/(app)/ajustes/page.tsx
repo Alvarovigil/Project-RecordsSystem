@@ -1,6 +1,6 @@
 "use client";
 
-import { TOUR_EVENT } from "@/lib/site";
+import { SITE_NAME, SITE_URL, TOUR_EVENT } from "@/lib/site";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,8 +22,12 @@ import { useRepository } from "@/hooks/useRepository";
 import { useImport } from "@/hooks/useImport";
 import { progressText } from "@/lib/import-text";
 import { collectionCsv } from "@/lib/export-csv";
-import { publicUrl, saveFile } from "@/lib/platform";
-import type { Profile } from "@/lib/data/types";
+import { canUseMicrophone, microphonePermission, publicUrl, saveFile } from "@/lib/platform";
+import { readRecents, writeRecents } from "@/lib/recent-searches";
+import { VISIBILITY } from "@/lib/visibility";
+import Sheet, { SheetRow } from "@/components/ui/Sheet";
+import ShareSheet from "@/components/ShareSheet";
+import type { List, ListVisibility, Profile } from "@/lib/data/types";
 
 /**
  * Ajustes: la cuenta, no la persona.
@@ -58,7 +62,12 @@ export default function SettingsPage() {
   // la biblioteca se lee de este dispositivo: el servidor no la tiene
   const hydrated = useHydrated();
   const libReady = hydrated && lib.ready;
-  const count = hydrated ? lib.releases.length : 0;
+  // los tuyos: lo que hay en los racks de otros no es tuyo que exportar
+  const count = hydrated ? lib.own.length : 0;
+  const [sharing, setSharing] = useState(false);
+  /** la lista de la que se está eligiendo quién la ve */
+  const [showing, setShowing] = useState<string | null>(null);
+  const fixed = hydrated ? lib.lists.filter((l) => l.kind !== "custom" && !l.sharedBy) : [];
   const repo = useRepository();
   /** la colección entera, como hoja de cálculo: la puerta de salida */
   const exportCollection = async () => {
@@ -73,7 +82,7 @@ export default function SettingsPage() {
     const holding = (id: string) => lib.lists.filter((l) => lib.idsOf(l.id).includes(id));
     const racksOf = (id: string) => holding(id).filter((l) => l.kind === "custom").map((l) => l.title);
     const wished = (id: string) => holding(id).some((l) => l.kind === "wishlist");
-    const csv = collectionCsv(lib.releases, racksOf, (id) => publicUrl(`/disco/${id}`), wished, copies);
+    const csv = collectionCsv(lib.own, racksOf, (id) => publicUrl(`/disco/${id}`), wished, copies);
     const day = new Date().toISOString().slice(0, 10);
     saveFile(`rackr-coleccion-${day}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
     toast.show(`${count} ${count === 1 ? "disco exportado" : "discos exportados"}`);
@@ -138,8 +147,20 @@ export default function SettingsPage() {
               note="Como lo ve todo el mundo"
               muted={!shown}
             />
-            <Row onClick={() => setEditing(true)} label="Nombre, usuario y foto" note="Y tu bio" />
+            {shown?.username && (
+              <Row onClick={() => setSharing(true)} label="Compartir mi perfil" note="Una imagen o el enlace" />
+            )}
           </Group>
+
+          {/* solo se podía cambiar desde dentro de cada lista, y es lo primero
+              que se busca aquí. Los racks siguen eligiéndolo cada uno. */}
+          {fixed.length > 0 && (
+            <Group title="Quién puede verlo">
+              {fixed.map((l) => (
+                <Row key={l.id} onClick={() => setShowing(l.id)} label={l.title} note={VISIBILITY[l.visibility].label} />
+              ))}
+            </Group>
+          )}
 
           <Group title="Tu colección">
             {/* desactivada sin discos, y diciendo por qué: una fila que no
@@ -183,14 +204,13 @@ export default function SettingsPage() {
           )}
 
           <Group title="La aplicación">
-            <Row
-              label="Cómo se está usando"
-              note={standalone ? "Instalada en este dispositivo" : "En el navegador"}
-              muted
-            />
-            {!standalone && (
+            {standalone ? (
+              <Row label="Instalada en este dispositivo" muted />
+            ) : (
               <Row href="/instalar" label="Instalar la app" note="Pantalla completa y arranque directo" />
             )}
+            <Microphone />
+            <SearchHistory />
             {/* It pointed at /#sobre, which redirects a signed-in visitor
                 straight back to the shelf; the tour is what is useful here. */}
             <Row
@@ -198,6 +218,7 @@ export default function SettingsPage() {
               note="La presentación de Rackr, en cinco pantallas"
               onClick={() => window.dispatchEvent(new Event(TOUR_EVENT))}
             />
+            <Row href="mailto:rackr.club@gmail.com" label="Escríbenos" note="Un fallo, una idea o una duda" />
           </Group>
 
           <Group title="Cuenta">
@@ -214,6 +235,25 @@ export default function SettingsPage() {
             )}
           </Group>
 
+          <VisibilitySheet
+            list={fixed.find((l) => l.id === showing) ?? null}
+            onClose={() => setShowing(null)}
+            onChoose={async (l, v) => {
+              setShowing(null);
+              // si falla ya lo dice useLibrary, con «Reintentar»
+              if (await lib.setListVisibility(l.id, v)) toast.show(`${l.title}: ${VISIBILITY[v].confirm.toLowerCase()}`);
+            }}
+          />
+          {shown?.username && (
+            <ShareSheet
+              open={sharing}
+              onClose={() => setSharing(false)}
+              image={`/api/share/profile?user=${encodeURIComponent(shown.username)}`}
+              link={`${SITE_URL}/u/${shown.username}`}
+              title={`${shown.displayName} en ${SITE_NAME}`}
+              filename={`${shown.username}.png`}
+            />
+          )}
           <ImportSheet open={importing} onClose={() => setImporting(false)} />
           <BlockedSheet open={blockedOpen} onClose={() => setBlockedOpen(false)} />
 
@@ -289,14 +329,14 @@ function AcceptsRecommendations() {
   };
 
   return (
-    <li>
+    <li className="border-b border-line last:border-b-0">
       <button
         type="button"
         role="switch"
         aria-checked={on ?? false}
         disabled={on === null}
         onClick={() => void flip()}
-        className="pressable flex w-full items-center gap-3 border-b border-line px-4 py-3.5 text-left transition-colors hover:bg-fill"
+        className="pressable flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fill"
       >
         <span className="min-w-0 flex-1">
           <span className="block text-body text-content">Recibir recomendaciones</span>
@@ -312,6 +352,89 @@ function AcceptsRecommendations() {
         </span>
       </button>
     </li>
+  );
+}
+
+/** quién ve tu colección o tus deseos, con lo que significa cada opción */
+function VisibilitySheet({
+  list,
+  onClose,
+  onChoose,
+}: {
+  list: List | null;
+  onClose: () => void;
+  onChoose: (list: List, v: ListVisibility) => void;
+}) {
+  return (
+    <Sheet open={Boolean(list)} onClose={onClose} title="Quién puede verlo" subtitle={list?.title} size="auto" width={400}>
+      {list && (
+        <div className="py-1">
+          {(Object.keys(VISIBILITY) as ListVisibility[]).map((v) => (
+            <SheetRow
+              key={v}
+              label={VISIBILITY[v].label}
+              detail={list.visibility === v ? "✓" : undefined}
+              onClick={() => (list.visibility === v ? onClose() : onChoose(list, v))}
+            />
+          ))}
+          <p className="mx-2 mt-1 border-t border-line px-3 pb-3.5 pt-3 text-caption leading-relaxed text-content-muted">
+            {VISIBILITY[list.visibility].help}
+          </p>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
+/**
+ * El micrófono, que solo usa «Sonando» para saber qué disco está puesto.
+ *
+ * El permiso lo guarda el navegador y desde aquí no se puede cambiar: se dice
+ * cómo está y, si está bloqueado, dónde se arregla. Donde no se puede saber,
+ * no hay fila.
+ */
+function Microphone() {
+  const [state, setState] = useState<PermissionState | null>(null);
+  useEffect(() => {
+    if (!canUseMicrophone()) return;
+    let alive = true;
+    void microphonePermission().then((p) => alive && setState(p?.state ?? null));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!state) return null;
+  return (
+    <Row
+      label="Micrófono"
+      note={
+        state === "granted"
+          ? "Permitido. Solo se usa en Sonando"
+          : state === "denied"
+            ? "Bloqueado. Se cambia en los permisos del navegador"
+            : "Se pedirá al abrir Sonando"
+      }
+      muted
+    />
+  );
+}
+
+/** lo buscado se guarda en este aparato, y se borra desde aquí de una vez */
+function SearchHistory() {
+  const toast = useToast();
+  const [n, setN] = useState(0);
+  useEffect(() => setN(readRecents().length), []);
+  if (n === 0) return null;
+  return (
+    <Row
+      label="Borrar el historial de búsqueda"
+      note="Solo está en este dispositivo"
+      onClick={() => {
+        writeRecents([]);
+        setN(0);
+        toast.show("Historial borrado");
+      }}
+    />
   );
 }
 
@@ -375,10 +498,10 @@ function Row({
   );
 
   const cls =
-    "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors border-b border-line last:border-b-0";
+    "flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors";
 
   return (
-    <li className="last:border-b-0">
+    <li className="border-b border-line last:border-b-0">
       {href ? (
         <Link href={href} className={`pressable hover:bg-fill ${cls}`}>
           {inner}

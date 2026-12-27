@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import LayerLink from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
 import Sheet from "@/components/ui/Sheet";
 import type { Notification } from "@/lib/data/types";
@@ -57,7 +58,7 @@ export default function Invites({
               : `${n} invitaciones para editar racks`}
           </span>
           <span className="block truncate text-caption text-content-muted">
-            {n === 1 ? first.listTitle : `${first.actor.displayName} y ${n - 1} más`}
+            {n === 1 ? (first.listTitle ?? "Un rack privado") : `${first.actor.displayName} y ${n - 1} más`}
           </span>
         </span>
         <span className="shrink-0 rounded-full bg-paper px-3.5 py-1.5 text-caption font-medium text-ink">
@@ -69,23 +70,44 @@ export default function Invites({
         open={open}
         onClose={() => setOpen(false)}
         title="Invitaciones"
-        subtitle={`${n} ${n === 1 ? "rack" : "racks"} a los que te han invitado`}
+        subtitle={n === 1 ? "Un rack al que te han invitado" : `${n} racks a los que te han invitado`}
         size="tall"
         width={440}
         done
       >
+        <p className="px-5 pt-3 text-caption leading-relaxed text-content-muted">
+          Si aceptas, el rack sale en tu colección y puedes añadir discos. Puedes salirte cuando quieras.
+        </p>
         <ul className="px-3 pb-5 pt-1">
           {invites.map((i) => (
             <li key={i.id} className="border-b border-line last:border-b-0">
-              <div className="flex items-center gap-3 px-2 py-3">
-                <Avatar
-                  name={i.actor.displayName}
-                  handle={i.actor.username}
-                  src={i.actor.avatarUrl}
-                  size="md"
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-body text-paper">{i.listTitle}</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-2 py-3.5">
+                {/* se decide mejor sabiendo quién es y qué rack: los dos se abren */}
+                <LayerLink
+                  href={`/u/${i.actor.username}`}
+                  onNavigate={() => setOpen(false)}
+                  aria-label={`Ver el perfil de ${i.actor.displayName}`}
+                  className="pressable shrink-0"
+                >
+                  <Avatar
+                    name={i.actor.displayName}
+                    handle={i.actor.username}
+                    src={i.actor.avatarUrl}
+                    size="md"
+                  />
+                </LayerLink>
+                <span className="min-w-0 flex-1 basis-32">
+                  {i.listSlug && i.listOwner ? (
+                    <LayerLink
+                      href={`/u/${i.listOwner}/${i.listSlug}`}
+                      onNavigate={() => setOpen(false)}
+                      className="block truncate text-body text-paper hover:underline"
+                    >
+                      {i.listTitle}
+                    </LayerLink>
+                  ) : (
+                    <span className="block truncate text-body text-paper">{i.listTitle ?? "Un rack privado"}</span>
+                  )}
                   <span className="block truncate text-caption text-content-muted">
                     de {i.actor.displayName}
                   </span>
@@ -100,16 +122,9 @@ export default function Invites({
                   <button
                     onClick={() => onRespond(i.id, false)}
                     aria-label={`Rechazar la invitación de ${i.actor.displayName}`}
-                    className="pressable flex h-9 w-9 items-center justify-center rounded-full border border-line-strong text-content-muted transition-colors hover:text-paper"
+                    className="pressable h-9 rounded-full px-3 text-caption font-medium text-content-muted transition-colors hover:text-paper"
                   >
-                    <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-                      <path
-                        d="M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                    Rechazar
                   </button>
                 </span>
               </div>

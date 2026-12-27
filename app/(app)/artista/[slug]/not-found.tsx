@@ -1,5 +1,5 @@
 import { Page } from "@/components/app/AppShell";
-import EmptyState from "@/components/ui/EmptyState";
+import ArtistMissing from "@/components/community/ArtistMissing";
 
 export const metadata = { title: "Artista no encontrado" };
 
@@ -16,11 +16,7 @@ export default function ArtistNotFound() {
     <Page width="narrow">
       <h1 className="sr-only">Artista no encontrado</h1>
       <div className="pt-16">
-        <EmptyState
-          title="No encontramos a este artista."
-          body="Puede que el nombre esté mal escrito. Búscalo desde Añadir."
-          action={{ label: "Volver al inicio", href: "/coleccion" }}
-        />
+        <ArtistMissing />
       </div>
     </Page>
   );

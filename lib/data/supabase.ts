@@ -272,6 +272,26 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     if (!data?.length) throw new Error("No se ha cambiado nada");
   };
 
+  /**
+   * Un rack nuevo, con una dirección que no esté cogida.
+   *
+   * La dirección sale del nombre y es única por persona: el segundo «Jazz»
+   * chocaba con el primero y no se creaba, sin decir por qué. Ahora es
+   * `jazz-2`; el nombre que se lee es el que se ha escrito.
+   */
+  const insertList = async (row: { owner_id: string; title: string } & Record<string, unknown>) => {
+    const base = slugify(row.title);
+    for (let n = 1; ; n++) {
+      const { data, error } = await sb
+        .from("lists")
+        .insert({ ...row, slug: n === 1 ? base : `${base}-${n}` })
+        .select("*")
+        .single();
+      if (!error) return data as ListRow;
+      if (error.code !== "23505" || n >= 30) throw new Error(error.message);
+    }
+  };
+
   /** la función aún no existe en esta base de datos (una migración pendiente) */
   const missingFunction = (error: { code?: string }) =>
     error.code === "PGRST202" || error.code === "42883";
@@ -338,7 +358,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await userOrNull();
       if (!userId) return [];
       // everything in any of my lists — the library is the union of them
-      const { data, error } = await allRows((from, to) =>
+      const own = allRows((from, to) =>
         sb
           .from("releases")
           .select("*, list_items!inner(list_id, lists!inner(owner_id))")
@@ -346,10 +366,34 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .order("id")
           .range(from, to),
       );
+      /* Y lo que hay en los racks de otros que editas: sin esto, un rack
+         compartido salía en tu estantería con huecos donde no tienes el disco.
+         Cuáles son tuyos lo dice `useLibrary().own`. */
+      const { data: shared, error: unread } = await sb
+        .from("list_collaborators")
+        .select("list_id")
+        .eq("user_id", userId)
+        .eq("status", "accepted");
+      check({ error: unread });
+      const sharedIds = ((shared ?? []) as { list_id: string }[]).map((r) => r.list_id);
+      const [{ data, error }, others] = await Promise.all([
+        own,
+        sharedIds.length
+          ? allRows((from, to) =>
+              sb
+                .from("releases")
+                .select("*, list_items!inner(list_id)")
+                .in("list_items.list_id", sharedIds)
+                .order("id")
+                .range(from, to),
+            )
+          : { data: [], error: null },
+      ]);
       // no poder leer tu estantería no es tenerla vacía
       check({ error });
+      check({ error: others.error });
       const seen = new Set<string>();
-      const rows = ((data ?? []) as unknown as ReleaseRow[]).filter((r) =>
+      const rows = ([...(data ?? []), ...(others.data ?? [])] as unknown as ReleaseRow[]).filter((r) =>
         seen.has(r.id) ? false : (seen.add(r.id), true),
       );
 
@@ -469,30 +513,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async createList({ title, description = "", visibility = "public" }: NewListInput) {
       const userId = await requireUser();
-      const { data, error } = await sb
-        .from("lists")
-        .insert({
-          owner_id: userId,
-          title,
-          slug: slugify(title),
-          description,
-          visibility,
-          kind: "custom",
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return toList(data as ListRow);
+      return toList(await insertList({ owner_id: userId, title, description, visibility, kind: "custom" }));
     },
 
     async renameList(listId, title) {
-      checkTouched(
-        await sb
-          .from("lists")
-          .update({ title, slug: slugify(title) })
-          .eq("id", listId)
-          .select("id"),
-      );
+      // la dirección no cambia con el nombre: los enlaces ya compartidos siguen
+      checkTouched(await sb.from("lists").update({ title }).eq("id", listId).select("id"));
     },
 
     async deleteList(listId) {
@@ -579,7 +605,23 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async removeFromList(listId, releaseSlug) {
       const id = await releaseIdForWrite(releaseSlug);
       if (!id) return;
-      check(await sb.from("list_items").delete().eq("list_id", listId).eq("release_id", id));
+      const { data, error } = await sb
+        .from("list_items")
+        .delete()
+        .eq("list_id", listId)
+        .eq("release_id", id)
+        .select("release_id");
+      check({ error });
+      if (data?.length) return;
+      // cero filas: o ya no estaba (bien) o no te deja (sigue ahí)
+      const still = await sb
+        .from("list_items")
+        .select("release_id")
+        .eq("list_id", listId)
+        .eq("release_id", id)
+        .maybeSingle();
+      check(still);
+      if (still.data) throw new Error("No se ha quitado nada");
     },
 
     async reorderList(listId, fromIndex, toIndex) {
@@ -1368,18 +1410,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       if (!source || (source.item_count > 0 && items.length === 0))
         throw new Error("Guarda este rack antes de copiarlo.");
       const name = title ?? `${source.title} (copia)`;
-      const { data: created, error } = await sb
-        .from("lists")
-        .insert({
-          owner_id: userId,
-          title: name,
-          slug: slugify(name),
-          description: source.description ?? "",
-          kind: "custom",
-        })
-        .select("*")
-        .single();
-      if (error) throw new Error(error.message);
+      const created = await insertList({
+        owner_id: userId,
+        title: name,
+        description: source.description ?? "",
+        kind: "custom",
+      });
       if (items.length) {
         const { error: uncopied } = await sb.from("list_items").insert(
           (items as { release_id: string; position: number }[]).map((i) => ({
@@ -1443,17 +1479,25 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .maybeSingle();
       if (!target) return { ok: false, error: `No encontramos a @${clean}.` };
       if (target.id === userId) return { ok: false, error: "Este rack ya es tuyo." };
-      const { error } = await sb
-        .from("list_collaborators")
-        .insert({ list_id: listId, user_id: target.id, invited_by: userId });
-      // 23505 is the primary key: they are already invited, which is not a
-      // failure worth a red message
-      if (error) {
-        return error.code === "23505"
-          ? { ok: false, error: `@${clean} ya está en este rack.` }
-          : { ok: false, error: "No se pudo invitar." };
+      const send = () =>
+        sb.from("list_collaborators").insert({ list_id: listId, user_id: target.id, invited_by: userId });
+      let { error } = await send();
+      // 23505 es la clave: ya hay una fila suya en este rack. Cuál, cambia todo
+      if (error?.code === "23505") {
+        const { data: row } = await sb
+          .from("list_collaborators")
+          .select("status")
+          .eq("list_id", listId)
+          .eq("user_id", target.id)
+          .maybeSingle();
+        if (row?.status === "accepted") return { ok: false, error: `@${clean} ya edita este rack.` };
+        if (row?.status === "pending")
+          return { ok: false, error: `@${clean} ya tiene tu invitación y aún no ha contestado.` };
+        // dijo que no hace tiempo: se le puede volver a preguntar
+        await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", target.id);
+        ({ error } = await send());
       }
-      return { ok: true };
+      return error ? { ok: false, error: `No se ha podido invitar a @${clean}.` } : { ok: true };
     },
 
     async removeCollaborator(listId, profileId) {
@@ -1538,25 +1582,53 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .eq("id", notificationId)
         .maybeSingle();
       check({ error });
-      if (n?.list_id) {
+      let gone = false;
+      if (n?.list_id && accept) {
         const answered = await sb
           .from("list_collaborators")
-          .update({ status: accept ? "accepted" : "declined" })
+          .update({ status: "accepted" })
           .eq("list_id", n.list_id)
           .eq("user_id", userId)
           .select("list_id");
-        // decir que no a una invitación que ya no está es lo mismo que decir
-        // que no; decir que sí y que no cambie nada es un fallo
-        if (accept) checkTouched(answered);
-        else check(answered);
+        check(answered);
+        if (!answered.data?.length) {
+          // cero filas: o la han retirado, o no te deja. Lo segundo es un fallo
+          const still = await sb
+            .from("list_collaborators")
+            .select("status")
+            .eq("list_id", n.list_id)
+            .eq("user_id", userId)
+            .maybeSingle();
+          check(still);
+          if (still.data) throw new Error("No se ha cambiado nada");
+          gone = true;
+        }
+      } else if (n?.list_id) {
+        /* Decir que no quita la invitación entera: con ella guardada como
+           «rechazada» no se te podía volver a invitar nunca. Solo la que está
+           sin contestar: un aviso viejo no te saca de un rack que ya editas. */
+        check(
+          await sb
+            .from("list_collaborators")
+            .delete()
+            .eq("list_id", n.list_id)
+            .eq("user_id", userId)
+            .eq("status", "pending"),
+        );
       }
-      // answered means answered: it stops being a fork in the road
-      check(
+      // answered means answered: it stops being a fork in the road. Y si le
+      // invitaron dos veces al mismo rack, las dos
+      const close = { actionable: false, read_at: new Date().toISOString() };
+      check(await sb.from("notifications").update(close).eq("id", notificationId));
+      if (n?.list_id)
         await sb
           .from("notifications")
-          .update({ actionable: false, read_at: new Date().toISOString() })
-          .eq("id", notificationId),
-      );
+          .update(close)
+          .eq("user_id", userId)
+          .eq("list_id", n.list_id)
+          .eq("kind", "invite")
+          .eq("actionable", true);
+      return gone ? "gone" : "ok";
     },
 
     // ---- lo que hay en este servidor --------------------------------------

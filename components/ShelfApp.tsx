@@ -20,6 +20,7 @@ import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
 import { setAuthenticated, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
+import { EDIT_PARAM } from "@/lib/site";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
@@ -131,6 +132,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // Data lives behind one repository (localStorage today, Supabase once you
   // sign in). This page only orchestrates: it never touches storage.
   const lib = useLibrary();
+  const toast = useToast();
   const allVinilos = lib.releases;
   const activeCollectionId = lib.activeListId;
   const {
@@ -159,7 +161,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** escritorio: la hoja de ediciones del disco abierto */
   const [editionsFor, setEditionsFor] = useState<Vinyl | null>(null);
   const [coversFor, setCoversFor] = useState<Vinyl | null>(null);
-  const [foreign, setForeign] = useState<{ list: SavedList; items: Vinyl[] } | null>(null);
+  const [foreign, setForeign] = useState<{ list: SavedList; items: Vinyl[]; loading?: boolean } | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const { isPhone, measured } = useDevice();
   /* la pantalla que se está montando, no la de la barra de direcciones: al
@@ -457,17 +459,51 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     (async () => {
       const all = await repo.savedLists();
       const found = all.find((l) => l.id === wanted);
-      if (!found || !alive) return;
+      if (!alive || wanted === "deseos") return;
+      if (!found) return void toast.show("Ese rack ya no está entre los que guardas.", { tone: "error" });
       const items = await repo.releasesOfList(found.id);
       if (alive) setForeign({ list: found, items });
-    })();
+    })().catch(() => {
+      if (alive) toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
+    });
     return () => {
       alive = false;
     };
-  }, [wanted, repo]);
+  }, [wanted, repo, toast]);
   // ?lista=deseos: de una importación de deseos se sale a verlos, no a la colección
   const wishes = wanted === "deseos" && lib.ready ? lib.lists.find((l) => l.kind === "wishlist")?.id : undefined;
   const openList = lib.activate;
+
+  /* ?editar=<id>: «Editar» en la página de un rack llega aquí con ese rack
+     delante y su edición abierta — el panel en escritorio, la hoja en el
+     teléfono. Se espera a que la biblioteca lo tenga: al aceptar una
+     invitación llega un momento después. */
+  const askedToEdit = params.get(EDIT_PARAM);
+  const [editAsk, setEditAsk] = useState<string | null>(null);
+  const editable = Boolean(askedToEdit && measured && lib.ready && lib.lists.some((l) => l.id === askedToEdit));
+  const arriveEditing = useRef((_id: string) => {});
+  arriveEditing.current = (id) => {
+    handleActivateCollection(id);
+    setEditAsk(id);
+    if (!isPhone) setCollectionsOpen(true);
+  };
+  useEffect(() => {
+    if (!askedToEdit) return;
+    const clean = (then: () => void) =>
+      leaveLayers(() => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete(EDIT_PARAM);
+        window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+        then();
+      });
+    if (editable) return clean(() => arriveEditing.current(askedToEdit));
+    // el rack ya no es tuyo, o lo han borrado: se dice, no se espera para siempre
+    const t = setTimeout(
+      () => clean(() => toast.show("Ese rack ya no está entre los tuyos.", { tone: "error" })),
+      8000,
+    );
+    return () => clearTimeout(t);
+  }, [askedToEdit, editable, toast]);
   useEffect(() => {
     if (wishes) openList(wishes);
     // solo al llegar: después manda lo que se elija en la estantería
@@ -476,11 +512,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   const openForeign = useCallback(
     async (list: SavedList) => {
-      setForeign({ list, items: [] });
-      const items = await repo.releasesOfList(list.id);
-      setForeign((cur) => (cur?.list.id === list.id ? { list, items } : cur));
+      setForeign({ list, items: [], loading: true });
+      try {
+        const items = await repo.releasesOfList(list.id);
+        setForeign((cur) => (cur?.list.id === list.id ? { list, items } : cur));
+      } catch {
+        // no poder leerlo no es que esté vacío: se vuelve a lo tuyo y se dice
+        setForeign((cur) => (cur?.list.id === list.id ? null : cur));
+        toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
+      }
     },
-    [repo],
+    [repo, toast],
   );
 
   const [myProfileId, setMyProfileId] = useState("");
@@ -547,6 +589,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     });
   }, [askedToScan]);
   const [open, setOpen] = useState<Vinyl | null>(null);
+  /** el disco abierto es tuyo: ni de un rack guardado, ni del de alguien que compartes */
+  const openIsYours = Boolean(!foreign && open && lib.own.some((v) => v.id === open.id));
   const [sharing, setSharing] = useState(false);
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
@@ -809,7 +853,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // sound is its own concern, in its own hook
   const audio = usePlaybackContext();
-  const toast = useToast();
   const { nowPlaying, playing } = audio;
   /** el disco que suena, aunque sea por una de sus canciones */
   const soundingId = nowPlaying ? recordIdOf(nowPlaying.id) : undefined;
@@ -1142,6 +1185,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           }}
           vinilos={onShelf}
           allVinilos={allVinilos}
+          mine={mineAll}
+          editAsk={editAsk}
+          onEditAsked={() => setEditAsk(null)}
           collections={resolvedCollections}
           activeListId={activeCollectionId}
           // a kept list open on the shelf names itself, and says whose it is
@@ -1162,11 +1208,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           // the handler already confirms it, with the same undo a swipe deserves
           onRemoveFromList={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
           onOpenSaved={(l) => void openForeign(l)}
-          onRemoveRecordFromList={(listId, vinylId) => handleToggleVinyl(listId, vinylId)}
+          onRemoveRecordFromList={(listId, vinylId) => void lib.removeFromList(listId, vinylId)}
+          onDeleteRecord={(vinylId) => void handleDeleteVinylPermanently(vinylId)}
+          onAddRecord={(listId, v) => void handleSaveToList(v, listId)}
           // un rack nuevo con sus discos: lo dice una vez el del rack
           onAddRecordToList={(listId, v) => void handleSaveToList(v, listId, { quiet: true })}
           onAcquire={handleAcquire}
-          loading={!lib.ready}
+          loading={!lib.ready || Boolean(foreign?.loading)}
           readOnly={readOnly}
           onUnsaveList={(id) => void handleForgetList(id)}
         />
@@ -1187,14 +1235,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           playing={playing && soundingId === open?.id}
           onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
           onAddTo={(listId, v) => handleSaveToList(v, listId)}
-          onRemoveFromActive={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
-          onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
+          onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
+          onCreateList={handleCreateCollection}
           // the save sheet draws each rack with a record from inside it
           coverOf={coverOf}
           onDelete={(v) => letGo(v, () => handleDeleteVinylPermanently(v.id))}
           pickOnOpen={pickOnOpen}
-          onSwapEdition={handleSwapEdition}
-          onChangeCover={handleChangeCover}
+          canEdit={openIsYours}
+          onSwapEdition={openIsYours ? handleSwapEdition : undefined}
+          onChangeCover={openIsYours ? handleChangeCover : undefined}
         />
 
         <MobileSearch
@@ -1498,7 +1547,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               vinyl={open}
               collections={resolvedCollections}
               activeCollectionId={activeCollectionId}
-              isInWishlist={activeListKind === "wishlist"}
+              isInWishlist={!foreign && activeListKind === "wishlist"}
               coverOf={coverOf}
               onAddTo={(cid) => {
                 const add = () => handleAddVinylTo(cid, open.id);
@@ -1582,16 +1631,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         playing={playing && soundingId === open?.id}
         onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
         onAddTo={(listId, v) => handleSaveToList(v, listId)}
-        onRemoveFromActive={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
-        onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
+        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
         coverOf={coverOf}
         onCreateList={handleCreateCollection}
         onDelete={(v) => {
           letGo(v, () => handleDeleteVinylPermanently(v.id));
         }}
-        canEdit={!foreign}
-        onSwapEdition={foreign ? undefined : handleSwapEdition}
-        onChangeCover={foreign ? undefined : handleChangeCover}
+        canEdit={openIsYours}
+        onSwapEdition={openIsYours ? handleSwapEdition : undefined}
+        onChangeCover={openIsYours ? handleChangeCover : undefined}
       />
 
       {open && (
@@ -1977,7 +2025,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
 
       {/* vacío: la misma tarjeta y las mismas salidas que en el teléfono */}
-      {onShelf.length === 0 && lib.ready && (
+      {onShelf.length === 0 && lib.ready && !foreign?.loading && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="pointer-events-auto w-[560px] max-w-[90vw]">
             <EmptyState
@@ -2047,11 +2095,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       <CollectionsOverlay
         preview={!authenticated}
         open={collectionsOpen}
-        onClose={() => setCollectionsOpen(false)}
+        onClose={() => {
+          setCollectionsOpen(false);
+          setEditAsk(null);
+        }}
+        editAsk={editAsk}
+        mine={mineAll}
         collections={resolvedCollections}
         activeId={activeCollectionId}
         onActivate={handleActivateCollection}
-        onCreate={handleCreateCollection}
+        // si falla, useLibrary ya lo ha dicho
+        onCreate={(name, who) => void handleCreateCollection(name, who).catch(() => {})}
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
         onToggleVinyl={handleToggleVinyl}

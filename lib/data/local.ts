@@ -935,7 +935,7 @@ export function createLocalRepository(): LibraryRepository {
       saveNotifications(
         all.map((x) => (x.id === notificationId ? { ...x, read: true, actionable: false } : x)),
       );
-      if (!n?.listId) return;
+      if (!n?.listId) return "ok";
       if (accept) {
         setCollaborators(n.listId, [
           ...readCollaborators(n.listId).filter((c) => c.profile.id !== LOCAL_PROFILE.id),
@@ -951,6 +951,7 @@ export function createLocalRepository(): LibraryRepository {
           },
         ]);
       }
+      return "ok";
     },
 
     // Entre personas de verdad: sin cuenta no hay nada de esto, y se esconde.

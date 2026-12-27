@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import RecordSheet from "@/components/mobile/RecordSheet";
+import { useRecordActions } from "@/hooks/useRecordActions";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useRepository } from "@/hooks/useRepository";
@@ -69,27 +70,25 @@ export default function RecordView({ record }: { record: PublicRecord }) {
 
   /** el tuyo, con tu portada y tu ejemplar, si ya está en tu biblioteca */
   const yours = useMemo(
-    () => (visitor || !hydrated ? null : (lib.releases.find((v) => v.id === record.slug) ?? null)),
-    [visitor, hydrated, lib.releases, record.slug],
+    () => (visitor || !hydrated ? null : (lib.own.find((v) => v.id === record.slug) ?? null)),
+    [visitor, hydrated, lib.own, record.slug],
   );
   const vinyl = useMemo(() => yours ?? full ?? asVinyl(record), [yours, full, record]);
+
+  const actions = useRecordActions(lib, vinyl);
 
   return (
     <RecordSheet
       page
+      {...actions}
       vinyl={vinyl}
+      // hasta hidratar, lo mismo que pintó el servidor
+      canEdit={Boolean(yours)}
+      collections={hydrated ? actions.collections : []}
       // con el enlace recién abierto no hay nada detrás
       onClose={() => (previousPath(`/disco/${record.slug}`) ? router.back() : router.push("/explorar"))}
-      canEdit={Boolean(yours)}
-      collections={hydrated ? collections : []}
-      activeListId={mine?.id ?? ""}
       playing={audio.playing && audio.nowPlaying?.id === vinyl.id}
       onTogglePlay={(v) => (audio.nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
-      onAddTo={(listId, v) => lib.saveToList(v, listId)}
-      onRemoveFromActive={(v) => void lib.removeFromList(mine?.id ?? "", v.id)}
-      onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
-      coverOf={coverOf}
-      onDelete={(v) => void lib.deleteRelease(v.id)}
     />
   );
 }

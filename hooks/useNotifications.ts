@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { editRackHref, LIBRARY_EVENT } from "@/lib/site";
+import { leaveLayers } from "./useBackToClose";
 import { useRepository } from "./useRepository";
 import { useIsVisitor } from "./useSession";
 import { useToast } from "@/components/ui/Toast";
@@ -20,6 +23,7 @@ const READ_EVENT = "rackr:avisos-leidos";
 export function useNotifications() {
   const repo = useRepository();
   const toast = useToast();
+  const router = useRouter();
   const [items, setItems] = useState<Notification[] | null>(null);
 
   const load = useCallback(() => {
@@ -46,9 +50,11 @@ export function useNotifications() {
         setItems((prev) =>
           prev?.map((n) => (n.id === id ? { ...n, actionable, read: !actionable } : n)) ?? prev,
         );
+      const invite = items?.find((n) => n.id === id);
       mark(false);
+      let answer: "ok" | "gone";
       try {
-        await repo.respondToInvite(id, accept);
+        answer = await repo.respondToInvite(id, accept);
       } catch {
         // la pregunta sigue sin contestar: vuelve a estar delante
         mark(true);
@@ -56,8 +62,20 @@ export function useNotifications() {
         return;
       }
       load();
+      const rack = invite?.listTitle ? `«${invite.listTitle}»` : "el rack";
+      if (!accept) return toast.show("Invitación rechazada");
+      if (answer === "gone")
+        return toast.show(`${invite?.actor.displayName ?? "Quien te invitó"} ha retirado la invitación`);
+      // ya es uno de tus racks: la biblioteca se relee con él
+      window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+      const listId = invite?.listId;
+      toast.show(`Ya puedes editar ${rack}`, {
+        action: listId
+          ? { label: "Abrir", onClick: () => leaveLayers(() => router.push(editRackHref(listId))) }
+          : undefined,
+      });
     },
-    [repo, load, toast],
+    [repo, load, toast, items, router],
   );
 
   return {

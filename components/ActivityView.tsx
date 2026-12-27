@@ -14,7 +14,7 @@ import { useIsVisitor } from "@/hooks/useSession";
 import { groupActivity, namesOf, type ActivityGroup } from "@/lib/activity";
 import Invites from "@/components/activity/Invites";
 import ReceivedRecommendations from "@/components/recommend/ReceivedRecommendations";
-import type { ActivityEvent } from "@/lib/data/types";
+import type { ActivityEvent, Notification } from "@/lib/data/types";
 
 import RetryImg from "@/components/ui/RetryImg";
 /**
@@ -39,6 +39,8 @@ export default function ActivityView() {
   const notif = useNotifications();
   const visitor = useIsVisitor();
   const [events, setEvents] = useState<ActivityEvent[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   /**
    * Un filtro, porque cuarenta cosas no se leen seguidas.
    *
@@ -53,15 +55,16 @@ export default function ActivityView() {
 
   useEffect(() => {
     let alive = true;
+    setFailed(false);
     repo
       .activity()
       .then((all) => alive && setEvents(all))
-      .catch(() => alive && setEvents([]));
+      .catch(() => alive && setFailed(true));
     return () => {
       // la respuesta de un backend que ya no es este no pisa la buena
       alive = false;
     };
-  }, [repo]);
+  }, [repo, tries]);
 
   // Reading the screen is what counts as having seen it. Not opening the app,
   // not scrolling past — arriving here.
@@ -78,7 +81,7 @@ export default function ActivityView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, visitor]);
 
-  const all = groupActivity(events ?? []);
+  const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
   const groups = all.filter((g) =>
     lens === "todo"
       ? true
@@ -109,7 +112,7 @@ export default function ActivityView() {
         <EmptyState
           title="Aquí se ve lo que mueve tu gente"
           body="Cuando entres y sigas a alguien, verás los discos que añade, los racks que publica y quién se guarda los tuyos."
-          action={{ label: "Entrar", href: "/entrar" }}
+          action={{ label: "Entrar", href: "/entrar?next=%2Factividad" }}
           secondary={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
         />
       </Page>
@@ -163,7 +166,13 @@ export default function ActivityView() {
         </div>
       )}
 
-      {events === null ? (
+      {failed && events === null ? (
+        <EmptyState
+          title="No hemos podido cargar la actividad"
+          body="Puede ser la conexión."
+          action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
+        />
+      ) : events === null ? (
         /* A skeleton, not a spinner in the middle of an empty screen.
            Switching tabs used to blank the view and centre a mark on it, which
            is what a page load looks like; the shape of the list arriving is
@@ -205,6 +214,30 @@ export default function ActivityView() {
 }
 
 /**
+ * Los discos que alguien ha metido en un rack que compartís.
+ *
+ * Llegan como avisos, y encendían el punto de Actividad sin que aquí dentro
+ * saliera nada. Son una línea más del río, y es de las que van sobre ti.
+ */
+function addedToYours(items: Notification[]): ActivityEvent[] {
+  return items.flatMap((n) =>
+    n.kind === "added-to-list" && n.release && n.listId && n.listSlug && n.listOwner
+      ? [
+          {
+            id: `aviso:${n.id}`,
+            kind: "added" as const,
+            at: n.at,
+            actor: n.actor,
+            list: { id: n.listId, title: n.listTitle ?? "", slug: n.listSlug, ownerId: "", ownerHandle: n.listOwner },
+            release: n.release,
+            mine: true,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
  * One line of activity: who, what, what it looks like, when.
  *
  * It reads left to right in one line because that is what a feed is for —
@@ -239,12 +272,13 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
        * parezca una estantería y no un registro de auditoría.
        */}
       {g.releases[0]?.cover && (
-        <RetryImg
-          src={g.releases[0].cover}
-          alt=""
-          loading="lazy"
-          className="h-11 w-11 shrink-0 rounded-sm object-cover sm:hidden"
-        />
+        <Link
+          href={`/disco/${encodeURIComponent(g.releases[0].slug)}`}
+          aria-label={g.releases[0].title}
+          className="pressable shrink-0 sm:hidden"
+        >
+          <RetryImg src={g.releases[0].cover} alt="" loading="lazy" className="h-11 w-11 rounded-sm object-cover" />
+        </Link>
       )}
 
       {/* the faces: one, or a small stack when several people did the same
@@ -286,7 +320,9 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
             <li key={r.slug} className="w-11 rounded-sleeve shadow-[-6px_0_12px_rgb(0_0_0/0.45)]">
               {/* no titles under them: the sentence already said what this is,
                   and five captions would be a second, competing sentence */}
-              <Cover src={r.cover} alt={r.title} className="rounded-[3px]" />
+              <Link href={`/disco/${encodeURIComponent(r.slug)}`} aria-label={r.title} className="pressable block">
+                <Cover src={r.cover} alt="" className="rounded-[3px]" />
+              </Link>
             </li>
           ))}
         </ul>
@@ -362,14 +398,21 @@ function Sentence({
     case "added":
       return (
         <>
-          {who} añadió {g.releases.length} {g.releases.length === 1 ? "disco" : "discos"} a {list}
+          {who} añadió {g.releases.length} {g.releases.length === 1 ? "disco" : "discos"} a{g.mine ? " tu rack" : ""} {list}
         </>
       );
 
     case "list-created":
       return (
         <>
-          {who} ha publicado {g.count === 1 ? "un rack nuevo" : `${g.count} racks nuevos`}
+          {who} ha publicado{" "}
+          {g.count === 1 ? (
+            "un rack nuevo"
+          ) : (
+            <Link href={`/u/${lead.username}`} className="font-medium text-paper hover:underline">
+              {g.count} racks nuevos
+            </Link>
+          )}
           {g.count === 1 && list ? <>: {list}</> : null}
         </>
       );

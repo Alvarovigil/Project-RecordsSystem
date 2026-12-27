@@ -476,7 +476,8 @@ export interface LibraryRepository {
   // ---- notifications ------------------------------------------------------
   notifications(): Promise<Notification[]>;
   markNotificationsRead(): Promise<void>;
-  respondToInvite(notificationId: string, accept: boolean): Promise<void>;
+  /** `gone`: quien invitaba la ha retirado, así que ya no hay a qué entrar */
+  respondToInvite(notificationId: string, accept: boolean): Promise<"ok" | "gone">;
 
   // ---- follow graph -------------------------------------------------------
   follow(kind: "profile" | "list", id: string): Promise<void>;

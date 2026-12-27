@@ -26,6 +26,7 @@ import { blockedPeople } from "@/hooks/useSocial";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { useLibrary } from "@/hooks/useLibrary";
+import { useRecordActions } from "@/hooks/useRecordActions";
 import { useEntryGate, useSession } from "@/hooks/useSession";
 
 import { useCatalogueSearch } from "@/hooks/useCatalogueSearch";
@@ -135,6 +136,7 @@ export default function ExploreView() {
   const [loading, setLoading] = useState(false);
   /** the record whose sheet is open, opened from a result */
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
+  const record = useRecordActions(lib, openRecord);
   /** el carril o los resultados desde los que se abrió: es lo que se recorre */
   const [among, setAmong] = useState<Vinyl[]>([]);
   /* recién guardado desde el catálogo: llega con la hoja de racks puesta */
@@ -164,18 +166,18 @@ export default function ExploreView() {
    * is a coin toss wearing a heading.
    */
   const topGenre = useMemo(() => {
-    if (lib.releases.length < 4) return null;
+    if (lib.owned.length < 4) return null;
     const tally = new Map<string, number>();
-    for (const v of lib.releases) {
+    for (const v of lib.owned) {
       const g = (v.genre ?? "").trim();
       if (g) tally.set(g, (tally.get(g) ?? 0) + 1);
     }
     const best = [...tally.entries()].sort((a, b) => b[1] - a[1])[0];
     return best && best[1] >= 2 ? best[0] : null;
-  }, [lib.releases]);
+  }, [lib.owned]);
 
   /** lo que ya está en tu estantería, por id de disco */
-  const ownedIds = useMemo(() => new Set(lib.releases.map((v) => v.id)), [lib.releases]);
+  const ownedIds = useMemo(() => new Set(lib.owned.map((v) => v.id)), [lib.owned]);
   /* Sin sesión o con ella. Mientras se lee, lo que dijo el armazón del
      servidor (que lo miró antes del primer pintado); sin armazón, como
      `useIsVisitor`: «con sesión» hasta saberlo. */
@@ -191,8 +193,8 @@ export default function ExploreView() {
     () =>
       visitor
         ? new Set<number>()
-        : new Set(lib.releases.map((v) => v.discogsId).filter(Boolean) as number[]),
-    [lib.releases, visitor],
+        : new Set(lib.owned.map((v) => v.discogsId).filter(Boolean) as number[]),
+    [lib.owned, visitor],
   );
 
   const [wantedSaving, setWantedSaving] = useState<number | null>(null);
@@ -480,7 +482,7 @@ export default function ExploreView() {
                 action={
                   lists.length > 0
                     ? {
-                        label: "Abrir un rack",
+                        label: "Ver racks",
                         onClick: () =>
                           document
                             .getElementById("racks")
@@ -670,27 +672,15 @@ export default function ExploreView() {
           Editing rows are hidden — a search result is not a place you can
           take something out of. */}
       <RecordSheet
-        vinyl={openRecord}
+        {...record}
         steps={justSaved ? undefined : stepsIn(among, openRecord?.id, setOpenRecord)}
         onClose={() => {
           setOpenRecord(null);
           setJustSaved(false);
         }}
         pickOnOpen={justSaved}
-        canEdit={false}
-        collections={lib.lists.map((l) => ({
-          id: l.id,
-          name: l.title,
-          vinylIds: lib.idsOf(l.id),
-          kind: l.kind,
-        }))}
-        activeListId=""
         playing={playing && nowPlaying?.id === openRecord?.id}
         onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
-        onAddTo={(listId, v) => lib.saveToList(v, listId)}
-        onRemoveFromActive={() => {}}
-        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
-        onDelete={() => {}}
       />
     </Page>
   );

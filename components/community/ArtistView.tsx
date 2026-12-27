@@ -30,6 +30,8 @@ import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 import BackButton from "@/components/ui/BackButton";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSound } from "@/hooks/useRecordTiles";
+import { usePlaybackContext } from "@/lib/playback-context";
+import { useRecordActions } from "@/hooks/useRecordActions";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { publicUrl, share as shareNative } from "@/lib/platform";
 
@@ -69,7 +71,9 @@ export default function ArtistView({
   /* recién guardado: la pantalla del disco llega con la hoja de racks puesta */
   const [justSaved, setJustSaved] = useState(false);
 
-  const group = useMemo(() => findArtist(lib.releases, slug), [lib.releases, slug]);
+  const group = useMemo(() => findArtist(lib.owned, slug), [lib.owned, slug]);
+  const audio = usePlaybackContext();
+  const record = useRecordActions(lib, open);
   const name = group?.name ?? knownName ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   // guardar y apuntar, igual que en la pantalla de un disco (hooks/useCatalogueSave)
@@ -134,10 +138,10 @@ export default function ArtistView({
   const more = useMemo(() => {
     if (catalogue === null) return null;
     if (visitor) return catalogue;
-    const ownedIds = new Set(lib.releases.map((v) => v.discogsId));
+    const ownedIds = new Set(lib.owned.map((v) => v.discogsId));
     const ownedTitles = new Set((group?.records ?? []).map((v) => key(v.title)));
     return catalogue.filter((r) => !ownedIds.has(r.id) && !ownedTitles.has(key(r.title)));
-  }, [catalogue, lib.releases, group, visitor]);
+  }, [catalogue, lib.owned, group, visitor]);
 
   /**
    * La discografía por tipos: álbumes, EP, sencillos, directos,
@@ -180,6 +184,7 @@ export default function ArtistView({
     // cancelar el diálogo del sistema no es un error: no se dice nada
     const result = await shareNative({ title, url: publicUrl(`/artista/${slug}`) });
     if (result === "copied") toast.show("Enlace copiado");
+    if (result === "failed") toast.show("No se ha podido compartir. Inténtalo otra vez.", { tone: "error" });
   };
 
   const wish = async (item: CatalogueItem) => {
@@ -440,25 +445,15 @@ export default function ArtistView({
       />
 
       <RecordSheet
-        vinyl={open}
+        {...record}
         steps={justSaved ? undefined : stepsIn(owned, open?.id, setOpen)}
         onClose={() => {
           setOpen(null);
           setJustSaved(false);
         }}
         pickOnOpen={justSaved}
-        collections={collections}
-        activeListId={mine?.id ?? ""}
-        playing={false}
-        onTogglePlay={() => {}}
-        onAddTo={(listId, v) => lib.saveToList(v, listId)}
-        onRemoveFromActive={(v) => void lib.removeFromList(mine?.id ?? "", v.id)}
-        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
-        coverOf={(id) => {
-          const v = lib.releases.find((x) => x.id === id);
-          return v ? coverFor(v) : null;
-        }}
-        onDelete={(v) => void lib.deleteRelease(v.id)}
+        playing={audio.playing && audio.nowPlaying?.id === open?.id}
+        onTogglePlay={(v) => (audio.nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
       />
     </Page>
   );

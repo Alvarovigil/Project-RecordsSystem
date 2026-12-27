@@ -2,12 +2,11 @@
 
 import { stepsIn } from "@/lib/steps";
 import BackButton from "@/components/ui/BackButton";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
 import Avatar from "@/components/ui/Avatar";
 import { IconButton } from "@/components/record/RecordHero";
-import { useRouter } from "next/navigation";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
@@ -19,10 +18,12 @@ import RecordSheet from "@/components/mobile/RecordSheet";
 import Crate from "@/components/ui/Crate";
 import { coverFor } from "@/lib/cover";
 import { useLibrary } from "@/hooks/useLibrary";
+import { useRecordActions } from "@/hooks/useRecordActions";
 import { usePlaybackContext } from "@/lib/playback-context";
 import ShareSheet from "@/components/ShareSheet";
 import SafetyMenu from "@/components/safety/SafetyMenu";
-import { SITE_URL } from "@/lib/site";
+import { editRackHref, SITE_URL } from "@/lib/site";
+import { openSearch } from "@/lib/search-door";
 import { useRepository } from "@/hooks/useRepository";
 import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
@@ -45,9 +46,9 @@ import RetryImg from "@/components/ui/RetryImg";
  *
  * What changes by ownership is which controls appear, never the shape:
  *
- * | you own it        | Compartir · Invitar · (editar en la estantería) |
+ * | you own it        | Editar · Invitar a editar · Compartir           |
  * | someone else's    | Guardar · ⋯ (duplicar, compartir, ver perfil)   |
- * | you collaborate   | as above, plus the faces and "salir de la lista" |
+ * | you collaborate   | Editar · Quién lo edita (y salir del rack)      |
  *
  * The back link names a place rather than saying "Atrás", and the place is
  * where you actually came from: Explorar, Actividad, a profile. Naming the
@@ -71,6 +72,10 @@ export default function ListView({
   const [items, setItems] = useState<Vinyl[] | null>(null);
   /** no se ha podido leer, que no es lo mismo que estar vacío */
   const [failed, setFailed] = useState(false);
+  /** ya no existe, o no es para ti */
+  const [missing, setMissing] = useState(false);
+  /** sube al cerrar la hoja de quién edita, para releer las caras */
+  const [round, setRound] = useState(0);
   const [attribution, setAttribution] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
   /** colaboras en él: puedes añadir discos, y salirte */
@@ -89,7 +94,7 @@ export default function ListView({
   // where you came from, when it was one of ours; the owner's profile when it
   // was not — the one destination that is always true for this page
   const cameFrom = useBackTo();
-  const router = useRouter();
+  const record = useRecordActions(lib, open);
   /* el color de la pantalla lo pone el último disco que entró en el cajón */
   const ground = items && items.length > 0 ? coverFor(items[items.length - 1]) : null;
   const isOwner = rel?.isYou ?? false;
@@ -103,6 +108,7 @@ export default function ListView({
     const linked = !listed && handle ? await repo.rackByLink(handle, slug) : null;
     const found = listed ?? linked?.list ?? null;
     setList(found);
+    setMissing(!found);
     if (!found) return setItems([]);
     const releases = linked?.releases ?? (await repo.releasesOfList(found.id));
     setItems(releases);
@@ -124,6 +130,16 @@ export default function ListView({
   useEffect(() => {
     load().catch(() => setFailed(true));
   }, [load]);
+
+  /* Lo que cambias desde la ficha de un disco (quitarlo, borrarlo, deshacerlo)
+     se ve aquí en cuanto está guardado. */
+  const inside = list && (isOwner || helping) ? lib.idsOf(list.id).join() : null;
+  const before = useRef<string | null>(null);
+  useEffect(() => {
+    const was = before.current;
+    before.current = inside;
+    if (was !== null && inside !== null && was !== inside) load().catch(() => {});
+  }, [inside, load]);
 
   const retry = () => {
     setFailed(false);
@@ -156,7 +172,7 @@ export default function ListView({
           los discos salen del mismo borde. El color de la sala lo pone lo que
           hay dentro (globals.css, `person-ground`). En el teléfono, centrado:
           el cajón arriba y lo demás es su pie. */}
-      <header className="relative mb-6 sm:mb-8">
+      <header className={`relative mb-6 sm:mb-8 ${missing ? "hidden" : ""}`}>
         {ground && (
           <div aria-hidden className="person-ground left-1/2 w-screen -translate-x-1/2">
             <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
@@ -213,7 +229,7 @@ export default function ListView({
             {list && (
               <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
             )}
-            {list && <CollaboratorFaces listId={list.id} onOpen={() => setSharing(true)} />}
+            {list && <CollaboratorFaces key={round} listId={list.id} onOpen={() => setSharing(true)} />}
           </div>
 
           {/**
@@ -223,20 +239,30 @@ export default function ListView({
            * explicando lo que podrías hacer si fueras otro.
            */}
           <div className="mt-6 flex items-center justify-center gap-3 sm:justify-start">
-            {isOwner ? (
-              <button
-                onClick={() => setSharing(true)}
-                className="pressable flex h-12 min-w-0 flex-1 max-w-[280px] items-center justify-center rounded-full bg-paper px-5 text-sub font-medium text-ink"
-              >
-                Invitar a editar
-              </button>
-            ) : helping ? (
-              <button
-                onClick={() => setSharing(true)}
-                className="pressable flex h-12 min-w-0 max-w-[280px] flex-1 items-center justify-center rounded-full bg-fill px-5 text-sub font-medium text-paper hover:bg-fill-strong"
-              >
-                Colaboras en este rack
-              </button>
+            {list && (isOwner || helping) ? (
+              <>
+                <Link
+                  href={editRackHref(list.id)}
+                  className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center rounded-full bg-paper px-5 text-sub font-medium text-ink"
+                >
+                  Editar
+                </Link>
+                {/* tu colección y tus deseos son solo tuyos: no se comparten */}
+                {list.kind === "custom" && (
+                  <button
+                    onClick={() => setSharing(true)}
+                    className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center whitespace-nowrap rounded-full bg-fill px-4 text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
+                  >
+                    {isOwner ? (
+                      <>
+                        Invitar<span className="max-[359px]:sr-only">&nbsp;a editar</span>
+                      </>
+                    ) : (
+                      "Quién lo edita"
+                    )}
+                  </button>
+                )}
+              </>
             ) : blocked ? null : list?.kind === "collection" && owner ? (
               /* La colección de alguien no es una lista que se guarda: es todo
                  lo que tiene y cambia cada vez que compra un disco. Lo que se
@@ -272,16 +298,6 @@ export default function ListView({
               <SafetyMenu target="list" id={list.id} person={owner} blocked={blocked} onBlocked={setBlocked} look="button" />
             )}
 
-            {isOwner && (
-              <IconButton label="Editar en mi colección" onClick={() => router.push("/coleccion")}>
-                <path
-                  d="M3 10.6 10.2 3.4a1.4 1.4 0 0 1 2 2L5 12.6 2.4 13.4Z"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  strokeLinejoin="round"
-                />
-              </IconButton>
-            )}
           </div>
           {/* por qué faltan «Guardar» y el corazón; se deshace en el «…» */}
           {blocked && !isOwner && (
@@ -300,20 +316,36 @@ export default function ListView({
           />
         ) : items === null ? (
           <SkeletonRecordGrid />
+        ) : missing ? (
+          <EmptyState
+            title="Este rack ya no está"
+            body="Quien lo hizo lo ha borrado o ha dejado de compartirlo."
+            action={{ label: "Explorar otros racks", href: "/explorar" }}
+          />
+        ) : items.length === 0 && !isOwner && !helping && (list?.itemCount ?? 0) > 0 ? (
+          /* te han invitado y no has contestado: se sabe que hay discos, pero no cuáles */
+          <EmptyState
+            title="Todavía no puedes ver lo que hay dentro"
+            body="Si te han invitado a editarlo, acepta la invitación en Actividad."
+            action={{ label: "Ir a Actividad", href: "/actividad" }}
+          />
         ) : items.length === 0 ? (
           <EmptyState
-            title={isOwner ? "Este rack todavía está vacío" : "Aquí no hay discos todavía"}
+            title={isOwner || helping ? "Este rack todavía está vacío" : "Aquí no hay discos todavía"}
             body={
-              isOwner
-                ? "Abre tu colección y arrastra discos a este rack, o guárdalos desde el buscador."
+              isOwner || helping
+                ? "Mete discos de tu colección, o busca uno nuevo y guárdalo aquí."
                 : blocked
                   ? "Quien lo hizo no ha añadido nada por ahora."
                   : "Quien lo hizo no ha añadido nada por ahora. Guárdalo y te enterarás cuando lo haga."
             }
             action={
-              isOwner
-                ? { label: "Ir a mi colección", href: "/coleccion" }
+              list && (isOwner || helping)
+                ? { label: "Añadir discos", href: editRackHref(list.id) }
                 : { label: "Explorar otros racks", href: "/explorar" }
+            }
+            secondary={
+              isOwner || helping ? { label: "Buscar un disco", onClick: () => openSearch() } : undefined
             }
           />
         ) : (
@@ -340,23 +372,11 @@ export default function ListView({
           they do on your own shelf. Taking a record OUT is the one thing that
           does not: those two rows act on your collection, and this is not it. */}
       <RecordSheet
-        vinyl={open}
+        {...record}
         steps={stepsIn(items, open?.id, setOpen)}
         onClose={() => setOpen(null)}
-        canEdit={false}
-        collections={lib.lists.map((l) => ({
-          id: l.id,
-          name: l.title,
-          vinylIds: lib.idsOf(l.id),
-          kind: l.kind,
-        }))}
-        activeListId=""
         playing={playing && nowPlaying?.id === open?.id}
         onTogglePlay={(v) => (nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
-        onAddTo={(listId, v) => lib.saveToList(v, listId)}
-        onRemoveFromActive={() => {}}
-        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
-        onDelete={() => {}}
       />
 
       {owner && list && (
@@ -386,7 +406,8 @@ export default function ListView({
           open={sharing}
           onClose={() => {
             setSharing(false);
-            void load();
+            setRound((n) => n + 1);
+            load().catch(() => {});
           }}
           listId={list.id}
           listTitle={list.title}

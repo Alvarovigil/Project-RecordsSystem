@@ -65,7 +65,6 @@ export default function RecordSheet({
   playing: rootPlaying,
   onTogglePlay: toggleRoot,
   onAddTo,
-  onRemoveFromActive,
   onDelete,
   onRemoveFromList,
   coverOf,
@@ -94,7 +93,6 @@ export default function RecordSheet({
   onTogglePlay: (v: Vinyl) => void;
   /** resuelve a si se ha guardado de verdad, cuando quien lo da lo sabe */
   onAddTo: (listId: string, v: Vinyl) => Promise<boolean> | void;
-  onRemoveFromActive: (v: Vinyl) => void;
   onDelete: (v: Vinyl) => void;
   /**
    * False on somebody else's list.
@@ -161,7 +159,8 @@ export default function RecordSheet({
 
   /* El golpe de «guardado» solo cuando se guarda aquí delante, no al abrir un
      disco que ya estaba: se compara con cómo estaba este mismo disco antes. */
-  const savedNow = Boolean(vinyl && collections.some((c) => c.vinylIds.includes(vinyl.id)));
+  // en el rack de otra persona que editas no es «guardado»: ese disco no es tuyo
+  const savedNow = Boolean(vinyl && collections.some((c) => !c.sharedBy && c.vinylIds.includes(vinyl.id)));
   const settled = useRef<{ id: string | null; saved: boolean }>({ id: null, saved: false });
   const [settle, setSettle] = useState(0);
   useEffect(() => {
@@ -613,7 +612,7 @@ export default function RecordSheet({
                 />
               </svg>
             }
-            label="Eliminar de mi colección"
+            label={wished ? "Quitar de deseos" : "Eliminar de mi colección"}
             danger
             onClick={() => {
               setMenuOpen(false);
@@ -628,7 +627,7 @@ export default function RecordSheet({
       <Coachmark
         id="record-menu"
         text="Aquí eliges tu portada y tu edición, lo mueves a deseos o lo borras."
-        enabled={Boolean(canEdit && onChangeCover && !menuOpen)}
+        enabled={Boolean(canEdit && !wished && onChangeCover && !menuOpen)}
       />
 
       {onSwapEdition && (
@@ -729,9 +728,9 @@ export default function RecordSheet({
       <Confirm
         open={deleting}
         onClose={() => setDeleting(false)}
-        title="Saldrá de tu colección"
-        body={`${vinyl.title} saldrá también de todos tus racks.`}
-        confirmLabel="Eliminar"
+        title={wished ? "Saldrá de tus deseos" : "Saldrá de tu colección"}
+        body={wished ? undefined : `${vinyl.title} saldrá también de todos tus racks.`}
+        confirmLabel={wished ? "Quitar" : "Eliminar"}
         onConfirm={() => {
           onDelete(vinyl);
           onClose();

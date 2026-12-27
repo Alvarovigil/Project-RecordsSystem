@@ -10,6 +10,7 @@ import SharedMark from "@/components/ui/SharedMark";
 import Select from "@/components/ui/Select";
 import { useRepository } from "@/hooks/useRepository";
 import type { Collaborator } from "@/lib/data/types";
+import Confirm from "@/components/ui/Confirm";
 import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
 import { type Collection, type SortMode, SORT_LABELS, sortedVinylIds, RACK_NAME_MAX } from "@/lib/collections";
 import { coverFor } from "@/lib/cover";
@@ -50,6 +51,10 @@ type Props = {
   /** the preview shows what lists are, without letting you dismantle them */
   preview?: boolean;
   allVinilos: Vinyl[];
+  /** los tuyos: de lo que se puede llenar un rack */
+  mine: Vinyl[];
+  /** se ha pedido editar este rack desde otra pantalla */
+  editAsk?: string | null;
 };
 
 function vinylsOf(c: Collection, all: Vinyl[]) {
@@ -103,11 +108,15 @@ export default function CollectionsOverlay({
   visibilityOf,
   myId,
   allVinilos,
+  mine,
+  editAsk,
   preview = false,
 }: Props) {
   const [editId, setEditId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newVisibility, setNewVisibility] = useState<ListVisibility>("public");
+  /** lo que se va a borrar, a la espera del sí */
+  const [deleting, setDeleting] = useState<Collection | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
   /**
@@ -191,6 +200,10 @@ export default function CollectionsOverlay({
     }
   }, [open]);
 
+  useEffect(() => {
+    if (open && editAsk) setEditId(editAsk);
+  }, [open, editAsk]);
+
   const editing = editId ? collections.find((c) => c.id === editId) : null;
   const active = collections.find((c) => c.id === activeId);
   const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -250,6 +263,7 @@ export default function CollectionsOverlay({
             <EditPanel
               editing={editing}
               allVinilos={allVinilos}
+              mine={mine}
               isPrimary={isPrimaryIn(collections, editing.id)}
               isLibrary={kindOf(collections, editing.id) === "collection"}
               visibility={visibilityOf(editing.id)}
@@ -392,7 +406,7 @@ export default function CollectionsOverlay({
                     {!preview && !active.sharedBy && collections.length > 1 && !isPrimaryIn(collections, active.id) && (
                       <button
                         onClick={() => {
-                          if (confirm(`Eliminar "${active.name}"?`)) onDelete(active.id);
+                          setDeleting(active);
                         }}
                         className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/50 transition hover:bg-red-500/10 hover:text-red-400"
                       >
@@ -461,8 +475,8 @@ export default function CollectionsOverlay({
                       ) : (
                         <button
                           onClick={() => onActivate(c.id)}
-                          onDoubleClick={() => !isPrimaryIn(collections, c.id) && setRenameId(c.id)}
-                          title={isPrimaryIn(collections, c.id) ? undefined : "Doble clic para renombrar"}
+                          onDoubleClick={() => !c.sharedBy && !isPrimaryIn(collections, c.id) && setRenameId(c.id)}
+                          title={c.sharedBy || isPrimaryIn(collections, c.id) ? undefined : "Doble clic para renombrar"}
                           className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition ${
                             isActive
                               ? "bg-paper/[0.10]"
@@ -520,13 +534,12 @@ export default function CollectionsOverlay({
                               <path d="M6.6 2.9 L9.1 5.4" opacity="0.55" />
                             </g>
                           </RowAction>
-                          {!preview && !isPrimaryIn(collections, c.id) && (
+                          {!preview && !c.sharedBy && !isPrimaryIn(collections, c.id) && (
                             <RowAction
                               label="Borrar el rack"
                               danger
                               onClick={() => {
-                                if (confirm(`Eliminar "${c.name}"? Los discos siguen en tu biblioteca.`))
-                                  onDelete(c.id);
+                                setDeleting(c);
                               }}
                             >
                               <g
@@ -697,6 +710,18 @@ export default function CollectionsOverlay({
         listTitle={collections.find((c) => c.id === leavingId)?.name ?? ""}
       />
 
+      <Confirm
+        open={Boolean(deleting)}
+        onClose={() => setDeleting(null)}
+        title={`Se borrará «${deleting?.name ?? ""}»`}
+        body="El rack desaparece. Los discos siguen en tu colección."
+        confirmLabel="Borrar el rack"
+        onConfirm={() => {
+          if (deleting) onDelete(deleting.id);
+          setDeleting(null);
+        }}
+      />
+
       {hovered && (
         <ListHoverCard
           list={hovered.list}
@@ -753,6 +778,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function EditPanel({
   editing,
   allVinilos,
+  mine,
   isPrimary,
   isLibrary,
   visibility,
@@ -768,6 +794,7 @@ function EditPanel({
 }: {
   editing: Collection;
   allVinilos: Vinyl[];
+  mine: Vinyl[];
   isPrimary: boolean;
   /** Mi Colección is the library itself: taking a record out means deleting it */
   isLibrary: boolean;
@@ -795,7 +822,8 @@ function EditPanel({
   const orderedVinilos = orderedIds
     .map((id) => allVinilos.find((v) => v.id === id))
     .filter((v): v is Vinyl => !!v);
-  const outside = allVinilos.filter((v) => !editing.vinylIds.includes(v.id));
+  const [leaving, setLeaving] = useState<Vinyl | null>(null);
+  const outside = mine.filter((v) => !editing.vinylIds.includes(v.id));
 
   /**
    * Finding a record among everything you own, from inside the list.
@@ -885,7 +913,7 @@ function EditPanel({
             of fact: something true about the list rather than about a record
             in it. It was on a different screen behind a different button,
             which is why nobody found it. */}
-        {!isPrimary && (
+        {!preview && !isPrimary && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
             <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
               Compartido con
@@ -989,9 +1017,7 @@ function EditPanel({
                   onClick={() => {
                     if (isLibrary) {
                       // Mi Colección: removing means deleting the vinyl entirely
-                      if (confirm(`Eliminar permanentemente "${v.title}"?`)) {
-                        onDeleteVinyl(v.id);
-                      }
+                      setLeaving(v);
                     } else {
                       // any other list: just take it out of this list
                       onToggleVinyl(editing.id, v.id);
@@ -1081,6 +1107,18 @@ function EditPanel({
           </>
         )}
       </div>
+
+      <Confirm
+        open={Boolean(leaving)}
+        onClose={() => setLeaving(null)}
+        title="Saldrá de tu colección"
+        body={`${leaving?.title ?? ""} saldrá también de todos tus racks.`}
+        confirmLabel="Eliminar"
+        onConfirm={() => {
+          if (leaving) onDeleteVinyl(leaving.id);
+          setLeaving(null);
+        }}
+      />
     </>
   );
 }

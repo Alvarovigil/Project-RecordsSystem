@@ -29,6 +29,8 @@ const UNIQUE: Record<string, string[][]> = {
   list_follows: [["user_id", "list_id"]],
   copies: [["user_id", "release_id"]],
   releases: [["slug"], ["discogs_id"]],
+  lists: [["owner_id", "slug"]],
+  list_collaborators: [["list_id", "user_id"]],
 };
 
 export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {

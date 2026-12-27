@@ -85,6 +85,8 @@ export default function NewRackSheet({
       await onCreate({ title: clean, description: description.trim(), vinylIds: [...chosen], visibility });
       reset();
       onClose();
+    } catch {
+      // useLibrary ya ha dicho por qué; lo escrito sigue aquí para reintentarlo
     } finally {
       setBusy(false);
     }

@@ -23,6 +23,7 @@ import RackStrip, { SkeletonRackStrips } from "./RackStrip";
 import EditProfileSheet from "./EditProfileSheet";
 import { useToast } from "@/components/ui/Toast";
 import { useLibrary } from "@/hooks/useLibrary";
+import { useRecordActions } from "@/hooks/useRecordActions";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { useRepository } from "@/hooks/useRepository";
 import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
@@ -81,7 +82,6 @@ export default function ProfileView({
   const [stats, setStats] = useState<ProfileStats | null>(null);
   const [lists, setLists] = useState<ListWithRecord[] | null>(null);
   const [saved, setSaved] = useState<SavedList[]>([]);
-  const [releases, setReleases] = useState<Vinyl[]>([]);
   const [covers, setCovers] = useState<Record<string, string[]>>({});
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [editing, setEditing] = useState(false);
@@ -152,7 +152,6 @@ export default function ProfileView({
         }
       })
       .catch(() => {});
-    repo.listReleases().then(setReleases).catch(() => {});
   }, [repo, isYou]);
 
   const coversOf = useCallback((l: ListWithRecord) => covers[l.id] ?? [], [covers]);
@@ -167,7 +166,9 @@ export default function ProfileView({
    * donde salen los destacados: lo que alguien ha colocado tres veces le
    * importa tres veces.
    */
-  const [theirs, setTheirs] = useState<Vinyl[] | null>(null);
+  const [loose, setTheirs] = useState<Vinyl[] | null>(null);
+  // los tuyos salen de la biblioteca, que se entera en el acto de lo que cambias
+  const theirs = isYou ? (lib.ready ? lib.own : null) : loose;
   const [timesFiled, setTimesFiled] = useState<Map<string, number>>(new Map());
 
   /** los que solo están en deseos: no los tiene, así que no cuentan en sus cifras */
@@ -175,8 +176,8 @@ export default function ProfileView({
   useEffect(() => {
     let alive = true;
     void (async () => {
-      // la lista de deseos propia suele ser privada y no sale en el perfil
-      const all = isYou ? await repo.listLists() : (lists ?? []);
+      // en el tuyo, lo que tienes y lo que quieres lo separa la biblioteca
+      const all = isYou ? [] : (lists ?? []);
       const wish = all.find((l) => l.kind === "wishlist");
       const home = all.find((l) => l.kind === "collection");
       if (!wish) return new Set<string>();
@@ -197,7 +198,7 @@ export default function ProfileView({
   const listKey = (lists ?? []).slice(0, 8).map((l) => l.id).join(",");
   useEffect(() => {
     if (!listKey) {
-      if (lists !== null) setTheirs(isYou ? releases : []);
+      if (lists !== null) setTheirs([]);
       return;
     }
     let alive = true;
@@ -213,14 +214,12 @@ export default function ProfileView({
           filed.set(v.id, (filed.get(v.id) ?? 0) + 1);
         }
       setTimesFiled(filed);
-      /* Tu propia biblioteca manda sobre tus racks: un disco tuyo que no está
-         en ningún rack sigue siendo tuyo. */
-      setTheirs(isYou ? mergeById(releases, [...byId.values()]) : [...byId.values()]);
+      setTheirs([...byId.values()]);
     });
     return () => {
       alive = false;
     };
-  }, [listKey, repo, isYou, releases, lists]);
+  }, [listKey, repo, lists]);
 
   /**
    * Los tres elegidos, con red de seguridad.
@@ -252,29 +251,29 @@ export default function ProfileView({
   }, [picks, theirs, standouts, isYou]);
 
   /** lo que tenéis los dos, que es la razón de que esta pantalla exista */
-  const [mineIds, setMineIds] = useState<Set<string> | null>(null);
-  useEffect(() => {
-    if (isYou) return setMineIds(null);
+  const mineIds = useMemo(() => {
+    if (isYou || !lib.ready) return null;
     // Sin cuenta no hay «tú» que comparar con alguien de verdad: la estantería
     // de prueba no es de nadie, y cruzarla con un perfil real inventa afinidad.
-    if (isRealId(profileId) && repositoryKey() !== "supabase") return setMineIds(null);
-    repo
-      .listReleases()
-      .then((rs) => setMineIds(new Set(rs.map((v) => v.id))))
-      .catch(() => setMineIds(new Set()));
-  }, [repo, isYou, profileId]);
+    if (isRealId(profileId) && repositoryKey() !== "supabase") return null;
+    return new Set(lib.owned.map((v) => v.id));
+  }, [isYou, lib.ready, lib.owned, profileId]);
 
   const shared = useMemo(
     () => (mineIds ? (theirs ?? []).filter((v) => mineIds.has(v.id)) : []),
     [theirs, mineIds],
   );
 
-  const owned = useMemo(() => (theirs ?? []).filter((v) => !wished.has(v.id)), [theirs, wished]);
+  const owned = useMemo(
+    () => (isYou ? lib.owned : (theirs ?? []).filter((v) => !wished.has(v.id))),
+    [isYou, lib.owned, theirs, wished],
+  );
 
   /** lo último que ha entrado, que es lo que hace que alguien vuelva */
   const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
 
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
+  const record = useRecordActions(lib, openRecord);
   /** la tira o la cuadrícula desde la que se abrió: es la que se recorre */
   const [among, setAmong] = useState<Vinyl[]>([]);
   const openFrom = (list: Vinyl[]) => (v: Vinyl) => {
@@ -429,7 +428,7 @@ export default function ProfileView({
         <section className="pb-12">
           {theirs === null ? (
             <SkeletonRecordGrid />
-          ) : theirs.length === 0 ? (
+          ) : owned.length === 0 ? (
             <EmptyState
               title={isYou ? "Tu colección está vacía" : "Todavía no ha enseñado ningún disco"}
               body={
@@ -445,14 +444,14 @@ export default function ProfileView({
             />
           ) : (
             <RecordGrid>
-              {theirs.map((v, i) => (
+              {owned.map((v, i) => (
                 <RecordTile
                   key={v.id}
                   vinyl={v}
                   title={v.title}
                   subtitle={cleanArtist(v.artist)}
                   eager={i < 5}
-                  onOpen={() => openFrom(theirs)(v)}
+                  onOpen={() => openFrom(owned)(v)}
                   {...sound.of(v)}
                   corner={isYou ? null : corner(v)}
                 />
@@ -525,23 +524,11 @@ export default function ProfileView({
       )}
 
       <RecordSheet
-        vinyl={openRecord}
+        {...record}
         steps={stepsIn(among, openRecord?.id, setOpenRecord)}
         onClose={() => setOpenRecord(null)}
-        canEdit={false}
-        collections={lib.lists.map((l) => ({
-          id: l.id,
-          name: l.title,
-          vinylIds: lib.idsOf(l.id),
-          kind: l.kind,
-        }))}
-        activeListId=""
         playing={audio.playing && audio.nowPlaying?.id === openRecord?.id}
         onTogglePlay={(v) => audio.toggle(v)}
-        onAddTo={(listId, v) => lib.saveToList(v, listId)}
-        onRemoveFromActive={() => {}}
-        onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
-        onDelete={() => {}}
       />
 
       {profile?.username && (
@@ -627,12 +614,6 @@ function Views({
       })}
     </div>
   );
-}
-
-/** tus discos primero, y los de tus racks detrás, sin repetir */
-function mergeById(a: Vinyl[], b: Vinyl[]) {
-  const seen = new Set(a.map((v) => v.id));
-  return [...a, ...b.filter((v) => !seen.has(v.id))];
 }
 
 function RackList({

@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useRef } from "react";
 import { ToastIcon, useToast } from "@/components/ui/Toast";
 import type { SaySave, useLibrary } from "@/hooks/useLibrary";
-import { isWished, type Collection } from "@/lib/collections";
+import type { Collection } from "@/lib/collections";
 import type { List, ListVisibility } from "@/lib/data";
 import type { Vinyl } from "@/lib/types";
 
@@ -31,15 +31,8 @@ export function useLibrarySaves(lib: ReturnType<typeof useLibrary>) {
   const libRef = useRef(lib);
   libRef.current = lib;
 
-  const { lists, idsOf, releases, readLibrary: read } = lib;
+  const { lists, idsOf, owned: mine, readLibrary: read } = lib;
   const collections = useMemo(() => collectionsOf(lists, idsOf), [lists, idsOf]);
-
-  /** los discos que tienes de verdad, estén en el rack que estén: sin los
-   *  deseos ni los que solo están en el rack de otra persona */
-  const mine = useMemo(() => {
-    const here = new Set(collections.filter((c) => !c.sharedBy).flatMap((c) => c.vinylIds));
-    return releases.filter((v) => here.has(v.id) && !isWished(collections, v.id));
-  }, [collections, releases]);
 
   /** los buscadores, antes de guardar: con los racks leídos de verdad */
   const readLibrary = useCallback(async () => {

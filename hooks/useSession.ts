@@ -107,7 +107,8 @@ export function useSession() {
   const signInWithGoogle = useCallback(async (next?: unknown) => {
     if (!supabase) return;
     // cómo se entra lo decide lib/auth (web hoy, nativo el día de la app)
-    await startGoogleSignIn(supabase, typeof next === "string" && next ? next : undefined);
+    // y se vuelve a donde se estaba: entrar desde un perfil no es irse de él
+    await startGoogleSignIn(supabase, typeof next === "string" && next ? next : placeToReturn());
   }, [supabase]);
 
   const signOut = useCallback(async () => {
@@ -134,6 +135,13 @@ export function useSession() {
     signInWithGoogle,
     signOut,
   };
+}
+
+/** la pantalla de ahora, si es una a la que tenga sentido volver ya con cuenta */
+function placeToReturn(): string | undefined {
+  const { pathname, search } = window.location;
+  if (pathname === "/" || /^\/(entrar|instalar|demo)(\/|$)/.test(pathname)) return undefined;
+  return pathname + search;
 }
 
 /**

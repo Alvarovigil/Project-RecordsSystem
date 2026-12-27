@@ -100,6 +100,11 @@ function readView(): "shelf" | "grid" {
 export default function MobileShelf({
   vinilos,
   allVinilos,
+  mine,
+  editAsk,
+  onEditAsked,
+  onDeleteRecord,
+  onAddRecord,
   collections,
   activeListId,
   activeName,
@@ -131,6 +136,15 @@ export default function MobileShelf({
   vinilos: Vinyl[];
   /** every record you own, so a list can show what is in it */
   allVinilos: Vinyl[];
+  /** los tuyos: de lo que se puede llenar un rack */
+  mine: Vinyl[];
+  /** se ha pedido editar este rack desde otra pantalla */
+  editAsk: string | null;
+  onEditAsked: () => void;
+  /** fuera de tu colección del todo */
+  onDeleteRecord: (vinylId: string) => void;
+  /** a un rack, con su aviso y su «Deshacer» */
+  onAddRecord: (listId: string, v: Vinyl) => void;
   collections: Collection[];
   activeListId: string;
   activeName: string;
@@ -321,7 +335,17 @@ export default function MobileShelf({
   const [rackHintSeen] = useOnce("coach.rack-switch");
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
-  const [editing, setEditing] = useState<Collection | null>(null);
+  /* cuál, no cómo era al abrirlo: con una copia, el segundo toque en «Quitar»
+     lo volvía a meter y el nombre cambiado parecía el de antes */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const editing = collections.find((c) => c.id === editingId) ?? null;
+  useEffect(() => {
+    if (!editAsk) return;
+    setEditingId(editAsk);
+    onEditAsked();
+    // solo al pedirlo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editAsk]);
   /**
    * The kept list whose ⋯ is open.
    *
@@ -641,7 +665,7 @@ export default function MobileShelf({
                 />
 
                 <button
-                  onClick={() => setEditing(c)}
+                  onClick={() => setEditingId(c.id)}
                   aria-label={`Opciones de ${c.name}`}
                   className="pressable absolute right-0 top-1/2 flex h-tap w-tap -translate-y-1/2 items-center justify-center text-content-muted"
                 >
@@ -719,8 +743,7 @@ export default function MobileShelf({
             ? undefined
             : () => {
                 setInfoOpen(false);
-                const c = collections.find((x) => x.id === activeListId);
-                if (c) setEditing(c);
+                setEditingId(activeListId);
               }
         }
       />
@@ -728,7 +751,7 @@ export default function MobileShelf({
       <NewRackSheet
         open={creatingRack}
         onClose={() => setCreatingRack(false)}
-        records={allVinilos}
+        records={mine}
         onCreate={async ({ title, description, vinylIds, visibility }) => {
           const id = await onCreateList(title, visibility, description);
           for (const vid of vinylIds) {
@@ -805,7 +828,7 @@ export default function MobileShelf({
 
       <ListEditSheet
         open={Boolean(editing)}
-        onClose={() => setEditing(null)}
+        onClose={() => setEditingId(null)}
         list={editing}
         visibility={editing ? visibilityOf(editing.id) : "public"}
         isPrimary={(editing?.kind ?? "custom") !== "custom"}
@@ -824,6 +847,9 @@ export default function MobileShelf({
             : []
         }
         onRemoveRecord={onRemoveRecordFromList}
+        onDeleteRecord={onDeleteRecord}
+        mine={mine}
+        onAddRecord={onAddRecord}
       />
     </main>
   );

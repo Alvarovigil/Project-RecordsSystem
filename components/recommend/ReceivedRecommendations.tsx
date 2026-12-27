@@ -129,7 +129,7 @@ export default function ReceivedRecommendations() {
   /** escucharlo sin salir de aquí: el tuyo con su fragmento, y si no, el del catálogo */
   const soundOf = (r: Recommendation) => {
     if (!r.release) return null;
-    const mine = lib.releases.find((v) => v.id === r.release!.slug);
+    const mine = lib.own.find((v) => v.id === r.release!.slug);
     if (mine) return sound.of(mine);
     const id = catalogueIdOf(r.release.slug);
     if (!id) return null;
@@ -142,7 +142,7 @@ export default function ReceivedRecommendations() {
     <Recommendations
       items={items}
       coversOf={(id) => covers[id] ?? []}
-      owns={(slug) => lib.releases.some((v) => v.id === slug) && !isWished(collections, slug)}
+      owns={(slug) => lib.owned.some((v) => v.id === slug)}
       soundOf={soundOf}
       busy={busy}
       onSave={(r) => void (r.list ? keepRack(r) : keep(r, "wish"))}
