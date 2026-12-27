@@ -185,6 +185,9 @@ export default function ProfileView({
     };
   }, [repo, isYou, lists]);
 
+  /** los racks que se enseñan: la colección tiene su propia sección */
+  const racks = lists?.filter((l) => l.kind !== "collection") ?? null;
+
   const listKey = (lists ?? []).slice(0, 8).map((l) => l.id).join(",");
   useEffect(() => {
     if (!listKey) {
@@ -359,7 +362,7 @@ export default function ProfileView({
               views={[
                 { value: "perfil", label: "Perfil" },
                 { value: "coleccion", label: "Colección", count: stats?.records },
-                { value: "racks", label: "Racks", count: stats?.lists },
+                { value: "racks", label: "Racks", count: racks?.length },
               ]}
             />
           }
@@ -429,7 +432,7 @@ export default function ProfileView({
       {tab === "racks" && (
         <section className="pb-12">
           <RackList
-            lists={lists}
+            lists={racks}
             mine={isYou}
             canLike={!blocked}
             coversOf={coversOf}
