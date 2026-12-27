@@ -30,7 +30,7 @@ export default function RackStrip({
   canLike?: boolean;
 }) {
   return (
-    <article className={`${FRAME} relative transition-colors duration-fast hover:border-paper xl:grid-cols-6`}>
+    <article className={`${FRAME} relative transition-colors duration-fast hover:border-line-strong xl:grid-cols-6`}>
       <div className={FRAME_TEXT}>
         <div className="min-w-0">
           {/* el enlace es el marco entero; el corazón va por encima */}
