@@ -25,7 +25,14 @@ const BOX = "overflow-hidden rounded-lg bg-fill-subtle";
  * cosas quieres enterarte. Lo apagado no llega a ningún sitio, tampoco a la
  * campana. Es lo mismo desde el panel y desde Ajustes.
  */
-export default function NotificationSettings({ onNavigate }: { onNavigate?: () => void }) {
+export default function NotificationSettings({
+  onNavigate,
+  bare = false,
+}: {
+  onNavigate?: () => void;
+  /** sin margen propio: ya lo pone quien lo enseña */
+  bare?: boolean;
+}) {
   const repo = useRepository();
   const toast = useToast();
   const push = usePush();
@@ -56,7 +63,7 @@ export default function NotificationSettings({ onNavigate }: { onNavigate?: () =
   };
 
   return (
-    <div className="space-y-6 px-4 pb-6 pt-5 md:pt-3">
+    <div className={`space-y-6 ${bare ? "" : "px-4 pb-6 pt-5 md:pt-3"}`}>
       {push.state !== "unavailable" && (
         <section>
           <h3 className="label mb-3 text-content-faint">Con Rackr cerrado</h3>

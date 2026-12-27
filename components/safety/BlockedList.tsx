@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import { SkeletonRows } from "@/components/ui/Skeleton";
@@ -11,13 +10,7 @@ import { forgetBlocked, useSocial } from "@/hooks/useSocial";
 import type { ShallowProfile } from "@/lib/data/types";
 
 /** Personas bloqueadas, y la manera de dejar de tenerlas bloqueadas. */
-export default function BlockedSheet({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+export default function BlockedList({ onNavigate }: { onNavigate?: () => void }) {
   const { repo } = useSocial();
   const toast = useToast();
   const [people, setPeople] = useState<ShallowProfile[] | null>(null);
@@ -26,7 +19,6 @@ export default function BlockedSheet({
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
-    if (!open) return;
     let alive = true;
     setFailed(false);
     setPeople(null);
@@ -37,7 +29,7 @@ export default function BlockedSheet({
     return () => {
       alive = false;
     };
-  }, [repo, open, tries]);
+  }, [repo, tries]);
 
   const unblock = async (p: ShallowProfile) => {
     setBusy(p.id);
@@ -53,40 +45,34 @@ export default function BlockedSheet({
     }
   };
 
+  if (failed)
+    return (
+      <EmptyState
+        compact
+        title="No hemos podido cargar la lista"
+        body="Puede ser la conexión."
+        action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
+      />
+    );
+  if (people === null) return <SkeletonRows n={1} />;
+  if (people.length === 0)
+    return (
+      <p className="text-sub text-content-muted">
+        No has bloqueado a nadie. Se hace desde los tres puntos de un perfil, de un rack o de una recomendación.
+      </p>
+    );
   return (
-    <Sheet open={open} onClose={onClose} title="Personas bloqueadas" size="tall" width={440}>
-      <div className="scroll-y min-h-0 flex-1 overflow-y-auto px-5 pb-6 pt-3">
-        {failed ? (
-          <EmptyState
-            compact
-            title="No hemos podido cargar la lista"
-            body="Puede ser la conexión."
-            action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
-          />
-        ) : people === null ? (
-          <SkeletonRows n={3} />
-        ) : people.length === 0 ? (
-          <EmptyState
-            compact
-            title="No has bloqueado a nadie"
-            body="Puedes hacerlo desde los tres puntos de un perfil, de un rack o de una recomendación."
-            action={{ label: "Cerrar", onClick: onClose }}
-          />
-        ) : (
-          <ul>
-            {people.map((p) => (
-              <li key={p.id} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  <PersonRow profile={p} action={false} />
-                </div>
-                <Button size="sm" loading={busy === p.id} onClick={() => void unblock(p)}>
-                  Desbloquear
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Sheet>
+    <ul>
+      {people.map((p) => (
+        <li key={p.id} className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <PersonRow profile={p} action={false} onNavigate={onNavigate} />
+          </div>
+          <Button size="sm" loading={busy === p.id} onClick={() => void unblock(p)}>
+            Desbloquear
+          </Button>
+        </li>
+      ))}
+    </ul>
   );
 }

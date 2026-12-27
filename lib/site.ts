@@ -128,3 +128,6 @@ export const OPENED = "aviso";
 
 /** lo elegido al llegar, hasta que esté todo guardado (lib/starter) */
 export const START_KEY = "rackr.start";
+
+/** has guardado tu perfil: quien lo esté enseñando lo cambia (detail: Profile) */
+export const PROFILE_EVENT = "rackr:perfil";

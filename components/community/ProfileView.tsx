@@ -15,7 +15,7 @@ import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
 import FollowButton from "./FollowButton";
 import ShareSheet from "@/components/ShareSheet";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { PROFILE_EVENT, SITE_NAME, SITE_URL } from "@/lib/site";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
@@ -92,6 +92,16 @@ export default function ProfileView({
   const audio = usePlaybackContext();
   const lib = useLibrary();
   const corner = useTileSave(lib);
+
+  // guardado desde Ajustes, con tu perfil debajo
+  useEffect(() => {
+    const onSaved = (e: Event) => {
+      const next = (e as CustomEvent<Profile>).detail;
+      setProfile((p) => (p?.id === next.id ? { ...p, ...next } : p));
+    };
+    window.addEventListener(PROFILE_EVENT, onSaved);
+    return () => window.removeEventListener(PROFILE_EVENT, onSaved);
+  }, []);
 
   /** si la tienes bloqueada: nadie más lo sabe, y se deshace desde aquí */
   const social = useSocial();

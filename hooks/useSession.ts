@@ -12,6 +12,7 @@ import { forgetDevice } from "@/lib/forget-device";
 import type { Profile } from "@/lib/data/types";
 import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
 import { DEMO_PROFILE } from "@/lib/demo";
+import { PROFILE_EVENT } from "@/lib/site";
 import { leaveLayers } from "@/hooks/useBackToClose";
 
 /** de quién era la sesión la última vez que se supo; sin definir, aún no */
@@ -87,6 +88,13 @@ export function useSession() {
       alive = false;
     };
   }, [supabase, session]);
+
+  // guardado desde Ajustes o desde el perfil: la cara de la barra cambia con él
+  useEffect(() => {
+    const onSaved = (e: Event) => setProfile((e as CustomEvent<Profile>).detail);
+    window.addEventListener(PROFILE_EVENT, onSaved);
+    return () => window.removeEventListener(PROFILE_EVENT, onSaved);
+  }, []);
 
   /**
    * Always ask which account.

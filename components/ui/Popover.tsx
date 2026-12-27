@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useHydrated } from "@/hooks/useHydrated";
 
 /**
  * Un menú que sale de su botón, para cuando hay ratón.
@@ -28,6 +29,7 @@ export default function Popover({
   style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
+  const hydrated = useHydrated();
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function Popover({
   useEffect(() => {
     if (!open) return;
     const button = anchor.current;
-    box.current?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    box.current?.querySelector<HTMLElement>("a[href],button")?.focus({ preventScroll: true });
     const outside = (e: PointerEvent) => {
       const at = e.target as Node;
       if (!box.current?.contains(at) && !button?.contains(at)) close.current();
@@ -57,6 +59,8 @@ export default function Popover({
     };
   }, [open, anchor]);
 
+  // el menú de la cuenta también lo pinta el servidor, que no tiene página donde colgarlo
+  if (!hydrated) return null;
   return createPortal(
     <AnimatePresence>
       {open && (
