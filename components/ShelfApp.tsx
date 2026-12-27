@@ -1,6 +1,7 @@
 "use client";
 
 import type { ListVisibility } from "@/lib/data/types";
+import { stepsIn } from "@/lib/steps";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
@@ -1581,6 +1582,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
       <RecordSheet
         vinyl={viewing ? open : null}
+        steps={stepsIn(vinilos, open?.id, handleVinylClick)}
         onClose={() => setViewing(false)}
         collections={resolvedCollections}
         activeListId={activeCollectionId}

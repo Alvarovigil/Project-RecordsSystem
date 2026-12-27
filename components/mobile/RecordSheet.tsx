@@ -37,6 +37,7 @@ import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { warmArtist } from "@/lib/artist-cache";
 import type { Vinyl } from "@/lib/types";
+import type { Steps } from "@/lib/steps";
 import { findCollection, findWishlist, isWished, type Collection } from "@/lib/collections";
 
 /**
@@ -74,7 +75,10 @@ export default function RecordSheet({
   pickOnOpen = false,
   onSwapEdition: swapRootEdition,
   back: rootBack = null,
+  steps: rootSteps,
 }: {
+  /** anterior y siguiente en la lista desde la que se abrió */
+  steps?: Steps;
   /** se ha abierto desde otro disco: por dónde se vuelve */
   back?: { title: string; onBack: () => void } | null;
   /** quedarse con otra edición del mismo álbum (la que tienes en las manos) */
@@ -144,6 +148,8 @@ export default function RecordSheet({
   const audio = usePlaybackContext();
   const playing = walked ? audio.playing && audio.nowPlaying?.id === walked.id : rootPlaying;
   const onTogglePlay = walked ? audio.toggle : toggleRoot;
+  // tirando de un hilo se sale de la lista: ahí manda «volver»
+  const steps = back ? undefined : rootSteps;
   const canEdit = rootEditable && !walked;
   const onChangeCover = walked ? undefined : changeRootCover;
   const onSwapEdition = walked ? undefined : swapRootEdition;
@@ -326,11 +332,13 @@ export default function RecordSheet({
         open={Boolean(vinyl)}
         onClose={onClose}
         recordId={vinyl.id}
+        steps={steps}
         label={vinyl ? `${vinyl.title}, de ${vinyl.artist}` : undefined}
       >
         <RecordTopBar
           onClose={onClose}
           back={back}
+          steps={steps}
           cover={coverFor(vinyl)}
           title={vinyl.title}
           artist={cleanArtist(vinyl.artist)}

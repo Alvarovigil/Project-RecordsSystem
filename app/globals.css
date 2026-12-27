@@ -1088,11 +1088,26 @@ html {
    queda ella y no separa a las otras. */
 .record-dialog {
   --side: clamp(23rem, 30vw, 27rem);
+  --bar: 3rem;
   container-type: size;
 }
 .record-dialog .record-topbar {
   width: var(--side);
+  height: var(--bar);
   margin-left: auto;
+}
+.record-dialog .record-topbar + * {
+  margin-top: calc(-1 * var(--bar));
+}
+/* pegados a la esquina, y el título justo debajo */
+.record-dialog .record-topbar > :last-child {
+  height: var(--bar);
+  gap: 0.25rem;
+  padding-inline: 1.5rem 0.75rem;
+}
+.record-dialog .record-topbar button {
+  width: 2.25rem;
+  height: 2.25rem;
 }
 .record-dialog .record-topbar button:last-child {
   margin-left: auto;
@@ -1140,7 +1155,14 @@ html {
   height: 100cqh;
   margin: 0;
   overflow: hidden;
-  border-right: 1px solid var(--line);
+}
+/* el filete no llega arriba del todo: ahí la ficha es una sola pieza */
+.record-dialog :has(> .record-cover) > .record-cover::after {
+  content: "";
+  position: absolute;
+  inset: 1rem 0 0 auto;
+  width: 1px;
+  background: var(--line);
 }
 .record-dialog .sleeve {
   --peek: 0.09;
@@ -1150,7 +1172,7 @@ html {
 }
 .record-dialog .record-title {
   order: 0;
-  padding-top: 4.5rem;
+  padding-top: calc(var(--bar) + 0.125rem);
   text-align: left;
 }
 .record-dialog .record-title h2 {
@@ -1183,11 +1205,12 @@ html {
   flex: none;
 }
 /* La barra de arriba llega cuando se va el título, no la portada, que aquí no
-   se va nunca. Subido lo que mide la barra: aparece al pasar por debajo. */
+   se va nunca. El observador mira a 64 px de la ventana y la barra acaba a 80
+   (el margen de la ventana y su alto): eso es lo que se baja. */
 .record-dialog .record-sentinel {
   order: 1;
   position: relative;
-  top: -4rem;
+  top: -1rem;
 }
 
 /* la portada sigue a la vista al lado: repetirla en la barra sobra */

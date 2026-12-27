@@ -9,6 +9,7 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import PlayerBar from "@/components/app/PlayerBar";
 import { useRecordLayer } from "@/lib/record-layer";
 import RetryImg from "@/components/ui/RetryImg";
+import type { Steps } from "@/lib/steps";
 /**
  * La superficie sobre la que vive un disco. Cualquier disco.
  *
@@ -33,6 +34,7 @@ export default function RecordScreen({
   onClose,
   label,
   recordId,
+  steps,
   children,
 }: {
   open: boolean;
@@ -41,6 +43,8 @@ export default function RecordScreen({
   label?: string;
   /** qué disco es, con el id con el que suena */
   recordId?: string;
+  /** los discos de al lado: con teclado, ← y → */
+  steps?: Steps;
   children: React.ReactNode;
 }) {
   const { isPhone } = useDevice();
@@ -49,6 +53,28 @@ export default function RecordScreen({
   useEffect(() => {
     scroller.current?.scrollTo(0, 0);
   }, [recordId]);
+  const side = useRef(steps);
+  useEffect(() => {
+    side.current = steps;
+  });
+  useEffect(() => {
+    if (!open || isPhone) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      const go = e.key === "ArrowLeft" ? side.current?.prev : e.key === "ArrowRight" ? side.current?.next : null;
+      if (!go) return;
+      // solo si la ficha es lo de arriba, y nadie está escribiendo en ella
+      const mine = scroller.current?.closest('[role="dialog"]');
+      const on = e.target as HTMLElement;
+      if ([...document.querySelectorAll('[role="dialog"]')].at(-1) !== mine) return;
+      if (on !== document.body && !mine?.contains(on)) return;
+      if (on.matches("input,textarea,select,[contenteditable]")) return;
+      e.preventDefault();
+      go();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, isPhone]);
   // «atrás» del sistema cierra el disco y te deja donde estabas. En
   // escritorio la hoja ya lo hace por su cuenta (Sheet), así que aquí solo
   // cuenta la pantalla del teléfono: dos entradas por un mismo disco
@@ -150,6 +176,7 @@ export function RecordTopBar({
   trailing,
   onMenu,
   back,
+  steps,
 }: {
   onClose: () => void;
   cover: string;
@@ -170,6 +197,8 @@ export function RecordTopBar({
   onMenu?: () => void;
   /** se ha llegado aquí desde otro disco: volver a ese, y no cerrar */
   back?: { title: string; onBack: () => void } | null;
+  /** anterior y siguiente, donde la ficha se ha abierto desde una lista */
+  steps?: Steps;
 }) {
   const { isPhone } = useDevice();
   // en el teléfono la flecha es la salida; en escritorio, solo el camino de vuelta
@@ -253,6 +282,13 @@ export function RecordTopBar({
           </button>
         )}
 
+        {!isPhone && steps && (
+          <>
+            <StepButton label="Disco anterior" d="M11.5 3.5 L5.5 9 L11.5 14.5" go={steps.prev} />
+            <StepButton label="Disco siguiente" d="M6.5 3.5 L12.5 9 L6.5 14.5" go={steps.next} />
+          </>
+        )}
+
         {(!isPhone || back) && (
           <button
             onClick={onClose}
@@ -266,5 +302,24 @@ export function RecordTopBar({
         )}
       </div>
     </div>
+  );
+}
+
+/** En el extremo se apaga pero no se va: el otro no cambia de sitio bajo el ratón. */
+function StepButton({ label, d, go }: { label: string; d: string; go: (() => void) | null }) {
+  return (
+    <button
+      onClick={() => go?.()}
+      aria-disabled={!go}
+      aria-label={label}
+      title={label}
+      className={`hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-paper transition-[background-color,opacity] ${
+        go ? "pressable hover:bg-fill" : "cursor-default opacity-30"
+      }`}
+    >
+      <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
+        <path d={d} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
   );
 }

@@ -14,6 +14,7 @@ import { useDevice } from "@/hooks/useDevice";
 import { loadSpecs } from "@/lib/specs-client";
 import SaveSheet from "@/components/mobile/SaveSheet";
 import type { Collection } from "@/lib/collections";
+import type { Steps } from "@/lib/steps";
 import type { Vinyl } from "@/lib/types";
 import RecordScreen, {
   RecordTopBar,
@@ -98,6 +99,7 @@ export default function CatalogueSheet({
   action,
   extra,
   buscar,
+  steps,
 }: {
   item: CatalogueItem | null;
   onClose: () => void;
@@ -132,6 +134,8 @@ export default function CatalogueSheet({
   extra?: React.ReactNode;
   /** la frase del buscador que la abrió: sin cuenta, «atrás» desde /entrar vuelve a ella */
   buscar?: string;
+  /** anterior y siguiente en la lista desde la que se abrió */
+  steps?: Steps;
 }) {
   // open by default, but still closable: a panel that cannot be folded is a
   // panel the reader is not allowed to finish with
@@ -234,6 +238,7 @@ export default function CatalogueSheet({
     <RecordScreen
       open={Boolean(item)}
       onClose={onClose}
+      steps={steps}
       recordId={item ? catalogueId(item.id) : undefined}
       label={item ? (artist ? `${album}, de ${artist}` : album) : undefined}
     >
@@ -241,6 +246,7 @@ export default function CatalogueSheet({
         <>
           <RecordTopBar
             onClose={onClose}
+            steps={steps}
             cover={cover}
             title={album}
             artist={artist}

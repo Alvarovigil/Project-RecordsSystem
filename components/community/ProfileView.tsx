@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
@@ -265,6 +266,12 @@ export default function ProfileView({
   const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
 
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
+  /** la tira o la cuadrícula desde la que se abrió: es la que se recorre */
+  const [among, setAmong] = useState<Vinyl[]>([]);
+  const openFrom = (list: Vinyl[]) => (v: Vinyl) => {
+    setAmong(list);
+    setOpenRecord(v);
+  };
   const [tab, setTab] = useState<"perfil" | "coleccion" | "racks">("perfil");
   const [picking, setPicking] = useState(false);
 
@@ -430,11 +437,11 @@ export default function ProfileView({
 
       {tab === "perfil" && (
         <>
-          {!isYou && shared.length > 0 && <InCommon records={shared} onOpen={setOpenRecord} />}
+          {!isYou && shared.length > 0 && <InCommon records={shared} onOpen={openFrom(shared)} />}
 
           <Standouts
             records={picked}
-            onOpen={setOpenRecord}
+            onOpen={openFrom(picked)}
             mine={isYou}
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
@@ -450,7 +457,7 @@ export default function ProfileView({
                 {latest.map((v) => (
                   <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
                     <button
-                      onClick={() => setOpenRecord(v)}
+                      onClick={() => openFrom(latest)(v)}
                       className="pressable block w-full text-left"
                     >
                       <RetryImg
@@ -498,7 +505,7 @@ export default function ProfileView({
                   title={v.title}
                   subtitle={cleanArtist(v.artist)}
                   eager={i < 5}
-                  onOpen={() => setOpenRecord(v)}
+                  onOpen={() => openFrom(theirs)(v)}
                   {...sound.of(v)}
                   corner={isYou ? null : corner(v)}
                 />
@@ -576,6 +583,7 @@ export default function ProfileView({
 
       <RecordSheet
         vinyl={openRecord}
+        steps={stepsIn(among, openRecord?.id, setOpenRecord)}
         onClose={() => setOpenRecord(null)}
         canEdit={false}
         collections={[]}

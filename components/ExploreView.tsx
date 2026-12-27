@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -194,6 +195,8 @@ export default function ExploreView() {
   const [recents, setRecents] = useState<string[]>(() => (shell ? readRecents() : []));
   /** the record whose sheet is open, opened from a result */
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
+  /** el carril o los resultados desde los que se abrió: es lo que se recorre */
+  const [among, setAmong] = useState<Vinyl[]>([]);
   /* recién guardado desde el catálogo: llega con la hoja de racks puesta */
   const [justSaved, setJustSaved] = useState(false);
 
@@ -782,7 +785,10 @@ export default function ExploreView() {
                   key={findsFailed ? `fallo-${retry}` : "bien"}
                   lists={lists}
                   ownedIds={visitor ? NOTHING : ownedIds}
-                  onOpen={(f) => setOpenRecord(f.vinyl)}
+                  onOpen={(f, all) => {
+                    setAmong(all);
+                    setOpenRecord(f.vinyl);
+                  }}
                   onSettle={setFindsCount}
                   onFail={() => setFindsFailed(true)}
                 />
@@ -1038,6 +1044,7 @@ export default function ExploreView() {
                             subtitle={row.v.artist}
                             onOpen={() => {
                               remember(query);
+                              setAmong(records);
                               setOpenRecord(row.v);
                             }}
                             {...sound.of(row.v)}
@@ -1154,6 +1161,7 @@ export default function ExploreView() {
           take something out of. */}
       <CatalogueSheet
         item={looking}
+        steps={stepsIn(addable, looking?.id, setLooking)}
         onClose={() => setLooking(null)}
         targetName={lib.activeList?.title ?? "Mi Colección"}
         saved={Boolean(looking && catalogue.savedIn[`d${looking.id}`])}
@@ -1167,6 +1175,7 @@ export default function ExploreView() {
 
       <RecordSheet
         vinyl={openRecord}
+        steps={justSaved ? undefined : stepsIn(among, openRecord?.id, setOpenRecord)}
         onClose={() => {
           setOpenRecord(null);
           setJustSaved(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import BackButton from "@/components/ui/BackButton";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -390,6 +391,7 @@ export default function ListView({
           does not: those two rows act on your collection, and this is not it. */}
       <RecordSheet
         vinyl={open}
+        steps={stepsIn(items, open?.id, setOpen)}
         onClose={() => setOpen(null)}
         canEdit={false}
         collections={lib.lists.map((l) => ({

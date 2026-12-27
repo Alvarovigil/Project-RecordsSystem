@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -220,6 +221,11 @@ export default function ArtistView({
   const heroDecoded = useImagesReady(answered ? [heroImage] : []);
   const impatient = useDeadline(4000);
   const ready = (answered && heroDecoded) || impatient;
+
+  const who = portrait?.name || name;
+  const titleOf = (r: ArtistRelease) => r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "");
+  /** con su artista: la ficha lo enseña y lleva a él */
+  const named = (r: ArtistRelease) => ({ ...r, title: `${who} - ${titleOf(r)}` });
 
   return (
     <Page width="full">
@@ -443,8 +449,7 @@ export default function ArtistView({
             {shelves.map((g) => (
               <Shelf key={g.id} title={g.label} count={g.items.length}>
                 {g.items.map((r) => {
-                  const title = r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "");
-                  const who = portrait?.name || name;
+                  const title = titleOf(r);
                   return (
                     <RecordTile
                       key={r.id}
@@ -452,8 +457,7 @@ export default function ArtistView({
                       title={title}
                       subtitle={[r.year, r.country].filter(Boolean).join(" · ")}
                       label={title}
-                      // con su artista: la ficha lo enseña y lleva a él
-                      onOpen={() => setLooking({ ...r, title: `${who} - ${title}` })}
+                      onOpen={() => setLooking(named(r))}
                       {...sound.ofItem(r, who, title)}
                       corner={
                         saved[r.id]
@@ -477,6 +481,11 @@ export default function ArtistView({
 
       <CatalogueSheet
         item={looking}
+        steps={stepsIn(
+          shelves.find((g) => g.items.some((r) => r.id === looking?.id))?.items,
+          looking?.id,
+          (r) => setLooking(named(r)),
+        )}
         onClose={() => setLooking(null)}
         targetName={mine?.name ?? "Mi Colección"}
         saved={Boolean(looking && saved[looking.id])}
@@ -499,6 +508,7 @@ export default function ArtistView({
 
       <RecordSheet
         vinyl={open}
+        steps={justSaved ? undefined : stepsIn(owned, open?.id, setOpen)}
         onClose={() => {
           setOpen(null);
           setJustSaved(false);

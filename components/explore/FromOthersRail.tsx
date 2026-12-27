@@ -45,7 +45,8 @@ export default function FromOthersRail({
   lists: ListWithRecord[];
   /** lo que ya tienes, para no ofrecértelo */
   ownedIds: Set<string>;
-  onOpen: (find: Find) => void;
+  /** y el carril entero, para poder seguir por él */
+  onOpen: (find: Find, all: Vinyl[]) => void;
   /**
    * Cuántos hallazgos ha habido, en el mismo commit en que se pintan.
    *
@@ -133,7 +134,7 @@ export default function FromOthersRail({
     <Rail label="Discos" arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-2">
       {finds.map((f) => (
         <li key={f.vinyl.id} className="w-rail-cover shrink-0 snap-start">
-          <button onClick={() => onOpen(f)} className="pressable block w-full text-left">
+          <button onClick={() => onOpen(f, finds.map((x) => x.vinyl))} className="pressable block w-full text-left">
             <RetryImg
               src={coverFor(f.vinyl)}
               alt=""

@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import { useEffect, useState } from "react";
 import { Cover } from "@/components/ui/Avatar";
 import Skeleton, { Hold, SkeletonLine } from "@/components/ui/Skeleton";
@@ -134,6 +135,7 @@ export default function WantedRail({
 
         <CatalogueSheet
           item={looking}
+          steps={stepsIn(rows, looking?.id, setLooking)}
           onClose={() => setLooking(null)}
           targetName={targetName}
           saved={Boolean(looking && savedIds.has(looking.id))}

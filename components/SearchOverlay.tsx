@@ -1,5 +1,6 @@
 "use client";
 
+import { stepsIn } from "@/lib/steps";
 import { useRecordLayer } from "@/lib/record-layer";
 import type { ListVisibility } from "@/lib/data/types";
 import { countryLabel, genreLabel } from "@/lib/doors";
@@ -671,6 +672,7 @@ export default function SearchOverlay({
 
       <CatalogueSheet
         item={looking}
+        steps={stepsIn(addable, looking?.id, setLooking)}
         onClose={() => setLooking(null)}
         targetName={collections.find((c) => c.id === targetId)?.name ?? "Mi Colección"}
         buscar={q}
