@@ -343,7 +343,8 @@ function Specs({ specs: s, discogsId, album }: { specs: RecordSpecs; discogsId: 
   return (
     <Card title="Esta edición">
       {figures.length > 0 && (
-        <dl className="mb-3 grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-x-4 gap-y-5 border-b border-line pb-5">
+        <div className="figures mb-3 border-b border-line pb-5">
+        <dl data-count={figures.length} className="grid gap-x-4 gap-y-5">
           {figures.map((f) => (
             <div key={f.says} className="flex min-w-0 flex-col-reverse justify-end">
               <dt className="mt-1 text-caption leading-snug text-content-muted">{f.says}</dt>
@@ -351,6 +352,7 @@ function Specs({ specs: s, discogsId, album }: { specs: RecordSpecs; discogsId: 
             </div>
           ))}
         </dl>
+        </div>
       )}
       <dl>
         {formats.length > 0 && <Row label="Formato" value={formats.join(" · ")} />}

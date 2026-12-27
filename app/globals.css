@@ -1937,6 +1937,16 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
  * «Sonando». Todo se mide con la caja del dibujo y no con la ventana: con «Más
  * información» abierta es la mitad de ancha, y todo se recoloca solo.
  */
+/* Las cifras de una edición, siempre en filas completas: cuatro van de dos en
+   dos, y en una sola fila cuando cada una cabe entera en su línea. */
+.figures { container-type: inline-size; }
+.figures > [data-count="2"],
+.figures > [data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.figures > [data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (min-width: 720px) {
+  .figures > [data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
 .sonando { container-type: size; }
 
 /* la portada pequeña y el nombre, arriba a la izquierda */
