@@ -1,8 +1,10 @@
 "use client";
 
 import { usePresence } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
-import { labelOf, paintDisc, type Dressing } from "@/lib/vinyl/paint";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { labelOf, paintDisc, tintOf, type Dressing } from "@/lib/vinyl/paint";
+import { paperInks } from "@/lib/vinyl/paper";
+import type { OneDisc } from "@/lib/vinyl/pressing";
 import { useDisc, type DiscOf } from "@/hooks/useDisc";
 
 /**
@@ -73,6 +75,29 @@ export function SleeveWithDisc({
         />
       )}
     </div>
+  );
+}
+
+const NO_PRINT = { title: "", artist: "", label: null, catno: null, year: null };
+const PAPER: [number, number, number][] = [[214, 205, 186], [40, 38, 36]];
+
+/** La funda y su vinilo en pequeño, para distinguir ediciones en una lista. */
+export function SmallSleeve({ discs, children }: { discs: OneDisc[]; children: React.ReactNode }) {
+  const dressed = useMemo(
+    () => discs.slice(0, 2).map((d, i) => ({ ...d, print: NO_PRINT, inks: paperInks(PAPER, tintOf(d.look)), seed: 5 + i * 11 })),
+    [discs],
+  );
+  return (
+    <span className="sleeve sleeve-small block shrink-0" data-disc={dressed.length ? "" : undefined}>
+      {dressed
+        .map((d, i) => (
+          <span key={i} className="sleeve-disc" data-second={i > 0 || undefined}>
+            <Disc dress={d} />
+          </span>
+        ))
+        .reverse()}
+      <span className="relative block">{children}</span>
+    </span>
   );
 }
 

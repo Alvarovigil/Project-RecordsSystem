@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import RecordChoices from "@/components/record/RecordChoices";
 import RackChoice from "@/components/community/RackChoice";
 import { NewRackRow } from "@/components/community/RackRow";
 import Button from "@/components/ui/Button";
@@ -22,6 +23,8 @@ type Props = {
   onRemoveFrom: (collectionId: string) => void;
   onCreateList?: (name: string) => Promise<string> | string;
   onDelete: () => void;
+  onCover: () => void;
+  onEdition: () => void;
 };
 
 /**
@@ -38,6 +41,8 @@ export default function VinylEditOverlay({
   onRemoveFrom,
   onCreateList,
   onDelete,
+  onCover,
+  onEdition,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
@@ -166,6 +171,8 @@ export default function VinylEditOverlay({
             onRemoveFrom={onRemoveFrom}
             onCreateList={onCreateList}
             onDelete={onDelete}
+            onCover={onCover}
+            onEdition={onEdition}
             onDone={() => setMenuOpen(false)}
           />
         </Popover>
@@ -191,6 +198,8 @@ function RecordMenu({
   onRemoveFrom,
   onCreateList,
   onDelete,
+  onCover,
+  onEdition,
   onDone,
 }: Omit<Props, "isInWishlist" | "onMoveToCollection"> & { onDone: () => void }) {
   const [asking, setAsking] = useState<"delete" | "wish" | null>(null);
@@ -236,8 +245,18 @@ function RecordMenu({
       </div>
     );
 
+  const leaveFor = (go: () => void) => () => {
+    onDone();
+    go();
+  };
+
   return (
     <>
+      {(owned || wished || holding > 0) && (
+        <div className="shrink-0 border-b border-line py-2">
+          <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={leaveFor(onEdition)} />
+        </div>
+      )}
       <div className="flex shrink-0 items-baseline justify-between gap-3 px-5 pb-3 pt-4">
         <h3 className="text-body text-paper">Tus racks</h3>
         <span className="text-caption text-content-muted" aria-live="polite">

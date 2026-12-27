@@ -487,6 +487,7 @@ export function SheetRow({
   label,
   detail,
   danger = false,
+  disabled = false,
   onClick,
   href,
 }: {
@@ -494,6 +495,8 @@ export function SheetRow({
   label: string;
   detail?: React.ReactNode;
   danger?: boolean;
+  /** se lee, pero no hay nada que abrir */
+  disabled?: boolean;
   onClick?: () => void;
   href?: string;
 }) {
@@ -510,13 +513,13 @@ export function SheetRow({
      thumb before it is a line of a list, and 48px is where one stops being a
      coin toss. */
   const cls = `pressable mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-[10px] px-3.5 py-3.5 text-left text-body transition-colors ${
-    danger ? "text-danger hover:bg-danger/10" : "text-content/90 hover:bg-fill"
+    disabled ? "text-content-muted" : danger ? "text-danger hover:bg-danger/10" : "text-content/90 hover:bg-fill"
   }`;
   const inner = (
     <>
       {icon && <span className="flex h-5 w-5 shrink-0 items-center justify-center text-content-muted">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail && <span className="shrink-0 text-sub text-content-muted">{detail}</span>}
+      {detail && <span className="max-w-[45%] shrink-0 truncate text-sub text-content-muted">{detail}</span>}
     </>
   );
   if (href) {
@@ -528,7 +531,7 @@ export function SheetRow({
     );
   }
   return (
-    <button type="button" onClick={onClick} className={cls}>
+    <button type="button" onClick={onClick} disabled={disabled} className={cls}>
       {inner}
     </button>
   );

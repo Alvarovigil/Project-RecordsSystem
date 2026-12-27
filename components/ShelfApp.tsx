@@ -11,6 +11,7 @@ import type { VinylShelfHandle } from "@/components/VinylShelf3D";
 import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
+import CoverPicker from "@/components/record/CoverPicker";
 import EditionsSheet from "@/components/record/EditionsSheet";
 import { ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
@@ -165,6 +166,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    */
   /** escritorio: la hoja de ediciones del disco abierto */
   const [editionsFor, setEditionsFor] = useState<Vinyl | null>(null);
+  const [coversFor, setCoversFor] = useState<Vinyl | null>(null);
   const [foreign, setForeign] = useState<{ list: SavedList; items: Vinyl[] } | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const { isPhone, measured } = useDevice();
@@ -712,6 +714,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     }
   };
 
+  /** el disco abierto que la estantería aún no tiene delante: hasta que llegue,
+   *  el que diga ella es el vecino, no uno que se haya elegido */
+  const awaited = useRef<string | null>(null);
+
   /**
    * «Esta es la mía»: cambiar tu disco por otra edición del mismo álbum.
    *
@@ -719,7 +725,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * (nota, estado, precio) se va con ella, y la vieja sale. La ficha abierta
    * pasa a la nueva sin cerrarse. Deshacer devuelve todo como estaba.
    */
-  const handleSwapEdition = async (old: Vinyl, next: Vinyl): Promise<boolean> => {
+  const handleSwapEdition = async (old: Vinyl, next: Vinyl, cover?: string): Promise<boolean> => {
     if (old.id === next.id) return true;
     const oldBefore = membershipOf(old.id);
     const mine = findCollection(resolvedCollections)?.id;
@@ -734,19 +740,38 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       oldBefore,
       nextBefore: membershipOf(next.id),
     };
+    const shown = cover ? { ...next, cover } : next;
+    // a la vez que la lista: si no, la estantería enseña un momento otro disco
+    awaited.current = next.id;
+    setOpen(shown);
     const done = await lib.swapEdition(swap);
-    if (!done) return false;
-    setOpen(next);
+    if (!done) {
+      awaited.current = old.id;
+      setOpen((prev) => (prev?.id === next.id ? old : prev));
+      return false;
+    }
+    if (cover) void lib.setCover(next, cover);
     const where = [next.year, countryLabel(next.country)].filter(Boolean).join(" · ");
     const changed = where ? `Ahora es la edición de ${where}` : "Edición cambiada";
     // la nueva ya tenía su nota: que nadie crea que la otra se ha perdido
     toast.undo(done.keptCopy ? `${changed}, con la nota que ya tenía` : changed, () => {
       void (async () => {
-        if (!(await lib.undoSwapEdition(swap, done))) return;
+        awaited.current = old.id;
         setOpen((prev) => (prev?.id === next.id ? old : prev));
+        if (!(await lib.undoSwapEdition(swap, done))) setOpen((prev) => (prev?.id === old.id ? shown : prev));
       })();
-    }, { media: { src: coverFor(next) } });
+    }, { media: { src: coverFor(shown) } });
     return true;
+  };
+
+  /** La pantalla abierta enseña el disco que se le pasó, no el que está en la
+   *  biblioteca: sin tocar los dos, la portada solo cambiaba al reabrirlo. */
+  const handleChangeCover = (v: Vinyl, cover: string) => {
+    setOpen((prev) => (prev && prev.id === v.id ? { ...prev, cover } : prev));
+    void lib.setCover(v, cover).then((ok) => {
+      // el fallo ya lo dice useLibrary, con «Reintentar»
+      if (ok) toast.show("Portada cambiada", { media: { src: cover } });
+    });
   };
 
   const handleSetSort = (colId: string, sortBy: SortMode) => void lib.setListSort(colId, sortBy);
@@ -849,6 +874,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // a record picked in the grid opens once the shelf has mounted
   const pendingOpenRef = useRef<string | null>(null);
+  /* cambiar de edición mueve el disco en la lista, y la estantería va por
+     puestos: con él abierto, se queda delante de él */
+  const listSeen = useRef(vinilos);
+  useEffect(() => {
+    if (listSeen.current === vinilos) return;
+    const idx = openId ? vinilos.findIndex((v) => v.id === openId) : -1;
+    if (openId && idx < 0) return; // aún no ha llegado: se mira en la siguiente
+    listSeen.current = vinilos;
+    if (idx >= 0 && shelfRef.current?.follow(idx)) awaited.current = openId ?? null;
+  }, [vinilos, openId]);
   useEffect(() => {
     if (view !== "shelf" || !pendingOpenRef.current) return;
     const id = pendingOpenRef.current;
@@ -1063,6 +1098,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    */
   useEffect(() => {
     if (isPhone) return;
+    if (awaited.current && open?.id === awaited.current && active?.id !== awaited.current) return;
+    awaited.current = null;
     if (open && active && open.id !== active.id) setOpen(active);
   }, [active, open, isPhone]);
 
@@ -1167,21 +1204,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onDelete={(v) => handleDeleteVinylPermanently(v.id)}
           pickOnOpen={pickOnOpen}
           onSwapEdition={handleSwapEdition}
-          /* La pantalla abierta enseña el disco que se le pasó, no el que
-             está en la biblioteca: sin esto la portada cambiaba por debajo y
-             la ficha seguía con la vieja hasta cerrarla y volver a abrirla —
-             que es exactamente cuando alguien piensa que no ha funcionado. */
-          onChangeCover={(v, cover) => {
-            setOpen((prev) => (prev && prev.id === v.id ? { ...prev, cover } : prev));
-            /* Si el guardado falla — la tabla de portadas elegidas todavía no
-               está en este entorno, por ejemplo — la biblioteca se relee y la
-               portada vuelve a la de antes. Decirlo es mejor que dejar que
-               parpadee y que quien lo hizo se quede sin saber qué ha pasado. */
-            void lib.setCover(v, cover).then((ok) => {
-              // el fallo ya lo dice useLibrary, con «Reintentar»
-              if (ok) toast.show("Portada cambiada", { media: { src: cover } });
-            });
-          }}
+          onChangeCover={handleChangeCover}
         />
 
         <MobileSearch
@@ -1507,6 +1530,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 void handleDeleteVinylPermanently(open.id);
                 handleClose();
               }}
+              onCover={() => setCoversFor(open)}
+              onEdition={() => setEditionsFor(open)}
             />
           )}
         </>
@@ -1571,7 +1596,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           open
           onClose={() => setEditionsFor(null)}
           vinyl={editionsFor}
-          onChoose={(next) => handleSwapEdition(editionsFor, next)}
+          onChoose={(next, cover) => handleSwapEdition(editionsFor, next, cover)}
+        />
+      )}
+
+      {coversFor && (
+        <CoverPicker
+          open
+          onClose={() => setCoversFor(null)}
+          vinyl={coversFor}
+          onChoose={(cover) => handleChangeCover(coversFor, cover)}
         />
       )}
 
@@ -1683,7 +1717,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         )}
         {open && view === "shelf" && (
           <motion.div
-            key={`caption-${open.id}`}
+            // por el álbum: cambiar de edición no apaga el título
+            key={`caption-${open.artist}-${open.title}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { duration: 0.4, delay: 0.95 + travel / 1000, ease: "easeOut" } }}
             exit={{ opacity: 0, transition: { duration: 0.18, ease: "easeOut" } }}

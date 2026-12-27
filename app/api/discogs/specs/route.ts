@@ -1,3 +1,4 @@
+import { pressingsOf } from "@/lib/editions";
 import { NextRequest } from "next/server";
 import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
 import { throughOurCover } from "@/lib/cover";
@@ -94,15 +95,7 @@ function notes(raw: unknown): string | null {
  * que van todas las cuadradas y la reconoce el navegador (lib/vinyl/label).
  */
 function discOf(release: any): DiscFacts {
-  const vinyl = (release.formats ?? []).filter((f: any) => /vinyl|shellac|lathe|acetate|flexi/i.test(f.name ?? ""));
-  const pressings = vinyl.map((f: any) => {
-    const words = [f.name, ...(f.descriptions ?? [])].join(" ");
-    return {
-      text: String(f.text ?? ""),
-      size: /(^|\s)7"/.test(words) ? 7 : /(^|\s)10"/.test(words) ? 10 : 12,
-      picture: /picture disc/i.test(words),
-    };
-  });
+  const pressings = pressingsOf(release.formats);
   const square = (release.images ?? []).map((i: any, n: number) => ({ ...i, n })).filter((i: any) => {
     const shape = (i.width ?? 0) / (i.height || 1);
     return typeof i.uri === "string" && shape > 0.85 && shape < 1.18;

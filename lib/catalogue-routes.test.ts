@@ -57,7 +57,9 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
     if (url.pathname === "/lookup")
       return json({ results: [{ wrapperType: "track", trackName: "Dreams", previewUrl: "https://p.test/1" }] });
     return json({
-      results: [{ collectionId: 5, collectionName: "Rumours", artistName: "Fleetwood Mac", artworkUrl100: "https://a.test/100x100bb.jpg" }],
+      results: [{ collectionId: 5, collectionName: "Rumours", artistName: "Fleetwood Mac", artworkUrl100: "https://a.test/100x100bb.jpg" },
+        { collectionId: 6, collectionName: "Tusk", artistName: "Fleetwood Mac", artworkUrl100: "https://a.test/tusk/100x100bb.jpg" },
+        { collectionId: 7, collectionName: "Rumours", artistName: "Piano Tribute", artworkUrl100: "https://a.test/tributo/100x100bb.jpg" }],
     });
   }
   throw new Error(`la prueba no debía llamar a ${url.host}`);
@@ -167,6 +169,12 @@ test("portadas: con id, el nombre lo pone el catálogo y no quien llama", async 
   await get("covers", "id=1&artist=Otro&album=Cosa");
   assert.ok(asked.includes("itunes:Fleetwood Mac Rumours"));
   assert.ok(!asked.some((a) => a.includes("Otro")));
+});
+
+test("portadas: la digital, solo si es de este disco", async () => {
+  const { covers } = await (await get("covers", "id=1")).json();
+  const digital = covers.filter((c: { label: string }) => c.label === "Carátula digital");
+  assert.deepEqual(digital.map((c: { url: string }) => c.url), ["https://a.test/1000x1000bb.jpg"]);
 });
 
 test("canciones: el id que mande quien llama no decide dónde se guardan", async () => {

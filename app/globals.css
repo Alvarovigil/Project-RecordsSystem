@@ -832,6 +832,11 @@ html {
 .sleeve-small .disc {
   box-shadow: none;
 }
+/* un álbum famoso trae trescientas: solo se pintan las que se ven */
+.edition-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 5.5rem;
+}
 @keyframes disc-peek {
   from {
     transform: translateX(0);

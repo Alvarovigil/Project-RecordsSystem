@@ -216,6 +216,8 @@ export type VinylShelfHandle = {
    * camino: cuando la estantería aún no se ha visto, no hay de dónde venir.
    */
   open: (idx: number, now?: boolean) => number;
+  /** el disco abierto ha cambiado de sitio en la lista: seguir delante de él, sin viaje. Dice si se ha movido */
+  follow: (idx: number) => boolean;
   close: () => void;
 };
 
@@ -781,6 +783,19 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
         }
         gliding.current = { speed: 0, sleeve: mine?.sleeve ?? null };
         return glideMs(far);
+      },
+      follow: (idx: number) => {
+        if (openTarget.current === 0 && !gliding.current) return false;
+        const N = lengthRef.current;
+        if (((Math.round(target.current) % N) + N) % N === idx) return false;
+        goToIdx(idx);
+        gliding.current = null;
+        openTarget.current = 1;
+        current.current = target.current;
+        velocity.current = 0;
+        setOpenIdx(idx);
+        setActive(idx);
+        return true;
       },
       close: () => {
         gliding.current = null;

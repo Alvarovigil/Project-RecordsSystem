@@ -23,7 +23,8 @@ import RecordScreen, {
   useScrolledPast,
 } from "@/components/record/RecordScreen";
 import SaveSheet from "./SaveSheet";
-import CoverPicker from "./CoverPicker";
+import CoverPicker from "@/components/record/CoverPicker";
+import RecordChoices from "@/components/record/RecordChoices";
 import Tracklist from "./Tracklist";
 import Card from "@/components/ui/Card";
 import RackRow from "@/components/community/RackRow";
@@ -75,7 +76,7 @@ export default function RecordSheet({
   onSwapEdition,
 }: {
   /** quedarse con otra edición del mismo álbum (la que tienes en las manos) */
-  onSwapEdition?: (old: Vinyl, next: Vinyl) => Promise<boolean>;
+  onSwapEdition?: (old: Vinyl, next: Vinyl, cover?: string) => Promise<boolean>;
   vinyl: Vinyl | null;
   onClose: () => void;
   collections: Collection[];
@@ -682,34 +683,27 @@ export default function RecordSheet({
        */}
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} size="auto" width={380}>
         <div className="py-3">
-          {/**
-           * Corregir la portada, antes que nada de lo demás.
-           *
-           * Es lo único de este menú que arregla algo que está mal ahora
-           * mismo delante de quien lo abre: el catálogo eligió una imagen y no
-           * es la del disco que tiene en las manos. Lo demás son decisiones
-           * sobre el disco; esto es una errata.
-           *
-           * Solo si quien abre la hoja sabe guardar la portada: sin
-           * onChangeCover la elección no iba a ninguna parte y la fila
-           * prometía un arreglo que no hacía.
-           */}
-          {onChangeCover && (
-          <SheetRow
-            icon={
-              <svg width="17" height="17" viewBox="0 0 18 18" fill="none" aria-hidden>
-                <rect x="2.6" y="2.6" width="12.8" height="12.8" rx="1.4" stroke="currentColor" strokeWidth="1.3" />
-                <circle cx="6.8" cy="6.8" r="1.3" stroke="currentColor" strokeWidth="1.2" />
-                <path d="M3 12.4 6.9 9l3.1 2.6 2.3-1.9 2.7 2.3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
+          {/* Qué portada y qué edición es la tuya, antes que nada: es lo único de
+              este menú que arregla algo que está mal delante de quien lo abre.
+              Solo si quien abre la hoja sabe guardarlo. */}
+          <RecordChoices
+            vinyl={vinyl}
+            onCover={
+              onChangeCover &&
+              (() => {
+                setMenuOpen(false);
+                setPickingCover(true);
+              })
             }
-            label="Cambiar la portada"
-            onClick={() => {
-              setMenuOpen(false);
-              setPickingCover(true);
-            }}
+            onEdition={
+              onSwapEdition && savedNow && canEdit && !visitor
+                ? () => {
+                    setMenuOpen(false);
+                    setEditions(true);
+                  }
+                : undefined
+            }
           />
-          )}
           {canEdit && <div className="my-2 h-px bg-line" />}
           {canEdit && !wished && (
             <SheetRow
@@ -758,7 +752,7 @@ export default function RecordSheet({
       {/* la primera vez que se abre un disco tuyo: qué hay detrás del «…» */}
       <Coachmark
         id="record-menu"
-        text="Aquí cambias la portada, lo mueves a deseos o lo borras."
+        text="Aquí eliges tu portada y tu edición, lo mueves a deseos o lo borras."
         enabled={Boolean(canEdit && onChangeCover && !menuOpen)}
       />
 
@@ -767,7 +761,7 @@ export default function RecordSheet({
           open={editions}
           onClose={() => setEditions(false)}
           vinyl={vinyl}
-          onChoose={(next) => onSwapEdition(vinyl, next)}
+          onChoose={(next, cover) => onSwapEdition(vinyl, next, cover)}
         />
       )}
 
