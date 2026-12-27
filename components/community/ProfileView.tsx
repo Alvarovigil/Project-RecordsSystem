@@ -532,19 +532,6 @@ export default function ProfileView({
 
 type View = "perfil" | "coleccion" | "racks";
 
-/** La marca de la sección que se está viendo: un disco que da media vuelta al ponerse. */
-function TinyDisc() {
-  return (
-    <svg aria-hidden viewBox="0 0 16 16" className="tiny-disc hidden h-3.5 w-3.5 shrink-0 sm:block">
-      <circle cx="8" cy="8" r="8" className="fill-paper" />
-      {/* los surcos, a medias: enteros no se vería girar */}
-      <path d="M8 2.2 A5.8 5.8 0 0 1 13.8 8 M8 13.8 A5.8 5.8 0 0 1 2.2 8" fill="none" className="stroke-ink/50" strokeWidth="1" />
-      <circle cx="8" cy="8" r="2.9" className="fill-accent" />
-      <circle cx="8" cy="8" r="0.8" className="fill-ink" />
-    </svg>
-  );
-}
-
 /** Las secciones del perfil: tres celdas al pie de su caja. */
 function Views({
   views,
@@ -569,7 +556,6 @@ function Views({
               on ? "bg-fill text-paper" : "text-content-muted hover:bg-fill-subtle hover:text-paper"
             }`}
           >
-            {on && <TinyDisc />}
             <span className="truncate">{v.label}</span>
             {!!v.count && <span className="tabular-nums text-content-muted">{v.count}</span>}
           </button>
