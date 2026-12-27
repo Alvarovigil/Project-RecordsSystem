@@ -14,7 +14,7 @@
  * between two visits must degrade to "empty", never to a crash on boot.
  */
 
-import type { Collaborator, Notification, ProfilePatch } from "./types";
+import type { Collaborator, MutableKind, Notification, ProfilePatch } from "./types";
 
 const KEYS = {
   saved: "vinilos.saved-lists.v1",
@@ -22,6 +22,7 @@ const KEYS = {
   collab: "vinilos.collaborators.v1",
   addedBy: "vinilos.added-by.v1",
   notifs: "vinilos.notifications.v1",
+  muted: "vinilos.notifications.muted.v1",
   profile: "vinilos.profile-overrides.v1",
   seenNotifs: "vinilos.notifications.seeded.v1",
 } as const;
@@ -129,9 +130,13 @@ export function pushNotification(n: Notification) {
   saveNotifications([n, ...loadNotifications().filter((x) => x.id !== n.id)]);
 }
 
-export function markAllRead() {
-  saveNotifications(loadNotifications().map((n) => ({ ...n, read: true })));
+/** sin `ids`, todas */
+export function markRead(ids?: string[]) {
+  saveNotifications(loadNotifications().map((n) => (!ids || ids.includes(n.id) ? { ...n, read: true } : n)));
 }
+
+export const loadMuted = () => read<MutableKind[]>(KEYS.muted, []);
+export const saveMuted = (kinds: MutableKind[]) => write(KEYS.muted, kinds);
 
 export const hasSeededNotifications = () => read<boolean>(KEYS.seenNotifs, false);
 export const markSeeded = () => write(KEYS.seenNotifs, true);

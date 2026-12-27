@@ -1,3 +1,5 @@
+import { turnOffPush } from "@/lib/push";
+import { setIconBadge } from "@/lib/platform";
 import { clearSnapshots } from "@/lib/data/snapshot";
 import { NAV_KEY } from "@/lib/nav-history";
 import { RECENTS_KEY } from "@/lib/site";
@@ -7,10 +9,13 @@ import { RECENTS_KEY } from "@/lib/site";
  *
  * La copia de tu biblioteca, lo que has buscado, por dónde has pasado y las
  * páginas que el service worker guarda para abrir sin conexión (entre ellas,
- * la tuya con tus discos). Las portadas y el código se quedan: no son de nadie.
+ * la tuya con tus discos), y los avisos, que dicen nombres. Las portadas y el código se quedan: no son de nadie.
  */
 export async function forgetDevice(): Promise<void> {
   clearSnapshots();
+  setIconBadge(0);
+  // sin red no se hace esperar a quien se va
+  await Promise.race([turnOffPush(), new Promise((r) => setTimeout(r, 2000))]);
   try {
     localStorage.removeItem(RECENTS_KEY);
     sessionStorage.removeItem(NAV_KEY);

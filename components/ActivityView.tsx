@@ -1,7 +1,7 @@
 "use client";
 
 import { openSearch } from "@/lib/search-door";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -12,8 +12,12 @@ import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useIsVisitor } from "@/hooks/useSession";
 import { groupActivity, namesOf, type ActivityGroup } from "@/lib/activity";
+import PushOffer from "@/components/activity/PushOffer";
+import NotificationBell from "@/components/notifications/NotificationBell";
+import { useDevice } from "@/hooks/useDevice";
 import Invites from "@/components/activity/Invites";
 import ReceivedRecommendations from "@/components/recommend/ReceivedRecommendations";
+import { ago } from "@/lib/ago";
 import type { ActivityEvent, Notification } from "@/lib/data/types";
 
 import RetryImg from "@/components/ui/RetryImg";
@@ -38,6 +42,7 @@ export default function ActivityView() {
   const { repo } = useSocial();
   const notif = useNotifications();
   const visitor = useIsVisitor();
+  const { isPhone } = useDevice();
   const [events, setEvents] = useState<ActivityEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -65,21 +70,6 @@ export default function ActivityView() {
       alive = false;
     };
   }, [repo, tries]);
-
-  // Reading the screen is what counts as having seen it. Not opening the app,
-  // not scrolling past — arriving here.
-  const seen = useRef(false);
-  const loaded = notif.items !== null;
-  useEffect(() => {
-    // al montar los avisos aún no han llegado: se espera a que estén, si no
-    // nunca había nada que marcar y el punto rojo no se apagaba
-    if (!loaded || visitor || seen.current) return;
-    seen.current = true;
-    if (notif.unread > 0) void notif.markRead();
-    // deliberately once per visit: marking read on every notif change would
-    // clear the dot for something that arrived while you were looking away
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, visitor]);
 
   const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
   const groups = all.filter((g) =>
@@ -127,8 +117,18 @@ export default function ActivityView() {
           are; repeating it here would cost the top of the screen to tell you
           something you pressed a button to do. The first day label does the
           orienting instead, and it is information rather than a title. */}
+      {/* en el teléfono no hay barra de arriba donde ponerla */}
+      {isPhone && (
+        <div className="-mt-1 mb-4 flex items-center justify-between">
+          <span aria-hidden className="text-title font-medium text-paper">
+            Actividad
+          </span>
+          <NotificationBell />
+        </div>
+      )}
       <ReceivedRecommendations />
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
+      <PushOffer />
 
       {/* Las cuatro maneras de mirar lo mismo. Sale cuando hay bastante que
           mirar: por debajo de ocho grupos, filtrar es más trabajo que leer. */}
@@ -461,19 +461,4 @@ function Sentence({
         </>
       );
   }
-}
-
-/**
- * Relative time, in words, and never more precise than it needs to be.
- * "hace 3 h" is what someone wants; a timestamp is what a database wants.
- */
-function ago(iso: string) {
-  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (mins < 1) return "ahora";
-  if (mins < 60) return `hace ${mins} min`;
-  const h = Math.round(mins / 60);
-  if (h < 24) return `hace ${h} h`;
-  const d = Math.round(h / 24);
-  if (d < 7) return `hace ${d} d`;
-  return new Date(iso).toLocaleDateString("es-ES", { day: "numeric", month: "short" });
 }

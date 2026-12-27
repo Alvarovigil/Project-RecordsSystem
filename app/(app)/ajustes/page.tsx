@@ -25,6 +25,8 @@ import { collectionCsv } from "@/lib/export-csv";
 import { canUseMicrophone, microphonePermission, publicUrl, saveFile } from "@/lib/platform";
 import { readRecents, writeRecents } from "@/lib/recent-searches";
 import { VISIBILITY } from "@/lib/visibility";
+import SwitchRow from "@/components/ui/SwitchRow";
+import NotificationSettings from "@/components/notifications/NotificationSettings";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import ShareSheet from "@/components/ShareSheet";
 import type { List, ListVisibility, Profile } from "@/lib/data/types";
@@ -49,6 +51,7 @@ export default function SettingsPage() {
   const [leaving, setLeaving] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [notices, setNotices] = useState(false);
   const [blockedOpen, setBlockedOpen] = useState(false);
   const social = useSocial();
   const imports = useImport();
@@ -209,6 +212,11 @@ export default function SettingsPage() {
             ) : (
               <Row href="/instalar" label="Instalar la app" note="Pantalla completa y arranque directo" />
             )}
+            <Row
+              onClick={() => setNotices(true)}
+              label="Notificaciones"
+              note="De qué quieres enterarte, y en qué dispositivo"
+            />
             <Microphone />
             <SearchHistory />
             {/* It pointed at /#sobre, which redirects a signed-in visitor
@@ -255,6 +263,9 @@ export default function SettingsPage() {
             />
           )}
           <ImportSheet open={importing} onClose={() => setImporting(false)} />
+          <Sheet open={notices} onClose={() => setNotices(false)} title="Notificaciones" size="tall" done>
+            <NotificationSettings onNavigate={() => setNotices(false)} />
+          </Sheet>
           <BlockedSheet open={blockedOpen} onClose={() => setBlockedOpen(false)} />
 
           {shown && (
@@ -329,29 +340,12 @@ function AcceptsRecommendations() {
   };
 
   return (
-    <li className="border-b border-line last:border-b-0">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on ?? false}
-        disabled={on === null}
-        onClick={() => void flip()}
-        className="pressable flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-fill"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-body text-content">Recibir recomendaciones</span>
-          <span className="block text-caption text-content-muted">Discos y racks, solo de la gente a la que sigues</span>
-        </span>
-        <span
-          aria-hidden
-          className={`flex h-[26px] w-[44px] shrink-0 items-center rounded-full p-[3px] transition-colors ${on ? "bg-paper" : "bg-fill-strong"}`}
-        >
-          <span
-            className={`h-5 w-5 rounded-full transition-transform duration-200 ease-out ${on ? "translate-x-[18px] bg-ink" : "bg-content-muted"}`}
-          />
-        </span>
-      </button>
-    </li>
+    <SwitchRow
+      label="Recibir recomendaciones"
+      note="Discos y racks, solo de la gente a la que sigues"
+      on={on}
+      onFlip={() => void flip()}
+    />
   );
 }
 

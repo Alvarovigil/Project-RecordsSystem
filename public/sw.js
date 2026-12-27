@@ -137,3 +137,48 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(networkFirst(request, PAGES));
   }
 });
+
+/**
+ * Llega un aviso: se enseña y se pone el número en el icono.
+ *
+ * Siempre se enseña, también con la app abierta: si el iPhone recibe avisos que
+ * no se ven, retira el permiso.
+ */
+self.addEventListener("push", (event) => {
+  let m = {};
+  try {
+    m = event.data.json();
+  } catch {
+    /* sin contenido legible se avisa igual */
+  }
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(m.title || "Rackr", {
+        body: m.body || "Tienes algo nuevo en Actividad",
+        tag: m.tag,
+        icon: "/icon-192.png",
+        badge: "/badge-96.png",
+        data: { url: m.url || "/actividad" },
+      }),
+      m.unread > 0 && self.navigator.setAppBadge
+        ? self.navigator.setAppBadge(m.unread).catch(() => {})
+        : undefined,
+      self.clients
+        .matchAll({ type: "window", includeUncontrolled: true })
+        .then((all) => all.forEach((c) => c.postMessage("aviso"))),
+    ]),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/actividad", self.location.origin).href;
+  event.waitUntil(
+    (async () => {
+      const [open] = await self.clients.matchAll({ type: "window" });
+      if (!open) return self.clients.openWindow(url);
+      await open.focus();
+      return open.navigate(url).catch(() => self.clients.openWindow(url));
+    })(),
+  );
+});

@@ -57,7 +57,9 @@ import {
   loadNotifications,
   loadProfileOverrides,
   loadSaved,
-  markAllRead,
+  markRead,
+  loadMuted,
+  saveMuted,
   markSeeded,
   newId,
   pushNotification,
@@ -923,9 +925,11 @@ export function createLocalRepository(): LibraryRepository {
       return loadNotifications().sort((a, b) => b.at.localeCompare(a.at));
     },
 
-    async markNotificationsRead() {
-      markAllRead();
+    async markNotificationsRead(ids) {
+      markRead(ids);
     },
+    mutedNotifications: async () => loadMuted(),
+    setMutedNotifications: async (kinds) => saveMuted(kinds),
 
     async respondToInvite(notificationId, accept) {
       const all = loadNotifications();

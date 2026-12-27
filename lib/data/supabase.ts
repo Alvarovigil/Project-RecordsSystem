@@ -1527,7 +1527,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await requireUser();
       // si no se sabe, los avisos de siempre salen igual
       const recommends = await hasTable("recommendations", "id").catch(() => false);
-      const { data } = await sb
+      const { data, error } = await sb
         .from("notifications")
         .select(
           "id, kind, actionable, read_at, created_at, list_id, " +
@@ -1539,6 +1539,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
         .limit(60);
+      // sin red no es «no hay avisos»: borraría el número del icono
+      check({ error });
       return ((data ?? []) as any[]).map((r) => ({
         id: r.id,
         kind: r.kind,
@@ -1563,15 +1565,31 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       }));
     },
 
-    async markNotificationsRead() {
+    async markNotificationsRead(ids) {
       const userId = await requireUser();
-      check(
-        await sb
-          .from("notifications")
-          .update({ read_at: new Date().toISOString() })
-          .eq("user_id", userId)
-          .is("read_at", null),
-      );
+      const unread = sb
+        .from("notifications")
+        .update({ read_at: new Date().toISOString() })
+        .eq("user_id", userId)
+        .is("read_at", null);
+      check(await (ids ? unread.in("id", ids) : unread));
+    },
+
+    async mutedNotifications() {
+      const userId = await requireUser();
+      if (!(await hasTable("notification_settings", "muted"))) return null;
+      const { data, error } = await sb
+        .from("notification_settings")
+        .select("muted")
+        .eq("user_id", userId)
+        .maybeSingle();
+      check({ error });
+      return data?.muted ?? [];
+    },
+
+    async setMutedNotifications(kinds) {
+      const userId = await requireUser();
+      check(await sb.from("notification_settings").upsert({ user_id: userId, muted: kinds }));
     },
 
     async respondToInvite(notificationId, accept) {

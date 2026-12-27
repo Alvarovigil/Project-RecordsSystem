@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { keepPush } from "@/lib/push";
 import { isNativeApp } from "@/lib/platform";
 
 /**
@@ -28,6 +29,7 @@ export default function ServiceWorker() {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then((reg) => {
+          void keepPush();
           reg.addEventListener("updatefound", () => {
             const next = reg.installing;
             if (!next) return;

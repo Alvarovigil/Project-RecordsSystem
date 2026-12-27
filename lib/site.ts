@@ -122,3 +122,6 @@ export const editRackHref = (listId: string) => `/coleccion?${EDIT_PARAM}=${enco
 
 /** lo último que se ha buscado, en este navegador */
 export const RECENTS_KEY = "vinilos.recent-searches.v1";
+
+/** `?aviso=<id>`: se llega tocando esa notificación en el móvil, y queda leída */
+export const OPENED = "aviso";

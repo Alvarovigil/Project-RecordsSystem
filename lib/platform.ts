@@ -196,6 +196,77 @@ export function sparingData(): boolean {
   return Boolean(net?.saveData) || net?.type === "cellular";
 }
 
+/* ------------------------------------------------- avisos y globo */
+
+/**
+ * El número en el icono de la app. En iPhone y Mac solo sale con los avisos
+ * permitidos; en Android el punto lo pone el propio aviso.
+ */
+export function setIconBadge(n: number): void {
+  if (typeof navigator === "undefined" || !("setAppBadge" in navigator)) return;
+  void (n > 0 ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
+}
+
+/** ¿Puede este navegador recibir avisos? En iPhone, solo con la app instalada. */
+export function canPush(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    !isNativeApp() &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window
+  );
+}
+
+export const pushPermission = (): NotificationPermission =>
+  canPush() ? Notification.permission : "denied";
+
+/** Hay que llamarlo directamente desde un toque, o el iPhone no pregunta. */
+export const askPushPermission = () => Notification.requestPermission();
+
+export async function pushSubscription(): Promise<PushSubscription | null> {
+  if (!canPush()) return null;
+  const reg = await navigator.serviceWorker.getRegistration();
+  return (await reg?.pushManager.getSubscription()) ?? null;
+}
+
+/** Apunta este aparato con la firma de Rackr; si estaba con otra, la cambia. */
+export async function subscribePush(key: string): Promise<PushSubscription> {
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    new Promise<never>((_, no) => setTimeout(() => no(new Error("sin service worker")), 10_000)),
+  ]);
+  const old = await reg.pushManager.getSubscription();
+  if (old) {
+    const theirs = old.options.applicationServerKey;
+    if (theirs && base64url(theirs) === key) return old;
+    await old.unsubscribe();
+  }
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+}
+
+const base64url = (b: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+
+/** Quita de la pantalla de avisos del teléfono los que ya se han leído aquí. */
+export async function clearShownNotifications(): Promise<void> {
+  if (!canPush()) return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    (await reg?.getNotifications())?.forEach((n) => n.close());
+  } catch {
+    /* se quedan hasta que se toquen */
+  }
+}
+
+/** Llega un aviso con la app abierta. Devuelve cómo dejar de escuchar. */
+export function onPushArrived(fn: () => void): () => void {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return () => {};
+  const heard = (e: MessageEvent) => e.data === "aviso" && fn();
+  navigator.serviceWorker.addEventListener("message", heard);
+  return () => navigator.serviceWorker.removeEventListener("message", heard);
+}
+
 /** el lado corto de un teléfono, como mucho; de ahí para arriba es una tableta */
 export const PHONE_MAX = 767;
 

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useSession } from "@/hooks/useSession";
-import { useUnreadCount } from "@/hooks/useNotifications";
+import NotificationBell from "@/components/notifications/NotificationBell";
 import { useDevice } from "@/hooks/useDevice";
 import { openSearch } from "@/lib/search-door";
 import { holdTyping, startsTyping } from "@/lib/type-ahead";
@@ -54,7 +54,6 @@ export default function TopNav({
   // finger, and 15px of text with no padding is a 20px-tall target. The ink
   // stays identical; only the hit area grows.
   const { touch } = useDevice();
-  const unread = useUnreadCount();
 
   // signed out: nothing of yours to open, so the shelf link is the way in
   const preview = available && !loading && !user;
@@ -179,17 +178,7 @@ export default function TopNav({
                         : "font-medium text-paper/50 hover:text-paper/75"
                     }`}
                   >
-                    <span className="relative">
-                      {l.label}
-                      {/* el mismo punto que la barra del teléfono */}
-                      {l.href === "/actividad" && unread > 0 && (
-                        <span
-                          aria-label={unread === 1 ? "1 aviso sin ver" : `${unread} avisos sin ver`}
-                          role="img"
-                          className="absolute -right-2 -top-1 h-1.5 w-1.5 rounded-full bg-accent"
-                        />
-                      )}
-                    </span>
+                    {l.label}
                   </Link>
                 </li>
               );
@@ -229,6 +218,7 @@ export default function TopNav({
               </kbd>
             )}
           </button>
+          <NotificationBell />
           <AccountMenu />
         </div>
       </div>

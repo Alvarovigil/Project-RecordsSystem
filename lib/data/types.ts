@@ -190,6 +190,9 @@ export type NotificationKind =
   /** alguien a quien sigues te recomienda un disco (`release`) o un rack (`listId`) */
   | "recommendation";
 
+/** lo que se puede apagar: una invitación espera respuesta y llega siempre */
+export type MutableKind = Exclude<NotificationKind, "invite">;
+
 export type Notification = {
   id: string;
   kind: NotificationKind;
@@ -475,7 +478,11 @@ export interface LibraryRepository {
 
   // ---- notifications ------------------------------------------------------
   notifications(): Promise<Notification[]>;
-  markNotificationsRead(): Promise<void>;
+  /** sin `ids`, todas */
+  markNotificationsRead(ids?: string[]): Promise<void>;
+  /** los tipos que has apagado; `null` si aquí no se puede elegir */
+  mutedNotifications(): Promise<MutableKind[] | null>;
+  setMutedNotifications(kinds: MutableKind[]): Promise<void>;
   /** `gone`: quien invitaba la ha retirado, así que ya no hay a qué entrar */
   respondToInvite(notificationId: string, accept: boolean): Promise<"ok" | "gone">;
 
