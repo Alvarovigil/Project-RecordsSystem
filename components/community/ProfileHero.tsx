@@ -7,7 +7,9 @@ import Verified from "@/components/ui/Verified";
 import type { Profile, ProfileStats } from "@/lib/data/types";
 import type { Highlights } from "@/lib/collection-portrait";
 import type { Vinyl } from "@/lib/types";
-import { endsSentence, Fact, FACTS, many } from "./Facts";
+import { tellPerson, voice } from "@/lib/telling";
+import { dayNumber } from "@/lib/today-rack";
+import { FACTS, many, Told } from "./Facts";
 
 /** lo que se cuenta de una colección, y a dónde lleva cada cosa */
 export type Taste = Highlights & {
@@ -113,7 +115,7 @@ export default function ProfileHero({
           </div>
 
           <div className="mt-5 max-w-[60rem] sm:mt-7">
-            <Intro preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
+            <Intro who={profile.username} preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
             {profile.bio && (
               <p className="mt-3 max-w-[60ch] text-pretty break-words text-sub leading-relaxed text-content-secondary sm:mt-4">
                 {profile.bio}
@@ -147,9 +149,10 @@ function People({ children, onClick }: { children: React.ReactNode; onClick?: ()
  *
  * Lo que es dato va en claro y se toca; lo que lo une, apagado. Cuenta lo que
  * la hace suya —de qué es, a quién vuelve, qué tenéis los dos—, que es
- * lo que no dicen las cifras.
+ * lo que no dicen las cifras. Las maneras de decirlo, en lib/telling.
  */
 function Intro({
+  who,
   preview,
   stats,
   racks,
@@ -157,6 +160,7 @@ function Intro({
   mine,
   onView,
 }: {
+  who: string;
   preview: boolean;
   stats: ProfileStats | null;
   racks?: number;
@@ -174,54 +178,29 @@ function Intro({
     );
   const rackCount = racks ?? stats.lists;
   const { genres = [], artists = [], shared = [] } = taste ?? {};
+  const parts = tellPerson(
+    {
+      mine,
+      records: stats.records,
+      racks: rackCount,
+      genres,
+      artists,
+      shared: shared.length ? { title: shared[0].title, count: shared.length } : null,
+    },
+    voice(who, dayNumber(new Date())),
+  );
   return (
     <p className={`${FACTS} ${preview ? "" : "lg:text-display"}`}>
-      <Fact onClick={onView && (() => onView("coleccion"))}>{many(stats.records, "disco", "discos")}</Fact>
-      {rackCount > 0 && (
-        <>
-          {" y "}
-          <Fact onClick={onView && (() => onView("racks"))}>{many(rackCount, "rack", "racks")}</Fact>
-        </>
-      )}
-      {genres.length > 0 && (
-        <>
-          {genres.length > 1 ? ", entre " : ", sobre todo "}
-          <Fact>{genres[0].toLowerCase()}</Fact>
-          {genres[1] && (
-            <>
-              {" y "}
-              <Fact>{genres[1].toLowerCase()}</Fact>
-            </>
-          )}
-        </>
-      )}
-      .
-      {artists.length > 0 && (
-        <>
-          {artists.length > 1
-            ? `${mine ? " Tus" : " Sus"} artistas de cabecera son `
-            : `${mine ? " Tu" : " Su"} artista de cabecera es `}
-          {artists.map((a, i) => (
-            <span key={a.name}>
-              {i > 0 && " y "}
-              <Fact wrap onClick={() => taste?.onArtist(a.name)}>
-                {a.name}
-              </Fact>
-            </span>
-          ))}
-          {`, con ${artists[0].count} discos${artists.length > 1 ? " de cada" : ""}.`}
-        </>
-      )}
-      {shared.length > 0 && (
-        <>
-          {" Tenéis en común "}
-          <Fact wrap onClick={() => taste?.onRecord(shared[0])}>
-            {shared[0].title}
-          </Fact>
-          {shared.length > 1 && ` y ${many(shared.length - 1, "disco", "discos")} más`}
-          {(shared.length > 1 || !endsSentence(shared[0].title)) && "."}
-        </>
-      )}
+      <Told
+        parts={parts}
+        go={{
+          records: onView && (() => onView("coleccion")),
+          racks: onView && (() => onView("racks")),
+          artist0: () => taste?.onArtist(artists[0].name),
+          artist1: () => taste?.onArtist(artists[1].name),
+          shared: () => taste?.onRecord(shared[0]),
+        }}
+      />
     </p>
   );
 }

@@ -205,7 +205,7 @@ export async function GET(req: NextRequest) {
       .from("discogs_search_cache")
       .select("results")
       // la ficha anterior también vale: aquí solo se busca una cara
-      .in("query", [`artist:v7:${id}`, `artist:v6:${id}`])
+      .in("query", [`artist:v9:${id}`, `artist:v7:${id}`, `artist:v6:${id}`])
       .order("query", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -228,8 +228,8 @@ export async function GET(req: NextRequest) {
      pasar los EP digitales y el vídeo); v3 trae además el tipo de cada disco;
      v4 solo guarda fichas enteras, con el nombre que dice el catálogo;
      v5 trae la portada grande además de la miniatura; v7, lo que se cuenta
-     de él (lib/artist-facts). */
-  const key = `artist:v7:${ident.id}`;
+     de él (lib/artist-facts); v9, además, sus álbumes y a cuánta gente llega. */
+  const key = `artist:v9:${ident.id}`;
   if (sb) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -388,7 +388,13 @@ export async function GET(req: NextRequest) {
       image,
       profile: typeof profile?.profile === "string" ? profile.profile.slice(0, 600) : null,
       url: profile?.uri ?? null,
-      facts: profile ? artistFacts(profile, (known?.results ?? []) as MasterRow[]) : null,
+      facts: profile
+        ? artistFacts(
+            profile,
+            (known?.results ?? []) as MasterRow[],
+            Number(masters?.pagination?.items ?? Infinity) <= 100,
+          )
+        : null,
     },
     releases,
   };

@@ -39,3 +39,15 @@ test("los estilos, en castellano cuando lo tienen", () => {
   assert.equal(styleLabel("Alternative Rock"), "rock alternativo");
   assert.equal(styleLabel("UK Garage"), "UK garage");
 });
+
+test("del primer álbum al último, solo con todo delante", () => {
+  const a = (title: string, year: string, format: string[]) => ({ ...m(`A - ${title}`, 100, 1), year, format });
+  const rows = [a("Dos", "2015", ["Vinyl", "LP", "Album"]), a("Uno", "2010", ["Vinyl", "LP", "Album"]), a("Suelto", "2008", ["Vinyl", '7"', "Single"])];
+  assert.deepEqual(artistFacts({ name: "A" }, rows, true).albums, {
+    count: 2,
+    first: { title: "Uno", year: 2010 },
+    last: { title: "Dos", year: 2015 },
+  });
+  assert.equal(artistFacts({ name: "A" }, rows).albums, null);
+  assert.equal(artistFacts({ name: "A" }, [...rows, a("Raro", "2001", [])], true).albums, null);
+});

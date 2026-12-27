@@ -22,7 +22,9 @@ import { ARTIST_ROWS, getArtist, type ArtistRelease } from "@/lib/artist-cache";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
 import type { ArtistFacts } from "@/lib/artist-facts";
 import type { Vinyl } from "@/lib/types";
-import { endsSentence, Fact, FACTS, many } from "./Facts";
+import { tellArtist, voice } from "@/lib/telling";
+import { dayNumber } from "@/lib/today-rack";
+import { Fact, FACTS, Told } from "./Facts";
 import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 import BackButton from "@/components/ui/BackButton";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
@@ -202,8 +204,8 @@ export default function ArtistView({
 
   /** cuántos suyos se conocen en total: los tuyos más los que te faltan */
   const total = owned.length + (more?.length ?? 0);
-  /** la discografía viene cortada: ni el total ni lo que falta se saben */
-  const cut = (catalogue?.length ?? 0) >= ARTIST_ROWS;
+  /** cortada, o sin respuesta: ni el total ni lo que falta se saben */
+  const cut = !catalogue?.length || catalogue.length >= ARTIST_ROWS;
 
   /**
    * Una sola puerta de carga para toda la pantalla.
@@ -234,7 +236,20 @@ export default function ArtistView({
   const named = (r: ArtistRelease) => ({ ...r, title: `${who} - ${titleOf(r)}` });
 
   const facts = portrait?.facts ?? null;
-  const about = facts?.styles.length ? facts.styles.join(" y ") : genre?.toLowerCase();
+  const said = tellArtist(
+    {
+      visitor,
+      styles: facts?.styles.length ? facts.styles : genre ? [genre] : [],
+      mostHad: facts?.mostHad ?? null,
+      mostWanted: facts?.mostWanted ?? null,
+      alsoHad: facts?.alsoHad,
+      albums: facts?.albums,
+      owned: owned.length,
+      total,
+      cut,
+    },
+    voice(slug, dayNumber(new Date())),
+  );
   /** un disco de la frase: se abre si está en la página, y si no se busca */
   const openTitle = (title: string) => () => {
     const have = owned.find((v) => key(v.title) === key(title));
@@ -243,6 +258,8 @@ export default function ArtistView({
     if (row) return setLooking(named(row));
     router.push(`/explorar?q=${encodeURIComponent(`${who} ${title}`)}`);
   };
+  const go = (k: "mostHad" | "mostWanted" | "alsoHad") => facts?.[k] && openTitle(facts[k].title);
+  const goAlbum = (k: "first" | "last") => facts?.albums && openTitle(facts.albums[k].title);
 
   return (
     <Page width="full">
@@ -306,49 +323,7 @@ export default function ArtistView({
             ) : (
               <>
                 <p className={`${FACTS} lg:text-display`}>
-                  {about && (
-                    <>
-                      <Fact>{about.charAt(0).toUpperCase() + about.slice(1)}</Fact>
-                      {". "}
-                    </>
-                  )}
-                  {facts?.mostHad && (
-                    <>
-                      {"Su disco más coleccionado es "}
-                      <Fact wrap onClick={openTitle(facts.mostHad.title)}>
-                        {facts.mostHad.title}
-                      </Fact>
-                      {facts.mostWanted && (
-                        <>
-                          {" y el más buscado, "}
-                          <Fact wrap onClick={openTitle(facts.mostWanted.title)}>
-                            {facts.mostWanted.title}
-                          </Fact>
-                        </>
-                      )}
-                      {endsSentence((facts.mostWanted ?? facts.mostHad).title) ? " " : ". "}
-                    </>
-                  )}
-                  {owned.length > 0 ? (
-                    <>
-                      Tienes <Fact>{many(owned.length, "disco suyo", "discos suyos")}</Fact>
-                      {!cut && total > owned.length && (
-                        <>
-                          {total - owned.length === 1 ? " y te falta " : " y te faltan "}
-                          <Fact>{total - owned.length}</Fact>
-                        </>
-                      )}
-                      .
-                    </>
-                  ) : (
-                    total > 0 && (
-                      <>
-                        {cut && "Más de "}
-                        <Fact>{many(total, "disco", "discos")}</Fact> en el catálogo
-                        {visitor ? "." : ", y todavía no tienes ninguno."}
-                      </>
-                    )
-                  )}
+                  <Told parts={said} go={{ had: go("mostHad"), wanted: go("mostWanted"), also: go("alsoHad"), first: goAlbum("first"), last: goAlbum("last") }} />
                 </p>
                 {facts && facts.members.length > 1 && <People label="Formación" list={facts.members} />}
                 {facts && facts.groups.length > 0 && <People label="También en" list={facts.groups} />}

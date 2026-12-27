@@ -1,13 +1,29 @@
 "use client";
 
+import type { Part } from "@/lib/telling";
+
 /** La frase grande con la que se presentan una persona y un artista. */
 export const FACTS = "text-pretty text-title text-content-muted";
 
 export const many = (n: number, one: string, more: string) =>
   `${n.toLocaleString("es-ES")} ${n === 1 ? one : more}`;
 
-/** «Where Do We Go?» ya cierra la frase: detrás no va otro punto */
-export const endsSentence = (title: string) => /[.!?…]$/.test(title);
+/** Una frase de lib/telling: sus datos en claro, y los que llevan a algún sitio, tocables. */
+export function Told({ parts, go = {} }: { parts: Part[]; go?: Record<string, (() => void) | null | undefined> }) {
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === "string" ? (
+          p
+        ) : (
+          <Fact key={i} wrap={p.text.length > 14} onClick={go[p.slot] ?? undefined}>
+            {p.text}
+          </Fact>
+        ),
+      )}
+    </>
+  );
+}
 
 /** Un dato dentro de la frase: en claro, y subrayado si lleva a algún sitio. */
 export function Fact({
