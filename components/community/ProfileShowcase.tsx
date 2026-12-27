@@ -6,8 +6,6 @@ import { cleanArtist } from "@/lib/artist";
 import type { Vinyl } from "@/lib/types";
 import Rail from "@/components/ui/Rail";
 
-import RetryImg from "@/components/ui/RetryImg";
-import Ruled from "./Ruled";
 import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 /**
  * Tus tres: los discos con los que alguien decide presentarse.
@@ -43,7 +41,7 @@ export function Standouts({
       /* Un hueco que invita, y no una sección que no existe: los tres discos
          son lo primero que ve quien entra a tu perfil, y no tenerlos elegidos
          es la única cosa de esta pantalla que merece pedirse. */
-      <section className="pb-10">
+      <section className="pb-4 sm:pb-6">
         <button
           onClick={onEdit}
           className="pressable flex w-full items-center gap-3 border border-dashed border-line-strong px-4 py-5 text-left transition-colors hover:border-line-focus"
@@ -64,63 +62,66 @@ export function Standouts({
     ) : null;
 
   return (
-    <section className={`${FRAME} mb-12`}>
-      <div className={FRAME_TEXT}>
-        <h2 className={FRAME_TITLE}>{mine ? "Tus tres" : "Sus tres"}</h2>
-        <p className="mt-1.5 text-sub text-content-secondary">
-          {mine ? "Con lo que te presentas" : "Con lo que se presenta"}
-        </p>
-        {mine && onEdit && (
+    <CoverFrame
+      title={mine ? "Tus tres" : "Sus tres"}
+      note={mine ? "Con lo que te presentas" : "Con lo que se presenta"}
+      records={records}
+      onOpen={onOpen}
+      action={
+        mine &&
+        onEdit && (
           <button onClick={onEdit} className="pressable hit mt-3 text-sub text-content-muted transition-colors hover:text-paper">
             Cambiar
           </button>
-        )}
-      </div>
-
-      <ul className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5">
-        {records.map((v, i) => (
-          <li key={v.id} className="min-w-0">
-            <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
-              <Cover src={coverFor(v)} eager={i < 3} className="aspect-square w-full rounded-[3px]" />
-              <span className="mt-2.5 block truncate text-sub font-medium text-paper">{v.title}</span>
-              <span className="block truncate text-caption text-content-muted">{cleanArtist(v.artist)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+        )
+      }
+    />
   );
 }
 
-/** Portadas en fila, para pasarlas: lo que tenéis en común, lo último. */
-export function CoverRail({
+/**
+ * Unos discos en su marco: el título centrado y tres portadas al lado.
+ *
+ * Si hay más de tres, se pasan de lado y la cuarta asoma cortada por el borde
+ * del marco: las tres primeras caen justo donde caen las de los otros marcos.
+ */
+export function CoverFrame({
   title,
+  note,
   records,
   onOpen,
+  action,
 }: {
   title: string;
+  note: string;
   records: Vinyl[];
   onOpen: (v: Vinyl) => void;
+  action?: React.ReactNode;
 }) {
   if (records.length === 0) return null;
   return (
-    <Ruled title={title} className="pb-12">
-      <Rail label="Discos" arrowTop="calc(var(--rail-cover-sm) / 2)" className="mt-4 flex gap-3 pb-2">
-        {records.map((v) => (
-          <li key={v.id} className="w-rail-cover-sm shrink-0 snap-start">
-            <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
-              <RetryImg
-                src={coverFor(v)}
-                alt=""
-                loading="lazy"
-                className="aspect-square w-full rounded-[3px] object-cover"
-              />
-              <span className="mt-2 block truncate text-caption text-content-secondary">{v.title}</span>
-            </button>
-          </li>
-        ))}
-      </Rail>
-    </Ruled>
+    <section className={`${FRAME} mb-4 sm:mb-6`}>
+      <div className={FRAME_TEXT}>
+        <h2 className={FRAME_TITLE}>{title}</h2>
+        <p className="mt-1.5 text-sub text-content-secondary">{note}</p>
+        {action}
+      </div>
+
+      <div className="rail-framed min-w-0 sm:col-span-3">
+        {/* a media portada: debajo de ella van dos líneas de texto */}
+        <Rail label={title} arrowTop="calc((100% - 2.9rem) / 2)" className="flex gap-2 sm:gap-5">
+          {records.map((v, i) => (
+            <li key={v.id} className="w-[calc((100%-1rem)/3)] shrink-0 snap-start sm:w-[calc((100%-2.5rem)/3)]">
+              <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
+                <Cover src={coverFor(v)} eager={i < 3} className="aspect-square w-full rounded-[3px]" />
+                <span className="mt-2.5 block truncate text-sub font-medium text-paper">{v.title}</span>
+                <span className="block truncate text-caption text-content-muted">{cleanArtist(v.artist)}</span>
+              </button>
+            </li>
+          ))}
+        </Rail>
+      </div>
+    </section>
   );
 }
 
@@ -140,8 +141,9 @@ export function InCommon({
   onOpen: (v: Vinyl) => void;
 }) {
   return (
-    <CoverRail
-      title={records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
+    <CoverFrame
+      title="En común"
+      note={records.length === 1 ? "Un disco que tenéis los dos" : `${records.length} discos que tenéis los dos`}
       records={records.slice(0, 20)}
       onOpen={onOpen}
     />

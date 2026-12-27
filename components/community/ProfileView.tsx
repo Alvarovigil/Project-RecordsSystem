@@ -26,7 +26,7 @@ import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { standoutsOf } from "@/lib/collection-portrait";
-import { CoverRail, InCommon, Standouts } from "./ProfileShowcase";
+import { CoverFrame, InCommon, Standouts } from "./ProfileShowcase";
 import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
 import Ruled from "./Ruled";
@@ -380,8 +380,9 @@ export default function ProfileView({
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 
-          <CoverRail
-            title={isYou ? "Últimas adquisiciones" : "Lo último que ha entrado"}
+          <CoverFrame
+            title="Lo último"
+            note="Lo que acaba de entrar"
             records={latest}
             onOpen={openFrom(latest)}
           />
