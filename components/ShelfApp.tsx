@@ -376,22 +376,37 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** media funda en píxeles, y la parte de ella que asoma el vinilo */
   const coverHalf = useRef(0);
   const peek = useRef(0);
+  const pulledOut = useRef(false);
   const fitSides = useCallback(() => {
     const half = coverHalf.current;
     if (!half) return;
     const out = Math.round(half * peek.current);
+    // con el disco fuera todo se corre más a la izquierda (.shelf-pair)
+    const room = window.innerWidth / 2 - half;
+    const lean = pulledOut.current ? Math.min(half * 1.28, (room - 28) * 2) / 2 : out / 2;
     const root = document.documentElement.style;
     root.setProperty("--cover-half", `${Math.round(half)}px`);
     root.setProperty("--disc-peek", `${out}px`);
     // no room left for a readable column? then don't show one
     // below this the column is too narrow for "Sony Music" to stay on one
     // line, and a cramped, wrapping label reads worse than no label
-    const space = window.innerWidth / 2 - half - 40;
+    const space = room - 40;
     sideRefs.current.forEach((el, i) => {
       // a la derecha, el disco se come parte del sitio
-      if (el) el.style.visibility = space - (i === 1 ? out : 0) < 130 ? "hidden" : "";
+      if (!el) return;
+      const tight = space - (i === 1 ? out - lean : lean) < 130;
+      el.style.visibility = tight ? "hidden" : "";
+      el.style.opacity = tight ? "0" : "";
     });
   }, []);
+  /** la columna que sale sigue un momento en pantalla: al irse no borra la que
+   *  ya ha ocupado su sitio */
+  const keepSide = (i: number, el: HTMLDivElement | null) => {
+    sideRefs.current[i] = el;
+    return () => {
+      if (sideRefs.current[i] === el) sideRefs.current[i] = null;
+    };
+  };
   const handleCoverHalfWidth = useCallback(
     (px: number) => {
       coverHalf.current = px;
@@ -399,13 +414,22 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     },
     [fitSides],
   );
+  /* Al pasar a otro disco el anterior se va antes de que se sepa cómo es el
+     nuevo. Se guarda el sitio un momento: si no, todo iría y volvería. */
+  const peekGone = useRef<ReturnType<typeof setTimeout>>(undefined);
   const handlePeek = useCallback(
     (share: number) => {
-      peek.current = share;
-      fitSides();
+      clearTimeout(peekGone.current);
+      const set = () => {
+        peek.current = share;
+        fitSides();
+      };
+      if (share) set();
+      else peekGone.current = setTimeout(set, 1500);
     },
     [fitSides],
   );
+  useEffect(() => () => clearTimeout(peekGone.current), []);
 
   // lists made by other people that you follow: shown apart in the panel
   const repo = useRepository();
@@ -759,6 +783,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const pulled = discOut && !shifted;
   const openId = open?.id;
   useEffect(() => setDiscOut(false), [openId, shifted]);
+  useEffect(() => {
+    pulledOut.current = pulled;
+    fitSides();
+  }, [openId, pulled, fitSides]);
+  /* los datos esperan a que el disco llegue al centro; si solo vuelven porque
+     se ha guardado el vinilo o cerrado la ficha, ya está ahí */
+  const [seen, setSeen] = useState<string | undefined>();
+  useEffect(() => {
+    if (shifted || pulled) setSeen(openId);
+  }, [shifted, pulled, openId]);
+  const sideDelay = seen === openId ? 0.3 : 0.45 + travel / 1000;
 
   /**
    * Guardar un disco, apuntando antes dónde estaba.
@@ -1229,7 +1264,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         className="absolute inset-0 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
         style={{ transform: shifted ? `translateX(-${SPECS_VW / 2}vw)` : undefined }}
       >
+      <div
+        className="shelf-pair absolute inset-0"
+        data-open={(open && view === "shelf") || undefined}
+        data-out={(open && view === "shelf" && pulled) || undefined}
+      >
       {vinilos.length > 0 && view === "shelf" && (
+        <div className="shelf-canvas absolute inset-0">
         <VinylShelf
           handleRef={shelfRef}
           vinilos={vinilos}
@@ -1239,6 +1280,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           // no 3D on this machine: the same records, in the grid
           onUnavailable={() => setView("grid")}
         />
+        </div>
       )}
 
       {vinilos.length > 0 && view === "grid" && (
@@ -1299,10 +1341,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
        * facts printed across the thumbnails, a floating "añadir a mi
        * colección", a pencil in the corner of nothing.
        */}
-      {open && view === "shelf" && (
-        <>
-          {/* containers are bounded so they NEVER cross the vinyl on screen.
-              vinyl occupies the central ~42% horizontally → reserve 29% for each side. */}
+      <AnimatePresence>
+        {open && view === "shelf" && (
+          /* containers are bounded so they NEVER cross the vinyl on screen.
+              vinyl occupies the central ~42% horizontally → reserve 29% for each side. */
           <motion.div
             key={`l-${open.id}`}
             initial={{ opacity: 0, x: -10 }}
@@ -1311,39 +1353,40 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                on one side and underneath the panel on the other. The sheet
                says all of this and more anyway. */
             animate={{ opacity: shifted ? 0 : 1, x: 0 }}
-            transition={{ duration: shifted ? 0.2 : 0.5, delay: shifted ? 0 : 0.45 + travel / 1000 }}
-            ref={(el) => {
-              sideRefs.current[0] = el;
-            }}
-            data-side="left"
+            exit={{ opacity: 0, transition: { duration: 0.2 } }}
+            transition={{ duration: shifted ? 0.2 : 0.5, delay: shifted ? 0 : sideDelay }}
             style={{ right: "calc(50% + var(--cover-half, 21vw) + 32px)" }}
             className="pointer-events-none absolute left-6 top-[42%] -translate-y-1/2 z-10 text-right text-paper/80"
           >
-            <Field label="Artista" value={cleanArtist(open.artist)} href={`/artista/${artistSlug(open.artist)}`} />
-            <Field label="Año" value={String(open.year)} />
-            <Field label="Género" value={genreLabel(open.genre) ?? open.genre} />
+            <div ref={(el) => keepSide(0, el)} data-side="left" className="shelf-side">
+              <Field label="Artista" value={cleanArtist(open.artist)} href={`/artista/${artistSlug(open.artist)}`} />
+              <Field label="Año" value={String(open.year)} />
+              <Field label="Género" value={genreLabel(open.genre) ?? open.genre} />
+            </div>
           </motion.div>
+        )}
+        {open && view === "shelf" && (
           <motion.div
             key={`r-${open.id}`}
             initial={{ opacity: 0, x: 10 }}
-            /* Gone while the sheet is out. The three facts live in the gutter
-               beside the sleeve, and after the slide that gutter is 4vw wide
-               on one side and underneath the panel on the other. The sheet
-               says all of this and more anyway. */
+            /* con el disco fuera de la funda, además, los taparía él */
             animate={{ opacity: shifted || pulled ? 0 : 1, x: 0 }}
-            transition={{ duration: shifted || pulled ? 0.2 : 0.5, delay: shifted || pulled ? 0 : 0.45 + travel / 1000 }}
-            ref={(el) => {
-              sideRefs.current[1] = el;
-            }}
-            data-side="right"
-            style={{ left: "calc(50% + var(--cover-half, 21vw) + var(--disc-peek, 0px) + 32px)" }}
+            exit={{ opacity: 0, transition: { duration: 0.2 } }}
+            transition={{ duration: shifted || pulled ? 0.25 : 0.5, delay: shifted || pulled ? 0 : sideDelay }}
+            style={{ left: "calc(50% + var(--cover-half, 21vw) + 32px)" }}
             className="pointer-events-none absolute right-6 top-[42%] z-10 -translate-y-1/2 text-left text-paper/80"
           >
-            <Field label="Sello" value={open.label} />
-            <Field label="País" value={countryLabel(open.country) ?? open.country} />
-            <Field label="Canciones" value={String(open.tracklist.length)} />
+            <div ref={(el) => keepSide(1, el)} data-side="right" className="shelf-side">
+              <Field label="Sello" value={open.label} />
+              <Field label="País" value={countryLabel(open.country) ?? open.country} />
+              <Field label="Canciones" value={String(open.tracklist.length)} />
+            </div>
           </motion.div>
+        )}
+      </AnimatePresence>
 
+      {open && view === "shelf" && (
+        <>
           {/**
            * The record's own column: what it can do, and the way out.
            *
@@ -1354,6 +1397,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
            *
            */}
           {fullyOpen && (
+            <div className="shelf-pair-centre pointer-events-none absolute inset-0 z-30">
             <motion.div
               initial={{ opacity: 0, x: "-50%", y: -4 }}
               animate={{ opacity: 1, x: "-50%", y: 0 }}
@@ -1370,7 +1414,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               /* justo debajo de la funda, mida lo que mida: al 78 % de la
                  ventana caía encima de ella en las pantallas altas */
               style={{ top: "calc(50% + var(--cover-half, 21vw) + var(--sleeve-gap, 16px))" }}
-              className="absolute left-1/2 z-30 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2.5"
+              className="pointer-events-auto absolute left-1/2 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2.5"
             >
               {/* In a capsule, so it reads as a control rather than as one
                   more caption under the sleeve — the record already has three
@@ -1426,6 +1470,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 </svg>
               </button>
             </motion.div>
+            </div>
           )}
 
           {fullyOpen && (
@@ -1461,6 +1506,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           )}
         </>
       )}
+      </div>
       </div>
 
       {/* la ficha, en media ventana (record/RecordPanel) */}
@@ -1499,7 +1545,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
       {open && (
         <ShareSheet
-          key={open.id}
+          key={`share-${open.id}`}
           open={sharing}
           onClose={() => setSharing(false)}
           image={`/api/share/record?slug=${encodeURIComponent(open.id)}`}

@@ -14,6 +14,8 @@
    `--dark-grey-2` becomes a lie the first time the palette moves. */
 
 :root {
+  /* cómo se mueve un vinilo: arranca y frena despacio, porque pesa */
+  --disc-ease: cubic-bezier(0.5, 0, 0.15, 1);
   /* --- brand ---------------------------------------------------------- */
   /* The two that carry the whole thing: the black of a sleeve and the off
      white of a printed label. Kept as raw values because everything else is
@@ -796,12 +798,12 @@ html {
 .sleeve-disc,
 .shelf-disc > * {
   position: absolute;
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 1000ms var(--disc-ease);
 }
 .sleeve-disc {
   inset: 2%;
   transform: translateX(calc((var(--peek) + 0.02) / 0.96 * 100%));
-  animation: disc-peek 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: disc-peek 1000ms var(--disc-ease) backwards;
 }
 .sleeve-disc[data-second] {
   transform: translateX(calc((var(--peek) * 1.45 + 0.02) / 0.96 * 100%));
@@ -941,6 +943,46 @@ html {
   mask-image: radial-gradient(closest-side, transparent var(--label, 34%), #000 calc(var(--label, 34%) + 3%) 97%, transparent 98.5%);
 }
 
+/* La funda y lo que asoma de sus discos se centran juntos: todo se corre a la
+   izquierda la mitad de lo que sale, a la vez que sale. */
+.shelf-pair {
+  --half: var(--cover-half, 21vw);
+  /* lo que sale el disco entero, sin que la pareja toque los bordes */
+  --pull: min(calc(var(--half) * 1.28), calc((50vw - var(--half) - 28px) * 2));
+  --lean: calc(var(--disc-peek, 0px) / 2);
+  transition: transform 1000ms var(--disc-ease);
+}
+.shelf-pair[data-open] {
+  transform: translateX(calc(var(--lean) * -1));
+}
+.shelf-pair[data-out] {
+  --lean: calc(var(--pull) / 2);
+}
+/* Al correrse, la estantería del fondo enseñaría dónde se acaba: su borde
+   derecho se difumina. Solo con un disco abierto, y al cerrar espera a que
+   todo haya vuelto a su sitio. */
+.shelf-canvas {
+  transition:
+    mask-position 1000ms var(--disc-ease),
+    mask-image 0s 1000ms allow-discrete;
+  mask-size: 125% 100%;
+  mask-repeat: no-repeat;
+  mask-position: 0 0;
+}
+.shelf-pair[data-open] > .shelf-canvas {
+  transition: mask-position 1000ms var(--disc-ease);
+  mask-image: linear-gradient(to right, #000 80%, transparent 99%);
+  mask-position: 25% 0;
+}
+.shelf-pair[data-out] > .shelf-canvas {
+  mask-position: 100% 0;
+}
+/* el título ya está en el centro de la ventana, y los botones con él */
+.shelf-pair-centre {
+  transform: translateX(var(--lean));
+  transition: transform 1000ms var(--disc-ease);
+}
+
 /* En la estantería la caja empieza en el canto de la funda y corta lo que
    queda dentro. El disco no pasa del borde de la ventana. */
 .shelf-disc {
@@ -948,7 +990,7 @@ html {
   position: absolute;
   z-index: 15;
   left: calc(50% + var(--half));
-  right: 0;
+  right: calc(var(--lean, 0px) * -1);
   top: calc(50% - var(--half));
   height: calc(var(--half) * 2);
   overflow: hidden;
@@ -960,7 +1002,7 @@ html {
   width: calc(var(--half) * 1.92);
   left: calc(var(--half) * -1.92);
   transform: translateX(calc(var(--half) * 0.2));
-  animation: shelf-disc-peek 900ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation: shelf-disc-peek 1000ms var(--disc-ease) backwards;
 }
 .shelf-disc > button {
   pointer-events: auto;
@@ -969,7 +1011,18 @@ html {
   transform: translateX(calc(var(--half) * 0.28));
 }
 .shelf-disc[data-out] > button:not([data-second]) {
-  transform: translateX(min(calc(var(--half) * 1.28), calc(50vw - var(--half) - 28px)));
+  transform: translateX(var(--pull));
+}
+/* Los datos de la derecha le hacen sitio al disco: el mismo recorrido, el
+   mismo tiempo y la misma curva, para que se muevan como una sola cosa. */
+.shelf-side {
+  transition:
+    transform 1000ms var(--disc-ease),
+    opacity 300ms ease-out,
+    visibility 300ms;
+}
+.shelf-side[data-side="right"] {
+  transform: translateX(var(--disc-peek, 0px));
 }
 @keyframes shelf-disc-peek {
   from {
@@ -979,6 +1032,9 @@ html {
 @media (prefers-reduced-motion: reduce) {
   .sleeve,
   .sleeve-disc,
+  .shelf-side,
+  .shelf-pair,
+  .shelf-pair-centre,
   .shelf-disc > * {
     transition: none;
     animation: none;
