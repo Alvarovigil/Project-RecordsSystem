@@ -76,7 +76,8 @@ export function LikeButton({
     >
       <Heart size={px} filled={liked} />
       <span className={`tabular-nums ${size === "md" ? "text-sub" : "text-caption"}`}>
-        {fmt(shown)}
+        {/* un cero no dice nada; el hueco de ancho cero guarda el alto */}
+        {shown > 0 ? fmt(shown) : "\u200b"}
       </span>
     </button>
   );
@@ -124,6 +125,7 @@ export function SaveCount({
   const { delta } = useSaves();
   const visitor = useIsVisitor();
   const shown = Math.max(0, n + (visitor ? 0 : delta(listId)));
+  if (shown === 0) return null;
   return (
     <span
       className={`flex items-center gap-1.5 text-content-muted ${

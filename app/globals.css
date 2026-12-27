@@ -815,6 +815,97 @@ html {
   }
 }
 
+/* ---------------------------------------------------------- el rack de hoy
+   Explorar: un rack en grande. Las fundas se reparten el ancho justo, montadas
+   unas sobre otras (`--s`, el lado; `--n`, cuántas), y la que se señala sube. */
+.today-rack {
+  position: relative;
+  display: grid;
+  gap: 1.5rem;
+}
+/* bajo el buscador, que es opaco: el color entra poco a poco también aquí */
+.today-rack .person-ground {
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.28) 10%, rgb(0 0 0 / 0.8) 26%, var(--fade));
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.28) 10%, rgb(0 0 0 / 0.8) 26%, var(--fade));
+}
+.today-sleeves {
+  --s: 48vw;
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.today-sleeves > li {
+  position: relative;
+  flex: none;
+  width: var(--s);
+  animation: rise-in 280ms var(--ease-out) backwards;
+}
+.today-sleeves > li + li {
+  margin-left: calc((100% - var(--s)) / (var(--n) - 1) - var(--s));
+}
+.today-sleeve {
+  border-radius: 3px;
+  box-shadow: 10px 0 24px rgb(0 0 0 / 0.45);
+  transition: transform 220ms var(--ease-out);
+}
+.today-text {
+  position: relative;
+  min-width: 0;
+}
+@media (hover: hover) and (pointer: fine) {
+  .today-sleeve:hover {
+    transform: translateY(-10px);
+  }
+}
+.today-sleeve:active {
+  transform: scale(0.98);
+}
+@media (min-width: 768px) {
+  .today-rack {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 9fr);
+    align-items: center;
+    gap: 3rem;
+  }
+  .today-sleeves {
+    --s: clamp(13rem, 21vw, 24rem);
+    order: 2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .today-sleeves > li {
+    animation: none;
+  }
+  .today-sleeve,
+  .today-sleeve:hover {
+    transform: none;
+  }
+}
+
+/* Los más buscados: cuatro filas por columna. En pantalla ancha caben las tres
+   columnas; en el teléfono se pasa a la siguiente deslizando. */
+.wanted-list {
+  display: grid;
+  grid-template-rows: repeat(4, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: 88%;
+  column-gap: 1.5rem;
+}
+@media (min-width: 640px) {
+  .wanted-list {
+    grid-auto-columns: calc((100% - 1.5rem) / 2);
+  }
+}
+@media (min-width: 1100px) {
+  .wanted-list {
+    grid-auto-columns: calc((100% - 5rem) / 3);
+    column-gap: 2.5rem;
+  }
+  .wanted-list.rail-page {
+    margin-right: 0;
+    padding-right: 0;
+  }
+}
+
 /* ------------------------------------------------------------- el vinilo
    La funda y su disco. `--peek`: cuánto asoma, en partes de la funda.
    `--pull`: cuánto sale al tocarla. `--fit`: lo que encoge la pareja entera

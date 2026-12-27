@@ -149,13 +149,10 @@ export default function FromOthersRail({
             <span className="block truncate text-sub text-content-secondary">
               {f.vinyl.artist}
             </span>
-            {/* De dónde sale, que es lo que lo convierte en una puerta. La
-                persona primero y entera si cabe: «en Mi Colección · Álvaro
-                Rodv…» se comía justo a quién se sigue; el rack es lo que se
-                recorta. */}
-            <span className="mt-1 flex min-w-0 text-caption text-content-faint">
-              <span className="max-w-full shrink-0 truncate">{f.from.owner.displayName}</span>
-              <span className="min-w-0 truncate">&nbsp;· {f.from.title}</span>
+            {/* De quién es, que es lo que lo convierte en una puerta. El rack se
+                quitó: casi nunca cabía, y al abrir el disco salen todos. */}
+            <span className="mt-1 block truncate text-caption text-content-muted">
+              De {f.from.owner.displayName}
             </span>
           </button>
         </li>

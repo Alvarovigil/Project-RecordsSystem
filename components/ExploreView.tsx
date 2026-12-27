@@ -15,9 +15,11 @@ import {
   SkeletonRackRail,
 } from "@/components/ui/Skeleton";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
-import { countryLabel } from "@/lib/doors";
+import { countryLabel, isCatalogueGenre } from "@/lib/doors";
+import { dayNumber, todayRack } from "@/lib/today-rack";
 import CatalogueNotice from "@/components/ui/CatalogueNotice";
-import WantedRail, { type WantedRow } from "@/components/explore/WantedRail";
+import MostWanted, { type WantedRow } from "@/components/explore/MostWanted";
+import TodayRack from "@/components/explore/TodayRack";
 import FromOthersRail from "@/components/explore/FromOthersRail";
 import PulseRail from "@/components/explore/PulseRail";
 import CatalogueSheet, { type CatalogueItem } from "@/components/CatalogueSheet";
@@ -125,6 +127,8 @@ export default function ExploreView() {
   /** no network, or the last read failed: the skeleton gives way to a retry */
   const [offline, setOffline] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** el rack de hoy no tenía portadas que enseñar */
+  const [todayGone, setTodayGone] = useState(false);
   /** solo la gente: los racks sí llegaron */
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -149,6 +153,7 @@ export default function ExploreView() {
     setListsSettled(false);
     setPeopleFailed(false);
     setFindsFailed(false);
+    setTodayGone(false);
     setRetry((n) => n + 1);
   }, []);
   useEffect(() => {
@@ -201,6 +206,16 @@ export default function ExploreView() {
   const [justSaved, setJustSaved] = useState(false);
 
   const searching = query.trim().length > 0;
+  /** buscando, `lists` son los resultados, no los racks de portada */
+  const today = useMemo(
+    () => (searching ? null : todayRack(lists, dayNumber(new Date()))),
+    [lists, searching],
+  );
+  /** el de hoy ya sale arriba, en grande */
+  const otherRacks = useMemo(
+    () => (todayGone ? lists : lists.filter((l) => l.id !== today?.id)),
+    [lists, today, todayGone],
+  );
 
   useEffect(() => {
     setRecents(readRecents());
@@ -735,6 +750,18 @@ export default function ExploreView() {
           {/* hasta saber dónde va el pulso no se monta nada: ver `pulseAt` */}
           {pulseAt !== null && (
           <>
+          <Closing open={!listsFailed && !todayGone && !(listsSettled && !today)} first>
+            <TodayRack
+              key={`${today?.id}-${retry}`}
+              list={today}
+              onOpen={(v, all) => {
+                setAmong(all);
+                setOpenRecord(v);
+              }}
+              onFail={() => setTodayGone(true)}
+            />
+          </Closing>
+
           {pulseAt === "top" && pulseSection}
 
           {/**
@@ -836,7 +863,7 @@ export default function ExploreView() {
               // above it. scroll-pl teaches the snap where the content
               // actually begins.
               <Rail label="Racks" arrowTop="5.5rem" className="flex gap-9 pb-2">
-                {lists.slice(0, 12).map((l) => (
+                {otherRacks.slice(0, 12).map((l) => (
                   <li
                     key={l.id}
                     className="w-[44vw] shrink-0 snap-start sm:w-[200px]"
@@ -857,7 +884,7 @@ export default function ExploreView() {
             empty={listsDone && people.length === 0}
             fallback={
               <EmptySlot
-                title={visitor ? "Gente con la que empezar" : "Coleccionan como tú"}
+                title={visitor ? "Gente con la que empezar" : "Gente que colecciona como tú"}
                 note={
                   visitor
                     ? "Todavía no hay colecciones que enseñar."
@@ -869,7 +896,7 @@ export default function ExploreView() {
           <Section
             /* Sin sesión no hay un «tú» con el que comparar: la estantería
                de la que saldría el parecido es la de ejemplo. */
-            title={visitor ? "Gente con la que empezar" : "Coleccionan como tú"}
+            title={visitor ? "Gente con la que empezar" : "Gente que colecciona como tú"}
             note={
               visitor
                 ? "Colecciones que mirar antes de montar la tuya."
@@ -908,16 +935,13 @@ export default function ExploreView() {
            * que en una semana tranquila es justo por lo que alguien ha
            * llegado hasta aquí abajo.
            */}
-          <WantedRail
-            // la lista se pide una vez al montar: si la sesión se resuelve
-            // después, se vuelve a pedir con el filtro que toca
-            // y otra vez si vuelve la conexión
-            key={`${visitor ? "visitor" : "member"}-${retry}`}
-            title="Lo que todo el mundo busca"
+          <MostWanted
+            // se vuelve a pedir si vuelve la conexión
+            key={retry}
             onRows={setWantedRows}
-            subtitle={`Los vinilos de ${new Date().getFullYear()} más perseguidos ahora mismo.${
-              visitor ? "" : " Sin lo que ya tienes."
-            }`}
+            // sin sesión el género saldría de la estantería de ejemplo, y en el
+            // servidor no hay estantería: se sabe al montar
+            yours={mounted && !visitor && topGenre && isCatalogueGenre(topGenre) ? topGenre : null}
             ownedIds={ownedDiscogsIds}
             targetName={lib.activeList?.title ?? "Mi Colección"}
             onSave={saveWanted}
@@ -928,27 +952,6 @@ export default function ExploreView() {
             savingId={wantedSaving}
             savedIds={wantedSaved}
           />
-
-          {/* sin sesión el género saldría de la estantería de ejemplo */}
-          {/* tu estantería solo existe en el cliente: en el servidor y en la
-              hidratación no hay género, o React pinta dos árboles distintos */}
-          {mounted && topGenre && !visitor && (
-            <WantedRail
-              key={retry}
-              title={`Tu estantería tira a ${topGenre.toLowerCase()}`}
-              genre={topGenre}
-              subtitle="Lo más perseguido del género, sin lo que ya tienes."
-              ownedIds={ownedDiscogsIds}
-              targetName={lib.activeList?.title ?? "Mi Colección"}
-              onSave={saveWanted}
-            onSaved={(v) => {
-              setJustSaved(true);
-              setOpenRecord(v);
-            }}
-              savingId={wantedSaving}
-              savedIds={wantedSaved}
-            />
-          )}
 
           {/* llegó tarde: al final, donde no empuja nada de lo que se ve */}
           {pulseAt === "end" && pulseSection}
@@ -1270,15 +1273,24 @@ function PartNote({ children, onRetry }: { children: React.ReactNode; onRetry: (
  * hacía saltar todo lo de debajo en un solo fotograma. Lleva el margen de la
  * sección, para que también se cierre.
  */
-function Closing({ open, children }: { open: boolean; children: React.ReactNode }) {
+function Closing({
+  open,
+  first = false,
+  children,
+}: {
+  open: boolean;
+  /** va pegada al buscador, que ya trae su aire */
+  first?: boolean;
+  children: React.ReactNode;
+}) {
   const reduce = useReducedMotion();
   return (
     <AnimatePresence initial={false}>
       {open && (
         <motion.div
           key="abierta"
-          className="mt-9 first:mt-0 [overflow-y:clip]"
-          exit={{ height: 0, marginTop: 0, opacity: 0 }}
+          className={first ? "mt-6 sm:mt-2" : "mt-12 [overflow-y:clip]"}
+          exit={{ overflowY: "clip", height: 0, marginTop: 0, opacity: 0 }}
           transition={{ duration: reduce ? 0 : 0.2, ease: [0.2, 0, 0, 1] }}
         >
           {children}

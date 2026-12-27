@@ -2,6 +2,7 @@ import InlineScript from "@/components/ui/InlineScript";
 import { RECENTS_KEY } from "@/lib/site";
 import type React from "react";
 import { Page, Section } from "@/components/app/AppShell";
+import { TodayRackShape } from "@/components/explore/TodayRack";
 import { SkeletonFindRail, SkeletonRackRail } from "@/components/ui/Skeleton";
 import { SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { authTokenName, storedSessionIn } from "@/lib/auth-cookie";
@@ -21,19 +22,18 @@ import { FAKE_SESSION } from "@/lib/dev-session";
  * relevo no mueve nada.
  */
 
-/** «Lo tienen ellos»: lo que dice, con sesión y sin ella */
+/** los discos de otros: lo que dice, con sesión y sin ella */
 export const OTHERS = {
   member: {
-    title: "Lo tienen ellos, tú no",
-    note: "Discos sacados de los racks de aquí abajo. Ábrelos y verás quién más los tiene.",
+    title: "Discos que otros tienen y tú no",
+    note: "Toca uno para ver en qué racks está.",
   },
-  // sin sesión el título ya dice de dónde salen: la nota no lo repite
-  visitor: { title: "De los racks de aquí abajo", note: "Ábrelos y verás quién más los tiene." },
+  visitor: { title: "Discos de otras colecciones", note: "Toca uno para ver en qué racks está." },
 } as const;
 
 export const RACKS = {
-  title: "Racks que vale la pena abrir",
-  note: "Montados con criterio, no carpetas.",
+  title: "Racks de la comunidad",
+  note: "Discos que alguien ha juntado por algo. Ábrelos y guarda los que te gusten.",
 } as const;
 
 export { RECENTS_KEY };
@@ -190,8 +190,11 @@ export function ExploreShell() {
         <InlineScript code={script} />
 
         <div className="group-data-[q]:hidden">
+          <div className="mt-6 sm:mt-2">
+            <TodayRackShape />
+          </div>
           {/* el envoltorio de `Hold`, con su margen (aquí nunca es el primero) */}
-          <div className="mt-9">
+          <div className="mt-12">
             {/* cada versión en su caja, para que la sección siga siendo la
                 primera de la suya y no lleve margen, como dentro de `Hold` */}
             <div className="group-data-[visitor]:hidden">
