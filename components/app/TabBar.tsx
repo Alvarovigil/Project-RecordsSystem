@@ -137,7 +137,14 @@ export default function TabBar() {
             <li key={t.label} className="flex-1">
               <Link
                 href={t.href}
-                onClick={toDoor ? () => setDoor(t.label as "Colección" | "Perfil") : undefined}
+                onClick={(e) => {
+                  if (toDoor) return setDoor(t.label as "Colección" | "Perfil");
+                  if (pathname !== t.href) return;
+                  // ya estás en ella: tocarla sube, como en cualquier aplicación
+                  e.preventDefault();
+                  for (const el of [window, ...document.querySelectorAll("[data-scrollable]")])
+                    el.scrollTo({ top: 0, behavior: "smooth" });
+                }}
                 aria-current={active ? "page" : undefined}
                 className="pressable relative flex h-[54px] flex-col items-center justify-center gap-[3px]"
               >

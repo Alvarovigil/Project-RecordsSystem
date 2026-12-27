@@ -165,8 +165,13 @@ export default function ListView({
    */
   const share = () => setShareCard(true);
 
+  const back = owner && {
+    href: cameFrom?.href ?? `/u/${owner.username}`,
+    label: `Volver a ${cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName}`,
+  };
+
   return (
-    <Page width="full">
+    <Page width="full" bar={list && back ? { title, back } : undefined} onRefresh={load}>
       {/* La misma caja que un perfil, con el mismo reparto: el cajón donde va
           la persona y, al lado, qué es y qué se puede hacer con él. Debajo,
           los discos salen del mismo borde. El color de la sala lo pone lo que
@@ -179,15 +184,7 @@ export default function ListView({
           </div>
         )}
         <div className={`${FRAME} relative text-center sm:text-left sm:max-lg:pt-16`}>
-          {owner && (
-            <BackButton
-              href={cameFrom?.href ?? `/u/${owner.username}`}
-              label={`Volver a ${
-                cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName
-              }`}
-              className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4"
-            />
-          )}
+          {back && <BackButton {...back} className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />}
           <div className="mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5">
             {items === null && !failed ? (
               <Skeleton className="aspect-square w-full" />

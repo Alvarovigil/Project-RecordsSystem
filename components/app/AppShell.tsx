@@ -7,6 +7,8 @@ import TopNav from "./TopNav";
 import TabBar from "./TabBar";
 import SearchHost from "./SearchHost";
 import RotateLock from "./RotateLock";
+import ScreenBar, { type Back } from "./ScreenBar";
+import PullToRefresh from "./PullToRefresh";
 import { useDevice } from "@/hooks/useDevice";
 import { useScreenScroll } from "@/hooks/useScreenScroll";
 import { isColdStartOn, noteEntry, noteScreen } from "@/lib/launch";
@@ -146,6 +148,8 @@ export function Page({
   children,
   width = "content",
   className = "",
+  bar,
+  onRefresh,
 }: {
   children: React.ReactNode;
   /**
@@ -158,10 +162,16 @@ export function Page({
    */
   width?: "narrow" | "content" | "full";
   className?: string;
+  /** en el teléfono, lo que se queda arriba al bajar */
+  bar?: { title: string; back?: Back };
+  /** en el teléfono, tirar hacia abajo */
+  onRefresh?: () => Promise<unknown> | void;
 }) {
   const full = width === "full";
   return (
     <main className={`min-h-screen-d overflow-x-clip bg-surface text-paper ${className}`}>
+      {bar && <ScreenBar {...bar} />}
+      {onRefresh && <PullToRefresh onRefresh={onRefresh} />}
       <div
         className={`w-full pb-chrome ${
           full ? "page-full" : `page-measure mx-auto ${width === "narrow" ? "max-w-narrow" : "max-w-content"}`

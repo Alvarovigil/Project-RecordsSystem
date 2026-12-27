@@ -24,7 +24,7 @@ const leaving = new Set<string>();
 const onScreen = new Set<(r: Recommendation, at: number) => void>();
 
 /** Las recomendaciones de Actividad, con lo que hace cada botón. */
-export default function ReceivedRecommendations() {
+export default function ReceivedRecommendations({ round = 0 }: { /** al cambiar, se vuelven a pedir */ round?: number }) {
   const { repo, features } = useSocial();
   const toast = useToast();
   const router = useRouter();
@@ -58,7 +58,7 @@ export default function ReceivedRecommendations() {
     return () => {
       alive = false;
     };
-  }, [repo, available]);
+  }, [repo, available, round]);
 
   useEffect(() => {
     const restore = (r: Recommendation, at: number) =>

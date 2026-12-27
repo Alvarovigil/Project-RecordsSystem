@@ -92,6 +92,8 @@ export default function ExploreView() {
   /** solo la gente: los racks sí llegaron */
   const [peopleFailed, setPeopleFailed] = useState(false);
   const [retry, setRetry] = useState(0);
+  /** tirar para actualizar: se vuelve a pedir sin vaciar lo que ya se ve */
+  const [round, setRound] = useState(0);
   /**
    * Desde cuándo se espera una respuesta sin tener ninguna. El plazo de 8 s
    * cuenta desde ahí, no desde la última petición: con la red cortada, la
@@ -337,7 +339,7 @@ export default function ExploreView() {
       alive = false;
       clearTimeout(slow);
     };
-  }, [repo, retry]);
+  }, [repo, retry, round]);
 
   /**
    * Covers come from the backend, not from your own shelf.
@@ -397,7 +399,16 @@ export default function ExploreView() {
   );
 
   return (
-    <Page width="full">
+    <Page
+      width="full"
+      bar={{ title: "Explorar" }}
+      onRefresh={() => {
+        // si algo falta, el gesto es también «Reintentar»
+        if (homeDown) reread();
+        else setRound((n) => n + 1);
+        return new Promise((r) => setTimeout(r, 900));
+      }}
+    >
       {/* Sin título visible (ver abajo), pero quien recorre la página por
           títulos con el lector de pantalla sí necesita uno. */}
       <h1 className="sr-only">Explorar</h1>

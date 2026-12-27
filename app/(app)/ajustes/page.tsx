@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
+import BackButton from "@/components/ui/BackButton";
 import Avatar from "@/components/ui/Avatar";
 import EditProfileSheet from "@/components/community/EditProfileSheet";
 import Confirm from "@/components/ui/Confirm";
@@ -92,8 +93,12 @@ export default function SettingsPage() {
   };
 
   return (
-    <Page width="narrow">
-      <h1 className="text-display font-medium text-paper">Ajustes</h1>
+    <Page width="narrow" bar={{ title: "Ajustes", back: {} }}>
+      <div className="flex items-center gap-3">
+        {/* en el teléfono no hay barra de arriba: sin esto no se podía volver */}
+        <BackButton className="-ml-1 shrink-0 md:hidden" />
+        <h1 className="text-display font-medium text-paper">Ajustes</h1>
+      </div>
 
       {!available ? (
         <p className="mt-8 text-sub text-content-muted">
@@ -131,7 +136,7 @@ export default function SettingsPage() {
               />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-body font-medium text-paper">{shown.displayName}</p>
-                <p className="mono truncate text-sub text-content-muted">@{shown.username}</p>
+                <p className="truncate text-sub text-content-muted">@{shown.username}</p>
               </div>
               <button
                 onClick={() => setEditing(true)}

@@ -464,7 +464,7 @@ function Header({
         </div>
       )}
       {(title || action || onClose) && (
-        <div className="flex items-start justify-between gap-4 px-5 pb-3.5 pt-4">
+        <div className={`flex min-h-14 justify-between gap-4 px-5 pb-3 pt-2 ${subtitle ? "items-start pt-3.5" : "items-center"}`}>
           <div className="min-w-0">
             {title && (
               <h2 id={id} className="truncate text-heading font-medium leading-tight text-paper">

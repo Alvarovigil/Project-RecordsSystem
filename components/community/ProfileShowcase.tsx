@@ -29,11 +29,14 @@ export function Standouts({
   records,
   onOpen,
   mine,
+  chosen,
   onEdit,
 }: {
   records: Vinyl[];
   onOpen: (v: Vinyl) => void;
   mine: boolean;
+  /** los ha elegido; si no, salen de los que en más racks ha puesto */
+  chosen: boolean;
   /** solo en el tuyo: cambiar con qué te presentas */
   onEdit?: () => void;
 }) {
@@ -64,8 +67,14 @@ export function Standouts({
 
   return (
     <CoverFrame
-      title={mine ? "Tus discos favoritos" : "Sus discos favoritos"}
-      note={mine ? "Los que has elegido para tu perfil" : "Elegidos para presentar su colección"}
+      title={mine ? "Tus discos favoritos" : chosen ? "Sus discos favoritos" : "Tres de sus discos"}
+      note={
+        mine
+          ? "Los que has elegido para tu perfil"
+          : chosen
+            ? "Elegidos para presentar su colección"
+            : "Para hacerte una idea de su colección"
+      }
       records={records}
       onOpen={onOpen}
       withDisc

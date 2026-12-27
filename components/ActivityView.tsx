@@ -71,6 +71,15 @@ export default function ActivityView() {
     };
   }, [repo, tries]);
 
+  /** sin vaciar lo que se está viendo: lo nuevo entra cuando llega */
+  const [round, setRound] = useState(0);
+  const refresh = async () => {
+    notif.reload();
+    setRound((n) => n + 1);
+    setEvents(await repo.activity());
+    setFailed(false);
+  };
+
   const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
   const groups = all.filter((g) =>
     lens === "todo"
@@ -110,7 +119,7 @@ export default function ActivityView() {
   }
 
   return (
-    <Page width="narrow">
+    <Page width="narrow" bar={{ title: "Actividad" }} onRefresh={refresh}>
       {/* sin título visible (ver abajo), pero sí para quien navega por títulos */}
       <h1 className="sr-only">Actividad</h1>
       {/* No heading. The bar already says Actividad and marks it as where you
@@ -126,7 +135,7 @@ export default function ActivityView() {
           <NotificationBell />
         </div>
       )}
-      <ReceivedRecommendations />
+      <ReceivedRecommendations round={round} />
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
       <PushOffer />
 

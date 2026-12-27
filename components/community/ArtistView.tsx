@@ -268,7 +268,7 @@ export default function ArtistView({
   const goAlbum = (k: "first" | "last") => facts?.albums && openTitle(facts.albums[k].title);
 
   return (
-    <Page width="full">
+    <Page width="full" bar={{ title: who, back: {} }}>
       {/* La misma caja que un perfil y un rack: su foto y su nombre en la celda
           de la izquierda, y al lado, en una frase, por dónde vas con sus discos.
           Las fotos del catálogo son pequeñas: aquí van a un tamaño que

@@ -10,6 +10,7 @@ import { useDevice } from "@/hooks/useDevice";
 import { useInstall } from "@/hooks/useInstall";
 import { useSocial } from "@/hooks/useSocial";
 import { ToastIcon, useToast } from "@/components/ui/Toast";
+import { openSearch } from "@/lib/search-door";
 import { highlightsOf } from "@/lib/collection-portrait";
 import { canShareNatively, copy, haptic, publicUrl, share } from "@/lib/platform";
 import type { StartItem } from "@/lib/starter/plan";
@@ -99,7 +100,7 @@ export default function PageStep({
 
       <div className="mt-5 flex items-center gap-3 rounded-lg bg-fill-subtle py-2 pl-4 pr-2">
         <span className="min-w-0 flex-1 select-all truncate text-sub text-content-secondary">{shownUrl(who.username)}</span>
-        <Button size="sm" variant="quiet" className="hit relative h-9" onClick={() => void pass()}>
+        <Button size="sm" variant="quiet" className="h-9" onClick={() => void pass()}>
           {native ? "Compartir" : "Copiar"}
         </Button>
       </div>
@@ -139,7 +140,10 @@ export default function PageStep({
         {touch && ready && !standalone && (
           <Next label="Instalar la app" note="A pantalla completa y con avisos" href="/instalar" onPress={onLeave} />
         )}
-        {!touch && <Next label="Buscar un disco" note="Por título, artista o código" href="/coleccion?buscar=1" onPress={onLeave} />}
+        {!touch && <Next label="Buscar un disco" note="Por título, artista o código" onPress={() => {
+          onLeave();
+          openSearch({});
+        }} />}
       </ul>
       <ImportSheet open={importing} onClose={() => setImporting(false)} />
     </>

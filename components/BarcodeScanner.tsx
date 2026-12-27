@@ -941,7 +941,7 @@ export default function BarcodeScanner({
           <button
             onClick={() => (typing ? toCamera() : setTyping(true))}
             disabled={typing && opening && !typeOnly}
-            className="pressable min-h-12 flex-1 px-2 leading-tight disabled:opacity-60 rounded-control bg-white/10 text-sub font-medium text-paper backdrop-blur-md"
+            className="pressable min-h-12 flex-1 px-2 leading-tight disabled:opacity-60 rounded-full bg-white/10 text-sub font-medium text-paper backdrop-blur-md"
           >
             {!typing
               ? staged.length
@@ -960,7 +960,7 @@ export default function BarcodeScanner({
           <button
             onClick={() => void commit()}
             disabled={committing}
-            className={`pressable min-h-12 rounded-control py-2 text-sub leading-tight disabled:opacity-60 ${
+            className={`pressable min-h-12 rounded-full py-2 text-sub leading-tight disabled:opacity-60 ${
               staged.length === 0
                 ? "flex-1 bg-white/10 font-medium text-paper backdrop-blur-md"
                 : "flex-[1.6] bg-paper px-3 font-semibold text-ink"
@@ -1190,7 +1190,7 @@ export default function BarcodeScanner({
               setLeaving(false);
               if (staged.length) void commit(byHand);
             }}
-            className="pressable h-12 w-full rounded-control bg-content text-sub font-semibold text-surface"
+            className="pressable h-12 w-full rounded-full bg-content text-body font-medium text-surface"
           >
             {!staged.length ? "Seguir aquí" : `${staged.length > 1 ? "Añadirlos" : "Añadirlo"}${unsure ? "" : byHand ? " y buscar a mano" : " y salir"}`}
           </button>
@@ -1491,7 +1491,7 @@ function ScannerPrimer({
       <div className="flex shrink-0 flex-col gap-2 px-4">
         <button
           onClick={onStart}
-          className="pressable h-12 rounded-control bg-paper text-body font-semibold text-ink"
+          className="pressable h-12 rounded-full bg-paper text-body font-medium text-ink"
         >
           Abrir la cámara
         </button>

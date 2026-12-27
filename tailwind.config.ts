@@ -12,6 +12,10 @@ import type { Config } from "tailwindcss";
  * surfaces are built on them. New code should prefer the role tokens.
  */
 export default {
+  /* En el móvil no hay «pasar por encima»: el navegador lo finge al tocar y el
+     botón se queda encendido hasta que se toca otra cosa. Con esto, `hover:`
+     solo existe donde hay un cursor. */
+  future: { hoverOnlyWhenSupported: true },
   content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
   theme: {
     extend: {

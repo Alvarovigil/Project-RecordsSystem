@@ -111,8 +111,8 @@ export default function ProfileView({
     }
   };
 
-  const load = useCallback(() => {
-    Promise.all([
+  const read = useCallback(() => {
+    return Promise.all([
       repo.getProfile(profileId),
       repo.profileStats(profileId),
       repo.listsOfProfile(profileId),
@@ -133,6 +133,8 @@ export default function ProfileView({
       }
     });
   }, [repo, profileId]);
+  // si falla, se queda lo que había
+  const load = useCallback(() => void read().catch(() => {}), [read]);
 
   useEffect(load, [load]);
 
@@ -350,7 +352,11 @@ export default function ProfileView({
   );
 
   return (
-    <Page width="full">
+    <Page
+      width="full"
+      bar={{ title: profile?.displayName ?? "", back: isYou ? undefined : {} }}
+      onRefresh={read}
+    >
       {/* Una caja en celdas: quién es, cuánta gente y, al pie, las formas de
           mirar lo que tiene. El fondo es su propia portada: cada
           pantalla se pinta con aquello de lo que habla. */}
@@ -410,6 +416,7 @@ export default function ProfileView({
             records={picked}
             onOpen={openFrom(picked)}
             mine={isYou}
+            chosen={picked !== standouts}
             onEdit={isYou ? () => setPicking(true) : undefined}
           />
 

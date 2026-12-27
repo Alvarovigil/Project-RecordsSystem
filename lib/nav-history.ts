@@ -30,6 +30,27 @@ function read(): string[] {
   }
 }
 
+/**
+ * Volver no es una visita más: apuntado como tal, el rastro decía A, B, A y
+ * desde la primera pantalla parecía que detrás había otra. Se recorta al
+ * volver, antes de que se pinte la pantalla a la que se llega.
+ */
+if (typeof window !== "undefined")
+  window.addEventListener(
+    "popstate",
+    () => {
+      const trail = read();
+      const at = trail.lastIndexOf(window.location.pathname);
+      if (at < 0 || at === trail.length - 1) return;
+      try {
+        sessionStorage.setItem(NAV_KEY, JSON.stringify(trail.slice(0, at + 1)));
+      } catch {
+        /* sin almacén, sin rastro */
+      }
+    },
+    true,
+  );
+
 /** Called by the shell on every route change. */
 export function recordVisit(path: string) {
   if (typeof window === "undefined") return;
