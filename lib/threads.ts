@@ -18,18 +18,6 @@ export type ThreadSource = Pick<Vinyl, "title" | "artist">;
 /** un rack que lo tiene, con lo último que ha entrado en él */
 export type HeldRack = ListWithRecord & { records: Vinyl[] };
 
-export type ThreadPerson = {
-  user: ShallowProfile;
-  /** ya sigues a esta persona */
-  followed: boolean;
-  /** el rack en el que lo tiene, o nada si solo lo tiene en su colección */
-  via: string | null;
-  /** no lo tiene: lo está buscando */
-  wants: boolean;
-  /** lo último de ese rack: una persona aquí es, sobre todo, sus discos */
-  records: Vinyl[];
-};
-
 export type Neighbour = {
   vinyl: Vinyl;
   /** en cuántos de esos racks está también */
@@ -37,7 +25,8 @@ export type Neighbour = {
 };
 
 export type RecordThreads = {
-  people: ThreadPerson[];
+  /** de quién son esos racks, cada persona una vez */
+  people: ShallowProfile[];
   racks: HeldRack[];
   together: Neighbour[];
 };
@@ -56,7 +45,7 @@ export function albumKey(v: ThreadSource): string {
 }
 
 /**
- * Lo que tres pestañas necesitan, a partir de las listas que tienen el disco.
+ * Lo que las pestañas necesitan, a partir de las listas que tienen el disco.
  *
  * Delante, lo de la gente que sigues; después, los racks hechos a mano antes
  * que las colecciones enteras: que dos discos estén en la misma selección dice
@@ -70,8 +59,8 @@ export function weave(
 ): RecordThreads {
   const own = albumKey(source);
   const seen = new Set<string>();
-  const others = held
-    .filter((l) => l.ownerId !== me && !seen.has(l.id) && seen.add(l.id))
+  const racks = held
+    .filter((l) => l.ownerId !== me && l.kind !== "wishlist" && !seen.has(l.id) && seen.add(l.id))
     .sort(
       (a, b) =>
         Number(follows.has(b.ownerId)) - Number(follows.has(a.ownerId)) ||
@@ -79,23 +68,8 @@ export function weave(
         b.saves * 3 + b.likes - (a.saves * 3 + a.likes) ||
         b.updatedAt.localeCompare(a.updatedAt),
     );
-  const racks = others.filter((l) => l.kind !== "wishlist");
-
-  const people = new Map<string, ThreadPerson>();
-  // los deseos al final: quien ya lo tiene no «lo busca»
-  for (const l of [...racks, ...others.filter((x) => x.kind === "wishlist")]) {
-    const known = people.get(l.ownerId);
-    if (known) {
-      continue;
-    }
-    people.set(l.ownerId, {
-      user: l.owner,
-      followed: follows.has(l.ownerId),
-      via: l.kind === "custom" ? l.title : null,
-      wants: l.kind === "wishlist",
-      records: l.records,
-    });
-  }
+  const people = new Map<string, ShallowProfile>();
+  for (const l of racks) if (!people.has(l.ownerId)) people.set(l.ownerId, l.owner);
 
   const near = new Map<string, Neighbour & { score: number }>();
   for (const l of racks) {
@@ -112,9 +86,7 @@ export function weave(
   }
 
   return {
-    people: [...people.values()].sort(
-      (a, b) => Number(b.followed) - Number(a.followed) || Number(a.wants) - Number(b.wants),
-    ),
+    people: [...people.values()],
     racks,
     together: [...near.values()]
       .sort((a, b) => b.score - a.score)

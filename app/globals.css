@@ -1100,9 +1100,20 @@ html {
 .record-dialog .record-ground {
   display: none;
 }
-/* cuatro pestañas en la columna más estrecha */
-.record-dialog [role="tablist"] {
-  gap: clamp(0.875rem, 1.6vw, 1.5rem);
+/* la tarjeta que sale al pararse en una fila (HoverCard) */
+.peek-in {
+  animation: peek-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes peek-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .peek-in {
+    animation: none;
+  }
 }
 .record-dialog :has(> .record-cover) {
   display: grid;

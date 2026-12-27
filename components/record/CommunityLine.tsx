@@ -12,7 +12,7 @@ import type { ThreadSource } from "@/lib/threads";
  */
 export default function CommunityLine({ source, onOpen }: { source: ThreadSource; onOpen: () => void }) {
   const { threads } = useRecordThreads(source);
-  const people = threads?.people.filter((p) => !p.wants) ?? [];
+  const people = threads?.people ?? [];
   const racks = threads?.racks.length ?? 0;
   if (!people.length) return null;
   return (
@@ -22,8 +22,8 @@ export default function CommunityLine({ source, onOpen }: { source: ThreadSource
     >
       <span className="flex -space-x-1.5">
         {people.slice(0, 3).map((p) => (
-          <span key={p.user.id} className="rounded-full ring-2 ring-ink">
-            <Avatar name={p.user.displayName} handle={p.user.username} src={p.user.avatarUrl} size="xs" />
+          <span key={p.id} className="rounded-full ring-2 ring-ink">
+            <Avatar name={p.displayName} handle={p.username} src={p.avatarUrl} size="xs" />
           </span>
         ))}
       </span>

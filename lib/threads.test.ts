@@ -29,16 +29,16 @@ test("la gente que sigues va delante y lo tuyo no cuenta", () => {
     "yo",
   );
   assert.deepEqual(t.racks.map((r) => r.id), ["b", "a"]);
-  assert.deepEqual(t.people.map((p) => [p.user.id, p.followed, p.via]), [["bea", true, null], ["ana", false, "a"]]);
+  assert.deepEqual(t.people.map((p) => p.id), ["bea", "ana"]);
 });
 
-test("una persona sale una vez, y tenerlo gana a desearlo", () => {
+test("una persona sale una vez, y desearlo no es tenerlo", () => {
   const t = weave(
     blonde,
     [rack("d", "ana", "wishlist", [blonde]), rack("c", "ana", "collection", [blonde]), rack("w", "leo", "wishlist", [blonde])],
     new Set(),
   );
-  assert.deepEqual(t.people.map((p) => [p.user.id, p.wants]), [["ana", false], ["leo", true]]);
+  assert.deepEqual(t.people.map((p) => p.id), ["ana"]);
   assert.deepEqual(t.racks.map((r) => r.id), ["c"]);
 });
 
