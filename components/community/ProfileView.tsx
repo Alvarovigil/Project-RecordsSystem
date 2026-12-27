@@ -25,7 +25,8 @@ import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
-import { standoutsOf } from "@/lib/collection-portrait";
+import { decades, distribution, standoutsOf } from "@/lib/collection-portrait";
+import { genreLabel } from "@/lib/doors";
 import { CoverFrame, InCommon, Standouts } from "./ProfileShowcase";
 import ProfileHero from "./ProfileHero";
 import ProfileCharts from "./ProfileCharts";
@@ -265,6 +266,18 @@ export default function ProfileView({
 
   const owned = useMemo(() => (theirs ?? []).filter((v) => !wished.has(v.id)), [theirs, wished]);
 
+  /** de qué es, para la frase de arriba; con cuatro discos no es un gusto */
+  const taste = useMemo(() => {
+    if (theirs === null) return undefined;
+    const genre = distribution(owned.map((v) => genreLabel(v.genre)), 1)[0]?.name;
+    if (!genre || owned.length < 5) return null;
+    const peak = decades(owned).reduce<{ decade: number; count: number } | null>(
+      (top, d) => (d.count > (top?.count ?? 0) ? d : top),
+      null,
+    );
+    return { genre: genre.toLowerCase(), decade: peak?.decade ?? null };
+  }, [theirs, owned]);
+
   /** lo último que ha entrado, que es lo que hace que alguien vuelva */
   const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
 
@@ -305,7 +318,11 @@ export default function ProfileView({
           }}
           backdrop={backdrop}
           stats={stats}
+          racks={racks?.length}
+          taste={taste}
+          mine={isYou}
           onPeople={setPeople}
+          onView={setTab}
           // en el tuyo no: es una pestaña, no un destino al que se llega
           back={!isYou && <BackButton />}
           primary={
@@ -361,8 +378,8 @@ export default function ProfileView({
               onChange={setTab}
               views={[
                 { value: "perfil", label: "Perfil" },
-                { value: "coleccion", label: "Colección", count: stats?.records },
-                { value: "racks", label: "Racks", count: racks?.length },
+                { value: "coleccion", label: "Colección" },
+                { value: "racks", label: "Racks" },
               ]}
             />
           }
@@ -541,12 +558,12 @@ function Views({
   value,
   onChange,
 }: {
-  views: { value: View; label: string; count?: number }[];
+  views: { value: View; label: string }[];
   value: View;
   onChange: (v: View) => void;
 }) {
   return (
-    <div role="tablist" className="grid grid-cols-[1fr_1.4fr_1fr] divide-x divide-line sm:grid-cols-3">
+    <div role="tablist" className="grid grid-cols-3 divide-x divide-line">
       {views.map((v) => {
         const on = v.value === value;
         return (
@@ -560,7 +577,6 @@ function Views({
             }`}
           >
             <span className="truncate">{v.label}</span>
-            {!!v.count && <span className="tabular-nums text-content-muted">{v.count}</span>}
           </button>
         );
       })}

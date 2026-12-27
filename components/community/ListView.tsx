@@ -32,6 +32,8 @@ import type { Vinyl } from "@/lib/types";
 import { listTitleFor } from "@/lib/list-title";
 import { shareOfRack } from "@/lib/share-rack";
 
+import Skeleton from "@/components/ui/Skeleton";
+import { FRAME } from "./frame";
 import RetryImg from "@/components/ui/RetryImg";
 /**
  * A list, whoever made it.
@@ -148,100 +150,47 @@ export default function ListView({
   const share = () => setShareCard(true);
 
   return (
-    <Page width="content">
-
-      {/**
-       * The crate, centred, with the room lit by what is in it.
-       *
-       * This was a left-aligned row: a small crate beside a column of title,
-       * paragraph, chips and buttons — the same header shape as a settings
-       * page. A rack is not a document with an illustration; it is an object
-       * somebody assembled, and the page should open on the object.
-       *
-       * So the crate is the subject, on the centre line, at a size you can
-       * actually see the sleeves in, and everything else is caption under it.
-       * Behind it the covers bleed upward as a wash of their own colour — the
-       * same idea as the light the desktop shelf throws when you open a
-       * record, and the reason a rack of Blue Note reissues and a rack of
-       * hardcore no longer arrive on identical black.
-       *
-       * The measure stays narrow even though the block is centred: centred
-       * text is harder to read line-to-line, so it is only allowed where it is
-       * short.
-       */}
-      <header
-        className="bleed-screen relative mb-8 pb-2 text-center"
-        style={{ marginTop: "calc(-1 * max(1.5rem, var(--safe-top)))" }}
-      >
-        {/* La vuelta, como en un perfil y en un artista: el mismo círculo en
-            la misma esquina. Era un «← Rackr Club» de 13px que en el móvil
-            era un blanco de 20px de alto. El rack sabe de dónde vienes, y
-            eso se queda en la etiqueta. */}
-        {owner && (
-          <BackButton
-            href={cameFrom?.href ?? `/u/${owner.username}`}
-            label={`Volver a ${
-              cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName
-            }`}
-            className="absolute left-gutter z-10"
-            style={{ top: "calc(max(1.5rem, var(--safe-top)) + 0.25rem)" }}
-          />
+    <Page width="full">
+      {/* La misma caja que un perfil, con el mismo reparto: el cajón donde va
+          la persona y, al lado, qué es y qué se puede hacer con él. Debajo,
+          los discos salen del mismo borde. El color de la sala lo pone lo que
+          hay dentro (globals.css, `person-ground`). En el teléfono, centrado:
+          el cajón arriba y lo demás es su pie. */}
+      <header className="relative mb-6 sm:mb-8">
+        {ground && (
+          <div aria-hidden className="person-ground left-1/2 w-screen -translate-x-1/2">
+            <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
+          </div>
         )}
-        {/**
-         * El mismo fondo que un disco y que un artista: aquello de lo que
-         * habla la pantalla, difuminado y llevado a negro.
-         *
-         * Antes era un resplandor de tres portadas a 45% de opacidad sobre el
-         * gris de la aplicación — bonito y de otra familia. Un rack es un
-         * cajón de discos, así que el fondo es el disco que hay dentro, con el
-         * mismo degradado de seis paradas que las otras dos pantallas. Que las
-         * tres se pinten igual es lo que hace que se lean como la misma
-         * aplicación y no como tres páginas.
-         */}
-        <div className="ground-edge relative h-[46svh] max-h-[420px] w-full overflow-hidden">
-          {ground ? (
-            <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-2xl" />
-          ) : (
-            <div className="h-full w-full bg-fill-subtle" />
+        <div className={`${FRAME} relative text-center sm:text-left sm:max-lg:pt-16`}>
+          {owner && (
+            <BackButton
+              href={cameFrom?.href ?? `/u/${owner.username}`}
+              label={`Volver a ${
+                cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName
+              }`}
+              className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4"
+            />
           )}
-          <div
-            className="absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(to bottom," +
-                "rgba(10,10,10,0.42) 0%," +
-                "rgba(10,10,10,0.14) 26%," +
-                "rgba(10,10,10,0.22) 46%," +
-                "rgba(10,10,10,0.52) 64%," +
-                "rgba(10,10,10,0.82) 80%," +
-                "rgba(10,10,10,0.95) 91%," +
-                "#0a0a0a 100%)",
-            }}
-          />
+          <div className="mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5">
+            {items === null && !failed ? (
+              <Skeleton className="aspect-square w-full" />
+            ) : (
+              <Crate covers={(items ?? []).slice(-3).reverse().map((v) => coverFor(v))} />
+            )}
+          </div>
 
-          {/* El cajón, encima de su propio color y al tamaño en el que se ven
-              las fundas: un rack es un objeto que alguien ha montado, y la
-              pantalla abre en el objeto. */}
-          {items && items.length > 0 && (
-            <span className="absolute inset-x-0 mx-auto block w-[62%] max-w-[260px] sm:max-w-[min(260px,26svh)]" style={{ top: "calc(max(1.5rem, var(--safe-top)) + 1rem)" }}>
-              <Crate covers={items.slice(-3).reverse().map((v) => coverFor(v))} />
-            </span>
-          )}
-        </div>
-
-        <div className="relative -mt-24 mx-auto w-full max-w-[520px] px-5">
-          <h1 className="mx-auto max-w-[18ch] text-title font-medium leading-tight text-paper">
-            {title}
-          </h1>
+        <div className="min-w-0 sm:col-span-3">
+          <h1 className="text-balance break-words text-title font-medium text-paper lg:text-display">{title}</h1>
 
           {(list?.description || initial?.description) && (
-            <p className="mx-auto mt-3 max-w-[42ch] text-sub leading-relaxed text-content-secondary">
+            <p className="mx-auto mt-3 max-w-[60ch] text-pretty text-sub leading-relaxed text-content-secondary sm:mx-0">
               {list?.description ?? initial?.description}
             </p>
           )}
 
           {/* De quién es y cuánto hay: una línea, y las dos cifras detrás. */}
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2.5">
+          <div className="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-2.5">
             {owner && (
               <Link
                 href={`/u/${owner.username}`}
@@ -273,7 +222,7 @@ export default function ListView({
            * botón, nunca la forma — y nunca hay un botón desactivado
            * explicando lo que podrías hacer si fueras otro.
            */}
-          <div className="mt-6 flex items-center justify-center gap-3">
+          <div className="mt-6 flex items-center justify-center gap-3 sm:justify-start">
             {isOwner ? (
               <button
                 onClick={() => setSharing(true)}
@@ -339,9 +288,10 @@ export default function ListView({
             <p className="mt-4 text-sub text-content-muted">Tienes bloqueada a esta persona.</p>
           )}
         </div>
+        </div>
       </header>
 
-      <div className="mt-8">
+      <div>
         {items === null && failed ? (
           <EmptyState
             title="No hemos podido abrir este rack"
@@ -349,7 +299,7 @@ export default function ListView({
             action={{ label: "Reintentar", onClick: retry }}
           />
         ) : items === null ? (
-          <SkeletonRecordGrid width="content" />
+          <SkeletonRecordGrid />
         ) : items.length === 0 ? (
           <EmptyState
             title={isOwner ? "Este rack todavía está vacío" : "Aquí no hay discos todavía"}
@@ -367,7 +317,7 @@ export default function ListView({
             }
           />
         ) : (
-          <RecordGrid width="content">
+          <RecordGrid>
             {items.map((v, i) => (
               <RecordTile
                 key={v.id}
