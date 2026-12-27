@@ -853,22 +853,6 @@ html {
 .gift .sleeve[data-out] {
   transform: scale(var(--fit));
 }
-/* El ancho de la columna. El 100 % de un carril descuenta su respiro de la
-   derecha, y se le devuelve. En el teléfono, algo menos: asoma la siguiente. */
-.gift-width {
-  width: calc(100% + var(--rail-pad) * 2 - 1.5rem);
-}
-@media (min-width: 640px) {
-  .gift-width {
-    width: calc(100% + var(--rail-pad) * 2);
-  }
-  /* la que se va por la izquierda se apaga: la columna no llega al borde de la
-     pantalla, y cortada en seco dejaba un filo en mitad del negro */
-  .gift-rail {
-    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--rail-pad));
-    mask-image: linear-gradient(to right, transparent, #000 var(--rail-pad));
-  }
-}
 .gift-object {
   width: calc(var(--gift-sleeve) * (1 + var(--gift-peek)));
 }

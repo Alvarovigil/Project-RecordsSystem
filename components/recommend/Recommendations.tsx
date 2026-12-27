@@ -6,9 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Avatar from "@/components/ui/Avatar";
 import Button, { Spinner } from "@/components/ui/Button";
 import Crate from "@/components/ui/Crate";
-import Rail from "@/components/ui/Rail";
 import RetryImg from "@/components/ui/RetryImg";
-import Tooltip from "@/components/ui/Tooltip";
 import { SleeveWithDisc } from "@/components/record/Disc";
 import { cleanArtist } from "@/lib/artist";
 import { catalogueIdOf } from "@/lib/recommend-text";
@@ -24,8 +22,9 @@ export type GiftSound = { sounding: boolean; playing: boolean; loading: boolean;
  * con su vinilo asomando, la luz de su portada, lo que te dice esa persona, y
  * un botón para escucharlo antes de decidir nada.
  *
- * De uno en uno y de lado, como se pasan los discos: apilados, dos ya
- * empujaban Actividad fuera de la pantalla.
+ * Un montón de cartas: se contesta la de arriba y aparece la de debajo. Así
+ * cuatro ocupan lo que una, y Actividad sigue a la vista. «Ver todas» las
+ * despliega en columna, para quien quiera elegir y no ir por orden.
  *
  * Contestar es siempre opcional y nunca se le cuenta a quien lo envió.
  */
@@ -56,59 +55,130 @@ export default function Recommendations({
   menu?: (r: Recommendation) => React.ReactNode;
 }) {
   const still = useReducedMotion() === true;
+  const [open, setOpen] = useState(false);
+  const pile = useRef<HTMLUListElement>(null);
+  const height = useHeight(pile);
+  /** hacia dónde se va la contestada: a la derecha se queda, a la izquierda se descarta */
+  const side = useRef(1);
   if (items.length === 0) return null;
-  const alone = items.length === 1;
+
+  const spread = open && items.length > 1;
+  const shown = spread ? items : items.slice(0, DEPTH);
+  const answer = (to: 1 | -1, act: () => void) => () => {
+    side.current = to;
+    act();
+  };
   return (
     <section aria-label="Recomendaciones" className="appear mb-10">
       <header className="mb-4 flex items-baseline justify-between gap-4">
         <h2 className="text-heading font-medium leading-tight text-paper">Para ti</h2>
-        {!alone && (
-          <p className="text-sub tabular-nums text-content-faint">{items.length} recomendaciones</p>
+        {items.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setOpen(!open)}
+            aria-expanded={spread}
+            className="pressable hit text-sub text-content-secondary transition-colors hover:text-paper"
+          >
+            {spread ? (
+              "Apilar"
+            ) : (
+              <>
+                Ver todas <span className="tabular-nums text-content-faint">{items.length}</span>
+              </>
+            )}
+          </button>
         )}
       </header>
-      <Shelf alone={alone}>
-        <AnimatePresence initial={false} mode="popLayout">
-          {items.map((r) => (
-            <motion.li
-              key={r.id}
-              layout={still ? false : "position"}
-              initial={{ opacity: 0, scale: still ? 1 : 0.97 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: still ? 1 : 0.97, transition: { duration: 0.16 } }}
-              transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
-              className={`flex shrink-0 snap-start ${alone ? "w-full" : "gift-width"}`}
-            >
-              <Gift
-                r={r}
-                covers={r.list ? coversOf(r.list.id) : []}
-                owned={Boolean(r.release && owns(r.release.slug))}
-                sound={soundOf(r)}
-                busy={busy === r.id}
-                onSave={() => onSave(r)}
-                onOwned={() => onOwned(r)}
-                onDismiss={() => onDismiss(r)}
-                menu={menu?.(r)}
-              />
-            </motion.li>
-          ))}
-        </AnimatePresence>
-      </Shelf>
+      {/* lo de debajo acompaña al montón cuando crece o encoge, en vez de saltar */}
+      <motion.div
+        initial={false}
+        animate={{ height: height ?? "auto" }}
+        transition={still ? { duration: 0 } : MOVE}
+      >
+        <ul
+          ref={pile}
+          className={spread ? "relative flex flex-col gap-3" : "relative grid"}
+          style={spread ? undefined : { paddingTop: (shown.length - 1) * PEEK }}
+        >
+          <AnimatePresence initial={false} mode="popLayout" custom={side.current}>
+            {shown.map((r, i) => {
+              const under = !spread && i > 0;
+              return (
+                <motion.li
+                  key={r.id}
+                  layout={still ? false : "position"}
+                  custom={side.current}
+                  variants={{
+                    away: { opacity: 0 },
+                    here: { opacity: 1, x: 0, rotate: 0 },
+                    gone: (to: number) => ({
+                      opacity: 0,
+                      ...(still || spread ? {} : { x: to * 72, rotate: to * 2.5 }),
+                      transition: { duration: 0.2, ease: MOVE.ease },
+                    }),
+                  }}
+                  initial="away"
+                  animate="here"
+                  exit="gone"
+                  transition={MOVE}
+                  // las de debajo solo asoman: ni se pulsan ni se leen
+                  inert={under}
+                  className="flex min-w-0"
+                  style={{ zIndex: shown.length - i, ...(spread ? {} : { gridArea: "1 / 1" }) }}
+                >
+                  {/* aparte de la pieza que se recoloca: el encogido sale del
+                      borde de arriba, que es el que asoma */}
+                  <motion.div
+                    initial={false}
+                    animate={{ y: under ? -i * PEEK : 0, scale: under ? 1 - i * 0.045 : 1 }}
+                    transition={still ? { duration: 0 } : MOVE}
+                    className="flex min-w-0 flex-1"
+                    style={{ originX: 0.5, originY: 0 }}
+                  >
+                    <Gift
+                      r={r}
+                      under={under ? i : 0}
+                      covers={r.list ? coversOf(r.list.id) : []}
+                      owned={Boolean(r.release && owns(r.release.slug))}
+                      sound={soundOf(r)}
+                      busy={busy === r.id}
+                      onSave={answer(1, () => onSave(r))}
+                      onOwned={answer(1, () => onOwned(r))}
+                      onDismiss={answer(-1, () => onDismiss(r))}
+                      menu={menu?.(r)}
+                    />
+                  </motion.div>
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
+      </motion.div>
     </section>
   );
 }
 
-/** una sola no se pasa: ocupa la columna y no hay carril que arrastrar */
-function Shelf({ alone, children }: { alone: boolean; children: React.ReactNode }) {
-  if (alone) return <ul className="flex">{children}</ul>;
-  return (
-    <Rail label="Recomendaciones" className="gift-rail flex gap-3" arrowTop="50%">
-      {children}
-    </Rail>
-  );
+/** cuántas se ven en el montón, y cuánto asoma cada una por arriba */
+const DEPTH = 3;
+const PEEK = 12;
+const MOVE = { duration: 0.28, ease: [0.23, 1, 0.32, 1] as [number, number, number, number] };
+
+/** lo que mide el montón, para que su hueco cambie con él */
+function useHeight(ref: React.RefObject<HTMLUListElement | null>) {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
+  return height;
 }
 
 function Gift({
   r,
+  under,
   covers,
   owned,
   sound,
@@ -119,6 +189,8 @@ function Gift({
   menu,
 }: {
   r: Recommendation;
+  /** cuántas tiene encima en el montón: cuanto más abajo, más a oscuras */
+  under: number;
   covers: string[];
   owned: boolean;
   sound: GiftSound | null;
@@ -195,7 +267,6 @@ function Gift({
                   </Button>
                 )}
                 <span className="ml-auto shrink-0">
-                  <Tooltip label="Descartar">
                     <button
                       type="button"
                       onClick={onDismiss}
@@ -207,13 +278,17 @@ function Gift({
                         <path d="M3 3 L11 11 M11 3 L3 11" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                       </svg>
                     </button>
-                  </Tooltip>
                 </span>
               </>
             )}
           </div>
         </div>
       </div>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-ink transition-opacity duration-300"
+        style={{ opacity: under * 0.22 }}
+      />
     </article>
   );
 }
