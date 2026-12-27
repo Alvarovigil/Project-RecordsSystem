@@ -1033,6 +1033,13 @@ html {
 
 /* La funda y lo que asoma de sus discos se centran juntos: todo se corre a la
    izquierda la mitad de lo que sale, a la vez que sale. */
+/* Lo que ocupa la columna de leer junto a un disco. Un tercio; en un portátil,
+   lo justo para que un título no se parta; en una pantalla enorme, no más de lo
+   que se lee de un vistazo. RecordPanel.tsx hace la misma cuenta. */
+:root {
+  --record-panel: min(50vw, clamp(480px, 33.333vw, 680px));
+}
+
 .shelf-pair {
   --half: var(--cover-half, 21vw);
   /* lo que sale el disco entero, sin que la pareja toque los bordes */

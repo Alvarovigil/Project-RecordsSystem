@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
+import RecordPanel, { besidePanel, PANEL as PANEL_WIDTH } from "@/components/record/RecordPanel";
 import Drawing from "@/components/sonando/Drawing";
 import History from "@/components/sonando/History";
 import Wave from "@/components/sonando/Wave";
@@ -179,7 +179,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
   useEffect(() => {
     if (roomy && (open === null || open === "song")) keep(PANEL, open ? "1" : "0");
   }, [open, roomy]);
-  const veil = useMemo(() => (cut ? cornerVeil(stage.cover, split ? PANEL_VW / 100 : 1) : 1), [cut, stage.cover, split]);
+  const veil = useMemo(() => (cut ? cornerVeil(stage.cover, split ? besidePanel() : 1) : 1), [cut, stage.cover, split]);
   const ownedBy = (artist: string) => vinilos.filter((v) => artistSlug(v.artist) === artistSlug(artist)).length;
   const recordOf = ({ record }: Played) => (record ? vinilos.find((v) => v.id === record) : undefined);
   /** lo que se guardó y, si el disco sigue en la colección, todo lo que se sabe de él */
@@ -352,7 +352,7 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
       {/* todo lo que no es el panel: se estrecha con él, y todo se mide con esta caja */}
       <div
         className="sonando absolute inset-y-0 left-0 overflow-hidden motion-safe:transition-[width] motion-safe:duration-500 motion-safe:ease-out"
-        style={{ width: split ? `${100 - PANEL_VW}%` : "100%" }}
+        style={{ width: split ? `calc(100% - ${PANEL_WIDTH})` : "100%" }}
       >
         <Drawing look={look} stage={stage} cover={vinyl && realCover(vinyl)} read={read} onPlain={onPlain} />
         <button

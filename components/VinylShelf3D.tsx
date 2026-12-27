@@ -2,12 +2,14 @@
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { PerspectiveCamera } from "@react-three/drei";
-import { forwardRef, memo, Suspense, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
+import { forwardRef, memo, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { useReducedMotion } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
 import { COVER_RETRY_MS, coverFor } from "@/lib/cover";
 import { glide, glideMs, NEARLY, nearestSpot, type Motion } from "@/lib/shelf-glide";
+import { gapShift, landing } from "@/lib/shelf-gap";
+import SleeveDust, { type Dust } from "@/components/shelf/SleeveDust";
 import { hasWebGL, markWebGLLost } from "@/lib/webgl";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 
@@ -219,7 +221,33 @@ export type VinylShelfHandle = {
   /** el disco abierto ha cambiado de sitio en la lista: seguir delante de él, sin viaje. Dice si se ha movido */
   follow: (idx: number) => boolean;
   close: () => void;
+  /**
+   * El disco se deshace, la estantería se cierra y `onSettled` avisa de que ya
+   * se puede quitar de la lista: hasta entonces hay que dejarlo en ella. Al
+   * quitarlo, los de al lado cierran el hueco.
+   */
+  leave: (what: { id: string; idx: number; wait?: number; onSettled: () => void }) => boolean;
 };
+
+/** el disco que se va. `gone`: su funda ya no se dibuja, está el polvo */
+type Leaving = {
+  id: string;
+  idx: number;
+  from: number;
+  onSettled: () => void;
+  asked: boolean;
+  gone: number | null;
+  told: boolean;
+};
+/** los de al lado, de camino a cerrar el hueco */
+type Gap = { at: number; tail: boolean; every: number; from: number };
+
+/** lo que tarda una portada en deshacerse, y cuándo empieza a volver el resto */
+const DUST_MS = 1500;
+/* con el disco abierto antes: la tira tarda en asomar, y esperando al polvo la
+   pantalla se quedaba en negro */
+const RETURN_AT = { open: 0.16, closed: 0.5 };
+const GAP_MS = 760;
 
 /** de camino al centro para abrirse; `sleeve` es la funda que se ha tocado */
 type Glide = { speed: number; sleeve: number | null };
@@ -734,6 +762,15 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
 
 
 
+  const leavingRef = useRef<Leaving | null>(null);
+  const gapRef = useRef<Gap | null>(null);
+  const [dust, setDust] = useState<Dust | null>(null);
+  /** ocupada: abierta, o despidiendo un disco */
+  const held = useCallback(
+    () => openTarget.current > 0 || gliding.current !== null || leavingRef.current !== null,
+    [],
+  );
+
   const LOOP_THRESHOLD = 8;
   const goToIdx = (idx: number) => {
     if (openTarget.current > 0) gliding.current = null;
@@ -760,9 +797,23 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   useImperativeHandle(
     handleRef ?? ref,
     () => ({
-      goTo: goToIdx,
-      next: () => stepTarget(1),
-      prev: () => stepTarget(-1),
+      goTo: (idx: number) => {
+        if (!leavingRef.current) goToIdx(idx);
+      },
+      next: () => {
+        if (!leavingRef.current) stepTarget(1);
+      },
+      prev: () => {
+        if (!leavingRef.current) stepTarget(-1);
+      },
+      leave: ({ id, idx, wait = 0, onSettled }) => {
+        if (leavingRef.current || lengthRef.current === 0) return false;
+        velocity.current = 0;
+        gliding.current = null;
+        goToIdx(idx);
+        leavingRef.current = { id, idx, from: performance.now() + wait, onSettled, asked: false, gone: null, told: false };
+        return true;
+      },
       open: (idx: number, now = false) => {
         const touched = picked.current;
         picked.current = null;
@@ -837,7 +888,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     let snapTimer: ReturnType<typeof setTimeout> | null = null;
     const snapToNearest = () => {
       snapTimer = null;
-      if (busy()) return;
+      if (held()) return;
       target.current = clampToList(Math.round(target.current));
     };
     const scheduleSnap = () => {
@@ -859,7 +910,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       // let scrolling pass through inside any overlay that opts in
       if (t.closest("[data-scrollable]")) return;
-      if (busy()) return;
+      if (held()) return;
       e.preventDefault();
       const delta = vertical
         ? e.deltaY
@@ -883,7 +934,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     let lastPos = 0;
     let lastAt = 0;
     const onDown = (e: PointerEvent) => {
-      if (busy()) return; // no drag while opened
+      if (held()) return; // no drag while opened
       dragging.current = true;
       velocity.current = 0; // catching a moving shelf stops it, like a list
       /**
@@ -978,7 +1029,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     window.addEventListener("pointercancel", onUp);
 
     const onKey = (e: KeyboardEvent) => {
-      if (busy() || covered()) return;
+      if (held() || covered()) return;
       // en un campo, las flechas mueven el cursor del texto
       if (/^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName ?? "")) return;
       const fwd = vertical ? "ArrowDown" : "ArrowRight";
@@ -997,7 +1048,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       window.removeEventListener("pointercancel", onUp);
       window.removeEventListener("keydown", onKey);
     };
-  }, [ambient, vertical]);
+  }, [ambient, vertical, held]);
 
   useEffect(() => {
     onActiveChange?.(vinilos[active]);
@@ -1151,6 +1202,10 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             pickedRef={picked}
             openProgressRef={openProgress}
             onSettle={setActive}
+            leavingRef={leavingRef}
+            gapRef={gapRef}
+            onDust={setDust}
+            reduceMotion={reduceMotion}
             onClick={onOpen}
             stripY={stripY}
             spacing={spacing}
@@ -1169,6 +1224,19 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             hoverSpring={tuning.hoverSpring}
             hoverLift={tuning.hoverLift}
           />
+          {dust && (
+            <SleeveDust
+              key={dust.key}
+              dust={dust}
+              side={SLEEVE_W}
+              depth={thickness / 2}
+              ms={DUST_MS}
+              onReady={() => {
+                if (leavingRef.current) leavingRef.current.gone = performance.now();
+              }}
+              onEnd={() => setDust(null)}
+            />
+          )}
           {/* dentro del mismo Suspense: solo cuenta cuando la tira ya está */}
           {onFirstFrame && <FirstFrame onFrame={onFirstFrame} />}
         </Suspense>
@@ -1320,6 +1388,10 @@ function Strip({
   pickedRef,
   openProgressRef,
   onSettle,
+  leavingRef,
+  gapRef,
+  onDust,
+  reduceMotion,
   onClick,
   stripY,
   spacing,
@@ -1354,6 +1426,10 @@ function Strip({
   pickedRef: React.MutableRefObject<{ sleeve: number; at: number } | null>;
   openProgressRef: React.MutableRefObject<number>;
   onSettle: (idx: number) => void;
+  leavingRef: React.MutableRefObject<Leaving | null>;
+  gapRef: React.MutableRefObject<Gap | null>;
+  onDust: (dust: Dust | null) => void;
+  reduceMotion: boolean;
   onClick: (v: Vinyl) => void;
   stripY: number;
   spacing: number;
@@ -1419,6 +1495,28 @@ function Strip({
     };
   }, [ambient]);
   const lastCurrent = useRef(0);
+
+  /* La lista ya no lo tiene: la estantería se queda en ese sitio y los de al
+     lado salen de donde estaban. Antes de pintar, o se vería el salto. */
+  useLayoutEffect(() => {
+    const going = leavingRef.current;
+    if (!going) return;
+    if (vinilos.some((v) => v.id === going.id)) {
+      // ha vuelto antes de irse del todo: aquí no ha pasado nada
+      if (going.asked || going.told) {
+        leavingRef.current = null;
+        openTargetRef.current = 0;
+        onDust(null);
+      }
+      return;
+    }
+    const { at, tail } = landing(going.idx, N, enableLoop);
+    leavingRef.current = null;
+    openTargetRef.current = 0;
+    targetRef.current = at;
+    currentRef.current = at;
+    if (!reduceMotion) gapRef.current = { at, tail, every: enableLoop ? N : Infinity, from: performance.now() };
+  }, [vinilos, N, enableLoop, reduceMotion, leavingRef, gapRef, openTargetRef, targetRef, currentRef, onDust]);
 
   const tweenRef = useRef({
     from: 0,
@@ -1536,6 +1634,20 @@ function Strip({
       currentRef.current += (targetRef.current - currentRef.current) * step;
     }
 
+    const going = leavingRef.current;
+    if (going?.gone != null && !going.told) {
+      const since = performance.now() - going.gone;
+      // la vuelta empieza con el polvo todavía en el aire: un solo gesto
+      if (since > (reduceMotion ? 0 : DUST_MS * (openProgressRef.current > 0 ? RETURN_AT.open : RETURN_AT.closed))) {
+        openTargetRef.current = 0;
+        if (openProgressRef.current < 0.1) {
+          going.told = true;
+          going.onSettled();
+        }
+      }
+    }
+    if (gapRef.current && performance.now() - gapRef.current.from > GAP_MS) gapRef.current = null;
+
     const t = tweenRef.current;
     if (openTargetRef.current !== t.lastTarget) {
       t.from = openProgressRef.current;
@@ -1634,7 +1746,12 @@ function Strip({
             hoverLift={hoverLift}
             hoveredRef={hoveredRef}
             glidingRef={glidingRef}
+            leavingRef={leavingRef}
+            gapRef={gapRef}
+            onDust={onDust}
+            reduceMotion={reduceMotion}
             onClick={() => {
+              if (leavingRef.current) return;
               const sleeve = i + c * N;
               pickedRef.current = { sleeve, at: nearestSpot(sleeve, currentRef.current, modulus) };
               onClick(v);
@@ -1672,6 +1789,10 @@ function Sleeve({
   hoverLift,
   hoveredRef,
   glidingRef,
+  leavingRef,
+  gapRef,
+  onDust,
+  reduceMotion,
   onClick,
 }: {
   vinyl: Vinyl;
@@ -1699,6 +1820,10 @@ function Sleeve({
   hoverLift: number;
   hoveredRef: React.MutableRefObject<number | null>;
   glidingRef: React.MutableRefObject<Glide | null>;
+  leavingRef: React.MutableRefObject<Leaving | null>;
+  gapRef: React.MutableRefObject<Gap | null>;
+  onDust: (dust: Dust | null) => void;
+  reduceMotion: boolean;
   onClick: () => void;
 }) {
   const url = useMemo(() => coverFor(vinyl), [vinyl]);
@@ -1820,7 +1945,37 @@ function Sleeve({
     let delta = (baseIndex - currentRef.current) % modulus;
     if (delta > modulus / 2) delta -= modulus;
     if (delta < -modulus / 2) delta += modulus;
+    const gap = gapRef.current;
+    if (gap) {
+      let from = (baseIndex - gap.at) % modulus;
+      if (from > modulus / 2) from -= modulus;
+      if (from < -modulus / 2) from += modulus;
+      const p = Math.min(1, (performance.now() - gap.from) / GAP_MS);
+      delta += gapShift(from, gap.every, gap.tail) * (1 - EASINGS.easeInOutCubic(p));
+    }
     const x = delta * spacing;
+
+    const going = leavingRef.current;
+    if (going?.id === vinyl.id) {
+      if (going.gone !== null) {
+        meshGroupRef.current.visible = false;
+        return;
+      }
+      const there = Math.abs(delta) < 0.02 && (openProgressRef.current >= 1 || openProgressRef.current === 0);
+      if (!going.asked && there && performance.now() >= going.from) {
+        going.asked = true;
+        if (texture && !reduceMotion) {
+          meshGroupRef.current.updateWorldMatrix(true, false);
+          onDust({
+            key: `${vinyl.id}-${going.from}`,
+            matrix: meshGroupRef.current.matrixWorld.clone(),
+            map: texture,
+            roughness: coverRoughness,
+            metalness: coverMetalness,
+          });
+        } else going.gone = performance.now();
+      }
+    }
 
     // ---- reveal (fade + rise), staggered outwards from the centre ----
     if (texture && revealStartRef.current === null) {

@@ -40,7 +40,7 @@ import {
 import type { SonandoProps } from "@/components/sonando/Sonando";
 import ArtistCard from "@/components/record/ArtistCard";
 import CommunityLine from "@/components/record/CommunityLine";
-import RecordPanel, { PANEL_VW } from "@/components/record/RecordPanel";
+import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
@@ -129,7 +129,6 @@ const collectionsOf = (lists: List[], idsOf: (id: string) => string[]): Collecti
   }));
 
 /** how much of the window the spec sheet takes when it is open */
-const SPECS_VW = PANEL_VW;
 
 export default function ShelfApp({ authenticated = false }: { authenticated?: boolean }) {
   // set synchronously, before any data hook reads the backend
@@ -572,6 +571,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     setPickOnOpen(pick);
     setOpen(v);
   };
+  /**
+   * El disco que se está yendo, y la lista como estaba con él.
+   *
+   * De tus datos sale en el acto; la estantería lo conserva hasta que se ha
+   * deshecho y todo ha vuelto a su sitio. Sin esto, el siguiente ocupaba su
+   * hueco de golpe, con la funda todavía abierta.
+   */
+  const [leaving, setLeaving] = useState<{ id: string; list: Vinyl[]; from: string; settled: boolean } | null>(null);
+  const onShelf = leaving && leaving.from === activeCollectionId ? leaving.list : vinilos;
   const [discOut, setDiscOut] = useState(false); // el vinilo, fuera de su funda
   const [fullyOpen, setFullyOpen] = useState(false); // true after the open animation finishes
   const [active, setActive] = useState<Vinyl | null>(allVinilos[0] ?? null);
@@ -591,14 +599,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // ensure active is always one from the current collection (or first if empty)
   useEffect(() => {
-    if (vinilos.length === 0) {
+    if (onShelf.length === 0) {
       setActive(null);
       return;
     }
-    if (!active || !vinilos.some((v) => v.id === active.id)) {
-      setActive(vinilos[0]);
+    if (!active || !onShelf.some((v) => v.id === active.id)) {
+      setActive(onShelf[0]);
     }
-  }, [vinilos, active]);
+  }, [onShelf, active]);
 
   // Accepts an updater so operations that chain in the same tick — creating a
   // list and immediately saving a record into it — both see fresh state.
@@ -909,14 +917,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const handleVinylClick = useCallback(
     (v: Vinyl) => {
       const idx = vinilos.findIndex((x) => x.id === v.id);
-      if (idx < 0) return;
+      // mientras uno se va, los puestos de la estantería no son los de la lista
+      if (idx < 0 || leaving) return;
       // los tres a la vez: si «el de delante» llega más tarde, por un momento
       // se lee la ficha del que estaba antes
       setTrip({ id: v.id, ms: shelfRef.current?.open(idx) ?? 0 });
       setActive(v);
       setOpen(v);
     },
-    [vinilos],
+    [vinilos, leaving],
   );
 
   /* un disco abierto desde la cuadrícula se cierra en la cuadrícula, donde
@@ -935,6 +944,49 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     setOpen(null);
     shelfRef.current?.close();
   }, [open]);
+
+  /** Quitar el disco que se tiene delante: se deshace en polvo y la estantería
+   *  vuelve sin él. Sin estantería a la vista (la cuadrícula), sale y ya. */
+  const letGo = (v: Vinyl, remove: () => unknown) => {
+    const idx = vinilos.findIndex((x) => x.id === v.id);
+    const back = fromGridRef.current;
+    const going =
+      !leaving &&
+      idx >= 0 &&
+      shelfRef.current?.leave({
+        id: v.id,
+        idx,
+        // en el teléfono, primero se quita de delante la ficha
+        wait: isPhone ? 420 : 0,
+        onSettled: () => {
+          fromGridRef.current = false;
+          if (back) setView("grid");
+          setLeaving((now) => now && { ...now, settled: true });
+        },
+      });
+    if (going) setLeaving({ id: v.id, list: vinilos, from: activeCollectionId, settled: false });
+    void remove();
+    if (!going) return handleClose();
+    setReveal(null);
+    setViewing(false);
+    setOpen(null);
+  };
+
+  /* Se suelta la lista de antes cuando ya no está y todo ha vuelto, o si el
+     disco vuelve (Deshacer, o no se ha podido borrar). El tope es por si la
+     estantería se ha ido y no hay quien avise. */
+  const leftList = useRef(false);
+  useEffect(() => {
+    if (!leaving) {
+      leftList.current = false;
+      return;
+    }
+    const here = vinilos.some((v) => v.id === leaving.id);
+    if (!here) leftList.current = true;
+    if (leaving.from !== activeCollectionId || (here ? leftList.current : leaving.settled)) return setLeaving(null);
+    const t = setTimeout(() => setLeaving(null), 6000);
+    return () => clearTimeout(t);
+  }, [leaving, vinilos, activeCollectionId]);
 
   /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
      un instante en centrarlo, y mientras se leía el título de otro */
@@ -1130,7 +1182,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             audio.stop();
             setOnStage(vinilos.find((v) => v.id === soundingId) ?? front ?? vinilos[0]);
           }}
-          vinilos={vinilos}
+          vinilos={onShelf}
           allVinilos={allVinilos}
           collections={resolvedCollections}
           activeListId={activeCollectionId}
@@ -1181,7 +1233,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onRemoveFromList={(listId, v) => handleToggleVinyl(listId, v.id)}
           // the save sheet draws each rack with a record from inside it
           coverOf={coverOf}
-          onDelete={(v) => handleDeleteVinylPermanently(v.id)}
+          onDelete={(v) => letGo(v, () => handleDeleteVinylPermanently(v.id))}
           pickOnOpen={pickOnOpen}
           onSwapEdition={handleSwapEdition}
           onChangeCover={handleChangeCover}
@@ -1268,18 +1320,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
        */}
       <div
         className="absolute inset-0 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-        style={{ transform: shifted ? `translateX(-${SPECS_VW / 2}vw)` : undefined }}
+        style={{ transform: shifted ? `translateX(calc(${PANEL} / -2))` : undefined }}
       >
       <div
         className="shelf-pair absolute inset-0"
         data-open={(open && view === "shelf") || undefined}
         data-out={(open && view === "shelf" && pulled) || undefined}
       >
-      {vinilos.length > 0 && view === "shelf" && (
+      {onShelf.length > 0 && view === "shelf" && (
         <div className="shelf-canvas absolute inset-0">
         <VinylShelf
           handleRef={shelfRef}
-          vinilos={vinilos}
+          vinilos={onShelf}
           onOpen={handleVinylClick}
           onActiveChange={setActive}
           onCoverHalfWidth={handleCoverHalfWidth}
@@ -1489,9 +1541,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               isInWishlist={activeListKind === "wishlist"}
               coverOf={coverOf}
               onAddTo={(cid) => {
-                handleAddVinylTo(cid, open.id);
+                const add = () => handleAddVinylTo(cid, open.id);
                 // a deseos sale de la colección y de los racks: de este también
-                if (lib.lists.find((l) => l.id === cid)?.kind === "wishlist") handleClose();
+                if (lib.lists.find((l) => l.id === cid)?.kind === "wishlist") letGo(open, add);
+                else add();
               }}
               onMoveToCollection={() => {
                 // "lo he comprado": moving it to the collection is what takes
@@ -1501,14 +1554,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 if (collectionId) handleAddVinylTo(collectionId, open.id);
               }}
               onRemoveFrom={(cid) => {
-                void handleRemoveVinylFrom(cid, open.id);
+                const remove = () => handleRemoveVinylFrom(cid, open.id);
                 // si sale del rack que se está viendo, aquí ya no pinta nada
-                if (cid === activeCollectionId) handleClose();
+                if (cid === activeCollectionId) letGo(open, remove);
+                else void remove();
               }}
               onCreateList={handleCreateCollection}
               onDelete={() => {
-                void handleDeleteVinylPermanently(open.id);
-                handleClose();
+                letGo(open, () => handleDeleteVinylPermanently(open.id));
               }}
               onCover={() => setCoversFor(open)}
               onEdition={() => setEditionsFor(open)}
@@ -1567,8 +1620,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         coverOf={coverOf}
         onCreateList={handleCreateCollection}
         onDelete={(v) => {
-          void handleDeleteVinylPermanently(v.id);
-          handleClose();
+          letGo(v, () => handleDeleteVinylPermanently(v.id));
         }}
         canEdit={!foreign}
         onSwapEdition={foreign ? undefined : handleSwapEdition}
@@ -1700,7 +1752,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           pasa justo por en medio al girar: se apaga antes de que llegue y
           aparece donde toca cuando ya ha pasado. */}
       <AnimatePresence>
-        {active && !open && view === "shelf" && (
+        {active && !open && !leaving && view === "shelf" && (
           <motion.div
             key="caption-shelf"
             initial={{ opacity: 0 }}
@@ -1732,12 +1784,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             <div
               style={{
                 top: "calc(50% - var(--cover-half, 21vw) - 12px)",
-                transform: `translate(${shifted ? `-${SPECS_VW / 2}vw` : "0"}, -100%)`,
+                transform: `translate(${shifted ? `calc(${PANEL} / -2)` : "0px"}, -100%)`,
               }}
               className="absolute inset-x-0 flex flex-col items-center text-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
             >
               {/* en una línea: en dos subiría hasta la barra */}
-              <div className="px-6" style={{ maxWidth: shifted ? `${100 - SPECS_VW}vw` : "60vw" }}>
+              <div className="px-6" style={{ maxWidth: shifted ? `calc(100vw - ${PANEL})` : "60vw" }}>
                 {/* en una ventana baja no cabe entre la barra y la funda, y ya está al lado */}
                 <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50 [@media(max-height:800px)]:hidden">
                   {genreLabel(open.genre)} · {open.year}
@@ -1827,7 +1879,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       {/* con la ficha técnica fuera se va con el disco a la mitad libre: en el
           centro, el panel le cortaba el botón por la mitad */}
       <div
-        style={{ left: shifted ? `${(100 - SPECS_VW) / 2}%` : "50%" }}
+        style={{ left: shifted ? `calc(50% - ${PANEL} / 2)` : "50%" }}
         className="pointer-events-none absolute bottom-0 z-20 -translate-x-1/2 py-7 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
       >
         <div
@@ -1958,7 +2010,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
 
       {/* vacío: la misma tarjeta y las mismas salidas que en el teléfono */}
-      {vinilos.length === 0 && lib.ready && (
+      {onShelf.length === 0 && lib.ready && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="pointer-events-auto w-[560px] max-w-[90vw]">
             <EmptyState
