@@ -5,6 +5,7 @@ import RetryImg from "@/components/ui/RetryImg";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
 import ListMetrics from "./ListMetrics";
+import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 
 /**
  * Un rack en un perfil: un marco de lado a lado, su nombre y lo último que ha
@@ -29,22 +30,22 @@ export default function RackStrip({
   canLike?: boolean;
 }) {
   return (
-    <article className="group relative grid gap-3 border border-line-strong p-3 transition-colors duration-fast hover:border-line-focus sm:grid-cols-4 sm:gap-4 sm:p-4 lg:grid-cols-6">
-      <div className="flex min-w-0 flex-col justify-between gap-3">
+    <article className={`${FRAME} relative transition-colors duration-fast hover:border-paper lg:grid-cols-6`}>
+      <div className={FRAME_TEXT}>
         <div className="min-w-0">
           {/* el enlace es el marco entero; el corazón va por encima */}
           <LayerLink
             href={`/u/${list.owner.username}/${list.slug}`}
-            className="line-clamp-3 break-words text-heading font-medium leading-tight text-paper after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus"
+            className={`${FRAME_TITLE} line-clamp-3 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus`}
           >
             {listTitleFor(list, mine)}
           </LayerLink>
-          <p className="mt-1 text-sub text-content-muted">
-            {showOwner && `${list.owner.displayName} · `}
+          {showOwner && <p className="mt-1.5 truncate text-sub font-medium text-paper">de {list.owner.displayName}</p>}
+          <p className="mt-1 text-sub text-content-secondary">
             {list.itemCount} {list.itemCount === 1 ? "disco" : "discos"}
           </p>
         </div>
-        <div className="relative z-10 self-start">
+        <div className="relative z-10 mt-3">
           <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} />
         </div>
       </div>
@@ -56,7 +57,7 @@ export default function RackStrip({
 /** cinco en pantalla ancha y tres donde no caben; el hueco, mientras llegan */
 function Covers({ covers, count }: { covers: string[]; count: number }) {
   return (
-    <div aria-hidden className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-4 lg:col-span-5 lg:grid-cols-5">
+    <div aria-hidden className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5 lg:col-span-5 lg:grid-cols-5">
       {Array.from({ length: Math.min(count, 5) }).map((_, i) => (
         <span key={i} className={`aspect-square ${i > 2 ? "hidden lg:block" : ""}`}>
           {covers[i] ? (
@@ -74,7 +75,7 @@ export function SkeletonRackStrips({ n = 3 }: { n?: number }) {
   return (
     <div aria-hidden className="space-y-4 sm:space-y-6">
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className="grid gap-3 border border-line p-3 sm:grid-cols-4 sm:gap-4 sm:p-4 lg:grid-cols-6">
+        <div key={i} className={`${FRAME} opacity-40 lg:grid-cols-6`}>
           <span className="h-16 sm:h-auto" />
           <Covers covers={[]} count={5} />
         </div>

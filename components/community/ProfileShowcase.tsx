@@ -8,6 +8,7 @@ import Rail from "@/components/ui/Rail";
 
 import RetryImg from "@/components/ui/RetryImg";
 import Ruled from "./Ruled";
+import { FRAME, FRAME_TEXT, FRAME_TITLE } from "./frame";
 /**
  * Tus tres: los discos con los que alguien decide presentarse.
  *
@@ -63,22 +64,20 @@ export function Standouts({
     ) : null;
 
   return (
-    <section className="mb-12 grid gap-3 border border-line-strong p-3 sm:grid-cols-4 sm:gap-4 sm:p-4">
-      <div className="flex items-start justify-between gap-3 sm:flex-col">
-        <div>
-          <h2 className="text-heading font-medium leading-tight text-paper">{mine ? "Tus tres" : "Sus tres"}</h2>
-          <p className="mt-1 text-sub text-content-muted">
-            {mine ? "Con lo que te presentas." : "Con lo que se presenta."}
-          </p>
-        </div>
+    <section className={`${FRAME} mb-12`}>
+      <div className={FRAME_TEXT}>
+        <h2 className={FRAME_TITLE}>{mine ? "Tus tres" : "Sus tres"}</h2>
+        <p className="mt-1.5 text-sub text-content-secondary">
+          {mine ? "Con lo que te presentas" : "Con lo que se presenta"}
+        </p>
         {mine && onEdit && (
-          <button onClick={onEdit} className="pressable hit text-sub text-content-muted transition-colors hover:text-paper">
+          <button onClick={onEdit} className="pressable hit mt-3 text-sub text-content-muted transition-colors hover:text-paper">
             Cambiar
           </button>
         )}
       </div>
 
-      <ul className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-4">
+      <ul className="grid grid-cols-3 gap-2 sm:col-span-3 sm:gap-5">
         {records.map((v, i) => (
           <li key={v.id} className="min-w-0">
             <button onClick={() => onOpen(v)} className="pressable block w-full text-left">
