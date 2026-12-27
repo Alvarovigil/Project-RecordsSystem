@@ -5,6 +5,7 @@ import PersonRow from "@/components/community/PersonRow";
 import RackRow from "@/components/community/RackRow";
 import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
 import RetryImg from "@/components/ui/RetryImg";
+import HoverCard from "@/components/ui/HoverCard";
 import { Tabs, type Segment } from "@/components/ui/Segmented";
 import { SkeletonRows } from "@/components/ui/Skeleton";
 import { useRecordThreads } from "@/hooks/useRecordThreads";
@@ -12,7 +13,7 @@ import { useDevice } from "@/hooks/useDevice";
 import { useTileSound } from "@/hooks/useRecordTiles";
 import { cleanArtist } from "@/lib/artist";
 import { coverFor, paletteCoverDataUri } from "@/lib/cover";
-import { rackOfList } from "@/lib/rack";
+import { rackOfList, records as howMany } from "@/lib/rack";
 import { albumKey, type HeldRack, type ThreadPerson, type ThreadSource } from "@/lib/threads";
 import type { Vinyl } from "@/lib/types";
 
@@ -26,8 +27,10 @@ const FIRST = { people: 4, racks: 3, together: 6 };
  *
  * Es lo que hace que la ficha no sea el final de nada. Desde aquí se llega a
  * alguien con el mismo gusto (y se le sigue sin salir), a un rack donde este
- * disco tiene compañía (con sus portadas a la vista, y cada una se abre), y a
- * los discos que más veces viven con él.
+ * disco tiene compañía, y a los discos que más veces viven con él.
+ *
+ * Con ratón las filas son una línea y sus portadas salen al pasar; con el dedo
+ * no hay dónde pasar, y van debajo. En los dos casos cada portada se abre aquí.
  *
  * Es la misma pieza en el teléfono, en escritorio y en la página de un disco.
  * Con `details`, la ficha técnica es una pestaña más: así caben en una columna.
@@ -46,7 +49,7 @@ export default function RecordThreads({
   details?: React.ReactNode;
 }) {
   const { threads, failed, retry } = useRecordThreads(source);
-  const { isPhone } = useDevice();
+  const { isPhone, hover } = useDevice();
   const [picked, setPicked] = useState<Tab | null>(null);
   const [whole, setWhole] = useState<string | null>(null);
   const own = albumKey(source);
@@ -98,11 +101,19 @@ export default function RecordThreads({
         ) : tab === "people" ? (
           threads.people.length ? (
             <>
-              <ul className="-mt-2 space-y-3">
+              <ul className={hover ? "-mt-2" : "-mt-2 space-y-3"}>
                 {cut(threads.people, FIRST.people).map((p) => (
                   <li key={p.user.id}>
-                    <PersonRow profile={p.user} subtitle={where(p)} />
-                    <Strip records={p.records} own={own} onOpen={onOpen} />
+                    {hover ? (
+                      <Peek records={p.records} own={own} onOpen={onOpen} title={p.user.displayName} lines={[where(p)]}>
+                        <PersonRow profile={p.user} subtitle={where(p)} />
+                      </Peek>
+                    ) : (
+                      <>
+                        <PersonRow profile={p.user} subtitle={where(p)} />
+                        <Strip records={p.records} own={own} onOpen={onOpen} />
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -159,13 +170,28 @@ function Rack({
   onOpen: (v: Vinyl) => void;
   onNavigate?: () => void;
 }) {
+  const { hover } = useDevice();
+  // «Colección de Ana · de Ana»: el nombre ya está en el título
+  const signed = rack.kind !== "collection";
+  const view = rackOfList(rack, rack.records[0] ? coverFor(rack.records[0]) : null);
+  if (hover)
+    return (
+      <Peek
+        records={rack.records}
+        own={own}
+        onOpen={onOpen}
+        title={view.title}
+        lines={[...(signed ? [rack.owner.displayName] : []), howMany(rack.itemCount)]}
+      >
+        <RackRow rack={view} density="line" showOwner={signed} onClick={onNavigate} />
+      </Peek>
+    );
   return (
     <div className="overflow-hidden rounded-md bg-fill-subtle">
       <RackRow
-        rack={rackOfList(rack, rack.records[0] ? coverFor(rack.records[0]) : null)}
+        rack={view}
         density="compact"
-        // «Colección de Ana · de Ana»: el nombre ya está en el título
-        showOwner={rack.kind !== "collection"}
+        showOwner={signed}
         wrap
         className="px-3"
         onClick={onNavigate}
@@ -177,31 +203,87 @@ function Rack({
   );
 }
 
-/** Cinco portadas de lo que hay allí. Cada una se abre aquí mismo. */
-function Strip({ records, own, onOpen }: { records: Vinyl[]; own: string; onOpen: (v: Vinyl) => void }) {
-  const inside = records.filter((v) => albumKey(v) !== own).slice(0, 5);
+type Inside = { records: Vinyl[]; own: string; onOpen: (v: Vinyl) => void };
+
+const others = (records: Vinyl[], own: string, n: number) =>
+  records.filter((v) => albumKey(v) !== own).slice(0, n);
+
+/** La fila y, al pasar por ella, seis discos de lo que hay detrás. */
+function Peek({
+  records,
+  own,
+  onOpen,
+  title,
+  lines,
+  children,
+}: Inside & { title: string; lines: string[]; children: React.ReactNode }) {
+  const inside = others(records, own, 6);
+  return (
+    <HoverCard
+      card={
+        inside.length
+          ? (close) => (
+              <>
+                <ul className="grid grid-cols-3 gap-1.5">
+                  {inside.map((v) => (
+                    <li key={v.id}>
+                      <Cover
+                        vinyl={v}
+                        onOpen={() => {
+                          close();
+                          onOpen(v);
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-body text-paper">{title}</p>
+                {lines.map((l) => (
+                  <p key={l} className="mt-0.5 text-sub text-content-muted">
+                    {l}
+                  </p>
+                ))}
+              </>
+            )
+          : null
+      }
+    >
+      {children}
+    </HoverCard>
+  );
+}
+
+/** Con el dedo: cinco portadas de lo que hay allí, debajo de la fila. */
+function Strip({ records, own, onOpen }: Inside) {
+  const inside = others(records, own, 5);
   if (!inside.length) return null;
   return (
     <ul className="grid grid-cols-5 gap-1.5">
       {inside.map((v) => (
         <li key={v.id}>
-          <button
-            onClick={() => onOpen(v)}
-            aria-label={`${v.title}, de ${cleanArtist(v.artist)}`}
-            title={`${v.title} — ${cleanArtist(v.artist)}`}
-            className="pressable block w-full"
-          >
-            <RetryImg
-              src={coverFor(v)}
-              fallback={paletteCoverDataUri(v)}
-              alt=""
-              loading="lazy"
-              className="aspect-square w-full rounded-[3px] object-cover opacity-90 transition-opacity hover:opacity-100"
-            />
-          </button>
+          <Cover vinyl={v} onOpen={() => onOpen(v)} />
         </li>
       ))}
     </ul>
+  );
+}
+
+function Cover({ vinyl: v, onOpen }: { vinyl: Vinyl; onOpen: () => void }) {
+  return (
+    <button
+      onClick={onOpen}
+      aria-label={`${v.title}, de ${cleanArtist(v.artist)}`}
+      title={`${v.title} — ${cleanArtist(v.artist)}`}
+      className="pressable block w-full"
+    >
+      <RetryImg
+        src={coverFor(v)}
+        fallback={paletteCoverDataUri(v)}
+        alt=""
+        loading="lazy"
+        className="aspect-square w-full rounded-[3px] bg-fill-subtle object-cover opacity-90 transition-opacity hover:opacity-100"
+      />
+    </button>
   );
 }
 

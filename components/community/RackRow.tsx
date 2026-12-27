@@ -30,6 +30,8 @@ import RetryImg from "@/components/ui/RetryImg";
  *   que son la pantalla: elegir rack, guardar en un rack.
  * - `compact` — sin superficie, separada por filete, marca de 36px. La de las
  *   listas que van dentro de otra cosa: resultados, la ficha de un disco.
+ * - `line` — solo texto: nombre, número y, al otro lado, de quién es. Para
+ *   cuando lo de dentro sale al pasar el ratón ({@link HoverCard}).
  */
 export default function RackRow({
   rack,
@@ -44,7 +46,7 @@ export default function RackRow({
   className = "",
 }: {
   rack: RackView;
-  density?: "tile" | "compact";
+  density?: "tile" | "compact" | "line";
   /** de quién es, delante del número. Falso en tu propia estantería */
   showOwner?: boolean;
   /** el rack que se está viendo ahora mismo */
@@ -67,7 +69,22 @@ export default function RackRow({
   const tile = density === "tile";
   const cut = wrap ? "line-clamp-2 break-words" : "truncate";
 
-  const body = (
+  const line = density === "line";
+
+  const body = line ? (
+    <>
+      <span className="min-w-0 truncate text-sub text-paper">{rack.title}</span>
+      <span className="shrink-0 text-caption tabular-nums text-content-muted">
+        {rack.count}
+        <span className="sr-only"> {rack.count === 1 ? "disco" : "discos"}</span>
+      </span>
+      {showOwner && rack.owner && (
+        <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-sub text-content-secondary">
+          {rack.owner.displayName}
+        </span>
+      )}
+    </>
+  ) : (
     <>
       <RackMark rack={rack} size={tile ? 44 : 36} />
       <span className="min-w-0 flex-1">
@@ -96,8 +113,10 @@ export default function RackRow({
   );
 
   const shell = [
-    "pressable flex w-full items-center gap-3 text-left",
-    tile
+    `pressable flex w-full items-center text-left ${line ? "gap-2" : "gap-3"}`,
+    line
+      ? "h-11 rounded-[3px] bg-fill-subtle px-3 ring-1 ring-inset ring-transparent hover:ring-paper group-data-[open]/peek:ring-paper"
+      : tile
       ? `rounded-md py-2.5 pl-3 pr-3 transition ${active ? "bg-fill-strong" : "bg-fill-subtle hover:bg-fill"}`
       : "py-3 transition hover:bg-fill-subtle",
     disabled ? "disabled:cursor-default" : "",
