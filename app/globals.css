@@ -818,13 +818,8 @@ html {
 /* ---------------------------------------------------------- el rack de hoy
    Explorar: un rack en grande. Las fundas se reparten el ancho justo, montadas
    unas sobre otras (`--s`, el lado; `--n`, cuántas), y la que se señala sube. */
-.today-rack {
-  position: relative;
-  display: grid;
-  gap: 1.5rem;
-}
 .today-sleeves {
-  --s: 48vw;
+  --s: 50%;
   position: relative;
   display: flex;
   min-width: 0;
@@ -843,10 +838,6 @@ html {
   box-shadow: 10px 0 24px rgb(0 0 0 / 0.45);
   transition: transform 220ms var(--ease-out);
 }
-.today-text {
-  position: relative;
-  min-width: 0;
-}
 @media (hover: hover) and (pointer: fine) {
   .today-sleeve:hover {
     transform: translateY(-10px);
@@ -855,15 +846,9 @@ html {
 .today-sleeve:active {
   transform: scale(0.98);
 }
-@media (min-width: 768px) {
-  .today-rack {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 9fr);
-    align-items: center;
-    gap: 3rem;
-  }
+@media (min-width: 640px) {
   .today-sleeves {
-    --s: clamp(13rem, 21vw, 24rem);
-    order: 2;
+    --s: 34%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

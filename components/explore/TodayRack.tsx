@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
 import Skeleton, { SkeletonLine } from "@/components/ui/Skeleton";
 import { useRepository } from "@/hooks/useRepository";
+import { FRAME, FRAME_TEXT, FRAME_TITLE } from "@/components/community/frame";
 import { coverFor } from "@/lib/cover";
 import type { ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
@@ -15,7 +16,7 @@ const SLEEVES = 6;
  * El rack de hoy: lo primero que se ve en Explorar.
  *
  * Todo eran carriles iguales, uno detrás de otro, y ninguno decía por dónde
- * empezar. Este es uno solo, en grande, con sus discos a la vista: se toca una
+ * empezar. Este es uno solo, en el mismo marco que los del perfil, en grande, con sus discos a la vista: se toca una
  * portada y se abre ese disco, o se entra al rack entero. Cambia cada día
  * (lib/today-rack), que es la razón para volver.
  */
@@ -57,8 +58,18 @@ export default function TodayRack({
 
   const href = `/u/${list.owner.username}/${list.slug}`;
   return (
-    <section aria-label="El rack de hoy" className="today-rack">
-      <ul className="today-sleeves" style={{ "--n": records.length } as React.CSSProperties}>
+    <section aria-label="El rack de hoy" className={FRAME}>
+      <div className={FRAME_TEXT}>
+        <p className="text-sub text-content-secondary">El rack de hoy</p>
+        <h2 className={`${FRAME_TITLE} mt-1.5 line-clamp-3`}>{list.title}</h2>
+        <p className="mt-1.5 max-w-full truncate text-sub text-content-secondary">
+          {list.owner.displayName} · {list.itemCount} discos
+        </p>
+        <Button variant="primary" href={href} className="mt-5">
+          Abrir el rack
+        </Button>
+      </div>
+      <ul className="today-sleeves sm:col-span-3" style={{ "--n": records.length } as React.CSSProperties}>
         {records.map((v, i) => (
           <li key={v.id} style={{ zIndex: records.length - i, animationDelay: `${i * 40}ms` }}>
             <button
@@ -72,18 +83,6 @@ export default function TodayRack({
           </li>
         ))}
       </ul>
-      <div className="today-text">
-        <p className="text-sub text-content-secondary">El rack de hoy</p>
-        <h2 className="mt-2 line-clamp-2 text-balance text-title font-medium text-paper md:text-display">
-          {list.title}
-        </h2>
-        <p className="mt-2 truncate text-sub text-content-secondary">
-          {list.owner.displayName} · {list.itemCount} discos
-        </p>
-        <Button variant="primary" href={href} className="mt-5">
-          Abrir el rack
-        </Button>
-      </div>
     </section>
   );
 }
@@ -91,20 +90,20 @@ export default function TodayRack({
 /** El mismo sitio, mientras llega. Lo pinta también el servidor. */
 export function TodayRackShape() {
   return (
-    <div aria-hidden className="today-rack">
-      <ul className="today-sleeves" style={{ "--n": SLEEVES } as React.CSSProperties}>
+    <div aria-hidden className={FRAME}>
+      <div className={FRAME_TEXT}>
+        <SkeletonLine className="text-sub" w="6rem" />
+        <SkeletonLine className="mt-1.5 text-heading" w="12rem" />
+        <SkeletonLine className="mt-1.5 text-sub" w="9rem" />
+        <Skeleton className="mt-5 h-11 w-32" radius="var(--r-full)" />
+      </div>
+      <ul className="today-sleeves sm:col-span-3" style={{ "--n": SLEEVES } as React.CSSProperties}>
         {Array.from({ length: SLEEVES }).map((_, i) => (
           <li key={i} style={{ zIndex: SLEEVES - i }}>
             <Skeleton className="aspect-square w-full ring-1 ring-ink" />
           </li>
         ))}
       </ul>
-      <div className="today-text">
-        <SkeletonLine className="text-sub" w="6rem" />
-        <SkeletonLine className="mt-2 text-title md:text-display" w="15rem" />
-        <SkeletonLine className="mt-2 text-sub" w="9rem" />
-        <Skeleton className="mt-5 h-11 w-32" radius="var(--r-full)" />
-      </div>
     </div>
   );
 }
