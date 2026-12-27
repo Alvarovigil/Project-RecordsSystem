@@ -789,6 +789,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   }, [openId, pulled, fitSides]);
   /* los datos esperan a que el disco llegue al centro; si solo vuelven porque
      se ha guardado el vinilo o cerrado la ficha, ya está ahí */
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    wasOpen.current = Boolean(openId);
+  }, [openId]);
   const [seen, setSeen] = useState<string | undefined>();
   useEffect(() => {
     if (shifted || pulled) setSeen(openId);
@@ -920,7 +924,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
      un instante en centrarlo, y mientras se leía el título de otro */
-  const captioned = open ?? active;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1314,6 +1317,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         />
       )}
 
+      <AnimatePresence>
       {open && fullyOpen && view === "shelf" && (
         <ShelfDisc
           key={`disc-${open.id}`}
@@ -1326,6 +1330,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onPeek={handlePeek}
         />
       )}
+      </AnimatePresence>
 
       {/**
        * Side info that flanks the centred vinyl when opened — placed at the
@@ -1654,66 +1659,73 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         }
       />
 
-      {/* active title — moves up + shrinks when a vinyl is opened so it never
-          overlaps the centred cover */}
-      {captioned && view === "shelf" && (
-        <div
-          /* The caption belongs to the sleeve, so it makes the same journey:
-             without this the title stayed centred on the window while the
-             record it names sat a quarter of the screen to the left. */
-          /* Con el disco abierto se apoya en el borde de arriba de la funda, que
-             es lo que nunca se mueve de sitio respecto a él: a una altura fija
-             de la ventana, la línea de quién más lo tiene quedaba debajo. */
-          style={{
-            top: open ? "calc(50% - var(--cover-half, 21vw) - 12px)" : "18%",
-            transform: `translate(${shifted ? `-${SPECS_VW / 2}vw` : "0"}, ${open ? "-100%" : "0"})`,
-          }}
-          className={`pointer-events-none absolute inset-x-0 z-10 flex flex-col items-center text-center transition-all ease-out ${
-            open
-              ? "duration-500"
-              : "duration-[1100ms] delay-[1100ms]"
-          }`}
-        >
-          {/* abierto, el título va en una línea: en dos subiría hasta la barra */}
-          <div className="px-6" style={open ? { maxWidth: shifted ? `${100 - SPECS_VW}vw` : "60vw" } : undefined}>
-            {/* en una ventana baja no cabe entre la barra y la funda, y ya está al lado */}
-            <div
-              className={`text-[12px] uppercase tracking-[0.22em] text-paper/50 ${open ? "[@media(max-height:800px)]:hidden" : ""}`}
-            >
-              {genreLabel(captioned.genre)} · {captioned.year}
+      {/* El título, en dos sitios: grande sobre la estantería, y apoyado en la
+          funda con el disco abierto. No viaja de uno a otro, porque la funda
+          pasa justo por en medio al girar: se apaga antes de que llegue y
+          aparece donde toca cuando ya ha pasado. */}
+      <AnimatePresence>
+        {active && !open && view === "shelf" && (
+          <motion.div
+            key="caption-shelf"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.4, delay: wasOpen.current ? 1.4 : 0, ease: "easeOut" } }}
+            exit={{ opacity: 0, transition: { duration: 0.18, ease: "easeOut" } }}
+            className="pointer-events-none absolute inset-x-0 top-[18%] z-10 px-6 text-center"
+          >
+            <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">
+              {genreLabel(active.genre)} · {active.year}
             </div>
-            <h1
-              className={`mt-2 font-medium text-paper transition-all ease-out ${
-                open
-                  ? "truncate text-2xl leading-tight duration-500 md:text-3xl md:leading-tight"
-                  : "text-4xl leading-none duration-[1100ms] md:text-5xl md:leading-none delay-[1100ms]"
-              }`}
-            >
-              {captioned.title}
+            <h1 className="mt-2 text-4xl font-medium leading-none text-paper md:text-5xl md:leading-none">
+              {active.title}
             </h1>
-            {!open && (
-              <div className="mt-2 text-[13px] text-paper/60">{captioned.artist}</div>
-            )}
-          </div>
+            <div className="mt-2 text-[13px] text-paper/60">{active.artist}</div>
+          </motion.div>
+        )}
+        {open && view === "shelf" && (
+          <motion.div
+            key={`caption-${open.id}`}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.4, delay: 0.95 + travel / 1000, ease: "easeOut" } }}
+            exit={{ opacity: 0, transition: { duration: 0.18, ease: "easeOut" } }}
+            className="pointer-events-none absolute inset-0 z-10"
+          >
+            {/* Se apoya en el borde de arriba de la funda, que es lo que nunca se
+                mueve respecto a él, y hace el mismo viaje que ella cuando la
+                ficha ocupa media ventana. */}
+            <div
+              style={{
+                top: "calc(50% - var(--cover-half, 21vw) - 12px)",
+                transform: `translate(${shifted ? `-${SPECS_VW / 2}vw` : "0"}, -100%)`,
+              }}
+              className="absolute inset-x-0 flex flex-col items-center text-center transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            >
+              {/* en una línea: en dos subiría hasta la barra */}
+              <div className="px-6" style={{ maxWidth: shifted ? `${100 - SPECS_VW}vw` : "60vw" }}>
+                {/* en una ventana baja no cabe entre la barra y la funda, y ya está al lado */}
+                <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50 [@media(max-height:800px)]:hidden">
+                  {genreLabel(open.genre)} · {open.year}
+                </div>
+                <h1 className="mt-2 truncate text-2xl font-medium leading-tight text-paper md:text-3xl md:leading-tight">
+                  {open.title}
+                </h1>
+              </div>
 
-          {/* who else has this — a subtitle, under the name of the record it
-              is a fact about */}
-          {/* el sitio se guarda desde el principio: la respuesta llega después,
-              y el título no puede dar un salto para dejarle hueco */}
-          {open && (
-            <div className="h-9">
-            {fullyOpen && (
-            <CommunityBridge
-              vinyl={open}
-              allVinilos={allVinilos}
-              onOpenOwn={handleVinylClick}
-              onSave={(v) => handleSaveToList(v, activeCollectionId)}
-            />
-            )}
+              {/* quién más lo tiene. El sitio se guarda desde el principio: la
+                  respuesta llega después, y el título no puede dar un salto */}
+              <div className="h-9">
+                {fullyOpen && (
+                  <CommunityBridge
+                    vinyl={open}
+                    allVinilos={allVinilos}
+                    onOpenOwn={handleVinylClick}
+                    onSave={(v) => handleSaveToList(v, activeCollectionId)}
+                  />
+                )}
+              </div>
             </div>
-          )}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* subtle bottom gradient to improve readability of the bottom UI */}
       {/* con un disco abierto, más bajo: si no, apaga los botones de la funda */}

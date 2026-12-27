@@ -1,5 +1,6 @@
 "use client";
 
+import { usePresence } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { labelOf, paintDisc, type Dressing } from "@/lib/vinyl/paint";
 import { useDisc, type DiscOf } from "@/hooks/useDisc";
@@ -93,9 +94,16 @@ export function ShelfDisc({
     onPeek(many > 1 ? 0.28 : 0.2);
     return () => onPeek(0);
   }, [many, onPeek]);
+  /* al cerrar el disco, el vinilo vuelve a su funda antes de que ella se gire */
+  const [present, gone] = usePresence();
+  useEffect(() => {
+    if (present) return;
+    const t = setTimeout(gone, discs ? 380 : 0);
+    return () => clearTimeout(t);
+  }, [present, gone, discs]);
   if (!discs) return null;
   return (
-    <div className="shelf-disc" data-out={out || undefined}>
+    <div className="shelf-disc" data-out={(present && out) || undefined} data-gone={present ? undefined : out ? "out" : ""} inert={!present}>
       {discs
         .map((d, i) =>
           i === 0 ? (

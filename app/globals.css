@@ -817,6 +817,21 @@ html {
 .sleeve[data-out] .sleeve-touch {
   width: calc(100% * (1 + var(--pull)));
 }
+/* en una lista, quietos: son para comparar de qué color es cada uno */
+.sleeve-small {
+  --peek: 0.36;
+  width: 3.25rem;
+  margin-right: calc(3.25rem * 0.5);
+}
+.sleeve-small[data-disc] {
+  transform: none;
+}
+.sleeve-small .sleeve-disc {
+  animation: none;
+}
+.sleeve-small .disc {
+  box-shadow: none;
+}
 @keyframes disc-peek {
   from {
     transform: translateX(0);
@@ -1024,6 +1039,19 @@ html {
 .shelf-side[data-side="right"] {
   transform: translateX(var(--disc-peek, 0px));
 }
+/* al cerrar, a su funda */
+.shelf-disc[data-gone] > * {
+  transform: none;
+  animation: shelf-disc-back 360ms cubic-bezier(0.5, 0, 0.2, 1);
+}
+.shelf-disc[data-gone="out"] > button {
+  --was: var(--pull);
+}
+@keyframes shelf-disc-back {
+  from {
+    transform: translateX(var(--was, calc(var(--half) * 0.2)));
+  }
+}
 @keyframes shelf-disc-peek {
   from {
     transform: translateX(0);
@@ -1035,6 +1063,7 @@ html {
   .shelf-side,
   .shelf-pair,
   .shelf-pair-centre,
+  .shelf-disc[data-gone] > *,
   .shelf-disc > * {
     transition: none;
     animation: none;
