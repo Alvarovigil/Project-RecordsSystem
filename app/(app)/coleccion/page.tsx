@@ -14,7 +14,9 @@ export const metadata = {
 };
 
 /** Your own shelf. Without a session there is nothing here to show. */
-export default async function ShelfPage() {
+export default async function ShelfPage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   // the fake session browses the placeholder shelf, not a Supabase one
   if (!isSupabaseConfigured || FAKE_SESSION) {
     return (
@@ -26,7 +28,13 @@ export default async function ShelfPage() {
 
   const supabase = await getSupabaseServerClient();
   const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
-  if (!data.user) redirect("/");
+  if (!data.user) {
+    // quien venía a editar un rack concreto entra y sigue; quien venía sin más, a la portada
+    const { editar } = await props.searchParams;
+    if (typeof editar === "string")
+      redirect(`/entrar?next=${encodeURIComponent(`/coleccion?editar=${encodeURIComponent(editar)}`)}`);
+    redirect("/");
+  }
 
   return (
     <Suspense fallback={<ShelfLoading path="/coleccion" />}>
