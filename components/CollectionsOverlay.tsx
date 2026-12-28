@@ -327,6 +327,7 @@ export default function CollectionsOverlay({
           <RackMark cover={rackOfCollection(c, coverOf).cover} count={c.vinylIds.length} size={28} />
           <input
             autoFocus
+            onFocus={(e) => e.currentTarget.select()}
             defaultValue={c.name}
             maxLength={RACK_NAME_MAX}
             aria-label="Nombre del rack"
