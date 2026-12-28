@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /**
  * Lo que se hace y lo demás, en la misma pastilla.
  *
@@ -17,30 +19,53 @@ export default function SplitButton({
   variant,
   size = "md",
   tail,
+  href,
   children,
   ...rest
 }: {
+  /** lo principal es ir a otro sitio, y no hacer algo aquí */
+  href?: string;
   variant: "primary" | "secondary";
   /** `sm`, dentro de una fila */
   size?: "md" | "sm";
   tail: React.ReactNode;
 } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const main = `min-w-0 flex-1 select-none whitespace-nowrap rounded-l-full font-medium transition-opacity duration-fast hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus ${
+    size === "sm" ? "pl-3.5 pr-2.5 hit-y text-caption" : "pl-5 pr-3.5 text-body"
+  }`;
   return (
     <div
       className={`flex items-stretch rounded-full transition-colors duration-fast ${size === "sm" ? "h-8" : "h-11"} ${
         variant === "primary" ? "bg-paper text-ink" : "border border-line-strong text-paper"
       }`}
     >
-      <button
-        type="button"
-        className={`min-w-0 flex-1 select-none whitespace-nowrap rounded-l-full font-medium transition-opacity duration-fast hover:opacity-70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus ${
-          size === "sm" ? "pl-3.5 pr-2.5 hit-y text-caption" : "pl-5 pr-3.5 text-body"
-        }`}
-        {...rest}
-      >
-        {children}
-      </button>
+      {href ? (
+        <Link href={href} className={`flex items-center justify-center ${main}`}>
+          {children}
+        </Link>
+      ) : (
+        <button type="button" className={main} {...rest}>
+          {children}
+        </button>
+      )}
       {tail}
     </div>
+  );
+}
+
+/** compartir, como remate de la pastilla: el mismo en una persona y en un rack */
+export function ShareTail({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-label={label} className={SPLIT_TAIL}>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+        <path
+          d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4 M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }

@@ -382,27 +382,7 @@ export function LeaveRack({
 }
 
 /** The faces on a shared list's header — the cheapest way to say "this is shared". */
-export function CollaboratorFaces({
-  listId,
-  onOpen,
-}: {
-  listId: string;
-  onOpen: () => void;
-}) {
-  const repo = useRepository();
-  const [people, setPeople] = useState<Collaborator[]>([]);
-
-  useEffect(() => {
-    let alive = true;
-    repo
-      .collaboratorsOf(listId)
-      .then((all) => alive && setPeople(all.filter((c) => !c.pending)))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [repo, listId]);
-
+export function CollaboratorFaces({ people, onOpen }: { people: Collaborator[]; onOpen: () => void }) {
   // one person is not a collaboration, and saying so would be noise
   if (people.length < 2) return null;
 

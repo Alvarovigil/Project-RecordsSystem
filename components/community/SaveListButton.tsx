@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
+import SplitButton from "@/components/ui/SplitButton";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useSaves } from "@/hooks/useListFlags";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
@@ -25,10 +26,13 @@ export default function SaveListButton({
   listId,
   ownerName,
   size = "md",
+  tail,
 }: {
   listId: string;
   ownerName: string;
   size?: "sm" | "md";
+  /** el remate de la pastilla (SplitButton): lo demás que se hace con el rack */
+  tail?: React.ReactNode;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -82,6 +86,17 @@ export default function SaveListButton({
   };
 
   if (saved === null) return <span aria-hidden style={{ minWidth: 104 }} />;
+
+  if (tail)
+    return (
+      <SplitButton variant={saved ? "secondary" : "primary"} onClick={toggle} tail={tail}>
+        {/* el mismo ancho en los dos estados */}
+        <span className="grid">
+          <span aria-hidden className="invisible col-start-1 row-start-1">Guardado</span>
+          <span className="col-start-1 row-start-1">{saved ? "Guardado" : "Guardar"}</span>
+        </span>
+      </SplitButton>
+    );
 
   return (
     <Button

@@ -13,6 +13,22 @@ import { useEntryGate } from "@/hooks/useSession";
 import { useSocial } from "@/hooks/useSocial";
 import type { ReportTarget, ShallowProfile } from "@/lib/data/types";
 
+/** Desbloquear, desde estos tres puntos o desde el botón de una cabecera. */
+export function useUnblock(person: Pick<ShallowProfile, "id" | "displayName">, onBlocked?: (blocked: boolean) => void) {
+  const { repo } = useSocial();
+  const toast = useToast();
+  return async () => {
+    try {
+      await repo.unblockProfile(person.id);
+      onBlocked?.(false);
+      resetRepository();
+      toast.show(`Has desbloqueado a ${person.displayName}`, { media: { icon: ToastIcon.person } });
+    } catch {
+      toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
+    }
+  };
+}
+
 /**
  * Los tres puntos de lo que ha hecho otra persona: denunciar y bloquear.
  *
@@ -48,16 +64,7 @@ export default function SafetyMenu({
   const [asking, setAsking] = useState(false);
   const [reporting, setReporting] = useState(false);
 
-  const unblock = async () => {
-    try {
-      await repo.unblockProfile(person.id);
-      onBlocked?.(false);
-      resetRepository();
-      toast.show(`Has desbloqueado a ${person.displayName}`, { media: { icon: ToastIcon.person } });
-    } catch {
-      toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
-    }
-  };
+  const unblock = useUnblock(person, onBlocked);
 
   const block = async () => {
     try {

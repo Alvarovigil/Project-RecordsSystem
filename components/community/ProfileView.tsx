@@ -8,7 +8,7 @@ import Link from "next/link";
 import { Cover } from "@/components/ui/Avatar";
 import { useDevice } from "@/hooks/useDevice";
 import { openSearch } from "@/lib/search-door";
-import SplitButton, { SPLIT_TAIL } from "@/components/ui/SplitButton";
+import SplitButton, { ShareTail, SPLIT_TAIL } from "@/components/ui/SplitButton";
 import Sheet from "@/components/ui/Sheet";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
@@ -16,7 +16,7 @@ import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
 import FollowButton from "./FollowButton";
 import ShareSheet from "@/components/ShareSheet";
 import { PROFILE_EVENT, SITE_NAME, SITE_URL } from "@/lib/site";
-import SafetyMenu from "@/components/safety/SafetyMenu";
+import SafetyMenu, { useUnblock } from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
 import PersonRow from "./PersonRow";
 import RackStrip, { SkeletonRackStrips } from "./RackStrip";
@@ -110,16 +110,7 @@ export default function ProfileView({
     setBlocked(now);
     load();
   };
-  const unblock = async () => {
-    try {
-      await social.repo.unblockProfile(profileId);
-      onBlocked(false);
-      resetRepository();
-      toast.show(`Has desbloqueado a ${profile?.displayName ?? "esta persona"}`);
-    } catch {
-      toast.show("No se ha podido desbloquear. Inténtalo otra vez.", { tone: "error" });
-    }
-  };
+  const unblock = useUnblock({ id: profileId, displayName: profile?.displayName ?? "esta persona" }, onBlocked);
 
   const read = useCallback(() => {
     return Promise.all([
@@ -329,28 +320,10 @@ export default function ProfileView({
   const backdrop = standouts[0] ? coverFor(standouts[0]) : null;
 
   const shareIt = (
-    <button
-      type="button"
+    <ShareTail
       onClick={() => setSharing(true)}
-      aria-label={isYou ? "Compartir tu perfil" : `Compartir el perfil de ${profile?.displayName ?? ""}`}
-      className={SPLIT_TAIL}
-    >
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
-        <path
-          d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
-          stroke="currentColor"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-      </svg>
-    </button>
+      label={isYou ? "Compartir tu perfil" : `Compartir el perfil de ${profile?.displayName ?? ""}`}
+    />
   );
   const more = (
     <>

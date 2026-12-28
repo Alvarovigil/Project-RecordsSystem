@@ -12,6 +12,9 @@ import { IconButton } from "@/components/record/RecordHero";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
+import RackHero from "./RackHero";
+import { many } from "./Facts";
+import SplitButton, { ShareTail, SPLIT_TAIL } from "@/components/ui/SplitButton";
 import RackMenu from "./RackMenu";
 import SaveListButton from "./SaveListButton";
 import FollowButton from "./FollowButton";
@@ -24,14 +27,14 @@ import { useLibrary } from "@/hooks/useLibrary";
 import { useRecordActions } from "@/hooks/useRecordActions";
 import { usePlaybackContext } from "@/lib/playback-context";
 import ShareSheet from "@/components/ShareSheet";
-import SafetyMenu from "@/components/safety/SafetyMenu";
+import SafetyMenu, { useUnblock } from "@/components/safety/SafetyMenu";
 import { editRackHref, SITE_URL } from "@/lib/site";
 import { openSearch } from "@/lib/search-door";
 import { useRepository } from "@/hooks/useRepository";
 import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useBackTo } from "@/hooks/useBackTo";
-import type { ListWithRecord } from "@/lib/data/types";
+import type { Collaborator, ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { listTitleFor } from "@/lib/list-title";
 import { shareOfRack } from "@/lib/share-rack";
@@ -77,8 +80,8 @@ export default function ListView({
   const [failed, setFailed] = useState(false);
   /** ya no existe, o no es para ti */
   const [missing, setMissing] = useState(false);
-  /** sube al cerrar la hoja de quién edita, para releer las caras */
-  const [round, setRound] = useState(0);
+  /** quién lo edita: con más de una persona, salen sus caras */
+  const [people, setPeople] = useState<Collaborator[]>([]);
   const [attribution, setAttribution] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
   /** colaboras en él: puedes añadir discos, y salirte */
@@ -96,6 +99,7 @@ export default function ListView({
   const corner = useTileSave(lib);
   const { rel } = useRelationship(ownerId);
   const [blocked, setBlocked] = useBlocked(ownerId);
+  const unblock = useUnblock({ id: ownerId, displayName: (list?.owner ?? initial?.owner)?.displayName ?? "esta persona" }, setBlocked);
   // where you came from, when it was one of ours; the owner's profile when it
   // was not — the one destination that is always true for this page
   const cameFrom = useBackTo();
@@ -123,6 +127,7 @@ export default function ListView({
     // Who put each record here — only worth asking on a shared list, where the
     // answer is the difference between "our list" and "a pile".
     const people = await repo.collaboratorsOf(found.id);
+    setPeople(people.filter((p) => !p.pending));
     const editors = people.filter((p) => !p.pending && p.role === "editor");
     const me = editors.length ? await repo.getCurrentProfile() : null;
     setHelping(Boolean(me && editors.some((p) => p.profile.id === me.id)));
@@ -177,23 +182,112 @@ export default function ListView({
     label: `Volver a ${cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName}`,
   };
 
+  const count = items?.length ?? list?.itemCount ?? 0;
+  const description = list?.description ?? initial?.description;
+  const helps = isOwner || helping;
+
+  /* lo mismo en las dos cabeceras, la del teléfono y la de escritorio */
+  const figures = list && (
+    <>
+      <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
+      <CollaboratorFaces people={people} onOpen={() => setSharing(true)} />
+    </>
+  );
+  const menu = (look: string) =>
+    list && (
+      <RackMenu
+        id={list.id}
+        name={title}
+        className={look}
+        onShare={count > 0 && (isOwner || list.visibility === "public") ? share : undefined}
+        onOpenUp={
+          isOwner && list.visibility === "private"
+            ? async () => {
+                const ok = await lib.setListVisibility(list.id, "unlisted");
+                if (ok) setList({ ...list, visibility: "unlisted" });
+                return ok;
+              }
+            : undefined
+        }
+        onRename={
+          isOwner && list.kind === "custom"
+            ? (name) => void lib.renameList(list.id, name).then((ok) => ok && setList({ ...list, title: name }))
+            : undefined
+        }
+        // tu colección y tus deseos son solo tuyos: no se editan con nadie
+        onPeople={list.kind === "custom" ? () => setSharing(true) : undefined}
+        peopleLabel={isOwner ? undefined : "Quién lo edita"}
+        onDelete={
+          isOwner && list.kind === "custom"
+            ? () =>
+                void lib.deleteList(list.id).then((ok) => {
+                  if (!ok) return;
+                  toast.show(`«${title}» eliminado`, { media: { icon: ToastIcon.trash } });
+                  router.replace(`/u/${owner?.username ?? ""}`);
+                })
+            : undefined
+        }
+        canLeave={helping}
+      />
+    );
+  const tail = list && (
+    <>
+      {/* vacío no hay nada que compartir */}
+      {count > 0 && <ShareTail label="Compartir" onClick={share} />}
+      {owner && (
+        <SafetyMenu target="list" id={list.id} person={owner} blocked={blocked} onBlocked={setBlocked} look="tail" />
+      )}
+    </>
+  );
+  const primary =
+    list &&
+    owner &&
+    (helps ? (
+      <SplitButton variant="secondary" href={editRackHref(list.id)} tail={menu(`${SPLIT_TAIL} !text-current`)}>
+        Editar
+      </SplitButton>
+    ) : blocked ? (
+      <SplitButton variant="secondary" onClick={() => void unblock()} tail={tail}>
+        Desbloquear
+      </SplitButton>
+    ) : list.kind === "collection" ? (
+      /* la colección de alguien no se guarda: se le sigue */
+      <FollowButton profileId={owner.id} displayName={owner.displayName} tail={tail} />
+    ) : (
+      <SaveListButton listId={list.id} ownerName={owner.displayName} tail={tail} />
+    ));
+
   return (
     <Page width="full" bar={list && back ? { title, back } : undefined} onRefresh={load}>
-      {/* La misma caja que un perfil, con el mismo reparto: el cajón donde va
-          la persona y, al lado, qué es y qué se puede hacer con él. Debajo,
-          los discos salen del mismo borde. El color de la sala lo pone lo que
-          hay dentro (globals.css, `person-ground`). En el teléfono, centrado:
-          el cajón arriba y lo demás es su pie. */}
+      {/* La cabecera de un perfil, con un rack: ver RackHero. El color de la
+          sala lo pone lo que hay dentro (globals.css, `person-ground`). */}
       <header className={`relative mb-6 sm:mb-8 ${missing ? "hidden" : ""}`}>
         {ground && (
           <div aria-hidden className="person-ground left-1/2 w-screen -translate-x-1/2">
             <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
           </div>
         )}
-        <div className={`${FRAME} relative text-center sm:text-left ${bare ? "!pt-16" : "sm:max-lg:pt-16"}`}>
+        <RackHero
+          title={title}
+          description={description}
+          owner={owner}
+          back={back && <BackButton {...back} />}
+          facts={
+            <>
+              <span>{many(count, "disco", "discos")}</span>
+              {figures}
+            </>
+          }
+          covers={bare || failed ? [] : items?.slice(-3).reverse().map((v) => coverFor(v))}
+          note={blocked && !isOwner ? "Tienes bloqueada a esta persona." : null}
+          primary={primary}
+        />
+
+        {/* En el teléfono, centrado: el cajón arriba y lo demás es su pie. */}
+        <div className={`md:hidden ${FRAME} relative text-center sm:text-left ${bare ? "!pt-16" : "sm:max-lg:pt-16"}`}>
           {back && <BackButton {...back} className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />}
           {/* sin discos no hay cajón que enseñar: el dibujo de abajo ya lo dice */}
-          <div className={`mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5 ${bare ? "hidden" : ""}`}>
+          <div className={`mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 ${bare ? "hidden" : ""}`}>
 
             {items === null && !failed ? (
               <Skeleton className="aspect-square w-full" />
@@ -203,11 +297,11 @@ export default function ListView({
           </div>
 
         <div className="min-w-0 sm:col-span-3">
-          <h1 className="text-balance break-words text-title font-medium text-paper lg:text-display">{title}</h1>
+          <h1 className="text-balance break-words text-title font-medium text-paper">{title}</h1>
 
-          {(list?.description || initial?.description) && (
+          {description && (
             <p className="mx-auto mt-3 max-w-[60ch] text-pretty text-sub leading-relaxed text-content-secondary sm:mx-0">
-              {list?.description ?? initial?.description}
+              {description}
             </p>
           )}
 
@@ -229,13 +323,9 @@ export default function ListView({
             )}
             <span aria-hidden className="text-content-faint">·</span>
             <span className="text-sub text-content-muted">
-              {items?.length ?? list?.itemCount ?? 0}{" "}
-              {(items?.length ?? list?.itemCount) === 1 ? "disco" : "discos"}
+              {many(count, "disco", "discos")}
             </span>
-            {list && (
-              <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
-            )}
-            {list && <CollaboratorFaces key={round} listId={list.id} onOpen={() => setSharing(true)} />}
+            {figures}
           </div>
 
           {/**
@@ -257,40 +347,7 @@ export default function ListView({
                   Editar
                 </Link>
                 {/* el mismo menú que en la columna, y en el mismo orden */}
-                <RackMenu
-                  id={list.id}
-                  name={title}
-                  className="h-12 w-12 rounded-full bg-fill hover:bg-fill-strong"
-                  onShare={(items?.length ?? list.itemCount) > 0 && (isOwner || list.visibility === "public") ? share : undefined}
-                  onOpenUp={
-                    isOwner && list.visibility === "private"
-                      ? async () => {
-                          const ok = await lib.setListVisibility(list.id, "unlisted");
-                          if (ok) setList({ ...list, visibility: "unlisted" });
-                          return ok;
-                        }
-                      : undefined
-                  }
-                  onRename={
-                    isOwner && list.kind === "custom"
-                      ? (name) => void lib.renameList(list.id, name).then((ok) => ok && setList({ ...list, title: name }))
-                      : undefined
-                  }
-                  // tu colección y tus deseos son solo tuyos: no se editan con nadie
-                  onPeople={list.kind === "custom" ? () => setSharing(true) : undefined}
-                  peopleLabel={isOwner ? undefined : "Quién lo edita"}
-                  onDelete={
-                    isOwner && list.kind === "custom"
-                      ? () =>
-                          void lib.deleteList(list.id).then((ok) => {
-                            if (!ok) return;
-                            toast.show(`«${title}» eliminado`, { media: { icon: ToastIcon.trash } });
-                            router.replace(`/u/${owner?.username ?? ""}`);
-                          })
-                      : undefined
-                  }
-                  canLeave={helping}
-                />
+                {menu("h-12 w-12 rounded-full bg-fill hover:bg-fill-strong")}
               </>
             ) : blocked ? null : list?.kind === "collection" && owner ? (
               /* La colección de alguien no es una lista que se guarda: es todo
@@ -308,7 +365,7 @@ export default function ListView({
             )}
 
             {/* vacío no hay nada que compartir; en los tuyos va en los tres puntos */}
-            {!isOwner && !helping && (items?.length ?? list?.itemCount ?? 0) > 0 && (
+            {!isOwner && !helping && count > 0 && (
               <IconButton label="Compartir" onClick={share}>
                 <path
                   d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
@@ -439,7 +496,6 @@ export default function ListView({
           open={sharing}
           onClose={() => {
             setSharing(false);
-            setRound((n) => n + 1);
             load().catch(() => {});
           }}
           listId={list.id}
