@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
-import type { VinylShelfHandle } from "@/components/VinylShelf3D";
+import type { Exit, VinylShelfHandle } from "@/components/VinylShelf3D";
 import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
@@ -25,7 +25,6 @@ import { useLibrary } from "@/hooks/useLibrary";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
-import { useCanScan } from "@/components/BarcodeScanner";
 import EmptyState from "@/components/ui/EmptyState";
 import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
@@ -47,6 +46,7 @@ import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
 import { askRecord } from "@/lib/record-layer";
+import { openRecordAfter } from "@/lib/open-record";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import Loading from "@/components/ui/Loading";
@@ -550,7 +550,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // scanning is its own errand — you arrive with a sleeve in your hand, not
   // with something to type — so the shelf opens the camera directly
   const [searchScanning, setSearchScanning] = useState(false);
-  const canScan = useCanScan();
   const openSearch = (scan = false) => {
     setSearchScanning(scan);
     setSearchOpen(true);
@@ -953,9 +952,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     shelfRef.current?.close();
   }, [open]);
 
-  /** Quitar el disco que se tiene delante: se deshace en polvo y la estantería
-   *  vuelve sin él. Sin estantería a la vista (la cuadrícula), sale y ya. */
-  const letGo = (v: Vinyl, remove: () => unknown) => {
+  /** El disco que se tiene delante sale de esta lista: quitarlo lo deshace en
+   *  polvo, conseguirlo lo sube, y la estantería vuelve sin él. Sin estantería a
+   *  la vista (la cuadrícula), sale y ya. */
+  const letGo = (v: Vinyl, remove: () => unknown, how: Exit = "dust") => {
     const idx = vinilos.findIndex((x) => x.id === v.id);
     const back = fromGridRef.current;
     const going =
@@ -964,6 +964,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       shelfRef.current?.leave({
         id: v.id,
         idx,
+        how,
         // en el teléfono, primero se quita de delante la ficha
         wait: isPhone ? 420 : 0,
         onSettled: () => {
@@ -995,6 +996,34 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     const t = setTimeout(() => setLeaving(null), 6000);
     return () => clearTimeout(t);
   }, [leaving, vinilos, activeCollectionId]);
+
+  /* Red de seguridad: si el disco abierto deja de estar en la lista por otro
+     camino (se quita desde el buscador, desde otra pantalla), la ficha se cierra
+     con él. Colgaba de una funda que ya no existe. */
+  const openHere = useRef<string | null>(null);
+  useEffect(() => {
+    if (isPhone || !open || leaving) return;
+    if (vinilos.some((v) => v.id === open.id)) openHere.current = open.id;
+    const then = openRecordAfter(open.id, vinilos, openHere.current);
+    if (then === "close") {
+      openHere.current = null;
+      handleClose();
+    } else if (then === "aside") {
+      setOpen(null);
+      askRecord(open);
+    }
+  }, [isPhone, open, leaving, vinilos, handleClose]);
+
+  /** se ha vaciado delante de ti, o ya estaba así al llegar */
+  const [emptied, setEmptied] = useState<string | null>(null);
+  const filled = useRef<string | null>(null);
+  useEffect(() => {
+    if (vinilos.length > 0) {
+      filled.current = activeCollectionId;
+      setEmptied(null);
+    } else if (filled.current === activeCollectionId) setEmptied(activeCollectionId);
+    else filled.current = null;
+  }, [vinilos.length, activeCollectionId]);
 
   /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
      un instante en centrarlo, y mientras se leía el título de otro */
@@ -1558,17 +1587,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               coverOf={coverOf}
               onAddTo={(cid) => {
                 const add = () => handleAddVinylTo(cid, open.id);
+                const to = lib.lists.find((l) => l.id === cid);
                 // a deseos sale de la colección y de los racks: de este también
-                if (lib.lists.find((l) => l.id === cid)?.kind === "wishlist") letGo(open, add);
+                if (to?.kind === "wishlist") letGo(open, add);
+                // y a un rack tuyo sale de deseos: ya lo tienes
+                else if (onWishes && !to?.sharedBy) letGo(open, add, "rise");
                 else add();
               }}
-              onMoveToCollection={() => {
-                // "lo he comprado": moving it to the collection is what takes
-                // it out of the wishlist, and the id of that list depends on
-                // whether you're signed in
-                const collectionId = lib.lists.find((l) => l.kind === "collection")?.id;
-                if (collectionId) handleAddVinylTo(collectionId, open.id);
-              }}
+              onMoveToCollection={() => letGo(open, () => handleAcquire(open), "rise")}
               onRemoveFrom={(cid) => {
                 const remove = () => handleRemoveVinylFrom(cid, open.id);
                 // si sale del rack que se está viendo, aquí ya no pinta nada
@@ -1905,7 +1931,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         className="pointer-events-none absolute bottom-0 z-20 -translate-x-1/2 py-7 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
       >
         <div
-          className={`pointer-events-auto relative flex items-center gap-10 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          // sin discos no hay nada que pasar ni que poner
+          inert={onShelf.length === 0 && !nowPlaying}
+          className={`pointer-events-auto relative flex items-center gap-10 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            onShelf.length === 0 && !nowPlaying ? "opacity-0" : ""
+          } ${
             showSounding ? "-translate-x-[29px]" : "translate-x-0"
           }`}
         >
@@ -2031,16 +2061,25 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         </motion.button>
       )}
 
-      {/* vacío: la misma tarjeta y las mismas salidas que en el teléfono */}
-      {onShelf.length === 0 && lib.ready && !foreign?.loading && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
-          <div className="pointer-events-auto w-[560px] max-w-[90vw]">
+      {/* vacío: solo cuando no queda nada abierto ni yéndose */}
+      {onShelf.length === 0 && !open && lib.ready && !foreign?.loading && (
+        <motion.div
+          key={`empty-${activeCollectionId}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.6, delay: 0.1, ease: "easeOut" }}
+          className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        >
+          <div className="pointer-events-auto w-[420px] max-w-[90vw]">
             <EmptyState
+              plain
               title={
                 onCollection
                   ? "Tu colección está vacía"
                   : onWishes
-                    ? "Tu lista de deseos está vacía"
+                    ? emptied === activeCollectionId
+                      ? "No te queda ningún deseo"
+                      : "Tu lista de deseos está vacía"
                     : "Este rack está vacío"
               }
               body={
@@ -2049,7 +2088,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                   : onCollection
                     ? "Busca tu primer disco por título o artista."
                     : onWishes
-                      ? "Busca un disco que quieras y guárdalo aquí."
+                      ? "Busca un disco que quieras tener y guárdalo aquí."
                       : canFill
                         ? "Elige discos de tu colección, o busca uno nuevo."
                         : "Busca un disco y añádelo a este rack."
@@ -2070,8 +2109,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               secondary={
                 canFill
                   ? { label: "Buscar un disco", onClick: () => openSearch() }
-                  : canScan && !readOnly
-                  ? { label: "Escanear el código", onClick: () => openSearch(true) }
                   : undefined
               }
               more={
@@ -2081,7 +2118,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               }
             />
           </div>
-        </div>
+        </motion.div>
       )}
       {importing && <ImportSheet open onClose={() => setImporting(false)} />}
 

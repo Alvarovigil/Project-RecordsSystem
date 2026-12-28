@@ -253,12 +253,18 @@ export type VinylShelfHandle = {
    * se puede quitar de la lista: hasta entonces hay que dejarlo en ella. Al
    * quitarlo, los de al lado cierran el hueco.
    */
-  leave: (what: { id: string; idx: number; wait?: number; onSettled: () => void }) => boolean;
+  leave: (what: { id: string; idx: number; how?: Exit; wait?: number; onSettled: () => void }) => boolean;
 };
+
+/** cómo se va un disco: deshecho en polvo (se quita) o hacia arriba, entero (se consigue) */
+export type Exit = "dust" | "rise";
 
 /** el disco que se va. `gone`: su funda ya no se dibuja, está el polvo */
 type Leaving = {
   id: string;
+  how: Exit;
+  /** cuándo ha empezado a subir */
+  rising: number | null;
   idx: number;
   from: number;
   onSettled: () => void;
@@ -275,6 +281,9 @@ const DUST_MS = 1500;
    pantalla se quedaba en negro */
 const RETURN_AT = { open: 0.16, closed: 0.5 };
 const GAP_MS = 760;
+/** lo que tarda en irse el que se consigue, y cuánto sube */
+const RISE_MS = 520;
+const RISE_BY = 1.1;
 
 /** de camino al centro para abrirse; `sleeve` es la funda que se ha tocado */
 type Glide = { speed: number; sleeve: number | null };
@@ -836,12 +845,22 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
       prev: () => {
         if (!leavingRef.current) stepTarget(-1);
       },
-      leave: ({ id, idx, wait = 0, onSettled }) => {
+      leave: ({ id, idx, how = "dust", wait = 0, onSettled }) => {
         if (leavingRef.current || lengthRef.current === 0) return false;
         velocity.current = 0;
         gliding.current = null;
         goToIdx(idx);
-        leavingRef.current = { id, idx, from: performance.now() + wait, onSettled, asked: false, gone: null, told: false };
+        leavingRef.current = {
+          id,
+          idx,
+          how,
+          rising: null,
+          from: performance.now() + wait,
+          onSettled,
+          asked: false,
+          gone: null,
+          told: false,
+        };
         return true;
       },
       open: (idx: number, now = false) => {
@@ -1689,9 +1708,11 @@ function Strip({
     if (going?.gone != null && !going.told) {
       const since = performance.now() - going.gone;
       // la vuelta empieza con el polvo todavía en el aire: un solo gesto
-      if (since > (reduceMotion ? 0 : DUST_MS * (openProgressRef.current > 0 ? RETURN_AT.open : RETURN_AT.closed))) {
+      const hold = going.how === "rise" || reduceMotion ? 0 : DUST_MS * (openProgressRef.current > 0 ? RETURN_AT.open : RETURN_AT.closed);
+      if (since > hold) {
         openTargetRef.current = 0;
-        if (openProgressRef.current < 0.1) {
+        // era el único: no hay tira que esperar, sería una pantalla en negro
+        if (openProgressRef.current < 0.1 || (N <= 1 && (going.how === "rise" || since > DUST_MS))) {
           going.told = true;
           going.onSettled();
         }
@@ -2042,6 +2063,7 @@ function Sleeve({
     const x = delta * spacing;
 
     const going = leavingRef.current;
+    let out = 0;
     if (going?.id === vinyl.id) {
       if (going.gone !== null) {
         meshGroupRef.current.visible = false;
@@ -2050,7 +2072,8 @@ function Sleeve({
       const there = Math.abs(delta) < 0.02 && (openProgressRef.current >= 1 || openProgressRef.current === 0);
       if (!going.asked && there && performance.now() >= going.from) {
         going.asked = true;
-        if (texture && !reduceMotion) {
+        if (going.how === "rise") going.rising = performance.now();
+        else if (texture && !reduceMotion) {
           meshGroupRef.current.updateWorldMatrix(true, false);
           onDust({
             key: `${vinyl.id}-${going.from}`,
@@ -2060,6 +2083,10 @@ function Sleeve({
             metalness: coverMetalness,
           });
         } else going.gone = performance.now();
+      }
+      if (going.rising !== null) {
+        out = Math.min(1, (performance.now() - going.rising) / RISE_MS);
+        if (out >= 1) going.gone = performance.now();
       }
     }
 
@@ -2077,7 +2104,9 @@ function Sleeve({
       revealRef.current = EASINGS.easeOutCubic(p);
     }
     const reveal = revealRef.current;
-    if (reveal < 1) {
+    // el que se consigue aguanta entero la primera mitad de la subida
+    const shownAs = reveal * (1 - EASINGS.easeInOutCubic(Math.max(0, out * 1.4 - 0.4)));
+    if (shownAs < 1) {
       // Fading in, but STILL writing depth: three.js draws transparent meshes
       // back-to-front without it, so the fanned sleeves showed through each
       // other and read as overlapping — worst on the crowded right-hand side.
@@ -2085,7 +2114,7 @@ function Sleeve({
       for (const m of materials) {
         m.transparent = true;
         m.depthWrite = true;
-        m.opacity = reveal;
+        m.opacity = shownAs;
       }
     } else if (transparentRef.current) {
       // settled: back to opaque so the strip renders/sorts as usual
@@ -2213,7 +2242,8 @@ function Sleeve({
       phiRef.current = phi;
     } else {
       meshGroupRef.current.position.x = x;
-      meshGroupRef.current.position.y = lift + (up - 1) * GROW.below;
+      meshGroupRef.current.position.y =
+        lift + (up - 1) * GROW.below + (reduceMotion ? 0 : EASINGS.easeInOutCubic(out) * RISE_BY);
       meshGroupRef.current.position.z = 0;
     }
     const s = 0.97 + reveal * 0.03;

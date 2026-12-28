@@ -26,6 +26,7 @@ export default function EmptyState({
   secondary,
   more,
   compact = false,
+  plain = false,
 }: {
   title: string;
   body: string;
@@ -35,24 +36,30 @@ export default function EmptyState({
   /** una tercera salida, solo donde de verdad hay tres (la colección vacía) */
   more?: { label: string; onClick: () => void };
   compact?: boolean;
+  /** la pantalla entera está vacía: centrado y sin tarjeta, con una acción que manda */
+  plain?: boolean;
 }) {
   return (
     <div
-      className={`rounded-lg bg-fill-subtle ${compact ? "px-5 py-6" : "px-6 py-9"}`}
+      className={
+        plain
+          ? "flex flex-col items-center px-6 text-center"
+          : `rounded-lg bg-fill-subtle ${compact ? "px-5 py-6" : "px-6 py-9"}`
+      }
     >
       <p className="text-heading text-paper">{title}</p>
       <p className="mt-2 max-w-[52ch] text-sub text-content-muted">{body}</p>
-      <div className="mt-5 flex flex-wrap gap-2.5">
-        <Button variant="secondary" size="md" href={action.href} onClick={action.onClick}>
+      <div className={`mt-5 flex flex-wrap ${plain ? "justify-center gap-1.5" : "gap-2.5"}`}>
+        <Button variant={plain ? "primary" : "secondary"} size={plain ? "sm" : "md"} href={action.href} onClick={action.onClick}>
           {action.label}
         </Button>
         {secondary && (
-          <Button variant="ghost" size="md" href={secondary.href} onClick={secondary.onClick}>
+          <Button variant="ghost" size={plain ? "sm" : "md"} href={secondary.href} onClick={secondary.onClick}>
             {secondary.label}
           </Button>
         )}
         {more && (
-          <Button variant="ghost" size="md" onClick={more.onClick}>
+          <Button variant="ghost" size={plain ? "sm" : "md"} onClick={more.onClick}>
             {more.label}
           </Button>
         )}
