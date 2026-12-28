@@ -9,7 +9,7 @@ import { formatWords } from "@/lib/format-words";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import type { RecordSpecs } from "@/lib/types";
 import { discFor } from "@/lib/vinyl/find";
-import { discsInSpanish, discsOf, inSpanish, PLAIN, saysColor, UNKNOWN } from "@/lib/vinyl/pressing";
+import { discsInSpanish, discsOf, inSpanish, listed, supposed, PLAIN, saysColor, UNKNOWN } from "@/lib/vinyl/pressing";
 
 /**
  * The shelf talker: everything about *this pressing* rather than about the
@@ -382,19 +382,21 @@ function useColour(s: RecordSpecs, discogsId: number | null, album: boolean): st
   const pressings = s.disc?.pressings ?? [];
   const said = discsOf(pressings).map((d) => d.look);
   const unsaid = pressings.length > 0 && !pressings[0].picture && [PLAIN, UNKNOWN].includes(said[0]);
+  const guess = supposed(pressings);
   const [seen, setSeen] = useState<string | null>(null);
   useEffect(() => {
-    if (!unsaid || !discogsId) return;
+    if ((!unsaid && !guess) || !discogsId) return;
     let alive = true;
-    void discFor(discogsId, album).then((d) => alive && setSeen(d ? inSpanish(d.discs[0].look) : null));
+    void discFor(discogsId, album).then((d) => alive && setSeen(d ? (guess ? discsInSpanish(d.discs.map((x) => x.look), d.apart === true) : inSpanish(d.discs[0].look)) : null));
     return () => {
       alive = false;
     };
-  }, [unsaid, discogsId, album]);
+  }, [unsaid, guess, discogsId, album]);
   if (!pressings.length) return null;
   if (pressings[0].picture) return "Con dibujo impreso";
   if (unsaid && seen) return [...new Set([seen, ...said.slice(1).map(inSpanish)])].join(" · ");
-  return discsInSpanish(said, pressings);
+  // si van en discos distintos lo dicen las fotos; mientras no contestan, solo los colores
+  return seen && guess ? seen : discsInSpanish(said, listed(pressings));
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];

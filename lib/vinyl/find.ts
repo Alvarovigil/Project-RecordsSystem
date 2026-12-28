@@ -1,7 +1,7 @@
 import { loadDisc } from "@/lib/specs-client";
 import type { DiscFacts } from "@/lib/types";
 import { readLabelPhoto, type LabelPhoto, type Pixels } from "./label";
-import { discInPhoto, discsOf, lookFromPhoto, PLAIN, UNKNOWN, type OneDisc } from "./pressing";
+import { apartInPhotos, discInPhoto, discsOf, listed, lookFromPhoto, PLAIN, supposed, UNKNOWN, type OneDisc } from "./pressing";
 
 /** una foto del catálogo, y dónde está la galleta dentro de ella */
 export type LabelShot = { src: string; at: LabelPhoto };
@@ -13,6 +13,8 @@ export type Disc = {
   facts: DiscFacts;
   /** la galleta de cada uno, en el mismo orden; `null` si no se sabe cuál es */
   labels: (LabelShot | null)[];
+  /** se sabe que son discos distintos: los apuntan uno a uno o se ven en las fotos */
+  apart?: boolean;
 };
 
 const BATCH = 4;
@@ -99,12 +101,24 @@ async function find(id: number, album: boolean): Promise<Disc | null> {
      en que se ve de qué color es el vinilo que la lleva y, si hay una galleta
      suelta por cara, el orden en que van. */
   if (discs.length > 1) {
+    // si que sean distintos lo suponemos por la nota, mandan las fotos
+    const guess = supposed(facts.pressings);
+    const several = discs;
     const own = (whole: LabelShot[]) =>
-      discs.map((_, i) => whole.find((s) => s.at.vinyl && discInPhoto(discs, s.at.vinyl) === i) ?? null);
-    const { labels, whole } = await shotsIn(facts.photos, (_, w) => own(w).every(Boolean));
-    const sides = labels.length === discs.length * 2 ? inOrder(facts, labels) : [];
-    const dressed = discs.map((disc, i) => ({ disc, label: own(whole)[i] ?? sides[i * 2] ?? null })).filter((d) => d.disc.look !== UNKNOWN);
-    return dressed.length ? { discs: dressed.map((d) => d.disc), facts, labels: dressed.map((d) => d.label) } : null;
+      several.map((_, i) => whole.find((s) => s.at.vinyl && discInPhoto(several, s.at.vinyl) === i) ?? null);
+    const verdict = (shots: LabelShot[]) => apartInPhotos(several, shots.flatMap((s) => (s.at.around ? [s.at.around] : [])));
+    const { labels, whole } = await shotsIn(facts.photos, (l, w) => own(w).every(Boolean) && (!guess || verdict([...l, ...w]) === true));
+    const apart = guess ? verdict([...labels, ...whole]) : listed(facts.pressings);
+    if (apart !== false || !guess) {
+      const sides = labels.length === several.length * 2 ? inOrder(facts, labels) : [];
+      const dressed = several
+        .map((disc, i) => ({ disc, label: own(whole)[i] ?? sides[i * 2] ?? null }))
+        .filter((d) => d.disc.look !== UNKNOWN);
+      if (!dressed.length) return null;
+      return { discs: dressed.map((d) => d.disc), facts, labels: dressed.map((d) => d.label), apart: apart === true };
+    }
+    // en cada disco se ven todos: es el mismo aspecto en todos ellos
+    discs = discsOf(facts.pressings, false);
   }
   // con la galleta basta, salvo que falte el color y pueda verse en otra foto
   const { labels, whole } = await shotsIn(facts.photos, (l, w) => l.length > 0 && (w.length > 0 || !unsure));

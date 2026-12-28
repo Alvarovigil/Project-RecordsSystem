@@ -30,7 +30,7 @@ export type VinylLook = {
   colors: Tint[];
   /** deja pasar la luz por igual en todo el disco */
   sheer: boolean;
-  /** varios discos y otros tantos colores que no casan: no se sabe cómo se reparten */
+  /** varios discos y varios colores, y no se sabe cómo se reparten */
   loose?: boolean;
 };
 
@@ -217,8 +217,11 @@ function readNote(text: string): VinylLook | null {
   return { ...look, sheer, finish: look.finish === "opaque" ? "translucent" : look.finish };
 }
 
-/** el reparto va dentro de cada disco, no de un disco a otro */
-const WITHIN = /\b(each|both|same|half|halves|split|side[- ]by[- ]side|tri[- ]?colou?r(ed)?|striped?|butterfly|pinwheel|quad|dip(ped)?|dyed?|fade|gradient|ombr[eé]|blend(ed)?|two[- ]tone|bi-?colou?r(ed)?)\b/;
+/** lo que puede acompañar a un color sin decir cómo se reparte */
+const NEUTRAL =
+  /\b(vinyls?|vinilos?|wax|discs?|disks?|discos?|lps?|records?|colou?r(s|ed)?|opaque|solid|translucent|transparent|trans|clear|see[- ]through|light|dark|pale|bright|deep|pastel|neon|fluorescent|limited|edition|exclusive|sides?|one|the|of|bio|eco|heavyweight|gram(s|mes)?|\d+ ?(gr?|gm|grams?)?|lp\d|[a-h])\b/g;
+const understood = (text: string) =>
+  !/\p{L}/u.test([...TINTS.map(([re]) => re), ...FINISHES.map(([re]) => re), NEUTRAL].reduce((t, re) => t.replace(new RegExp(re.source, "g"), " "), text));
 /** «one each», «one disc of each»: eso es justo uno de cada */
 const ONE_EACH = /\b(one|1)( (disc|disk|lp|record|vinyl|colou?r))?( of)? each\b/g;
 
@@ -226,17 +229,24 @@ const ONE_EACH = /\b(one|1)( (disc|disk|lp|record|vinyl|colou?r))?( of)? each\b/
 /**
  * «Blue and yellow», y son dos vinilos: uno azul y otro amarillo.
  *
- * Solo si hay justo un color por disco y nada dice que vayan mezclados. Con
- * «Red & Blue Splatter» el salpicado es de los dos; con «Yellow Marbled / Blue
- * Marbled», cada uno lleva el suyo. Si no cuadra, nada.
+ * Solo si hay justo un color por disco y se entiende todo lo que se dice de
+ * ellos. Los efectos tienen mil nombres («Starburst», «Dipped», «Cornetto»), así
+ * que no se buscan: si queda una palabra por entender, no se reparte. Con «Red &
+ * Blue Splatter» el salpicado es de los dos; con «Yellow Marbled / Blue
+ * Marbled», cada uno lleva el suyo.
  */
 function onePerDisc(text: string, qty: number): VinylLook[] | null {
   const note = text.toLowerCase().replace(ONE_EACH, " ");
   // «Side A Red, Side B Blue» es un disco; con cara C ya son dos
-  if (WITHIN.test(note.replace(NAMES, " ")) || (/\bsides?\b/.test(note) && !/\b[c-f]\b/.test(note))) return null;
-  const parts = pieces(text).flatMap((p) => clauses(p).map((c, i) => ({ ...c, join: i ? c.join : "" })));
+  if (/\bsides?\b/.test(note) && !/\b[c-f]\b/.test(note)) return null;
+  // los trozos que no hablan de color («Gatefold») no cuentan; dentro de uno que sí, todo
+  const parts = pieces(note)
+    .map((p) => clauses(p).map((c, i) => ({ ...c, join: i ? c.join : "" })))
+    .filter((p) => p.some((c) => tintsIn(c.text).length > 0))
+    .flat();
   const said = parts.filter((p) => tintsIn(p.text).length > 0);
   if (said.length !== qty || said.some((p) => p.join && !isTogether(p.join))) return null;
+  if (parts.some((p) => !understood(p.text))) return null;
   const has = (p: { text: string }) => FINISHES.some(([re]) => re.test(p.text));
   const mixed = parts.filter(has).length;
   if (mixed && (mixed !== qty || !said.every(has))) return null;
@@ -259,17 +269,31 @@ export type OneDisc = { look: VinylLook; size: Pressing["size"] };
  * Los discos distintos de una edición, en orden. El que no dice nada es negro,
  * también cuando el de al lado es de color: un LP negro con un single rojo.
  */
-export function discsOf(pressings: Pressing[]): OneDisc[] {
+export function discsOf(pressings: Pressing[], spread = true): OneDisc[] {
   const discs: OneDisc[] = [];
   for (const { text, size, qty = 1 } of pressings) {
     const whole = readNote(text) ?? PLAIN;
-    // tres colores y dos discos: puede ser cualquier cosa, y se dice sin repartir
-    const loose = qty > 1 && whole.finish === "split" && !/\bsides?\b/i.test(text) && !WITHIN.test(text.toLowerCase().replace(ONE_EACH, " "));
-    for (const look of (qty > 1 && onePerDisc(text, qty)) || [loose ? { ...whole, loose } : whole])
+    // tres colores y dos discos, o un efecto que no conocemos: se dicen los colores, sin repartirlos
+    const loose = qty > 1 && whole.finish === "split" && !/\bsides?\b/i.test(text) && !FINISHES.some(([re]) => re.test(text.toLowerCase()));
+    for (const look of (spread && qty > 1 && onePerDisc(text, qty)) || [loose ? { ...whole, loose } : whole])
       if (!discs.some((d) => d.size === size && inSpanish(d.look) === inSpanish(look))) discs.push({ look, size });
   }
   return discs.length ? discs : [{ look: PLAIN, size: 12 }];
 }
+
+/** ¿el reparto lo suponemos por la nota? Entonces mandan las fotos */
+export const supposed = (pressings: Pressing[]) => discsOf(pressings).length > discsOf(pressings, false).length;
+
+/** ¿los apuntan uno a uno? Entonces no hay nada que suponer */
+export const listed = (pressings: Pressing[]) =>
+  pressings.every((p) => p.qty === 1) && discsOf(pressings).length === pressings.length;
+
+type Shade = [number, number, number];
+const shadeOf = (hex: string): Shade => {
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+};
+const apart = (a: Shade, b: Shade) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /**
  * El color, visto en una foto del disco cuando nadie lo ha escrito. Solo si es
@@ -279,10 +303,7 @@ export function discsOf(pressings: Pressing[]): OneDisc[] {
 export function lookFromPhoto([r, g, b]: [number, number, number]): VinylLook {
   const max = Math.max(r, g, b);
   if (max < 80 || (max - Math.min(r, g, b)) / max < 0.45) return PLAIN;
-  const far = (hex: string) => {
-    const n = parseInt(hex.slice(1), 16);
-    return Math.hypot(r - (n >> 16), g - ((n >> 8) & 255), b - (n & 255));
-  };
+  const far = (hex: string) => apart([r, g, b], shadeOf(hex));
   const [, name] = TINTS.filter(([, n]) => n !== CLEAR).reduce((a, c) => (far(c[2]) < far(a[2]) ? c : a));
   const hex = `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
   return { finish: "opaque", colors: [{ name, hex }], sheer: false };
@@ -292,13 +313,12 @@ export function lookFromPhoto([r, g, b]: [number, number, number]): VinylLook {
  * De qué disco es una foto, por el color del vinilo que se ve en ella. Si dos se
  * parecen, de ninguno: la galleta de uno no se le pone al otro.
  */
-export function discInPhoto(discs: OneDisc[], [r, g, b]: [number, number, number]): number | null {
+export function discInPhoto(discs: OneDisc[], seen: Shade): number | null {
   const far = discs.map(({ look }) => {
-    const solid = look.colors.filter((c) => c.name !== CLEAR);
-    if (!solid.length) return Math.hypot(r - 233, g - 236, b - 236);
-    const hexes = solid.map((c) => parseInt(c.hex.slice(1), 16));
-    const mean = (shift: number) => hexes.reduce((a, n) => a + ((n >> shift) & 255), 0) / hexes.length;
-    return Math.hypot(r - mean(16), g - mean(8), b - mean(0));
+    const solid = look.colors.filter((c) => c.name !== CLEAR).map((c) => shadeOf(c.hex));
+    if (!solid.length) return apart(seen, [233, 236, 236]);
+    const mean = (n: number) => solid.reduce((a, c) => a + c[n], 0) / solid.length;
+    return apart(seen, [mean(0), mean(1), mean(2)]);
   });
   const [near, next = Infinity] = [...far].sort((a, b) => a - b);
   return near < 140 && near < next * 0.6 ? far.indexOf(near) : null;
@@ -329,11 +349,46 @@ export function inSpanish({ finish, colors, sheer, loose }: VinylLook): string {
   return said[0].toUpperCase() + said.slice(1);
 }
 
-/** los de la edición entera: «Azul y amarillo, un disco de cada» */
-export function discsInSpanish(looks: VinylLook[], pressings: Pressing[]): string {
+/** los de la edición entera; con `apart`, «Azul y amarillo, un disco de cada» */
+export function discsInSpanish(looks: VinylLook[], apart: boolean): string {
   const said = [...new Set(looks.map(inSpanish))];
-  if (said.length < 2 || said.some((s) => /,| y /.test(s))) return said.join(" · ");
-  const each = pressings.every((p) => p.qty) && pressings.reduce((n, p) => n + p.qty!, 0) === said.length;
+  if (said.length < 2 || said.some((s) => /,| y | con /.test(s))) return said.join(" · ");
   const all = list(said.map((s, i) => (i ? s[0].toLowerCase() + s.slice(1) : s)));
-  return each ? `${all}, un disco de cada` : all;
+  return apart ? `${all}, un disco de cada` : all;
+}
+
+/**
+ * La nota dice los colores, pero no siempre si van en discos distintos: «Red &
+ * Black» son dos discos en una edición y uno jaspeado en otra. Lo dicen sus
+ * fotos: si en ellas se ve un disco de cada, sí; si en cada disco están los dos
+ * colores, no; y si no se ve, `null`.
+ */
+export function apartInPhotos(discs: OneDisc[], photos: Shade[][]): boolean | null {
+  const inks = discs.map(({ look }) => look.colors.map((c) => shadeOf(c.hex)));
+  const seen = new Set<number>();
+  let mixed = 0;
+  let judged = 0;
+  for (const photo of photos) {
+    const share = discs.map(() => 0);
+    let near = 0;
+    for (const c of photo) {
+      const far = inks.map((own) => Math.min(...own.map((o) => apart(c, o))));
+      const best = Math.min(...far);
+      // lo que no se parece a ninguno es la mesa, el plato o el papel
+      if (best > 120) continue;
+      near++;
+      share[far.indexOf(best)]++;
+    }
+    if (near < 24 || near < photo.length * 0.6) continue;
+    judged++;
+    share.forEach((n, i) => (share[i] = n / near));
+    const most = Math.max(...share);
+    if (most < 0.8) mixed++;
+    else if (most > 0.88) seen.add(share.indexOf(most));
+  }
+  if (mixed && mixed * 2 >= judged) return false;
+  if (seen.size === discs.length) return true;
+  // vistas todas las caras y todas del mismo color; si se parecen («Yellow / Gold»), no prueba nada
+  const unlike = inks.every((a, i) => inks.slice(i + 1).every((b) => a.every((x) => b.every((y) => apart(x, y) > 130))));
+  return unlike && seen.size === 1 && judged >= discs.length * 2 ? false : null;
 }

@@ -23,6 +23,8 @@ export type LabelPhoto = {
   score: number;
   /** el color del vinilo, si se ve el disco entero */
   vinyl?: [number, number, number];
+  /** y lo que se ve de él en la foto, para saber si lleva más de uno */
+  around?: [number, number, number][];
 };
 
 type RGB = [number, number, number];
@@ -158,20 +160,20 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   const { disc, label } = best;
   if (disc && disc.score > SURE.disc && boreAt(disc.x * w, disc.y * h, (disc.r * side) / LABEL_OF_DISC) < 0.5) {
     const there = centred(disc);
-    return { ...there, vinyl: grooves(there) };
+    return { ...there, ...grooves(there) };
   }
   if (!label || label.score < SURE.label) return null;
   const cx = label.x * w;
   const cy = label.y * h;
   const r = label.r * side;
   const bore = boreAt(cx, cy, r);
-  /* Un dibujo claro en medio de la galleta (la cabra de «El Baifo») se parece a
-     un agujero, y se tomaba el disco entero por su galleta. */
-  if (bore >= 0.65 && (bore > 0.85 || !ringed(cx, cy, r))) return label;
+  /* Un dibujo claro en medio de la galleta se parece a un agujero, y se tomaba el
+     disco entero por su galleta. */
+  if (bore >= 0.65 && (bore > 0.92 || !ringed(cx, cy, r))) return { ...label, around: corners(label) };
   const third = bore >= 0.65 ? 1 : Math.max(...[-2, -1, 0, 1, 2].map((d) => border(cx, cy, r * LABEL_OF_DISC + d, 9, 0.75).share));
   if (third < 0.33 || busy(cx, cy, r) > 22) return null;
   const whole = centred({ ...label, kind: "disc", r: label.r * LABEL_OF_DISC });
-  return { ...whole, vinyl: grooves(whole) };
+  return { ...whole, ...grooves(whole) };
 
   /**
    * El borde del disco puede salirse de la foto y engañar con el centro. La
@@ -230,13 +232,26 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   }
 
   /** el color entre la galleta y el borde: el del medio, que no se cree los brillos */
-  function grooves(p: LabelPhoto): RGB {
+  /** en la foto de una galleta sola, el vinilo asoma por las esquinas */
+  function corners(p: LabelPhoto): RGB[] {
+    const R = p.r * side * 1.07;
+    const found: RGB[] = [];
+    for (let y = 1; y < h; y += 4)
+      for (let x = 1; x < w; x += 4) {
+        if (Math.hypot(x - p.x * w, y - p.y * h) <= R) continue;
+        const c = rgb(x, y)!;
+        // casi blanco es papel o mesa tantas veces como vinilo: no dice nada
+        if (Math.min(...c) < 185) found.push(c);
+      }
+    return found;
+  }
+
+  function grooves(p: LabelPhoto): Pick<LabelPhoto, "vinyl" | "around"> {
     const R = (p.r * side) / LABEL_OF_DISC;
-    return middle(
-      [0.5, 0.62, 0.74, 0.86].flatMap((k) =>
-        Array.from({ length: RAYS }, (_, i) => rgb(p.x * w + COS[i] * R * k, p.y * h + SIN[i] * R * k)),
-      ),
-    );
+    const around = [0.5, 0.62, 0.74, 0.86]
+      .flatMap((k) => Array.from({ length: RAYS }, (_, i) => rgb(p.x * w + COS[i] * R * k, p.y * h + SIN[i] * R * k)))
+      .filter((c): c is RGB => c !== null);
+    return { vinyl: middle(around), around };
   }
 
   function middle(colors: (RGB | null)[]): RGB {

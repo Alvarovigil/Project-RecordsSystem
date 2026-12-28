@@ -59,7 +59,7 @@ test("el disco se sale de la foto por un lado: el centro lo pone la galleta", ()
 test("un dibujo claro en medio de la galleta no es el agujero: sigue siendo el disco entero", () => {
   const BLUE: RGB = [20, 60, 175];
   const PAPER: RGB = [62, 60, 64];
-  // como «El Baifo»: galleta oscura con una cabra blanca algo torcida, y plato alrededor
+  // galleta oscura con un dibujo blanco algo torcida, y plato alrededor
   const goat = (x: number, y: number) => Math.abs(x) < 0.05 + y * 0.12 && Math.abs(y) < 0.045;
   const found = readLabelPhoto(
     photo((r, x, y) => (goat(x, y) ? WHITE : r < 0.46 * 0.332 ? PAPER : r < 0.46 ? BLUE : BLACK)),

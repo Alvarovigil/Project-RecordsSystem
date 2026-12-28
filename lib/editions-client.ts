@@ -26,7 +26,7 @@ export function colourIn(e: Edition): string | null {
   if (e.pressings[0]?.picture) return "Con dibujo impreso";
   const looks = discsOf(e.pressings).map((d) => d.look);
   if (looks.every((l) => l === PLAIN)) return null;
-  if (looks.length > 2) return discsInSpanish(looks, []);
+  if (looks.length > 2) return discsInSpanish(looks, false);
   const [first, ...rest] = [...new Set(looks.map(inSpanish))];
   return [first, ...rest.map((r) => r[0].toLowerCase() + r.slice(1))].join(" y ").replace(/ y (i)/, " e $1");
 }
