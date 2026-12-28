@@ -83,7 +83,10 @@ export default function RecordSheet({
   page = false,
   save,
   extra,
+  coach = true,
 }: {
+  /** la ayudita de «…» es para tus discos en lo tuyo: en la lista de otra persona, no */
+  coach?: boolean;
   /**
    * Lo que dice y hace «Guardar» cuando no es lo de siempre: en una lista de
    * deseos compartida, sin cuenta. `null`, sin botón: es de quien la mira.
@@ -691,7 +694,7 @@ export default function RecordSheet({
       <Coachmark
         id="record-menu"
         text="Aquí eliges tu portada y tu edición, lo mueves a deseos o lo borras."
-        enabled={Boolean(canEdit && !wished && !celebrating && onChangeCover && !menuOpen)}
+        enabled={Boolean(coach && canEdit && !wished && !celebrating && onChangeCover && !menuOpen)}
       />
 
       {onSwapEdition && (

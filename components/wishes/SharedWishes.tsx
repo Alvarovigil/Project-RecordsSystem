@@ -144,18 +144,9 @@ function Wishlist({ code, wishes, member }: Props) {
             <ShelfWait />
           )}
           {/* abajo a la izquierda, donde la estantería dice de quién es */}
-          {desk && (
+          {desk && member && (
             <div className="absolute bottom-0 left-0 z-20 px-8 py-6">
-              {member ? (
-                <Whose wishes={wishes} member />
-              ) : (
-                <div
-                  inert={!atEnd}
-                  className={`flex h-12 items-center transition-opacity duration-300 ${atEnd ? "" : "opacity-0"}`}
-                >
-                  <Ask {...deeds.join} />
-                </div>
-              )}
+              <Whose wishes={wishes} member />
             </div>
           )}
         </main>
@@ -183,22 +174,34 @@ function Wishlist({ code, wishes, member }: Props) {
               />
             ))}
           </RecordGrid>
-          <div
-            ref={end}
-            className="flex justify-center pt-10 max-md:pt-4"
-            style={{ paddingBottom: "calc(var(--player-h) + 2.5rem)" }}
-          >
-            {!member && (
-              <div className="max-md:hidden">
-                <Ask {...deeds.join} />
-              </div>
-            )}
-          </div>
+          <div ref={end} className="pt-4" style={{ paddingBottom: "calc(var(--player-h) + 2.5rem)" }} />
+          {/* y para la marca, en el escritorio */}
+          {!member && <div className="h-14 max-md:hidden" aria-hidden />}
           {/* sitio para la barra de abajo del teléfono */}
           <div className="md:hidden" style={{ height: "var(--tabbar-h)" }} aria-hidden />
         </main>
       )}
 
+      {/* en el escritorio, la marca abajo a la izquierda, y al final la pregunta
+          a su lado; en la cuadrícula las portadas se apagan antes de llegar */}
+      {!member && (
+        <footer
+          className={`page-measure pointer-events-none fixed left-0 z-20 h-24 items-center gap-5 ${
+            shelf ? "" : "right-0 bg-gradient-to-t from-ink from-65% to-transparent"
+          } ${measured ? (isPhone ? "hidden" : "flex") : "hidden md:flex"}`}
+          style={{ bottom: "var(--player-h)" }}
+        >
+          <Link href="/" className="hit pointer-events-auto opacity-70 transition-opacity hover:opacity-100">
+            <Logo />
+          </Link>
+          <div
+            inert={!atEnd}
+            className={`transition-opacity duration-300 ${atEnd ? "pointer-events-auto" : "opacity-0"}`}
+          >
+            <Ask {...deeds.join} />
+          </div>
+        </footer>
+      )}
       {!member && (
         <footer
           className={`fixed inset-x-0 bottom-0 z-30 bg-ink/92 backdrop-blur-xl ${measured ? (isPhone ? "" : "hidden") : "md:hidden"}`}
@@ -232,6 +235,7 @@ function Wishlist({ code, wishes, member }: Props) {
           audio.nowPlaying && recordIdOf(audio.nowPlaying.id) === v.id ? audio.toggleCurrent() : audio.play(v)
         }
         save={mine ? null : guest && open ? { label: WANT, onClick: () => deeds.want(open) } : undefined}
+        coach={false}
         extra={open && <CopyName key={open.id} record={open} variant="ghost" />}
       />
       <PlainSheet record={sheet && !real ? deeds.known : null} onClose={() => setOpen(null)} />
