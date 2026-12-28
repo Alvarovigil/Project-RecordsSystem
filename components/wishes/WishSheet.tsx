@@ -28,14 +28,18 @@ export default function WishSheet({
   );
 }
 
+/** lo que se sabe de la edición; lo que no, no se enseña */
+export const factsOf = (r: SharedRecord) =>
+  [
+    { label: "Año", value: r.year },
+    { label: "Sello", value: labelText(r.label) },
+    { label: "País", value: countryLabel(r.country) },
+  ].filter((f) => f.value);
+
 function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }) {
   const cover = sleeveOf(record);
   const artist = artistText(record.artist);
-  const facts = [
-    { label: "Año", value: record.year },
-    { label: "Sello", value: labelText(record.label) },
-    { label: "País", value: countryLabel(record.country) },
-  ].filter((f) => f.value);
+  const facts = factsOf(record);
 
   return (
     <div className="px-5 pb-5 pt-2.5 md:pt-5">
@@ -65,7 +69,7 @@ function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }
         </dl>
       )}
       <div className="mt-5 flex items-center justify-between gap-2">
-        <CopyName text={`${artist} – ${record.title}`} />
+        <CopyName key={`${artist} ${record.title}`} record={record} />
         <Button variant="ghost" size="sm" onClick={onClose}>
           Cerrar
         </Button>
@@ -77,7 +81,8 @@ function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }
 const SAYS = { idle: "Copiar para buscarlo", done: "Copiado", failed: "No se ha podido copiar" };
 
 /** «artista – título», que es lo que se pega en el buscador de una tienda */
-function CopyName({ text }: { text: string }) {
+export function CopyName({ record }: { record: SharedRecord }) {
+  const text = `${artistText(record.artist)} – ${record.title}`;
   const [state, setState] = useState<keyof typeof SAYS>("idle");
   useEffect(() => {
     if (state === "idle") return;

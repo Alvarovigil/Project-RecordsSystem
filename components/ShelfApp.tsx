@@ -10,6 +10,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import Dots from "@/components/ui/Dots";
 import type { MenuAt } from "@/components/VinylEditOverlay";
+import { ViewSwitch } from "@/components/shelf/ViewSwitch";
 import type { Exit, VinylShelfHandle } from "@/components/VinylShelf3D";
 import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
@@ -1801,50 +1802,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         right={
           <div className="flex items-center gap-5">
           {/* view switch: 3D shelf ↔ grid */}
-          <div className="flex items-center border border-paper/20">
-            {(["shelf", "grid"] as const).map((v) => (
-              <button
-                key={v}
-                onClick={() => {
-                  // leaving the rack leaves the record: the grid is a way of
-                  // looking at the whole list, not a backdrop for one sleeve
-                  fromGridRef.current = false;
-                  setReveal(null);
-                  if (v !== view) handleClose();
-                  setView(v);
-                }}
-                aria-label={v === "shelf" ? "Vista estantería" : "Vista cuadrícula"}
-                aria-pressed={view === v}
-                className={`hit-y flex h-[26px] w-[30px] items-center justify-center transition ${
-                  view === v
-                    ? "bg-paper/90 text-ink"
-                    : "text-paper/50 hover:text-paper"
-                }`}
-              >
-                {v === "shelf" ? (
-                  /**
-                   * Three sleeves stood on edge — the rack, seen from where
-                   * you stand at it. The phone gets a different mark for the
-                   * same view because it IS a different view: there the
-                   * records lie in a pile you look down on, and drawing them
-                   * upright would describe a screen that does not exist on
-                   * that device.
-                   */
-                  <svg width="12" height="12" viewBox="0 0 83 83" fill="none">
-                    <rect width="22.33" height="83" fill="currentColor" />
-                    <rect x="30.33" width="22.33" height="83" fill="currentColor" />
-                    <rect x="60.67" width="22.33" height="83" fill="currentColor" />
-                  </svg>
-                ) : (
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                    <path
-                      d="M1 1h4v4H1zM7 1h4v4H7zM1 7h4v4H1zM7 7h4v4H7z"
-                      fill="currentColor"
-                    />
-                  </svg>
-                )}
-              </button>
-            ))}
+          <ViewSwitch
+            view={view}
+            onChange={(v) => {
+              // leaving the rack leaves the record: the grid is a way of
+              // looking at the whole list, not a backdrop for one sleeve
+              fromGridRef.current = false;
+              setReveal(null);
+              if (v !== view) handleClose();
+              setView(v);
+            }}
+          >
             {vinilos.length > 0 && (
               <button
                 onClick={() => {
@@ -1863,7 +1831,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 </svg>
               </button>
             )}
-          </div>
+          </ViewSwitch>
           </div>
         }
       />
