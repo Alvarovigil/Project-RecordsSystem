@@ -27,7 +27,7 @@ export type Edition = {
 };
 export type Editions = { editions: Edition[]; total: number };
 
-type Format = { name?: string; descriptions?: string[]; text?: string };
+type Format = { name?: string; qty?: string | number; descriptions?: string[]; text?: string };
 type Row = {
   id?: number;
   year?: string | number;
@@ -53,6 +53,7 @@ export function pressingsOf(formats: Format[] | null | undefined): Pressing[] {
         text: String(f.text ?? ""),
         size: /(^|\s)7"/.test(words) ? 7 : /(^|\s)10"/.test(words) ? 10 : 12,
         picture: /picture disc/i.test(words),
+        qty: Math.max(1, Math.trunc(Number(f.qty)) || 1),
       };
     });
 }
@@ -69,7 +70,7 @@ const yearOf = (y: unknown) => /^[12]\d{3}/.exec(String(y ?? ""))?.[0] ?? null;
 const named = (s: string | undefined) => (s && !/^none$/i.test(s) ? s.replace(/\s\(\d+\)$/, "") : null);
 const image = (url: string | undefined) => throughOurCover(url) ?? null;
 
-export const editionsKey = (id: string) => `editions:v2:${id}`;
+export const editionsKey = (id: string) => `editions:v3:${id}`;
 
 type Catalogue = ReturnType<typeof catalogueFor>;
 type Db = Parameters<typeof readCatalogueCache>[0];

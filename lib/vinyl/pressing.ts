@@ -30,6 +30,8 @@ export type VinylLook = {
   colors: Tint[];
   /** deja pasar la luz por igual en todo el disco */
   sheer: boolean;
+  /** varios discos y otros tantos colores que no casan: no se sabe cómo se reparten */
+  loose?: boolean;
 };
 
 /**
@@ -215,6 +217,42 @@ function readNote(text: string): VinylLook | null {
   return { ...look, sheer, finish: look.finish === "opaque" ? "translucent" : look.finish };
 }
 
+/** el reparto va dentro de cada disco, no de un disco a otro */
+const WITHIN = /\b(each|both|same|half|halves|split|side[- ]by[- ]side|tri[- ]?colou?r(ed)?|striped?|butterfly|pinwheel|quad|dip(ped)?|dyed?|fade|gradient|ombr[eé]|blend(ed)?|two[- ]tone|bi-?colou?r(ed)?)\b/;
+/** «one each», «one disc of each»: eso es justo uno de cada */
+const ONE_EACH = /\b(one|1)( (disc|disk|lp|record|vinyl|colou?r))?( of)? each\b/g;
+
+
+/**
+ * «Blue and yellow», y son dos vinilos: uno azul y otro amarillo.
+ *
+ * Solo si hay justo un color por disco y nada dice que vayan mezclados. Con
+ * «Red & Blue Splatter» el salpicado es de los dos; con «Yellow Marbled / Blue
+ * Marbled», cada uno lleva el suyo. Si no cuadra, nada.
+ */
+function onePerDisc(text: string, qty: number): VinylLook[] | null {
+  const note = text.toLowerCase().replace(ONE_EACH, " ");
+  // «Side A Red, Side B Blue» es un disco; con cara C ya son dos
+  if (WITHIN.test(note.replace(NAMES, " ")) || (/\bsides?\b/.test(note) && !/\b[c-f]\b/.test(note))) return null;
+  const parts = pieces(text).flatMap((p) => clauses(p).map((c, i) => ({ ...c, join: i ? c.join : "" })));
+  const said = parts.filter((p) => tintsIn(p.text).length > 0);
+  if (said.length !== qty || said.some((p) => p.join && !isTogether(p.join))) return null;
+  const has = (p: { text: string }) => FINISHES.some(([re]) => re.test(p.text));
+  const mixed = parts.filter(has).length;
+  if (mixed && (mixed !== qty || !said.every(has))) return null;
+  const looks = said.map((p) => readLook(p.text));
+  if (!looks.every((l): l is VinylLook => l !== null) || distinct(looks.flatMap((l) => l.colors)).length < qty) return null;
+  // «Clear, Red» es un rojo que deja pasar la luz
+  if (looks.some((l) => l.finish === "clear") && said.every((p) => !p.join)) return null;
+  // «translucent blue and yellow»: lo de translúcido vale para los dos
+  const sheer = /\b(translucent|transparent|see[- ]through)\b/.test(note) && !/\b(opaque|solid)\b/.test(note);
+  return looks.map((l) =>
+    sheer && l.finish === "opaque" && l.colors[0].name !== BLACK.name && !looks.some((o) => o.finish === "clear")
+      ? { ...l, finish: "translucent", sheer: true }
+      : l,
+  );
+}
+
 export type OneDisc = { look: VinylLook; size: Pressing["size"] };
 
 /**
@@ -223,9 +261,12 @@ export type OneDisc = { look: VinylLook; size: Pressing["size"] };
  */
 export function discsOf(pressings: Pressing[]): OneDisc[] {
   const discs: OneDisc[] = [];
-  for (const { text, size } of pressings) {
-    const look = readNote(text) ?? PLAIN;
-    if (!discs.some((d) => d.size === size && inSpanish(d.look) === inSpanish(look))) discs.push({ look, size });
+  for (const { text, size, qty = 1 } of pressings) {
+    const whole = readNote(text) ?? PLAIN;
+    // tres colores y dos discos: puede ser cualquier cosa, y se dice sin repartir
+    const loose = qty > 1 && whole.finish === "split" && !/\bsides?\b/i.test(text) && !WITHIN.test(text.toLowerCase().replace(ONE_EACH, " "));
+    for (const look of (qty > 1 && onePerDisc(text, qty)) || [loose ? { ...whole, loose } : whole])
+      if (!discs.some((d) => d.size === size && inSpanish(d.look) === inSpanish(look))) discs.push({ look, size });
   }
   return discs.length ? discs : [{ look: PLAIN, size: 12 }];
 }
@@ -247,11 +288,27 @@ export function lookFromPhoto([r, g, b]: [number, number, number]): VinylLook {
   return { finish: "opaque", colors: [{ name, hex }], sheer: false };
 }
 
+/**
+ * De qué disco es una foto, por el color del vinilo que se ve en ella. Si dos se
+ * parecen, de ninguno: la galleta de uno no se le pone al otro.
+ */
+export function discInPhoto(discs: OneDisc[], [r, g, b]: [number, number, number]): number | null {
+  const far = discs.map(({ look }) => {
+    const solid = look.colors.filter((c) => c.name !== CLEAR);
+    if (!solid.length) return Math.hypot(r - 233, g - 236, b - 236);
+    const hexes = solid.map((c) => parseInt(c.hex.slice(1), 16));
+    const mean = (shift: number) => hexes.reduce((a, n) => a + ((n >> shift) & 255), 0) / hexes.length;
+    return Math.hypot(r - mean(16), g - mean(8), b - mean(0));
+  });
+  const [near, next = Infinity] = [...far].sort((a, b) => a - b);
+  return near < 140 && near < next * 0.6 ? far.indexOf(near) : null;
+}
+
 const list = (names: string[]) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} ${/^h?i/.test(names[names.length - 1]) ? "e" : "y"} ${names[names.length - 1]}`;
 
 /** «Azul con salpicado naranja»: como lo diría quien vende el disco */
-export function inSpanish({ finish, colors, sheer }: VinylLook): string {
+export function inSpanish({ finish, colors, sheer, loose }: VinylLook): string {
   if (colors.length === 0) return "De color";
   const [first, ...rest] = colors.map((c) => c.name);
   const see = sheer && first !== CLEAR ? " translúcido" : "";
@@ -264,10 +321,19 @@ export function inSpanish({ finish, colors, sheer }: VinylLook): string {
     splatter: rest.length ? `${first}${see} con salpicado ${list(rest)}` : `salpicado de ${first}`,
     swirl: `${all}${see}, en espiral`,
     smoke: `${all}${see}, ahumado`,
-    split: rest.length > 1 ? `a partes: ${all}` : rest.length ? `mitad ${first}, mitad ${rest[0]}` : first,
+    split: loose ? `${all}${see}` : rest.length > 1 ? `a partes: ${all}` : rest.length ? `mitad ${first}, mitad ${rest[0]}` : first,
     core: rest.length ? `${first} con el centro ${list(rest)}` : first,
     galaxy: `galaxia ${all}`,
     glow: "brilla en la oscuridad",
   }[finish];
   return said[0].toUpperCase() + said.slice(1);
+}
+
+/** los de la edición entera: «Azul y amarillo, un disco de cada» */
+export function discsInSpanish(looks: VinylLook[], pressings: Pressing[]): string {
+  const said = [...new Set(looks.map(inSpanish))];
+  if (said.length < 2 || said.some((s) => /,| y /.test(s))) return said.join(" · ");
+  const each = pressings.every((p) => p.qty) && pressings.reduce((n, p) => n + p.qty!, 0) === said.length;
+  const all = list(said.map((s, i) => (i ? s[0].toLowerCase() + s.slice(1) : s)));
+  return each ? `${all}, un disco de cada` : all;
 }

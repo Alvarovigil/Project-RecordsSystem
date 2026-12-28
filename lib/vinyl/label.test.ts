@@ -55,3 +55,22 @@ test("el disco se sale de la foto por un lado: el centro lo pone la galleta", ()
   assert.equal(found?.kind, "disc");
   assert.ok(Math.abs(found!.x - 0.5 - ox) < 0.008 && Math.abs(found!.y - 0.5 - oy) < 0.008, `centro ${found!.x}, ${found!.y}`);
 });
+
+test("un dibujo claro en medio de la galleta no es el agujero: sigue siendo el disco entero", () => {
+  const BLUE: RGB = [20, 60, 175];
+  const PAPER: RGB = [62, 60, 64];
+  // como «El Baifo»: galleta oscura con una cabra blanca algo torcida, y plato alrededor
+  const goat = (x: number, y: number) => Math.abs(x) < 0.05 + y * 0.12 && Math.abs(y) < 0.045;
+  const found = readLabelPhoto(
+    photo((r, x, y) => (goat(x, y) ? WHITE : r < 0.46 * 0.332 ? PAPER : r < 0.46 ? BLUE : BLACK)),
+  );
+  assert.notEqual(found?.kind, "label");
+  if (found) assert.ok(found.vinyl![2] > 120 && found.vinyl![0] < 80, `color ${found.vinyl}`);
+});
+
+test("una galleta con un círculo a un tercio y su agujero nítido sigue siendo una galleta", () => {
+  const found = readLabelPhoto(
+    photo((r, x, y) => (r < 0.034 ? BLACK : r < 0.16 ? [205, 200, 188] : r < 0.48 ? printed([240, 238, 228], y, x) : BLACK)),
+  );
+  assert.equal(found?.kind, "label");
+});

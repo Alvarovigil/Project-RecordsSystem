@@ -21,7 +21,7 @@ export type Vinyl = {
   album?: string;
 };
 
-/** un disco de la edición, tal como lo apunta el catálogo */
+/** los discos iguales de una edición, tal como los apunta el catálogo */
 export type Pressing = {
   /** la nota libre del formato: ahí se dice el color («Red Translucent») */
   text: string;
@@ -29,6 +29,8 @@ export type Pressing = {
   size: 7 | 10 | 12;
   /** con un dibujo impreso en el propio vinilo */
   picture: boolean;
+  /** cuántos hay así; las respuestas guardadas de antes no lo traen */
+  qty?: number;
 };
 
 /** lo que hace falta para dibujar el disco de una edición; vacío si no es vinilo */

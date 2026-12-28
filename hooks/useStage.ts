@@ -110,18 +110,21 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
       const disc = vinyl.discogsId ? await discFor(vinyl.discogsId) : null;
       if (!alive) return;
       // sin saber el color del vinilo no hay disco que dibujar, pero sí galleta
+      const several = (disc?.discs.length ?? 0) > 1;
+      // dos caras por disco: la C y la D son del segundo
+      const nth = several && faces.length === disc!.discs.length * 2 ? face >> 1 : 0;
       const all =
-        vinyl.discogsId && (!disc || (disc.label?.at.kind === "label" && faces.length > 1))
+        vinyl.discogsId && (!disc || ((several || disc.labels[0]?.at.kind === "label") && faces.length > 1))
           ? await labelsOf(vinyl.discogsId)
           : [];
       // tantas fotos como caras: van en orden. Si no cuadran, la primera
-      const shot = all.length === faces.length ? all[face] : disc?.label ?? all[0];
+      const shot = all.length === faces.length ? all[face] : disc ? disc.labels[nth] : all[0];
       const photo = shot ? await loadLabel(shot, 200) : null;
       if (!alive) return;
       if (!disc && !photo) return show(quick());
       const print = printOf(who, own, face);
       if (disc) Object.assign(print, { catno: disc.facts.catno, label: disc.facts.label ?? own.label });
-      show(labelCanvas(across(), { photo, print, inks: paperInks(inks, disc && tintOf(disc.discs[0].look)), seed }));
+      show(labelCanvas(across(), { photo, print, inks: paperInks(inks, disc && tintOf(disc.discs[nth].look)), seed }));
     })();
     return () => {
       alive = false;

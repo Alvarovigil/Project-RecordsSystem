@@ -127,14 +127,14 @@ export async function GET(req: NextRequest) {
   if (!id || !/^\d{1,12}$/.test(id)) return Response.json({ error: "id required" }, { status: 400 });
 
   const album = req.nextUrl.searchParams.get("album") === "1";
-  const key = `specs:v5:${id}${album ? ":album" : ""}`;
+  const key = `specs:v6:${id}${album ? ":album" : ""}`;
   const sb = getSupabaseAdminClient();
 
   /* Solo el disco, para dibujarlo asomando de la funda. Se pide cada vez que se
      abre un disco, y el color de un vinilo no cambia nunca: dura noventa días
      guardado para no gastar una consulta del catálogo por mirar. */
   const onlyDisc = req.nextUrl.searchParams.get("disc") === "1";
-  const discKey = `disc:v2:${id}${album ? ":album" : ""}`;
+  const discKey = `disc:v3:${id}${album ? ":album" : ""}`;
   if (onlyDisc) {
     const disc = await readCatalogueCache<DiscFacts>(sb, discKey, 90 * DAY_MS);
     if (disc) return Response.json({ disc, cached: true });

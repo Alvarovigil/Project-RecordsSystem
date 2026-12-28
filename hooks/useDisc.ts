@@ -21,7 +21,7 @@ export type DiscOf = {
 /** el disco que se está mirando, listo para pintar; nada mientras no se sepa */
 export function useDisc({ discogsId, album = false, cover, title, artist }: DiscOf): Dressing[] | null {
   const key = `${discogsId}:${album}`;
-  const [found, setFound] = useState<{ key: string; disc: Disc; photo: LabelPhoto | null } | null>(null);
+  const [found, setFound] = useState<{ key: string; disc: Disc; photos: (LabelPhoto | null)[] } | null>(null);
   const [inks, setInks] = useState<RGB[] | null>(null);
   const here = found?.key === key ? found : null;
 
@@ -33,8 +33,8 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
     const wait = setTimeout(async () => {
       const disc = await discFor(discogsId, album);
       if (!alive || !disc) return;
-      const photo = disc.label && (await loadLabel(disc.label));
-      if (alive) setFound({ key, disc, photo });
+      const photos = await Promise.all(disc.labels.slice(0, 2).map((l) => l && loadLabel(l)));
+      if (alive) setFound({ key, disc, photos });
     }, 500);
     return () => {
       alive = false;
@@ -44,7 +44,7 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
 
   /* Los colores van aparte: cuando la portada buena sustituye a la miniatura, el
      disco sigue donde estaba. */
-  const composed = Boolean(here && !here.photo);
+  const composed = Boolean(here && !here.photos.every(Boolean));
   useEffect(() => {
     if (!composed) return;
     let alive = true;
@@ -55,16 +55,16 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
   }, [composed, cover]);
 
   return useMemo(() => {
-    if (!here || (!here.photo && !inks)) return null;
-    const { disc, photo } = here;
+    if (!here || (composed && !inks)) return null;
+    const { disc, photos } = here;
     return disc.discs.slice(0, 2).map((d, i) => ({
       ...d,
-      photo,
-      inks: photo ? [] : paperInks(inks!, tintOf(d.look)),
+      photo: photos[i],
+      inks: photos[i] ? [] : paperInks(inks!, tintOf(d.look)),
       print: printOf({ title, artist }, disc.facts),
       seed: seedOf(String(discogsId)) + i * 11,
     }));
-  }, [here, inks, title, artist, discogsId]);
+  }, [here, composed, inks, title, artist, discogsId]);
 }
 
 /** la foto de una galleta, si da para `across` puntos: más pequeña, la compuesta se ve mejor que un borrón */

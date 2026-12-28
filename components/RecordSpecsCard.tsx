@@ -9,7 +9,7 @@ import { formatWords } from "@/lib/format-words";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import type { RecordSpecs } from "@/lib/types";
 import { discFor } from "@/lib/vinyl/find";
-import { discsOf, inSpanish, PLAIN, saysColor, UNKNOWN } from "@/lib/vinyl/pressing";
+import { discsInSpanish, discsOf, inSpanish, PLAIN, saysColor, UNKNOWN } from "@/lib/vinyl/pressing";
 
 /**
  * The shelf talker: everything about *this pressing* rather than about the
@@ -393,9 +393,8 @@ function useColour(s: RecordSpecs, discogsId: number | null, album: boolean): st
   }, [unsaid, discogsId, album]);
   if (!pressings.length) return null;
   if (pressings[0].picture) return "Con dibujo impreso";
-  const row = [...new Set(said.map(inSpanish))];
-  if (unsaid && seen) row[0] = seen;
-  return row.join(" · ");
+  if (unsaid && seen) return [...new Set([seen, ...said.slice(1).map(inSpanish)])].join(" · ");
+  return discsInSpanish(said, pressings);
 }
 
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"];

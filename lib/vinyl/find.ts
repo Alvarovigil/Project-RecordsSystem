@@ -1,7 +1,7 @@
 import { loadDisc } from "@/lib/specs-client";
 import type { DiscFacts } from "@/lib/types";
 import { readLabelPhoto, type LabelPhoto, type Pixels } from "./label";
-import { discsOf, lookFromPhoto, PLAIN, UNKNOWN, type OneDisc } from "./pressing";
+import { discInPhoto, discsOf, lookFromPhoto, PLAIN, UNKNOWN, type OneDisc } from "./pressing";
 
 /** una foto del catálogo, y dónde está la galleta dentro de ella */
 export type LabelShot = { src: string; at: LabelPhoto };
@@ -11,7 +11,8 @@ export type Disc = {
   /** uno por cada disco distinto */
   discs: OneDisc[];
   facts: DiscFacts;
-  label: LabelShot | null;
+  /** la galleta de cada uno, en el mismo orden; `null` si no se sabe cuál es */
+  labels: (LabelShot | null)[];
 };
 
 const BATCH = 4;
@@ -94,24 +95,40 @@ async function find(id: number, album: boolean): Promise<Disc | null> {
   if (!facts?.pressings?.length || facts.pressings[0].picture) return null;
   let discs = discsOf(facts.pressings);
   const unsure = [PLAIN, UNKNOWN].includes(discs[0].look);
+  /* Con discos distintos, la galleta de uno no vale para otro: cuentan las fotos
+     en que se ve de qué color es el vinilo que la lleva y, si hay una galleta
+     suelta por cara, el orden en que van. */
+  if (discs.length > 1) {
+    const own = (whole: LabelShot[]) =>
+      discs.map((_, i) => whole.find((s) => s.at.vinyl && discInPhoto(discs, s.at.vinyl) === i) ?? null);
+    const { labels, whole } = await shotsIn(facts.photos, (_, w) => own(w).every(Boolean));
+    const sides = labels.length === discs.length * 2 ? inOrder(facts, labels) : [];
+    const dressed = discs.map((disc, i) => ({ disc, label: own(whole)[i] ?? sides[i * 2] ?? null })).filter((d) => d.disc.look !== UNKNOWN);
+    return dressed.length ? { discs: dressed.map((d) => d.disc), facts, labels: dressed.map((d) => d.label) } : null;
+  }
   // con la galleta basta, salvo que falte el color y pueda verse en otra foto
   const { labels, whole } = await shotsIn(facts.photos, (l, w) => l.length > 0 && (w.length > 0 || !unsure));
   const seen = whole.find((s) => s.at.vinyl)?.at.vinyl;
-  if (unsure && discs.length === 1 && seen) {
+  if (unsure && seen) {
     const look = lookFromPhoto(seen);
     if (look !== PLAIN || discs[0].look === PLAIN) discs = [{ ...discs[0], look }];
   }
   // «de color», sin decir cuál ni verse en una foto
   discs = discs.filter((d) => d.look !== UNKNOWN);
-  return discs.length ? { discs, facts, label: labels[0] ?? whole[0] ?? null } : null;
+  return discs.length ? { discs, facts, labels: [labels[0] ?? whole[0] ?? null] } : null;
 }
 
 /** todas las galletas que hay en las fotos: puede haber una por cara */
 export async function labelsOf(id: number): Promise<LabelShot[]> {
   const facts = await loadDisc(id);
   if (!facts?.photos) return [];
+  return inOrder(facts, (await shotsIn(facts.photos, () => false)).labels);
+}
+
+/** como las puso quien las subió: la portada va la última en la lista, pero no en la ficha */
+function inOrder(facts: DiscFacts, shots: LabelShot[]): LabelShot[] {
   const place = (s: LabelShot) => facts.photos.find((p) => p.full === s.src)?.n ?? 0;
-  return (await shotsIn(facts.photos, () => false)).labels.sort((a, b) => place(a) - place(b));
+  return [...shots].sort((a, b) => place(a) - place(b));
 }
 
 const known = new Map<string, Promise<Disc | null>>();

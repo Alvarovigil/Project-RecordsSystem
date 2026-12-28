@@ -164,8 +164,11 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   const cx = label.x * w;
   const cy = label.y * h;
   const r = label.r * side;
-  if (boreAt(cx, cy, r) >= 0.65) return label;
-  const third = Math.max(...[-2, -1, 0, 1, 2].map((d) => border(cx, cy, r * LABEL_OF_DISC + d, 9, 0.75).share));
+  const bore = boreAt(cx, cy, r);
+  /* Un dibujo claro en medio de la galleta (la cabra de «El Baifo») se parece a
+     un agujero, y se tomaba el disco entero por su galleta. */
+  if (bore >= 0.65 && (bore > 0.85 || !ringed(cx, cy, r))) return label;
+  const third = bore >= 0.65 ? 1 : Math.max(...[-2, -1, 0, 1, 2].map((d) => border(cx, cy, r * LABEL_OF_DISC + d, 9, 0.75).share));
   if (third < 0.33 || busy(cx, cy, r) > 22) return null;
   const whole = centred({ ...label, kind: "disc", r: label.r * LABEL_OF_DISC });
   return { ...whole, vinyl: grooves(whole) };
@@ -203,6 +206,14 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
     return bore;
   }
 
+  /** otro papel a un tercio, cortado a la vez en casi todas las direcciones, y surcos lisos después */
+  function ringed(cx: number, cy: number, r: number) {
+    if (busy(cx, cy, r) > 12) return false;
+    const at = (k: number) => middle(Array.from({ length: RAYS }, (_, i) => rgb(cx + COS[i] * r * k, cy + SIN[i] * r * k)));
+    if (gap(at(0.27), at(0.42)) < 20) return false;
+    return Math.max(...[-3, -2, -1, 0, 1, 2, 3].map((d) => crossing(cx, cy, r * LABEL_OF_DISC + d, 9).share)) > 0.7;
+  }
+
   /** lo que cambia al ir hacia fuera: mucho en una galleta con letras, poco en los surcos */
   function busy(cx: number, cy: number, r: number) {
     const rays: number[] = [];
@@ -221,13 +232,16 @@ export function readLabelPhoto({ data, width: w, height: h }: Pixels): LabelPhot
   /** el color entre la galleta y el borde: el del medio, que no se cree los brillos */
   function grooves(p: LabelPhoto): RGB {
     const R = (p.r * side) / LABEL_OF_DISC;
-    const picked: RGB[] = [];
-    for (let i = 0; i < RAYS; i++)
-      for (const k of [0.5, 0.62, 0.74, 0.86]) {
-        const c = rgb(p.x * w + COS[i] * R * k, p.y * h + SIN[i] * R * k);
-        if (c) picked.push(c);
-      }
-    const mid = (n: number) => picked.map((c) => c[n]).sort((a, b) => a - b)[picked.length >> 1];
+    return middle(
+      [0.5, 0.62, 0.74, 0.86].flatMap((k) =>
+        Array.from({ length: RAYS }, (_, i) => rgb(p.x * w + COS[i] * R * k, p.y * h + SIN[i] * R * k)),
+      ),
+    );
+  }
+
+  function middle(colors: (RGB | null)[]): RGB {
+    const seen = colors.filter((c): c is RGB => c !== null);
+    const mid = (n: number) => seen.map((c) => c[n]).sort((a, b) => a - b)[seen.length >> 1] ?? 0;
     return [mid(0), mid(1), mid(2)];
   }
 }
