@@ -6,6 +6,8 @@ import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
 import { DEFAULT_ID, type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import Button from "@/components/ui/Button";
+import { coverFor } from "@/lib/cover";
+import RackMark from "./ui/RackMark";
 import Sheet from "./ui/Sheet";
 import CatalogueSheet from "./CatalogueSheet";
 import { useToast } from "./ui/Toast";
@@ -732,10 +734,19 @@ export default function BarcodeScanner({
     setPicking(false);
   };
 
+  /** la última portada que entró, como en las demás listas de racks */
+  const lastCover = (c: Collection) => {
+    for (let i = c.vinylIds.length - 1; i >= 0; i--) {
+      const v = allVinilos.find((x) => x.id === c.vinylIds[i]);
+      if (v?.cover) return coverFor(v);
+    }
+    return null;
+  };
+
   const DestRow = ({ c }: { c: Collection }) => (
     <button
       onClick={() => choose(c.id)}
-      className="pressable flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-paper/[0.05]"
+      className="pressable flex w-full items-center gap-3 px-4 py-2 text-left transition hover:bg-paper/[0.05]"
     >
       <span
         className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition ${
@@ -744,6 +755,7 @@ export default function BarcodeScanner({
       >
         {c.id === targetId && <span className="h-2 w-2 rounded-full bg-content" />}
       </span>
+      <RackMark cover={lastCover(c)} size={36} plain={(c.kind ?? "custom") !== "custom"} />
       <span className="min-w-0 flex-1 truncate text-body text-content">{c.name}</span>
       <span className="shrink-0 text-caption text-content-faint">{c.vinylIds.length}</span>
     </button>
