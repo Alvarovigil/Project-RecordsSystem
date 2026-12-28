@@ -53,6 +53,7 @@ import { shareOfRack } from "@/lib/share-rack";
 import { findCollection, findWishlist } from "@/lib/collections";
 import LightLab, { DEFAULT_RIG, useLightLab } from "./LightLab";
 import { useRepository } from "@/hooks/useRepository";
+import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
 import { isRealId } from "@/lib/data";
 import type { Collection } from "@/lib/collections";
 import type { ListVisibility, SavedList } from "@/lib/data/types";
@@ -444,36 +445,9 @@ export default function MobileShelf({
       });
     }
   };
-  /**
-   * Los deseos se han quedado a cero con el enlace dado: ya no hay nada que
-   * compartir, pero el enlace sigue abriendo y tiene que poder quitarse. Se
-   * pregunta sin crearlo, que es lo que haría abrir su hoja.
-   */
-  const [linkLeft, setLinkLeft] = useState(false);
   const editingWishes = editing?.kind === "wishlist";
-  useEffect(() => {
-    if (!canGiveWishes || loading || wishCount > 0) return setLinkLeft(false);
-    let alive = true;
-    repo.wishLink().then(
-      (l) => alive && setLinkLeft(Boolean(l)),
-      () => {}, // sin conexión: se vuelve a preguntar al abrir sus opciones
-    );
-    return () => {
-      alive = false;
-    };
-  }, [repo, canGiveWishes, loading, wishCount, editingWishes]);
-  const stopWishes = async () => {
-    try {
-      await repo.stopSharingWishes();
-      setLinkLeft(false);
-      toast.show("Ya no se comparte: el enlace no se abre");
-    } catch {
-      toast.show("No se ha podido quitar el enlace.", {
-        tone: "error",
-        action: { label: "Reintentar", onClick: () => void stopWishes() },
-      });
-    }
-  };
+  /** los deseos se quedaron a cero con el enlace dado; al abrir sus opciones se vuelve a preguntar */
+  const stopWishes = useWishLinkLeft(canGiveWishes && !loading && wishCount === 0, editingWishes);
   /** el rack guardado que hay puesto en la estantería */
   const [openedSaved, setOpenedSaved] = useState<string | null>(null);
   const viewingSaved = readOnly
@@ -1040,7 +1014,7 @@ export default function MobileShelf({
           openSearch({ query });
         }}
         ownLink={editing?.kind === "wishlist" && canGiveWishes}
-        onStopSharing={editingWishes && linkLeft ? () => void stopWishes() : undefined}
+        onStopSharing={editingWishes ? stopWishes : undefined}
         // vacío no hay nada que compartir; la colección no se comparte; los
         // deseos, con su propia hoja; sin cuenta no hay enlace
         onShare={

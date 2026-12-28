@@ -6,7 +6,7 @@ import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
-import { SORT_LABELS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
+import { SORT_LABELS, SORT_OPTIONS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { isTaken } from "./rack-name";
 import { VISIBILITY } from "@/lib/visibility";
@@ -396,17 +396,25 @@ export default function ListEditSheet({
 
         {pane === "sort" && (
           <div className="py-1">
-            {(Object.keys(SORT_LABELS) as SortMode[]).map((mode) => (
-              <SheetRow
-                key={mode}
-                label={SORT_LABELS[mode]}
-                detail={(list.sortBy ?? "custom") === mode ? "✓" : undefined}
-                onClick={() => {
-                  onSetSort(list.id, mode);
-                  setPane("root");
-                }}
-              />
-            ))}
+            {SORT_OPTIONS.map((o) => {
+              const now = list.sortBy ?? "custom";
+              const turned = o.turned?.value === now;
+              const on = turned || o.value === now;
+              return (
+                <SheetRow
+                  key={o.value}
+                  label={o.label}
+                  detail={on ? (turned ? o.turned?.way : o.way) : undefined}
+                  checked={on}
+                  onClick={() => {
+                    // volver a pulsar lo elegido le da la vuelta, sin salir: se ve cambiar
+                    if (on && o.turned) return onSetSort(list.id, turned ? o.value : o.turned.value);
+                    if (!on) onSetSort(list.id, o.value);
+                    setPane("root");
+                  }}
+                />
+              );
+            })}
           </div>
         )}
 
@@ -418,7 +426,7 @@ export default function ListEditSheet({
               <SheetRow
                 key={v}
                 label={VISIBILITY[v].label}
-                detail={visibility === v ? "✓" : undefined}
+                checked={visibility === v}
                 onClick={() => {
                   void confirmed(onSetVisibility(list.id, v), VISIBILITY[v].confirm);
                   setPane("root");
