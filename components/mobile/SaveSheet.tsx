@@ -1,7 +1,7 @@
 "use client";
 
 import type { ListVisibility } from "@/lib/data/types";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Sheet from "@/components/ui/Sheet";
 import RackChoice from "@/components/community/RackChoice";
 import { NewRackRow } from "@/components/community/RackRow";
@@ -52,23 +52,33 @@ export default function SaveSheet({
 }) {
   const [filter, setFilter] = useState("");
 
+  /* Dónde estaba al abrir. Marcar un rack enciende su marca y no lo mueve de
+     grupo: la lista no puede correrse debajo del dedo que va a por el siguiente. */
+  const [atOpen, setAtOpen] = useState<Set<string>>(new Set());
+  const latest = useRef(collections);
+  latest.current = collections;
+  useEffect(() => {
+    if (open)
+      setAtOpen(new Set(latest.current.filter((c) => c.vinylIds.includes(vinyl.id)).map((c) => c.id)));
+  }, [open, vinyl.id]);
+
   const { inside, outside } = useMemo(() => {
     const norm = (s: string) =>
       s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     const q = norm(filter.trim());
     const shown = q ? collections.filter((c) => norm(c.name).includes(q)) : collections;
     return {
-      inside: shown.filter((c) => c.vinylIds.includes(vinyl.id)),
-      outside: shown.filter((c) => !c.vinylIds.includes(vinyl.id)),
+      inside: shown.filter((c) => atOpen.has(c.id)),
+      outside: shown.filter((c) => !atOpen.has(c.id)),
     };
-  }, [collections, vinyl.id, filter]);
+  }, [collections, atOpen, filter]);
 
   // a filter is help above a dozen rows and clutter below it
   const searchable = collections.length > 8;
 
-  const Row = ({ c, held }: { c: Collection; held: boolean }) => (
+  const Row = ({ c }: { c: Collection }) => (
     <li>
-      <RackChoice rack={c} held={held} coverOf={coverOf} onAdd={() => onAdd(c.id)} onRemove={() => onRemove(c.id)} />
+      <RackChoice rack={c} held={c.vinylIds.includes(vinyl.id)} coverOf={coverOf} onAdd={() => onAdd(c.id)} onRemove={() => onRemove(c.id)} />
     </li>
   );
 
@@ -102,7 +112,7 @@ export default function SaveSheet({
             <Heading>Guardado en</Heading>
             <ul className="flex flex-col gap-1 px-3">
               {inside.map((c) => (
-                <Row key={c.id} c={c} held />
+                <Row key={c.id} c={c} />
               ))}
             </ul>
           </>
@@ -113,7 +123,7 @@ export default function SaveSheet({
             <Heading>Añadir a</Heading>
             <ul className="flex flex-col gap-1 px-3">
               {outside.map((c) => (
-                <Row key={c.id} c={c} held={false} />
+                <Row key={c.id} c={c} />
               ))}
             </ul>
           </>

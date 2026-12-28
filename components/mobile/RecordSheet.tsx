@@ -713,13 +713,17 @@ export default function RecordSheet({
         collections={acquiring ? collections.filter((c) => c.id !== wishlist?.id) : collections}
         coverOf={coverOf}
         onAdd={(listId) => {
-          setPicking(false);
           if (acquiring) {
+            setPicking(false);
             setAcquiring(false);
             return void onAddTo(listId, vinyl);
           }
           // a deseos desde aquí también pasa por la confirmación, si lo tienes
-          if (listId === wishlist?.id && ownedIn.length > 0) return setToWishlist(true);
+          if (listId === wishlist?.id && ownedIn.length > 0) {
+            setPicking(false);
+            return setToWishlist(true);
+          }
+          // se queda abierta: un disco puede ir a varios racks, y «Listo» la cierra
           void onAddTo(listId, vinyl);
         }}
         onRemove={(listId) => onRemoveFromList?.(listId, vinyl)}
