@@ -124,8 +124,8 @@ export default function TopNav({
   const links = [
     // signed out, Colección is the way in rather than a sample shelf
     preview ? { href: "/entrar", label: "Colección" } : { href: "/coleccion", label: "Colección" },
-    { href: "/actividad", label: "Actividad" },
     { href: "/explorar", label: "Explorar" },
+    { href: "/actividad", label: "Actividad" },
     // your own profile lives under the avatar on the right; naming it twice in
     // one bar just makes the row longer. Signed out there is no profile of
     // yours to show, and «Entrar» already sits in the corner.

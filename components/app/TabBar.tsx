@@ -27,8 +27,8 @@ import { useUnreadCount } from "@/hooks/useNotifications";
 
 const TABS = [
   { href: "/coleccion", label: "Colección", icon: Disc },
-  { href: "/actividad", label: "Actividad", icon: Waves },
   { href: "/explorar", label: "Explorar", icon: Glass },
+  { href: "/actividad", label: "Actividad", icon: Waves },
 ] as const;
 
 export default function TabBar() {

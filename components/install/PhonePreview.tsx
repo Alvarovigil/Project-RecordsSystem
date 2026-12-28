@@ -402,8 +402,8 @@ function Puck({ children }: { children: React.ReactNode }) {
 function TabBar() {
   const tabs = [
     { label: "Colección", icon: <Disc filled />, on: true },
-    { label: "Actividad", icon: <Waves />, on: false },
     { label: "Explorar", icon: <Glass />, on: false },
+    { label: "Actividad", icon: <Waves />, on: false },
     { label: "Perfil", icon: <Person />, on: false },
   ];
   return (

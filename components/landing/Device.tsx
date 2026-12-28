@@ -116,8 +116,8 @@ export function ShelfHeader({ name, count }: { name: string; count: number }) {
 export function TabBar({ active = 0 }: { active?: number }) {
   const tabs = [
     { label: "Colección", icon: <Disc filled={active === 0} /> },
-    { label: "Actividad", icon: <Waves /> },
     { label: "Explorar", icon: <Glass /> },
+    { label: "Actividad", icon: <Waves /> },
     { label: "Perfil", icon: <Person /> },
   ];
   return (
