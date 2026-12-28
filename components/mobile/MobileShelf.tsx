@@ -609,7 +609,7 @@ export default function MobileShelf({
           style={{ paddingTop: "calc(var(--safe-top) + 80px)" }}
         >
           <EmptyState
-            plain
+            art={isCollection ? "collection" : isWishlist ? "wishes" : "rack"}
             title={
               isCollection
                 ? "Tu colección está vacía"

@@ -1934,7 +1934,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         >
           <div className="pointer-events-auto w-[420px] max-w-[90vw]">
             <EmptyState
-              plain
+              art={onCollection ? "collection" : onWishes ? "wishes" : "rack"}
               title={
                 onCollection
                   ? "Tu colección está vacía"

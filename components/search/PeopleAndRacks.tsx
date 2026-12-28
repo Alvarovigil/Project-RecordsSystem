@@ -57,7 +57,7 @@ export default function PeopleAndRacks({
           <EmptyState
             compact
             title={typed ? "No hemos podido buscar" : "No hemos podido cargar las sugerencias"}
-            body="Puede ser la conexión. Prueba otra vez en un momento."
+            body="Comprueba la conexión e inténtalo otra vez."
             action={{ label: "Reintentar", onClick: typed ? onRetry : suggestions.retry }}
           />
         </div>

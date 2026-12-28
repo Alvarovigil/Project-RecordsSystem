@@ -446,15 +446,16 @@ export default function ProfileView({
             <SkeletonRecordGrid />
           ) : owned.length === 0 ? (
             <EmptyState
-              title={isYou ? "Tu colección está vacía" : "Todavía no ha enseñado ningún disco"}
+              art="collection"
+              title={isYou ? "Tu colección está vacía" : "Todavía no hay discos públicos"}
               body={
                 isYou
-                  ? "Busca un disco por título, artista o código de barras y quedará guardado aquí."
-                  : "Cuando publique un rack, sus discos aparecerán en esta pestaña."
+                  ? "Busca tu primer disco por título o artista."
+                  : "Cuando publique un rack, sus discos saldrán aquí."
               }
               action={
                 isYou
-                  ? { label: "Buscar discos", onClick: () => openSearch() }
+                  ? { label: "Buscar un disco", onClick: () => openSearch() }
                   : { label: "Explorar colecciones", href: "/explorar" }
               }
             />
@@ -487,18 +488,16 @@ export default function ProfileView({
             empty={
               isYou ? (
                 <EmptyState
+                  art="rack"
                   title="Todavía no has publicado ningún rack"
-                  body="Un rack es la forma de contar por qué estos discos están juntos. «El turno de noche» dice más que «Rock, 40 discos»."
+                  body="Crea un rack con tus discos y hazlo público para que salga aquí."
                   action={{ label: "Ir a mi colección", href: "/coleccion" }}
                 />
               ) : (
                 <EmptyState
+                  art="rack"
                   title={`${profile?.displayName ?? "Esta persona"} no tiene racks públicos`}
-                  body={
-                    blocked
-                      ? "Cuando publique alguno aparecerá aquí."
-                      : "Cuando publique alguno aparecerá aquí. Mientras tanto, puedes seguirle para enterarte."
-                  }
+                  body="Cuando publique alguno, saldrá aquí."
                   action={{ label: "Explorar otras colecciones", href: "/explorar" }}
                 />
               )

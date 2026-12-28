@@ -52,7 +52,7 @@ function Notices({
     return (
       <Quiet
         title="No hemos podido cargar tus notificaciones"
-        body="Puede ser la conexión."
+        body="Comprueba la conexión e inténtalo otra vez."
         action={{ label: "Reintentar", onClick: reload }}
       />
     );
@@ -60,8 +60,8 @@ function Notices({
   if (items.length === 0)
     return (
       <Quiet
-        title="Nada por aquí todavía"
-        body="Cuando alguien te siga, te invite a un rack o se guarde uno tuyo, lo verás aquí."
+        title="No tienes notificaciones"
+        body="Te avisaremos cuando alguien te siga, te invite a un rack o guarde uno tuyo."
         action={{
           label: "Buscar gente",
           onClick: () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import EmptyFan from "@/components/ui/EmptyFan";
 import { useEffect, useRef, useState } from "react";
 import MiniPlayer from "@/components/app/MiniPlayer";
 import TopNav from "@/components/app/TopNav";
@@ -307,13 +308,15 @@ function NoWishes({ wishes }: { wishes: Wishes }) {
   return (
     <div className="flex min-h-screen-d flex-col bg-ink text-paper">
       <main
-        className="page-measure mx-auto w-full max-w-[28rem] flex-1 pb-10"
+        className="page-measure mx-auto w-full flex max-w-[28rem] flex-1 flex-col"
         style={{ paddingTop: "calc(var(--safe-top) + clamp(1.5rem, 5vw, 3.5rem))" }}
       >
         <Whose wishes={wishes} />
-        <p className="mt-6 max-w-[38ch] text-sub text-content-muted">
-          Todavía no tiene discos. Cuando añada alguno, saldrá en este enlace.
-        </p>
+        <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+          <EmptyFan art="wishes" className="mb-5" />
+          <p className="text-heading">Todavía no tiene discos</p>
+          <p className="mt-1.5 text-sub text-content-muted">Cuando añada alguno, saldrá en este enlace.</p>
+        </div>
       </main>
       <MakeYours />
     </div>

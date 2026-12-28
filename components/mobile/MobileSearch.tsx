@@ -399,7 +399,7 @@ export default function MobileSearch({
               <EmptyState
                 compact
                 title={`Nada para «${q}»`}
-                body="Prueba con menos palabras, o solo con el artista. El código de barras acierta más que el título."
+                body="Prueba con menos palabras, o solo con el artista."
                 action={
                   song.widen
                     ? { label: `Ver discos de ${song.widen.artist}`, onClick: song.widen.search }

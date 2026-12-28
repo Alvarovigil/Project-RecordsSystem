@@ -50,7 +50,7 @@ export default function BlockedList({ onNavigate }: { onNavigate?: () => void })
       <EmptyState
         compact
         title="No hemos podido cargar la lista"
-        body="Puede ser la conexión."
+        body="Comprueba la conexión e inténtalo otra vez."
         action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
       />
     );

@@ -308,33 +308,35 @@ export default function ListView({
         {items === null && failed ? (
           <EmptyState
             title="No hemos podido abrir este rack"
-            body="Puede ser la conexión. Lo que hay dentro sigue en su sitio."
+            body="Comprueba la conexión e inténtalo otra vez."
             action={{ label: "Reintentar", onClick: retry }}
           />
         ) : items === null ? (
           <SkeletonRecordGrid />
         ) : missing ? (
           <EmptyState
-            title="Este rack ya no está"
-            body="Quien lo hizo lo ha borrado o ha dejado de compartirlo."
+            title="Este rack ya no está disponible"
+            body="Se ha borrado o ha dejado de compartirse."
             action={{ label: "Explorar otros racks", href: "/explorar" }}
           />
         ) : items.length === 0 && !isOwner && !helping && (list?.itemCount ?? 0) > 0 ? (
           /* te han invitado y no has contestado: se sabe que hay discos, pero no cuáles */
           <EmptyState
-            title="Todavía no puedes ver lo que hay dentro"
+            art="rack"
+            title="Todavía no puedes ver este rack"
             body="Si te han invitado a editarlo, acepta la invitación en Actividad."
             action={{ label: "Ir a Actividad", href: "/actividad" }}
           />
         ) : items.length === 0 ? (
           <EmptyState
-            title={isOwner || helping ? "Este rack todavía está vacío" : "Aquí no hay discos todavía"}
+            art="rack"
+            title="Este rack está vacío"
             body={
               isOwner || helping
-                ? "Mete discos de tu colección, o busca uno nuevo y guárdalo aquí."
+                ? "Elige discos de tu colección, o busca uno nuevo."
                 : blocked
-                  ? "Quien lo hizo no ha añadido nada por ahora."
-                  : "Quien lo hizo no ha añadido nada por ahora. Guárdalo y te enterarás cuando lo haga."
+                  ? "Quien lo hizo todavía no ha añadido ningún disco."
+                  : "Quien lo hizo todavía no ha añadido ningún disco. Guárdalo para enterarte cuando lo haga."
             }
             action={
               list && (isOwner || helping)

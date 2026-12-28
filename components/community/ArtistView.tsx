@@ -373,8 +373,8 @@ export default function ArtistView({
             <EmptyState
               compact
               title="No hemos encontrado más"
-              body="O lo tienes todo suyo, o el catálogo no ha querido contestar esta vez."
-              action={{ label: "Buscar a mano", onClick: () => openSearch({ query: who }) }}
+              body="Puede que ya lo tengas todo, o que el catálogo no haya respondido."
+              action={{ label: "Buscar sus discos", onClick: () => openSearch({ query: who }) }}
             />
           </section>
         ) : (

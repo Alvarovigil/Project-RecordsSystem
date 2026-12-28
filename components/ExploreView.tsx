@@ -430,7 +430,7 @@ export default function ExploreView() {
                 body={
                   offline
                     ? "Cuando vuelva la conexión, esto se carga solo."
-                    : "Puede ser la conexión. Prueba otra vez en un momento."
+                    : "Comprueba la conexión e inténtalo otra vez."
                 }
                 action={{ label: "Reintentar", onClick: reread }}
               />
@@ -554,8 +554,8 @@ export default function ExploreView() {
                  went wrong" — it just looks like the page stopped loading. */
               <EmptyState
                 compact
-                title="Todavía no hay racks que enseñarte"
-                body="O nadie ha publicado un rack público, o no hemos podido leerlos. Prueba a recargar; si sigue vacío, busca algo concreto."
+                title="No hay racks que enseñar"
+                body="Inténtalo otra vez, o busca algo concreto."
                 /* se vuelve a pedir aquí mismo: recargar la página entera
                    tiraba lo que ya estaba escrito en el buscador */
                 action={{ label: "Reintentar", onClick: reread }}
@@ -702,7 +702,7 @@ export default function ExploreView() {
  *
  * Hold le guarda el alto para no mover nada, y ese alto en negro parecía una
  * pantalla a medio cargar. Aquí lo ocupa la superficie de siempre (la de
- * `Card` y `EmptyState`, sin contorno) con la frase que dice por qué no hay
+ * `Card` y el `EmptyState` compacto, sin contorno) con la frase que dice por qué no hay
  * nada y, si la hay, una salida; lo tenue lo pone la frase, no la caja.
  *
  * No es `EmptyState`: ese trae su propio título, que repetiría el de la

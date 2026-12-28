@@ -197,7 +197,7 @@ export default function RecommendSheet({
             <EmptyState
               compact
               title="No hemos podido cargar a tu gente"
-              body="Puede ser la conexión. También puedes mandar el enlace por donde quieras."
+              body="Comprueba la conexión e inténtalo otra vez, o copia el enlace."
               action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
               secondary={{ label: "Copiar enlace", onClick: () => void copyLink() }}
             />
@@ -207,7 +207,7 @@ export default function RecommendSheet({
             <EmptyState
               compact
               title="Aún no puedes enviárselo a nadie"
-              body="Solo a quien te sigue y acepta recomendaciones. Mientras tanto, manda el enlace."
+              body="Solo a quien te sigue y acepta recomendaciones. Puedes mandarle el enlace."
               action={{ label: "Copiar enlace", onClick: () => void copyLink() }}
             />
           </div>

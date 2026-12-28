@@ -1,6 +1,7 @@
 "use client";
 
 import Button from "./Button";
+import EmptyFan, { type EmptyArt } from "./EmptyFan";
 
 /**
  * The most important screen in the app, and the one that always gets built
@@ -12,56 +13,54 @@ import Button from "./Button";
  * single rule this component exists to enforce: you cannot render one without
  * an action, because the type won't let you.
  *
- * Deliberately quiet. An illustration and an exclamation mark make an empty
- * shelf feel like a failure; a card that reads like an index card in an archive
- * makes it feel like the beginning of one.
- *
- * The surface is the one `Card` uses (radius 14 on fill-subtle, no outline):
- * the empty state is a card, not a third kind of box.
+ * Dos tamaños. La pantalla entera está vacía: centrado y sin caja, con el
+ * abanico encima si lo que falta son discos o gente. Un hueco dentro de otra
+ * cosa (`compact`): la tarjeta de siempre, solo con texto. Los errores tampoco
+ * llevan dibujo: no hay nada que ilustrar, hay algo que reintentar.
  */
+type Way = { label: string; href?: string; onClick?: () => void };
+
 export default function EmptyState({
   title,
   body,
   action,
   secondary,
   more,
+  art,
   compact = false,
-  plain = false,
 }: {
   title: string;
   body: string;
   /** required: there is always somewhere to go from here */
-  action: { label: string; href?: string; onClick?: () => void };
-  secondary?: { label: string; href?: string; onClick?: () => void };
+  action: Way;
+  secondary?: Way;
   /** una tercera salida, solo donde de verdad hay tres (la colección vacía) */
-  more?: { label: string; onClick: () => void };
+  more?: Way;
+  art?: EmptyArt;
   compact?: boolean;
-  /** la pantalla entera está vacía: centrado y sin tarjeta, con una acción que manda */
-  plain?: boolean;
 }) {
   return (
     <div
       className={
-        plain
-          ? "flex flex-col items-center px-6 text-center"
-          : `rounded-lg bg-fill-subtle ${compact ? "px-5 py-6" : "px-6 py-9"}`
+        compact ? "rounded-lg bg-fill-subtle p-5" : "flex flex-col items-center px-4 py-10 text-center md:py-20"
       }
     >
-      <p className="text-heading text-paper">{title}</p>
-      <p className="mt-2 max-w-[52ch] text-sub text-content-muted">{body}</p>
-      <div className={`mt-5 flex flex-wrap ${plain ? "justify-center gap-1.5" : "gap-2.5"}`}>
-        <Button variant={plain ? "primary" : "secondary"} size={plain ? "sm" : "md"} href={action.href} onClick={action.onClick}>
+      {art && !compact && <EmptyFan art={art} className="mb-5" />}
+      <p className={compact ? "text-body font-medium text-paper" : "text-heading text-paper [text-wrap:balance]"}>{title}</p>
+      <p className={`text-sub text-content-muted ${compact ? "mt-1 max-w-[52ch]" : "mt-1.5 max-w-[40ch] [text-wrap:balance]"}`}>
+        {body}
+      </p>
+      <div className={`flex flex-wrap gap-1.5 ${compact ? "mt-4" : "mt-5 justify-center"}`}>
+        <Button variant={compact ? "secondary" : "primary"} size="sm" href={action.href} onClick={action.onClick}>
           {action.label}
         </Button>
-        {secondary && (
-          <Button variant="ghost" size={plain ? "sm" : "md"} href={secondary.href} onClick={secondary.onClick}>
-            {secondary.label}
-          </Button>
-        )}
-        {more && (
-          <Button variant="ghost" size={plain ? "sm" : "md"} onClick={more.onClick}>
-            {more.label}
-          </Button>
+        {[secondary, more].map(
+          (way) =>
+            way && (
+              <Button key={way.label} variant="ghost" size="sm" href={way.href} onClick={way.onClick}>
+                {way.label}
+              </Button>
+            ),
         )}
       </div>
     </div>

@@ -109,8 +109,9 @@ export default function ActivityView() {
       <Page width="narrow">
         <h1 className="sr-only">Actividad</h1>
         <EmptyState
-          title="Aquí se ve lo que mueve tu gente"
-          body="Cuando entres y sigas a alguien, verás los discos que añade, los racks que publica y quién se guarda los tuyos."
+          art="people"
+          title="La actividad de la gente que sigues"
+          body="Entra y sigue a alguien para ver los discos que añade y los racks que publica."
           action={{ label: "Entrar", href: "/entrar?next=%2Factividad" }}
           secondary={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
         />
@@ -178,7 +179,7 @@ export default function ActivityView() {
       {failed && events === null ? (
         <EmptyState
           title="No hemos podido cargar la actividad"
-          body="Puede ser la conexión."
+          body="Comprueba la conexión e inténtalo otra vez."
           action={{ label: "Reintentar", onClick: () => setTries((n) => n + 1) }}
         />
       ) : events === null ? (
@@ -191,8 +192,9 @@ export default function ActivityView() {
         </div>
       ) : groups.length === 0 ? (
         <EmptyState
-          title="Aquí verás lo que hace la gente a la que sigues"
-          body="Lo que añaden, los racks que publican y quién se fija en los tuyos."
+          art="people"
+          title="Todavía no hay actividad"
+          body="Sigue a alguien para ver los discos que añade y los racks que publica."
           action={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
           secondary={{ label: "Ver mi colección", href: "/coleccion" }}
         />
