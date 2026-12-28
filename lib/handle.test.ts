@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HANDLE_RULE, handleCandidates, handleHint, handleProblem, normaliseHandle } from "./handle";
+import { HANDLE_RULE, handleCandidates, handleFrom, handleHint, handleProblem, normaliseHandle } from "./handle";
 
 test("normaliza lo que se escribe", () => {
   assert.equal(normaliseHandle("Álvaro Rodríguez"), "alvaro_rodriguez");
@@ -47,4 +47,11 @@ test("las alternativas son estables", () => {
 
 test("sin base usable, algo razonable", () => {
   for (const h of handleCandidates("__", 2026)) assert.ok(HANDLE_RULE.test(h), h);
+});
+
+test("del nombre sale una dirección, y vacía si no llega a valer", () => {
+  assert.equal(handleFrom("Marta Gil"), "marta_gil");
+  assert.equal(handleFrom(" Íñigo  Núñez- "), "inigo_nunez");
+  assert.equal(handleFrom("Jo"), "");
+  assert.equal(handleFrom("東京"), "");
 });

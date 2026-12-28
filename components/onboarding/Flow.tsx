@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { blockedPeople } from "@/hooks/useSocial";
 import { coverFor } from "@/lib/cover";
 import { cleanArtist } from "@/lib/artist";
-import { handleHint, handleProblem, HANDLE_RULE, normaliseHandle } from "@/lib/handle";
+import { handleFrom, handleHint, handleProblem, HANDLE_RULE, normaliseHandle } from "@/lib/handle";
 import { haptic } from "@/lib/platform";
 import { localLibraryMigrated, localLibrarySize, migrateLocalLibrary } from "@/lib/migrate";
 import type { Profile, SuggestedProfile } from "@/lib/data/types";
@@ -129,12 +129,31 @@ export default function Flow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [who, setWho] = useState<Identity>({
-    username: profile.username,
-    displayName: profile.displayName,
-    avatarUrl: profile.avatarUrl ?? googleAvatar,
+  /* Hasta que no se dice, no se sabe: el nombre de la cuenta de Google y el
+     usuario que pone el sistema no son una respuesta, y no se dan por buenos. */
+  const [who, setWho] = useState<Identity>(() => {
+    const told = step !== "hola" && step !== "nombre";
+    return {
+      username: told ? profile.username : "",
+      displayName: told ? profile.displayName : "",
+      avatarUrl: profile.avatarUrl ?? googleAvatar,
+    };
   });
+  /** la dirección va saliendo del nombre hasta que se escribe a mano */
+  const [ownHandle, setOwnHandle] = useState(step !== "hola" && step !== "nombre");
+  const tell = (p: Partial<Identity>) => {
+    if (p.username !== undefined) setOwnHandle(p.username !== "");
+    setWho((w) => ({
+      ...w,
+      ...p,
+      ...(p.displayName !== undefined && !ownHandle ? { username: handleFrom(p.displayName) } : null),
+    }));
+  };
   const check = useHandleCheck(who.username, { current: profile.username, userId: profile.id, enabled: !dry });
+  // la que se propone sola está cogida: se pasa a la primera que esté libre
+  if (!ownHandle && check.suggestion && who.username !== check.suggestion) {
+    setWho({ ...who, username: check.suggestion });
+  }
 
   /* La biblioteca tal como estaba al llegar a los discos: lo que se va
      guardando ahora entra en ella, y no por eso desaparece de la pantalla. */
@@ -240,6 +259,7 @@ export default function Flow({
     try {
       if (!dry) await repo.updateProfile({ username, displayName, avatarUrl: who.avatarUrl });
       setWho({ ...who, username, displayName });
+      setOwnHandle(true);
       haptic("success");
       go(to);
     } catch (e) {
@@ -423,9 +443,8 @@ export default function Flow({
   const pageOf = (which: Step): Omit<Page, "id"> => {
     switch (which) {
       case "hola": {
-        const name = profile.displayName.trim().split(/\s+/)[0];
         return {
-          title: name ? `Hola, ${name}` : "Te damos la bienvenida",
+          title: "Te damos la bienvenida",
           note: "Tu estantería, lista en dos minutos.",
           button: "always",
           band: "44dvh",
@@ -440,7 +459,7 @@ export default function Flow({
           children: (
             <NameStep
               value={who}
-              onChange={(p) => setWho((w) => ({ ...w, ...p }))}
+              onChange={tell}
               check={check}
               googleAvatar={googleAvatar}
               error={error}

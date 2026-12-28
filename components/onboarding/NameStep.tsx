@@ -95,7 +95,7 @@ export default function NameStep({
             <span id="handle-status" aria-live="polite" className="flex shrink-0 items-center text-sub">
               {check.state === "checking" && <Spinner />}
               {check.state === "taken" && <span className="text-danger">Cogido</span>}
-              {check.state === "free" && (
+              {(check.state === "free" || check.state === "mine") && (
                 <span className="animate-saved">
                   <Check size={14} />
                   <span className="sr-only">Libre</span>

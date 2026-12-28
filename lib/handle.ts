@@ -28,6 +28,12 @@ export function normaliseHandle(raw: string): string {
     .slice(0, HANDLE_MAX);
 }
 
+/** El @ que sale de un nombre: «Marta Gil» → marta_gil. Vacío si no llega a valer. */
+export function handleFrom(name: string): string {
+  const handle = normaliseHandle(name.trim()).replace(/^_+|_+$/g, "");
+  return handleProblem(handle) ? "" : handle;
+}
+
 export type HandleProblem = "empty" | "short" | "long" | "chars";
 
 /** Qué le pasa a un @ ya normalizado; `null` si vale. */
