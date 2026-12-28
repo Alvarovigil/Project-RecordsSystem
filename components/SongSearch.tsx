@@ -1,5 +1,6 @@
 "use client";
 
+import { LISTENING } from "@/lib/listening";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Button, { Spinner } from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
@@ -65,7 +66,7 @@ export function useSongSearch(
 
   useEffect(() => {
     // al abrir el buscador, no en cada página que lo lleva dentro
-    if (!active || !canUseMicrophone()) return;
+    if (!LISTENING || !active || !canUseMicrophone()) return;
     let gone = false;
     void recogniseAvailable().then((yes) => !gone && setAvailable(yes));
     return () => {

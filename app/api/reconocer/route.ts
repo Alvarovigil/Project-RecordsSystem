@@ -1,3 +1,4 @@
+import { LISTENING } from "@/lib/listening";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { auddOn, identifyAudd } from "@/lib/audd-server";
 import type { RecogniseReply } from "@/lib/recognise";
@@ -99,6 +100,7 @@ export async function GET() {
   const reply = (on: boolean, sonando: boolean) =>
     // con ruido de sala, AudD acierta con ocho segundos; AudioTag necesita doce
     Response.json({ on, sonando, clip: audd ? 8 : 12 }, { headers: { "Cache-Control": "private, no-store" } });
+  if (!LISTENING) return reply(false, false);
   if (audd?.trial) return reply(true, trialAllowance(false) === "ok");
 
   const admin = getSupabaseAdminClient();
@@ -117,7 +119,7 @@ export async function POST(req: Request) {
   const key = audd?.token ?? process.env.AUDIOTAG_API_KEY;
   // en pruebas, en local: ni sesión ni cuenta, que es la de producción
   const admin = audd?.trial ? null : getSupabaseAdminClient();
-  if (!key || (!admin && !audd?.trial)) return say("sin-clave", NOT_YET, 503);
+  if (!LISTENING || !key || (!admin && !audd?.trial)) return say("sin-clave", NOT_YET, 503);
   const who = admin && (await whoAsks());
   if (admin && !who) return say("sin-sesion", "Para esto necesitas una cuenta.", 401);
 

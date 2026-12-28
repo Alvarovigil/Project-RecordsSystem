@@ -1,5 +1,6 @@
 "use client";
 
+import { LISTENING } from "@/lib/listening";
 import { openSearch } from "@/lib/search-door";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -560,7 +561,7 @@ export default function MobileShelf({
                 <path d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
             </RoundButton>
-          ) : vinilos.length > 0 && (
+          ) : LISTENING && vinilos.length > 0 && (
             <RoundButton label="Sonando" coach="sonando" onClick={() => onSonando(view === "shelf" ? front.current : null)}>
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
                 <rect x="1.4" y="2.4" width="15.2" height="13.2" rx="2.6" stroke="currentColor" strokeWidth="1.4" />
@@ -710,7 +711,7 @@ export default function MobileShelf({
       <Coachmark
         id="sonando"
         text="Pon un disco tuyo y toca aquí: te dice qué canción suena."
-        enabled={rackHintSeen === true && !(isWishlist && canGiveWishes) && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
+        enabled={LISTENING && rackHintSeen === true && !(isWishlist && canGiveWishes) && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
         delay={1800}
       />
 
