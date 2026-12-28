@@ -28,7 +28,6 @@ import { useLibrary } from "@/hooks/useLibrary";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
-import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
@@ -1882,12 +1881,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             </span>
           </span>
         </button>
-        {/* con un disco abierto, «Compartir» es el del disco */}
-        {onWishes && features?.wishSharing && !(open && view === "shelf") && (
-          <Button size="sm" onClick={() => setGivingWishes(true)}>
-            Compartir
-          </Button>
-        )}
       </div>
 
       {/* bottom-center: controls — the main button is the music's play/pause;
@@ -1908,6 +1901,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         elsewhere={showSounding}
         front={active}
         onPlayFront={() => active && playPreview(active)}
+        // con un disco abierto, compartir es el del disco
+        share={
+          onWishes && features?.wishSharing && !(open && view === "shelf")
+            ? { label: "Compartir tus deseos", onClick: () => setGivingWishes(true) }
+            : null
+        }
       />
 
       {/* bottom-right: now viewing */}

@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import type { ReactNode, RefObject } from "react";
 import Dots from "@/components/ui/Dots";
+import ShareIcon from "@/components/ui/ShareIcon";
 
 const ROUND =
   "pressable hit flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-xl transition";
@@ -53,15 +54,7 @@ export default function DiscBar({
         {children}
         {onShare && (
           <button onClick={onShare} aria-label="Compartir" className={`${ROUND} ${GLASS}`}>
-            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
-              <path
-                d="M8 10V2.4 M5 5.2 L8 2.2 L11 5.2 M3.4 8.6v3.8a1.2 1.2 0 0 0 1.2 1.2h6.8a1.2 1.2 0 0 0 1.2-1.2V8.6"
-                stroke="currentColor"
-                strokeWidth="1.3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
+            <ShareIcon />
           </button>
         )}
         {menu && (
