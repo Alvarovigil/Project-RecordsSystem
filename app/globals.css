@@ -976,6 +976,77 @@ html {
   content-visibility: auto;
   contain-intrinsic-size: auto 5.5rem;
 }
+/* La luz sobre la galleta de tu vinilo: el mismo brillo del disco, en mate. */
+.you-light {
+  background: conic-gradient(
+    from 45deg,
+    rgb(255 255 255 / 0.16),
+    transparent 14% 36%,
+    rgb(255 255 255 / 0.12) 50%,
+    transparent 64% 86%,
+    rgb(255 255 255 / 0.16)
+  );
+}
+/* La llegada: el color de fondo, desenfocado en pequeño y agrandado. */
+.onboarding-ambient {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 25vmax;
+  height: 25vmax;
+  max-width: none;
+  object-fit: cover;
+  filter: blur(3vmax) saturate(1.1);
+  transform: translate(-50%, -50%) scale(6.4);
+}
+/* Un velo que desenfoca más cuanto más cerca del borde: lo que pasa por debajo
+   de la cabecera o del botón se deshace, sin una línea que lo corte. */
+.veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.veil[data-edge="top"] {
+  bottom: -28px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
+  mask-image: linear-gradient(to bottom, #000 55%, transparent);
+}
+/* solo cuando pasa algo por debajo: sobre el fondo vacío sería una mancha */
+.veil[data-edge] {
+  opacity: 0;
+  transition: opacity var(--d-base) var(--ease-out);
+}
+[data-scrolled] .veil[data-edge="top"],
+[data-more] .veil[data-edge="bottom"] {
+  opacity: 1;
+}
+.veil[data-edge="bottom"] {
+  top: -36px;
+  background: rgb(var(--ink-rgb) / 0.5);
+  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
+  mask-image: linear-gradient(to top, #000 55%, transparent);
+}
+/* en un ordenador ocupa media pantalla: tampoco se corta por el lado */
+@media (min-width: 1024px) {
+  .veil[data-edge="bottom"] {
+    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent), linear-gradient(to right, #000 82%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to top, #000 55%, transparent), linear-gradient(to right, #000 82%, transparent);
+    mask-composite: intersect;
+  }
+}
+/* en una tablet de pie todo baja un poco: pegado arriba dejaba media pantalla vacía */
+.onboarding-frame {
+  --head: calc(var(--safe-top) + 54px);
+  --drop: 0px;
+}
+@media (min-width: 640px) and (max-width: 1023px) and (min-height: 900px) {
+  .onboarding-frame {
+    --drop: 9dvh;
+  }
+}
 /* La llegada: la franja del dibujo en el teléfono, y las fundas, que respiran. */
 .band {
   height: var(--band, 0px);
@@ -2077,3 +2148,10 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
   .sonando-drift { animation-name: sonando-fade; }
 }
 @keyframes sonando-fade { 50% { opacity: 0.72; } }
+
+/* El logo como mancha de un solo color: lo pinta el fondo de quien lo usa. */
+.rackr-mark {
+  aspect-ratio: 984 / 249;
+  -webkit-mask: url("/logo.svg") center / contain no-repeat;
+  mask: url("/logo.svg") center / contain no-repeat;
+}

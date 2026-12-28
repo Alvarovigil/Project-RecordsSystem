@@ -88,17 +88,3 @@ export function progress(s: Saves) {
 export const picksFor = (keys: string[], chosen: string[]) => {
   return keys.length <= 3 ? keys : chosen.filter((k) => keys.includes(k));
 };
-
-const list = (words: string[]) =>
-  words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} y ${words[words.length - 1]}`;
-
-/** Frases para quien no sabe qué poner de sí: solo con lo que ha elegido. */
-export function lineIdeas(tastes: string[], own: StartItem[], wish: StartItem[]): string[] {
-  const out: string[] = [];
-  if (tastes.length) out.push(`Sobre todo, ${list(tastes.slice(0, 3))}.`);
-  const artists = [...new Set(own.map((i) => i.artist))].filter((a) => a && !/^vario(u)?s$/i.test(a));
-  if (artists.length > 1) out.push(`Entre ${artists[0]} y ${artists[1]}.`);
-  if (wish.length) out.push(`Buscando ${wish[0].title} en vinilo.`);
-  out.push("Aquí van mis discos.");
-  return out;
-}

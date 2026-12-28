@@ -50,7 +50,6 @@ export type Profile = {
   id: string;
   username: string;
   displayName: string;
-  bio: string;
   avatarUrl: string | null;
   /**
    * Granted by hand from the admin panel, never by its owner.
@@ -305,7 +304,6 @@ export type ImportUndo = { removed: number; kept: number };
 export type ProfilePatch = {
   displayName?: string;
   username?: string;
-  bio?: string;
   avatarUrl?: string | null;
 };
 

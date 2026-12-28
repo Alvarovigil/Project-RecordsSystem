@@ -13,7 +13,7 @@ export async function generateMetadata(props: { params: Promise<{ username: stri
   const supabase = await getSupabaseServerClient();
   const { data } = (await supabase
     ?.from("profiles")
-    .select("username, display_name, bio")
+    .select("username, display_name")
     .eq("username", params.username)
     .maybeSingle()) ?? { data: null };
 
@@ -22,9 +22,8 @@ export async function generateMetadata(props: { params: Promise<{ username: stri
 
   const fallback = getUserByHandle(params.username);
   const name = data?.display_name || data?.username || (fallback?.name ?? DEMO_PROFILE.displayName);
-  const bio = data?.bio ?? fallback?.bio ?? DEMO_PROFILE.bio;
 
-  const description = bio || `La colección de vinilos de ${name}.`;
+  const description = `La colección de vinilos de ${name}.`;
   // the stored spelling: /u/Ana and /u/ana open the same profile
   const handle = data?.username ?? params.username;
   const title = `${name} (@${handle})`;
@@ -51,7 +50,7 @@ export default async function ProfilePage(props: { params: Promise<{ username: s
   if (supabase) {
     const { data } = await supabase
       .from("profiles")
-      .select("id, username, display_name, bio, avatar_url")
+      .select("id, username, display_name, avatar_url")
       .eq("username", params.username)
       .maybeSingle();
     if (data) {
@@ -62,7 +61,6 @@ export default async function ProfilePage(props: { params: Promise<{ username: s
             id: data.id,
             username: data.username,
             displayName: data.display_name,
-            bio: data.bio,
             avatarUrl: data.avatar_url,
           }}
         />
@@ -87,7 +85,6 @@ export default async function ProfilePage(props: { params: Promise<{ username: s
           id: demo.id,
           username: demo.handle,
           displayName: demo.name,
-          bio: demo.bio,
           avatarUrl: null,
         }}
       />

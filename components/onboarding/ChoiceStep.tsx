@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Segmented from "@/components/ui/Segmented";
+import SwitchRow from "@/components/ui/SwitchRow";
+import { Group } from "./Entry";
 import { useToast } from "@/components/ui/Toast";
 import { usePush } from "@/hooks/usePush";
 import { useSocial } from "@/hooks/useSocial";
@@ -76,76 +77,25 @@ export default function ChoiceStep({ onShelf }: { /** la colección se ve, o no:
   };
 
   return (
-    <div className="flex flex-col items-center gap-9">
-      <Question
-        label="Tu colección"
-        yes="La ven todos"
-        no="Solo yo"
-        on={isOpen("collection")}
-        onFlip={() => void flipShelf("collection")}
-      />
-      <Question
-        label="Tu lista de deseos"
-        yes="La ven todos"
-        no="Solo yo"
-        on={isOpen("wishlist")}
-        onFlip={() => void flipShelf("wishlist")}
-      />
-      {features?.recommendations && (
-        <Question
-          label="Recomendaciones de quien sigues"
-          yes="Sí"
-          no="No"
-          on={accepts}
-          onFlip={() => void flipAccepts()}
-        />
-      )}
-      {(push.state === "on" || push.state === "off") && (
-        <Question
-          label="Notificaciones"
-          yes="Sí"
-          no="No"
-          on={push.state === "on"}
-          busy={push.busy}
-          onFlip={() => void (push.state === "on" ? push.turnOff() : push.turnOn())}
-        />
-      )}
-    </div>
+    <Group>
+      <ul className="divide-y divide-paper/[0.07] [&>li]:border-0">
+        <SwitchRow label="Tu colección" note={seesIt(isOpen("collection"))} on={isOpen("collection")} onFlip={() => void flipShelf("collection")} />
+        <SwitchRow label="Tu lista de deseos" note={seesIt(isOpen("wishlist"))} on={isOpen("wishlist")} onFlip={() => void flipShelf("wishlist")} />
+        {features?.recommendations && (
+          <SwitchRow label="Recomendaciones" note="De quien sigues" on={accepts} onFlip={() => void flipAccepts()} />
+        )}
+        {(push.state === "on" || push.state === "off") && (
+          <SwitchRow
+            label="Notificaciones"
+            note="En este aparato"
+            on={push.state === "on"}
+            busy={push.busy}
+            onFlip={() => void (push.state === "on" ? push.turnOff() : push.turnOn())}
+          />
+        )}
+      </ul>
+    </Group>
   );
 }
 
-function Question({
-  label,
-  yes,
-  no,
-  on,
-  busy = false,
-  onFlip,
-}: {
-  label: string;
-  yes: string;
-  no: string;
-  /** null: aún no se sabe */
-  on: boolean | null;
-  busy?: boolean;
-  onFlip: () => void;
-}) {
-  return (
-    <section
-      aria-label={label}
-      className={`flex flex-col items-center gap-3 transition-opacity ${on === null || busy ? "pointer-events-none opacity-50" : ""}`}
-    >
-      <h3 className="max-w-[26ch] text-balance text-body text-content-secondary">{label}</h3>
-      <Segmented
-        value={on === null ? "" : on ? "yes" : "no"}
-        onChange={(v) => {
-          if ((v === "yes") !== on) onFlip();
-        }}
-        segments={[
-          { value: "yes", label: yes },
-          { value: "no", label: no },
-        ]}
-      />
-    </section>
-  );
-}
+const seesIt = (open: boolean | null) => (open === false ? "Solo la ves tú" : "La ve todo el mundo");

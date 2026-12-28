@@ -51,7 +51,6 @@ export default async function AdminUser(
             <div>
               <h1 className="text-[22px] leading-tight">{profile.display_name}</h1>
               <p className="mono mt-0.5 text-[12px] text-paper/50">@{profile.username}</p>
-              {profile.bio && <p className="mt-2 max-w-[52ch] text-[13px] text-paper/55">{profile.bio}</p>}
               <p className="mono mt-3 text-[12px] uppercase tracking-[0.16em] text-paper/30">
                 Alta {new Date(profile.created_at).toLocaleDateString("es-ES")} · id {profile.id.slice(0, 8)}
               </p>

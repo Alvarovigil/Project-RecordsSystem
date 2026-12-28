@@ -84,7 +84,6 @@ function localProfile(): Profile {
     ...BASE_PROFILE,
     ...(o.displayName ? { displayName: o.displayName } : {}),
     ...(o.username ? { username: o.username } : {}),
-    ...(o.bio !== undefined ? { bio: o.bio } : {}),
     ...(o.avatarUrl !== undefined ? { avatarUrl: o.avatarUrl } : {}),
   };
 }
@@ -104,9 +103,6 @@ const LOCAL_PROFILE: Profile = {
   },
   get displayName() {
     return localProfile().displayName;
-  },
-  get bio() {
-    return localProfile().bio;
   },
   get avatarUrl() {
     return localProfile().avatarUrl;
@@ -418,7 +414,7 @@ export function createLocalRepository(): LibraryRepository {
       }
       const u = getUser(username) ?? null;
       return u
-        ? { id: u.id, username: u.handle, displayName: u.name, bio: u.bio, avatarUrl: null }
+        ? { id: u.id, username: u.handle, displayName: u.name, avatarUrl: null }
         : null;
     },
 
@@ -466,7 +462,6 @@ export function createLocalRepository(): LibraryRepository {
           id: u.id,
           username: u.handle,
           displayName: u.name,
-          bio: u.bio,
           avatarUrl: null,
         }));
     },
@@ -631,7 +626,6 @@ export function createLocalRepository(): LibraryRepository {
           id: u.id,
           username: u.handle,
           displayName: u.name,
-          bio: u.bio,
           avatarUrl: null,
           shared: covers.length ? ((i * 7) % 9) + 1 : 0,
           mutuals: (i * 3) % 4,
@@ -664,7 +658,6 @@ export function createLocalRepository(): LibraryRepository {
           id: u.id,
           username: u.handle,
           displayName: u.name,
-          bio: u.bio,
           avatarUrl: null,
         }));
     },
@@ -677,7 +670,6 @@ export function createLocalRepository(): LibraryRepository {
           id: u.id,
           username: u.handle,
           displayName: u.name,
-          bio: u.bio,
           avatarUrl: null,
         }));
     },

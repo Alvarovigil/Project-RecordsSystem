@@ -376,7 +376,6 @@ export default function ProfileView({
             displayName: profile?.displayName ?? "",
             username: profile?.username ?? "",
             avatarUrl: profile?.avatarUrl ?? null,
-            bio: profile?.bio ?? "",
             verified: profile?.verified,
           }}
           backdrop={backdrop}

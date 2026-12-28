@@ -71,7 +71,7 @@ export function useSession() {
     let alive = true;
     supabase
       .from("profiles")
-      .select("id, username, display_name, bio, avatar_url")
+      .select("id, username, display_name, avatar_url")
       .eq("id", session.user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -80,7 +80,6 @@ export function useSession() {
           id: data.id,
           username: data.username,
           displayName: data.display_name,
-          bio: data.bio,
           avatarUrl: data.avatar_url,
         });
       });

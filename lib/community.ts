@@ -19,7 +19,6 @@ export type CommunityUser = {
   id: string;
   name: string;
   handle: string;
-  bio: string;
   initials: string;
 };
 
@@ -68,13 +67,13 @@ const pick = <T,>(r: () => number, arr: T[]) => arr[Math.floor(r() * arr.length)
 
 // ---------------------------------------------------------------- fake people
 const PEOPLE: Omit<CommunityUser, "initials">[] = [
-  { id: "u-marta", name: "Marta Ferrán", handle: "martaferran", bio: "Colecciono ediciones españolas de los 90 y bandas sonoras raras." },
-  { id: "u-nacho", name: "Nacho Beltrán", handle: "nachobeltran", bio: "Hip hop, funk y todo lo que suene a sampler." },
-  { id: "u-luci", name: "Luci Arroyo", handle: "luciarroyo", bio: "Discos que suenan mejor de noche." },
-  { id: "u-teo", name: "Teo Vidal", handle: "teovidal", bio: "Prensados originales o nada. Tienda los sábados." },
-  { id: "u-ines", name: "Inés Camarena", handle: "inescamarena", bio: "Jazz, kraut y una debilidad por las portadas feas." },
-  { id: "u-bruno", name: "Bruno Sáez", handle: "brunosaez", bio: "Archivo sonoro personal. 12 años, 900 discos." },
-  { id: "u-alba", name: "Alba Ferreiro", handle: "albaferreiro", bio: "Pop de cámara y ediciones limitadas." },
+  { id: "u-marta", name: "Marta Ferrán", handle: "martaferran" },
+  { id: "u-nacho", name: "Nacho Beltrán", handle: "nachobeltran" },
+  { id: "u-luci", name: "Luci Arroyo", handle: "luciarroyo" },
+  { id: "u-teo", name: "Teo Vidal", handle: "teovidal" },
+  { id: "u-ines", name: "Inés Camarena", handle: "inescamarena" },
+  { id: "u-bruno", name: "Bruno Sáez", handle: "brunosaez" },
+  { id: "u-alba", name: "Alba Ferreiro", handle: "albaferreiro" },
 ];
 
 const USERS: CommunityUser[] = PEOPLE.map((p) => ({

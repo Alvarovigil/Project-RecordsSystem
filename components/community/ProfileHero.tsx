@@ -41,7 +41,7 @@ export default function ProfileHero({
   primary,
   views,
 }: {
-  profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "bio" | "verified">;
+  profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "verified">;
   backdrop: string | null;
   stats: ProfileStats | null;
   /** dentro del formulario: una columna, y el nombre no es el título de nada */
@@ -116,11 +116,6 @@ export default function ProfileHero({
 
           <div className="mt-5 max-w-[60rem] sm:mt-7">
             <Intro who={profile.username} preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
-            {profile.bio && (
-              <p className="mt-3 max-w-[60ch] text-pretty break-words text-sub leading-relaxed text-content-secondary sm:mt-4">
-                {profile.bio}
-              </p>
-            )}
             {primary && <div className="mt-5 sm:hidden">{primary}</div>}
           </div>
         </div>

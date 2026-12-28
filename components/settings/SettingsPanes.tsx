@@ -40,7 +40,7 @@ import type { ListVisibility, Profile } from "@/lib/data/types";
 export type SectionId = "perfil" | "privacidad" | "avisos" | "coleccion" | "app" | "cuenta";
 
 export const SECTIONS: { id: SectionId; label: string; note: string }[] = [
-  { id: "perfil", label: "Perfil", note: "Foto, nombre y presentación" },
+  { id: "perfil", label: "Perfil", note: "Foto, nombre y usuario" },
   { id: "privacidad", label: "Privacidad", note: "Quién ve tus discos y quién te escribe" },
   { id: "avisos", label: "Notificaciones", note: "De qué quieres enterarte" },
   { id: "coleccion", label: "Tus discos", note: "Traerlos o llevártelos" },

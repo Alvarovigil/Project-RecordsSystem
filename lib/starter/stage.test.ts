@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { placeOf, type Layout } from "./stage";
 
-const LAYOUTS: Layout[] = ["ring", "collage", "grid", "trio", "aside", "sleeve", "you", "page"];
+const LAYOUTS: Layout[] = ["ring", "collage", "grid", "trio", "sleeve", "you", "page"];
 
 test("nada se sale de media pantalla de ordenador, sea cual sea su forma", () => {
   for (const [w, h] of [[720, 900], [512, 768], [960, 1000], [1280, 700]])

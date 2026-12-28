@@ -17,7 +17,6 @@ export const DEMO_PROFILE: Profile = {
   id: "local",
   username: "vera",
   displayName: "Vera Ontañón",
-  bio: "Treinta discos, ninguno por casualidad. Bandas sonoras, soul y lo que traigo de los mercadillos del domingo.",
   avatarUrl: null,
 };
 

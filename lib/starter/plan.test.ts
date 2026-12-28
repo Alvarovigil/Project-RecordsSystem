@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { lineIdeas, nextTask, NO_SAVES, picksFor, progress, wanting, type Saves, type StartItem } from "./plan";
+import { nextTask, NO_SAVES, picksFor, progress, wanting, type Saves, type StartItem } from "./plan";
 
 const rec = (id: number, title = `T${id}`): StartItem => ({ id, title, artist: `A${id}`, cover: null, genre: "Jazz" });
 
@@ -54,9 +54,4 @@ test("un favorito que se queda sin disco no deja la cola dando vueltas", () => {
 test("hasta tres discos, los favoritos son esos; con más, los elegidos que sigan estando", () => {
   assert.deepEqual(picksFor(["r1", "r2"], []), ["r1", "r2"]);
   assert.deepEqual(picksFor(["r1", "r2", "r3", "r4"], ["r9", "r4"]), ["r4"]);
-});
-
-test("las frases salen de lo elegido, y sin nada hay una", () => {
-  assert.deepEqual(lineIdeas([], [], []), ["Aquí van mis discos."]);
-  assert.equal(lineIdeas(["jazz", "soul"], [], [])[0], "Sobre todo, jazz y soul.");
 });

@@ -20,7 +20,7 @@ export type AdminUser = {
 /**
  * The account behind the profile.
  *
- * `profiles` is the public half — a name, a handle, a bio. Everything you
+ * `profiles` is the public half — a name, a handle, a photo. Everything you
  * actually need to answer a support email lives in `auth.users`: the address
  * it was opened with, whether it was ever confirmed, when they last came back,
  * and whether they are currently suspended. A panel that shows only the public

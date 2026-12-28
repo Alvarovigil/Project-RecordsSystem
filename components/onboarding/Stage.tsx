@@ -1,6 +1,6 @@
 "use client";
 
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AnimatePresence,
   motion,
@@ -16,9 +16,10 @@ import RetryImg from "@/components/ui/RetryImg";
 import { paperInks } from "@/lib/vinyl/paper";
 import { PLAIN } from "@/lib/vinyl/pressing";
 import { placeOf, type Layout } from "@/lib/starter/stage";
+import YouLabel from "./YouLabel";
 
 /** Una funda en blanco: el sitio de un disco que todavía no se ha elegido. */
-export const BLANK = "rounded-[3px] border border-line bg-surface-raised";
+export const BLANK = "rounded-[3px] bg-paper/[0.05] ring-1 ring-inset ring-paper/[0.08]";
 
 /** la misma portada para media pantalla de ordenador, donde la de una casilla se ve blanda */
 const sharp = (src: string) => src.replace("400x400bb", "800x800bb");
@@ -108,7 +109,8 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
   const caption = pointed?.title ? { title: pointed.title, artist: pointed.artist } : scene.caption;
 
   const shown = size.h > 40 ? scene.pieces : [];
-  const band = size.w / Math.max(1, size.h) > 1.45;
+  // en una tablet la franja es ancha pero también alta: cabe la composición entera
+  const band = size.h < 400 && size.w / Math.max(1, size.h) > 1.45;
   const unit = Math.min(size.w, size.h);
   return (
     <div ref={box} aria-hidden style={style} className={`pointer-events-none select-none lg:pointer-events-auto lg:overflow-hidden ${className}`}>
@@ -136,15 +138,18 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
               ) : p.kind === "disc" ? (
                 <Disc dress={BARE} spinning={scene.out && !still} />
               ) : p.src && p.kind !== "blank" ? (
-                <RetryImg
-                  src={band ? p.src : sharp(p.src)}
-                  alt=""
-                  loading="eager"
-                  draggable={false}
-                  className={`h-full w-full rounded-[3px] bg-surface-raised object-cover shadow-[0_18px_44px_rgba(0,0,0,0.5)] transition-opacity duration-slow ${p.dim ? "opacity-40" : ""}`}
-                />
+                // la que aún no es tuya, fuera de foco; y opaca: la de detrás no se transparenta
+                <span className={`block h-full w-full overflow-hidden rounded-[3px] shadow-[0_24px_60px_rgba(0,0,0,0.45)] ${p.dim ? "bg-ink/70" : "bg-surface-raised"}`}>
+                  <RetryImg
+                    src={band ? p.src : sharp(p.src)}
+                    alt=""
+                    loading="eager"
+                    draggable={false}
+                    className={`h-full w-full object-cover transition-[opacity,filter,transform] duration-slow ease-out ${p.dim ? "scale-110 opacity-40 blur-[6px]" : ""}`}
+                  />
+                </span>
               ) : (
-                <span className={`block h-full w-full ${BLANK} lg:border-line-strong`} />
+                <span className={`block h-full w-full ${BLANK}`} />
               )}
             </Placed>
           );
@@ -276,32 +281,14 @@ const BARE = {
 /** Tu vinilo: tu nombre, impreso en la galleta según se escribe, o tu cara. */
 export function YouDisc({ who }: { who?: Who }) {
   const still = useReducedMotion();
-  // pintarlo cuesta más que una tecla: el campo va primero
-  const name = useDeferredValue(who?.name.trim() || "Tu nombre");
-  const handle = useDeferredValue(who?.handle ?? "");
-  const dress = useMemo(
-    () => ({ ...BARE, print: { ...NO_PRINT, title: name, artist: handle ? `@${handle}` : "" } }),
-    [name, handle],
-  );
   return (
     <span className="relative block h-full w-full">
-      <Disc dress={dress} spinning={!still} />
-      <AnimatePresence initial={false}>
-        {who?.photo && (
-          <motion.span
-            key={who.photo}
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="absolute inset-[33.4%] overflow-hidden rounded-full"
-          >
-            <span className="disc-body block h-full w-full" data-spinning={!still || undefined}>
-              <RetryImg src={who.photo} alt="" className="h-full w-full object-cover" fallback={<></>} />
-            </span>
-          </motion.span>
-        )}
-      </AnimatePresence>
+      <Disc dress={BARE} spinning={!still} />
+      <span className="disc-body absolute inset-[33.2%]" data-spinning={!still || undefined}>
+        <YouLabel name={who?.name.trim() || "Tu nombre"} handle={who?.handle ?? ""} photo={who?.photo ?? null} />
+      </span>
+      {/* la luz no gira con el disco: cruza la galleta por donde cruza el vinilo */}
+      <span aria-hidden className="you-light absolute inset-[33.2%] rounded-full" />
     </span>
   );
 }

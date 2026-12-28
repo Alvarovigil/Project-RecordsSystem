@@ -138,7 +138,6 @@ const toProfile = (p: any): Profile => ({
   id: p.id,
   username: p.username,
   displayName: p.display_name,
-  bio: p.bio ?? "",
   avatarUrl: p.avatar_url,
   verified: Boolean(p.verified),
 });
@@ -339,7 +338,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       if (!auth.user) return null;
       const { data } = await sb
         .from("profiles")
-        .select("id, username, display_name, bio, avatar_url, verified")
+        .select("id, username, display_name, avatar_url, verified")
         .eq("id", auth.user.id)
         .single();
       return data
@@ -347,7 +346,6 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
             id: data.id,
             username: data.username,
             displayName: data.display_name,
-            bio: data.bio,
             avatarUrl: data.avatar_url,
             verified: Boolean(data.verified),
           }
@@ -791,7 +789,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const isId = /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(handleOrId);
       const { data } = await sb
         .from("profiles")
-        .select("id, username, display_name, bio, avatar_url, verified")
+        .select("id, username, display_name, avatar_url, verified")
         .eq(isId ? "id" : "username", handleOrId)
         .maybeSingle();
       return data
@@ -799,7 +797,6 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
             id: data.id,
             username: data.username,
             displayName: data.display_name,
-            bio: data.bio,
             avatarUrl: data.avatar_url,
           }
         : null;
@@ -1047,7 +1044,6 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         id: r.id,
         username: r.username,
         displayName: r.display_name,
-        bio: r.bio ?? "",
         avatarUrl: r.avatar_url,
         shared: r.shared ?? 0,
         mutuals: r.mutuals ?? 0,
@@ -1071,7 +1067,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async followersOf(profileId) {
       const { data } = await sb
         .from("follows")
-        .select("profiles!follows_follower_id_fkey(id, username, display_name, bio, avatar_url)")
+        .select("profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)")
         .eq("following_id", profileId);
       return ((data ?? []) as any[]).map((r) => toProfile(r.profiles));
     },
@@ -1079,7 +1075,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async followingOf(profileId) {
       const { data } = await sb
         .from("follows")
-        .select("profiles!follows_following_id_fkey(id, username, display_name, bio, avatar_url)")
+        .select("profiles!follows_following_id_fkey(id, username, display_name, avatar_url)")
         .eq("follower_id", profileId);
       return ((data ?? []) as any[]).map((r) => toProfile(r.profiles));
     },
@@ -1197,13 +1193,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const row: Record<string, unknown> = {};
       if (patch.displayName !== undefined) row.display_name = patch.displayName;
       if (patch.username !== undefined) row.username = patch.username;
-      if (patch.bio !== undefined) row.bio = patch.bio;
       if (patch.avatarUrl !== undefined) row.avatar_url = patch.avatarUrl;
       const { data, error } = await sb
         .from("profiles")
         .update(row)
         .eq("id", userId)
-        .select("id, username, display_name, bio, avatar_url, verified")
+        .select("id, username, display_name, avatar_url, verified")
         .single();
       // the unique index on username is the real check; surface its refusal
       // instead of pretending the save worked

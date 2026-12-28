@@ -1,8 +1,6 @@
 "use client";
 
-import { useState } from "react";
 import RetryImg from "@/components/ui/RetryImg";
-import Button from "@/components/ui/Button";
 import { haptic } from "@/lib/platform";
 import { BLANK } from "./Stage";
 
@@ -24,6 +22,8 @@ export function FavouriteStep({
     haptic("tick");
     onChange(chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key]);
   };
+  // las que quepan sin que la última fila se quede con una sola
+  const cols = [5, 4, 3].find((c) => records.length % c !== 1) ?? 5;
   return (
     <>
       <div className="grid w-full max-w-md grid-cols-3 gap-3 lg:hidden">
@@ -48,18 +48,21 @@ export function FavouriteStep({
           );
         })}
       </div>
-      <ul className="mt-12 flex max-w-md lg:mt-0 flex-wrap justify-center gap-2.5">
+      <ul
+        className="mt-10 flex w-full flex-wrap justify-center gap-2.5 lg:mt-0"
+        style={{ maxWidth: cols * 90 - 10 }}
+      >
         {records.map((r) => {
           const on = chosen.includes(r.key);
           return (
-            <li key={r.key}>
+            <li key={r.key} style={{ width: `calc((100% - ${(cols - 1) * 10}px) / ${cols})` }}>
               <button
                 type="button"
                 onClick={() => toggle(r.key)}
                 aria-pressed={on}
                 aria-label={`${r.title}, ${r.artist}`}
                 title={`${r.title} · ${r.artist}`}
-                className={`pressable block h-14 w-14 transition-opacity lg:h-[72px] lg:w-[72px] duration-base ${on ? "opacity-20" : full ? "opacity-45" : ""}`}
+                className={`pressable block aspect-square w-full transition-opacity duration-base ${on ? "opacity-20" : full ? "opacity-45" : ""}`}
               >
                 <RetryImg src={r.cover} alt="" className="h-full w-full rounded-[3px] bg-fill-subtle object-cover" />
               </button>
@@ -67,47 +70,6 @@ export function FavouriteStep({
           );
         })}
       </ul>
-    </>
-  );
-}
-
-const MAX_LINE = 160;
-
-/** Una línea sobre ti, escrita como se va a leer, y una idea para arrancar. */
-export function LineStep({ value, onChange, ideas }: { value: string; onChange: (v: string) => void; ideas: string[] }) {
-  const [at, setAt] = useState(0);
-  const left = MAX_LINE - value.length;
-  return (
-    <>
-      <textarea
-        value={value}
-        // de un tirón: en el perfil es una frase, no un párrafo
-        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
-        maxLength={MAX_LINE}
-        rows={value.length > 90 ? 5 : 3}
-        aria-label="Una línea sobre ti"
-        placeholder="Qué coleccionas, qué buscas…"
-        enterKeyHint="done"
-        onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          e.preventDefault();
-          e.currentTarget.blur();
-        }}
-        className="block w-full resize-none bg-transparent text-center !text-title font-medium text-paper outline-none [text-wrap:balance] placeholder:text-content-faint"
-      />
-      <Button
-        className="mt-4"
-        onClick={() => {
-          haptic("tick");
-          onChange(ideas[at % ideas.length]);
-          setAt(at + 1);
-        }}
-      >
-        {at ? "Otra idea" : "Dame una idea"}
-      </Button>
-      <span aria-hidden={left >= 60} className={`mt-4 text-caption tabular-nums text-content-muted ${left < 60 ? "" : "invisible"}`}>
-        {left}
-      </span>
     </>
   );
 }

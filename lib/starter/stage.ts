@@ -5,7 +5,7 @@
  * Las composiciones están puestas a mano, con tamaños muy distintos y sin que
  * dos bordes coincidan: repartidas a partes iguales parecen una cuadrícula.
  */
-export type Layout = "ring" | "collage" | "grid" | "trio" | "aside" | "sleeve" | "you" | "page";
+export type Layout = "ring" | "collage" | "grid" | "trio" | "sleeve" | "you" | "page";
 
 type Spot = [x: number, y: number, s: number];
 
@@ -19,7 +19,6 @@ const COLLAGE: Spot[][] = [
   [[-0.02, 0.01, 0.4], [-0.21, -0.27, 0.29], [0.15, -0.32, 0.22], [0.31, -0.08, 0.26], [0.22, 0.26, 0.31], [-0.13, 0.33, 0.22], [-0.34, 0.09, 0.22]],
 ];
 const TRIO: Spot[] = [[-0.13, -0.15, 0.46], [0.22, 0.05, 0.34], [-0.05, 0.25, 0.27]];
-const ASIDE: Spot[] = [[0.15, -0.17, 0.4], [-0.21, 0.02, 0.32], [0.12, 0.23, 0.26]];
 const PAGE: Spot[] = [[0.17, -0.02, 0.45], [-0.08, -0.02, 0.48], [0.25, -0.29, 0.24], [0.17, 0.3, 0.29], [-0.27, -0.31, 0.21], [-0.24, 0.29, 0.24]];
 
 export function placeOf(
@@ -72,7 +71,6 @@ export function placeOf(
     };
   }
   if (layout === "trio") return i < 3 ? spot(TRIO[i]) : null;
-  if (layout === "aside") return i < 3 ? spot(ASIDE[i]) : null;
   if (layout === "page") return i < PAGE.length ? spot(PAGE[i], i === 1 ? 6 : i === 0 ? 4 : 5) : null;
   const set = COLLAGE[Math.min(n, 7) - 1];
   // en la bienvenida la del centro va delante; con los gustos, la última elegida

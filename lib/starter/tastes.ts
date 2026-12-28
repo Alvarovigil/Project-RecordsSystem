@@ -61,5 +61,22 @@ export function recordsFor(tastes: string[]): StartItem[] {
 /** el disco con el que se enseña cada gusto */
 export const faceOf = (key: string) => (key in RECORDS ? itemsOf(key as TasteKey)[0] : undefined);
 
-/** los discos de la bienvenida: otros dos de cada gusto, mezclados */
-export const wall = () => [1, 2].flatMap((i) => TASTES.flatMap((t) => itemsOf(t.key)[i] ?? []));
+/**
+ * Los discos de la bienvenida: portadas que reconoce cualquiera, escuche lo que
+ * escuche. De siete en siete, que es lo que se ve a la vez, y repartidas para
+ * que no caigan juntas dos del mismo color.
+ */
+const WALL = [
+  // Abbey Road, Purple Rain, el plátano, Thriller, Songs In The Key Of Life, Discovery, London Calling
+  14186441, 194021, 1839185, 2911293, 266650, 2879, 7407271,
+  // The Dark Side Of The Moon, Rumours, Like A Prayer, Back To Black, Pulp Fiction, AM, Born To Run
+  9287809, 526351, 116237, 11557309, 2068953, 4904158, 1874253,
+  // Ziggy Stardust, Exodus, Unknown Pleasures, Kind Of Blue, Never Mind The Bollocks, Arrival, Ramones
+  8162188, 7541773, 7132498, 2825456, 5759979, 441165, 11538003,
+  // The Wall, What's Going On, The Doors, A Night At The Opera, Lauryn Hill, Led Zeppelin IV, Buena Vista
+  8961614, 5034181, 2548932, 612780, 6546645, 1015465, 7631931,
+];
+export const wall = (): StartItem[] => {
+  const all = TASTES.flatMap((t) => itemsOf(t.key));
+  return WALL.flatMap((id) => all.find((r) => r.id === id) ?? []);
+};

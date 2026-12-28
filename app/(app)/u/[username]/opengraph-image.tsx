@@ -11,7 +11,7 @@ export default async function Image(props: { params: Promise<{ username: string 
   const supabase = await getSupabaseServerClient();
   const { data: profile } = (await supabase
     ?.from("profiles")
-    .select("id, username, display_name, bio")
+    .select("id, username, display_name")
     .eq("username", username)
     .maybeSingle()) ?? { data: null };
 
@@ -39,7 +39,6 @@ export default async function Image(props: { params: Promise<{ username: string 
   return ogCard({
     title: profile.display_name || profile.username,
     subtitle: `@${profile.username}`,
-    note: profile.bio,
     foot: count ? `${count} ${count === 1 ? "disco" : "discos"}` : null,
     covers: ((items ?? []) as any[]).map((i) => i.releases?.cover_url),
   });

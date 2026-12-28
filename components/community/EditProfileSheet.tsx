@@ -76,7 +76,7 @@ export default function EditProfileSheet({
       {!isPhone && open && (
         <Preview
           profile={profile}
-          draft={{ ...draft, displayName: draft.displayName.trim(), username: check.handle || draft.username, bio: draft.bio.trim() }}
+          draft={{ ...draft, displayName: draft.displayName.trim(), username: check.handle || draft.username }}
         />
       )}
       </div>
@@ -101,7 +101,7 @@ function Preview({
   draft,
 }: {
   profile: Profile;
-  draft: Pick<Profile, "displayName" | "username" | "bio" | "avatarUrl">;
+  draft: Pick<Profile, "displayName" | "username" | "avatarUrl">;
 }) {
   const repo = useRepository();
   const [stats, setStats] = useState<ProfileStats | null>(null);

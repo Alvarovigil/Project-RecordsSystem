@@ -28,7 +28,6 @@ export default function PersonRow({
   trailing,
 }: {
   profile: Pick<Profile, "id" | "username" | "displayName" | "avatarUrl"> & {
-    bio?: string;
     verified?: boolean;
   };
   /** overrides the handle line — "añadió 4 discos", "vía Sonido de sótano" */

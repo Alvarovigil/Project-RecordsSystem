@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { resetRepository } from "@/lib/data";
@@ -8,13 +9,11 @@ import { useSession } from "@/hooks/useSession";
 import { useDevice } from "@/hooks/useDevice";
 import { TOUR_EVENT } from "@/lib/site";
 import { FAKE_SESSION } from "@/lib/dev-session";
-import { openStart, patchStart, readStart, resumeSaves } from "@/lib/starter/save";
+import { openStart, patchStart, resumeSaves } from "@/lib/starter/save";
 
 // solo se baja quien lo necesita: a los demás no les pesa
 const Slides = dynamic(() => import("@/components/onboarding/Slides"), { ssr: false });
 const Flow = dynamic(() => import("@/components/onboarding/Flow"), { ssr: false });
-
-const DAY = 24 * 60 * 60 * 1000;
 
 /**
  * La primera vez después de entrar, y el paseo de «Cómo funciona».
@@ -30,6 +29,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export default function Onboarding() {
   const { user, profile, session } = useSession();
   const { isPhone } = useDevice();
+  const router = useRouter();
   const supabase = getSupabaseBrowserClient();
   const [open, setOpen] = useState<"start" | "tour" | null>(null);
   const userId = user?.id;
@@ -50,8 +50,7 @@ export default function Onboarding() {
         // Only a definite "no" opens it. A failed read must not put it in front
         // of someone who already went through — asking twice is worse than never.
         if (!alive || !data || data.onboarded_at) return;
-        const { later } = openStart(userId);
-        if (later && Date.now() - later < DAY) return;
+        openStart(userId);
         setOpen("start");
       });
     return () => {
@@ -84,12 +83,6 @@ export default function Onboarding() {
     return () => window.removeEventListener(TOUR_EVENT, show);
   }, []);
 
-  const close = useCallback(() => {
-    setOpen(null);
-    // the shell hosts this, so the page underneath re-reads its data
-    resetRepository();
-  }, []);
-
   if (!open || !user || !profile) return null;
 
   // Recorded in the background: waiting on a round trip to dismiss a panel you
@@ -100,12 +93,12 @@ export default function Onboarding() {
     void supabase?.from("profiles").update({ onboarded_at: new Date().toISOString() }).eq("id", user.id).then();
   };
 
-  /* «Luego» se respeta: vuelve una vez, al día siguiente y por donde iba. A la
-     segunda ya es que no, y no se pregunta más. */
-  const later = () => {
-    if (readStart().start?.later) record();
-    patchStart({ later: Date.now() });
-    close();
+  /* La estantería se prepara debajo mientras dura la despedida: cuando se abre,
+     ya está puesta con lo que se acaba de elegir. */
+  const arrive = () => {
+    record();
+    resetRepository();
+    if (!window.location.pathname.startsWith("/coleccion")) router.push("/coleccion");
   };
 
   if (open === "tour")
@@ -133,7 +126,7 @@ export default function Onboarding() {
     );
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Bienvenida" className="fixed inset-0 z-[70] bg-surface">
+    <div role="dialog" aria-modal="true" aria-label="Bienvenida" className="fixed inset-0 z-[70]">
       <Flow
         profile={profile}
         googleAvatar={
@@ -142,11 +135,8 @@ export default function Onboarding() {
           null
         }
         dry={!session}
-        onLater={later}
-        onDone={() => {
-          record();
-          close();
-        }}
+        onArrive={arrive}
+        onDone={() => setOpen(null)}
       />
     </div>
   );

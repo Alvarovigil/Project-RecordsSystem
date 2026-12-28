@@ -18,8 +18,6 @@ export type Start = {
   own: StartItem[];
   wish: StartItem[];
   picks: string[];
-  /** cuándo se dejó para luego */
-  later?: number;
   saves: Saves;
 };
 
@@ -103,11 +101,11 @@ export function retrySaves() {
 
 /** Terminado del todo: no queda nada que recordar en este aparato. */
 export function closeStart() {
-  patchStart({ step: null, later: undefined });
+  patchStart({ step: null });
   if (!running) forgetIfDone();
 }
 function forgetIfDone() {
-  if (!start || start.step || start.later || nextTask(start.saves)) return;
+  if (!start || start.step || nextTask(start.saves)) return;
   start = null;
   if (!pretend)
     try {

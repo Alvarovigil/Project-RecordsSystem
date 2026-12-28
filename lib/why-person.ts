@@ -8,4 +8,4 @@ export const whyPerson = (p: SuggestedProfile): string =>
       ? `Le sigue ${p.mutuals === 1 ? "alguien" : `${p.mutuals} personas`} que sigues`
       : p.followers > 0
         ? `${p.followers} ${p.followers === 1 ? "seguidor" : "seguidores"}`
-        : p.bio || "Nuevo por aquí";
+        : "Nuevo por aquí";

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import Button from "@/components/ui/Button";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
@@ -43,7 +43,7 @@ export default function Frame({
   stage,
   steps,
   onBack,
-  onLater,
+  gone = false,
 }: {
   /** lo que se ve; mientras se va, sigue siendo el paso de antes */
   page: Page;
@@ -54,7 +54,8 @@ export default function Frame({
   /** el camino: por dónde se va y a qué pasos se puede saltar */
   steps?: { label: string; current: boolean; go?: () => void }[];
   onBack?: () => void;
-  onLater?: () => void;
+  /** ha terminado: se va todo menos el dibujo */
+  gone?: boolean;
 }) {
   const keyboard = useKeyboardInset();
   const foot = useRef<HTMLDivElement>(null);
@@ -74,10 +75,33 @@ export default function Frame({
     };
   }, []);
 
+  // qué queda por encima y por debajo de lo que se ve
+  const [edge, setEdge] = useState({ up: false, down: false });
+  const look = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const up = el.scrollTop > 8;
+    const down = el.scrollHeight - el.scrollTop - el.clientHeight > 24;
+    setEdge((e) => (e.up === up && e.down === down ? e : { up, down }));
+  };
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const ro = new ResizeObserver(look);
+    ro.observe(el);
+    for (const c of el.children) ro.observe(c);
+    return () => ro.disconnect();
+  }, [page.id]);
   return (
-    <div className="flex h-full flex-col text-center lg:w-1/2">
-      <header className="relative z-10 shrink-0 px-3 sm:px-6" style={{ paddingTop: "calc(var(--safe-top) + 6px)" }}>
-        <div className="grid h-12 grid-cols-[44px_1fr_44px] items-center">
+    <div data-scrolled={edge.up || undefined} data-more={edge.down || undefined} className="onboarding-frame relative flex h-full flex-col text-center lg:w-1/2">
+      <header
+        inert={gone}
+        className={`absolute inset-x-0 top-0 z-20 px-3 transition-opacity duration-base sm:px-6 ${gone ? "opacity-0" : ""}`}
+        style={{ paddingTop: "calc(var(--safe-top) + 6px)" }}
+      >
+        <span aria-hidden className="veil" data-edge="top" />
+        <div className="relative grid h-12 grid-cols-[44px_1fr_44px] items-center">
+          {!steps && <span aria-hidden className="rackr-mark col-start-2 h-[18px] justify-self-center bg-paper" />}
           <RoundIcon label="Atrás" onPress={onBack} d="M12.5 4 L6.5 10 L12.5 16" />
           {steps && (
             <motion.nav
@@ -99,8 +123,8 @@ export default function Frame({
                   className="group flex h-11 items-center px-[5px]"
                 >
                   <span
-                    className={`relative block h-1.5 rounded-full transition-[width,background-color] duration-slow ease-out ${
-                      s.current ? "w-5" : "w-1.5"
+                    className={`relative block h-1 rounded-full transition-[width,background-color] duration-slow ease-out ${
+                      s.current ? "w-4" : "w-1"
                     } ${s.go ? "bg-content-muted group-hover:bg-paper" : "bg-fill-strong"}`}
                   >
                     {/* una sola marca que viaja: se ve cuánto se ha avanzado */}
@@ -117,26 +141,28 @@ export default function Frame({
               ))}
             </motion.nav>
           )}
-          <span className="col-start-3">
-            <RoundIcon label="Seguir en otro momento" onPress={onLater} d="M5 5 L15 15 M15 5 L5 15" />
-          </span>
         </div>
       </header>
 
-      <div ref={scroller} className="scroll-y relative min-h-0 flex-1 overflow-x-hidden">
-        {stage("band absolute inset-x-0 top-0 lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto lg:bg-surface-raised")}
+      <div
+        ref={scroller}
+        onScroll={look}
+        className="scroll-y relative min-h-0 flex-1 overflow-x-hidden">
+        {stage("band absolute inset-x-0 top-[calc(var(--head)+var(--drop))] lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto")}
         <Step key={page.id} page={page} leaving={leaving} scroller={scroller} />
       </div>
 
       <div
         ref={foot}
-        className={`relative z-10 shrink-0 px-5 pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-10 before:bg-gradient-to-t before:from-surface before:to-transparent ${
+        inert={gone}
+        className={`absolute inset-x-0 bottom-0 z-20 px-5 pt-3 transition-opacity duration-base ${gone ? "opacity-0" : ""} ${
           place === "always" ? "hidden" : place === "wide" ? "lg:hidden" : ""
         }`}
         style={{ paddingBottom: keyboard ? keyboard + 12 : "calc(var(--safe-bottom) + 16px)" }}
       >
-        <div className="flex justify-center">
-          <Act action={action} />
+        <span aria-hidden className="veil" data-edge="bottom" />
+        <div className="relative flex justify-center">
+          <Act action={action} wide />
         </div>
       </div>
     </div>
@@ -186,8 +212,11 @@ function Step({
       initial="before"
       animate={leaving ? "out" : "in"}
       inert={leaving}
-      className={`relative mx-auto flex min-h-full w-full flex-col items-center px-5 sm:px-6 lg:justify-center lg:pb-16 ${
-        place === "always" ? "justify-center pb-[calc(var(--safe-bottom)+24px)]" : "pb-6 [@media(max-height:700px)]:pb-2"
+      className={`relative mx-auto flex min-h-full w-full flex-col items-center px-5 sm:px-6 ${
+        // en las listas largas el título no se mueve aunque cambie lo de debajo
+        place === "never" ? "lg:pt-[calc(var(--head)+3vh)]" : "lg:justify-center"
+      } lg:pb-[calc(var(--layer-bottom-inset,0px)+48px)] ${
+        place === "always" ? "justify-center pb-[calc(var(--safe-bottom)+24px)] pt-[var(--head)]" : "pb-[calc(var(--layer-bottom-inset,0px)+16px)] pt-[calc(var(--head)+var(--drop))]"
       } ${page.wide ? "max-w-3xl" : "max-w-md"}`}
     >
       <div aria-hidden className="band w-full shrink-0 lg:hidden" style={bandOf(page)} />
@@ -201,14 +230,14 @@ function Step({
         <Words text={page.title} />
       </h2>
       {page.note && (
-        <motion.p variants={part} className="mt-2 text-balance text-body text-content-muted">
+        <motion.p variants={part} className="mt-2.5 text-balance text-body text-content-secondary">
           {page.note}
         </motion.p>
       )}
       {page.children && (
         <motion.div
           variants={part}
-          className={`flex w-full flex-col items-center justify-center py-8 [@media(max-height:700px)]:py-3 lg:flex-none lg:py-9 ${
+          className={`flex w-full flex-col items-center py-8 [@media(max-height:700px)]:py-3 lg:flex-none lg:py-9 ${
             place === "always" ? "" : "flex-1"
           }`}
         >
@@ -251,11 +280,10 @@ function Words({ text }: { text: string }) {
 }
 
 /** El botón: cambia de palabra sin saltar, y cuenta lo que se va eligiendo. */
-function Act({ action }: { action: Page["action"] }) {
+function Act({ action, wide = false }: { action: Page["action"]; /** en el teléfono, de lado a lado: es donde cae el pulgar */ wide?: boolean }) {
   return (
     <Button
-      className="min-w-56"
-      size="lg"
+      className={`${wide ? "h-12 w-full max-w-[22rem] lg:h-11 lg:w-auto lg:min-w-40" : "min-w-40"} ${action.quiet ? "backdrop-blur-2xl" : ""}`}
       variant={action.quiet ? "quiet" : "primary"}
       disabled={action.disabled}
       loading={action.loading}

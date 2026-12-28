@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useReducedMotion } from "framer-motion";
+import { motion, useMotionValue, useReducedMotion, useTransform } from "framer-motion";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useFullLayer } from "@/hooks/useFullLayer";
 import { useHandleCheck } from "@/hooks/useHandleCheck";
@@ -17,7 +17,7 @@ import { haptic } from "@/lib/platform";
 import { localLibraryMigrated, localLibrarySize, migrateLocalLibrary } from "@/lib/migrate";
 import type { Profile, SuggestedProfile } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
-import { albumKey, HAD, keyOf, lineIdeas, picksFor } from "@/lib/starter/plan";
+import { albumKey, HAD, keyOf, picksFor } from "@/lib/starter/plan";
 import {
   closeStart,
   commitPicks,
@@ -34,9 +34,11 @@ import Stage, { fetchCover, type Piece, type Scene } from "./Stage";
 import NameStep, { type Identity } from "./NameStep";
 import TasteStep from "./TasteStep";
 import RecordStep from "./RecordStep";
-import { FavouriteStep, LineStep, type Candidate } from "./AboutSteps";
+import { FavouriteStep, type Candidate } from "./AboutSteps";
 import PeopleStep from "./PeopleStep";
 import ChoiceStep from "./ChoiceStep";
+import Ambient from "./Ambient";
+import Finale from "./Finale";
 import PageStep from "./PageStep";
 
 const cover = (r: { key: string; title: string; artist: string; cover: string | null }): Piece => ({
@@ -45,8 +47,13 @@ const cover = (r: { key: string; title: string; artist: string; cover: string | 
   title: r.title,
   artist: r.artist,
 });
-const blanks = (n: number, from = 0): Piece[] =>
-  Array.from({ length: n }, (_, i) => ({ key: `hueco-${from + i}`, kind: "blank" as const }));
+/** discos conocidos para lo que aún no se ha elegido: nunca se enseña un hueco vacío */
+const examples = (n: number, skip: Piece[] = [], dim = true): Piece[] =>
+  wall()
+    .slice(1)
+    .map((r) => ({ ...cover({ ...r, key: keyOf(r) }), dim }))
+    .filter((e) => !skip.some((p) => p.key === e.key || p.src === e.src))
+    .slice(0, Math.max(0, n));
 
 /** los siete de la bienvenida: a cada turno cambia uno, y nunca el de al lado del anterior */
 const hello = (turn: number): Piece[] => {
@@ -65,7 +72,6 @@ export const STEPS = [
   "gustos",
   "discos",
   "favoritos",
-  "linea",
   "gente",
   "ajustes",
   "pagina",
@@ -79,7 +85,6 @@ const LABEL: Record<Step, string> = {
   gustos: "Tus gustos",
   discos: "Tus discos",
   favoritos: "Tus favoritos",
-  linea: "Tu línea",
   gente: "A quién seguir",
   ajustes: "Privacidad",
   pagina: "Tu perfil",
@@ -100,14 +105,15 @@ export default function Flow({
   profile,
   googleAvatar,
   dry,
-  onLater,
+  onArrive,
   onDone,
 }: {
   profile: Profile;
   googleAvatar: string | null;
   /** la vista de prueba: se recorre entera y no se guarda nada */
   dry: boolean;
-  onLater: () => void;
+  /** terminado: a preparar lo que se va a ver debajo mientras dura la despedida */
+  onArrive: () => void;
   onDone: () => void;
 }) {
   const { start, stalled } = useSyncExternalStore(subscribeStart, readStart, readStart);
@@ -116,9 +122,10 @@ export default function Flow({
   const toast = useToast();
   useFullLayer(true);
 
-  const [step, setStep] = useState<Step>(isStep(start?.step) ? start.step : "hola");
+  const [step, setStep] = useState<Step>(isStep(start?.step) ? start.step : (start?.step as string) === "linea" ? "ajustes" : "hola");
   /** hasta dónde se ha llegado: a lo ya visto se vuelve de un toque */
   const [reached, setReached] = useState(() => (dry ? STEPS.length - 1 : STEPS.indexOf(step)));
+  const [ending, setEnding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -127,7 +134,6 @@ export default function Flow({
     displayName: profile.displayName,
     avatarUrl: profile.avatarUrl ?? googleAvatar,
   });
-  const [bio, setBio] = useState(dry ? "" : profile.bio);
   const check = useHandleCheck(who.username, { current: profile.username, userId: profile.id, enabled: !dry });
 
   /* La biblioteca tal como estaba al llegar a los discos: lo que se va
@@ -161,7 +167,7 @@ export default function Flow({
 
   // la gente se pide antes de llegar a ella: el paso existe solo si hay alguien
   const [people, setPeople] = useState<SuggestedProfile[] | null>(null);
-  const askPeople = step === "favoritos" || step === "linea" || step === "gente";
+  const askPeople = step === "favoritos" || step === "gente";
   useEffect(() => {
     if (!askPeople || people) return;
     let alive = true;
@@ -210,7 +216,7 @@ export default function Flow({
     if (to) go(to);
   };
   // «atrás» del teléfono es el paso anterior, no salirse de la aplicación
-  useBackToClose(true, back);
+  useBackToClose(true, () => !ending && back());
 
   // el paso de la gente, si al final no hay nadie, no se queda en blanco
   const skipPeople = step === "gente" && people?.length === 0;
@@ -243,21 +249,6 @@ export default function Flow({
       setBusy(false);
     }
   };
-  const saveLine = async (to: Step) => {
-    const line = bio.trim();
-    if (!dry && line !== profile.bio) {
-      setBusy(true);
-      try {
-        await repo.updateProfile({ bio: line });
-      } catch {
-        toast.show("No se ha podido guardar. Inténtalo otra vez.", { tone: "error" });
-        return;
-      } finally {
-        setBusy(false);
-      }
-    }
-    go(to);
-  };
   const upload = async () => {
     setBusy(true);
     try {
@@ -281,7 +272,6 @@ export default function Flow({
   const advance = (to: Step) => {
     if (busy) return;
     if (step === "nombre") return void saveName(to);
-    if (step === "linea") return void saveLine(to);
     if (step === "discos") {
       commitRecords();
       // hasta tres no hay nada que elegir: son esos
@@ -309,9 +299,14 @@ export default function Flow({
     };
   }, [atPage, repo, profile.id, dry]);
 
+  const hole = useMotionValue(0);
+  const mask = useTransform(hole, (r) =>
+    r ? `radial-gradient(circle at 50% var(--eye), transparent ${r}px, #000 ${r * 1.15 + 4}px)` : "none",
+  );
   const finish = () => {
-    closeStart();
-    onDone();
+    if (ending) return;
+    setEnding(true);
+    onArrive();
   };
 
   // en la bienvenida cambia un disco cada vez, por turnos
@@ -342,6 +337,8 @@ export default function Flow({
   const you = { name: who.displayName, handle: who.username, photo: who.avatarUrl };
   const three = picks.slice(0, 3).flatMap((k) => candidates.find((c) => c.key === k) ?? []);
   const sceneOf = (): Omit<Scene, "id"> => {
+    // todo al montón: de ahí sale el vinilo del final
+    if (ending) return { layout: "page", pieces: [] };
     switch (step) {
       case "hola": {
         return { layout: "ring", from: "place", pieces: hello(turn) };
@@ -360,7 +357,8 @@ export default function Flow({
         const last = faces[0];
         return {
           layout: "collage",
-          pieces: faces.length ? faces : blanks(3),
+          // antes de elegir, de ejemplo; después se apagan y van dejando el sitio
+          pieces: [...faces, ...examples(5 - faces.length, faces, faces.length > 0)],
           caption: last ? { title: last.title!, artist: last.artist } : null,
         };
       }
@@ -376,31 +374,39 @@ export default function Flow({
         return {
           layout: "grid",
           from: "left",
-          pieces: all.length ? all : blanks(1),
+          pieces: all.length ? all : examples(6),
           caption: { title: said.join(" · ") || "Aquí irán tus discos" },
         };
       }
-      case "favoritos":
-        return { layout: "trio", pieces: [...three.map(cover), ...blanks(3 - three.length, three.length)] };
-      case "linea":
-        return { layout: "aside", pieces: three.length ? three.map(cover) : blanks(3) };
+      case "favoritos": {
+        // lo que falta, con los suyos sin elegir, apagados
+        const mine = [
+          ...three.map(cover),
+          ...candidates.filter((c) => !three.includes(c)).map((c) => ({ ...cover(c), dim: true })),
+        ].slice(0, 3);
+        return {
+          layout: "trio",
+          pieces: [...mine, ...examples(3 - mine.length, mine)],
+        };
+      }
       case "gente": {
         const seen = [...new Set((people ?? []).flatMap((p) => p.covers.slice(0, 2)))].slice(0, 7);
-        return { layout: "collage", pieces: seen.length ? seen.map((src) => ({ key: src, src })) : blanks(3) };
+        return { layout: "collage", pieces: seen.length ? seen.map((src) => ({ key: src, src })) : examples(5, [], false) };
       }
       case "ajustes":
         return {
           layout: "sleeve",
           pieces: [
-            { key: "vinilo", kind: "disc" },
+            { key: "vinilo", kind: "you" },
             three[0] ? cover(three[0]) : cover({ ...wall()[0], key: "funda" }),
           ],
+          who: you,
           out: shelfOpen,
         };
       case "pagina": {
         const rest = candidates.filter((c) => !three.includes(c));
         const all = [...three, ...rest].slice(0, 5).map(cover);
-        return { layout: "page", pieces: [{ key: "you", kind: "you" }, ...(all.length ? all : blanks(3))], who: you };
+        return { layout: "page", pieces: [{ key: "you", kind: "you" }, ...(all.length ? all : examples(3))], who: you };
       }
     }
   };
@@ -425,7 +431,6 @@ export default function Flow({
           band: "44dvh",
           bandLow: "34dvh",
           action: { label: "Empezar", onPress: next },
-          second: { label: "Ahora no", onPress: onLater },
         };
       }
       case "nombre":
@@ -470,7 +475,9 @@ export default function Flow({
       case "discos":
         return {
           wide: true,
-          title: "¿Lo tienes?",
+          title: "¿Qué discos tienes?",
+          note: "Búscalos, o toca los que reconozcas.",
+          button: "never",
           action: step1(own.length + wish.length > 0, own.length + wish.length),
           children: <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />,
         };
@@ -478,26 +485,9 @@ export default function Flow({
         return {
           title: "Tus tres favoritos",
           note: "Lo primero que se ve en tu perfil.",
-          button: "never",
+          button: candidates.length > 15 ? "never" : "wide",
           action: step1(picks.length > 0, picks.length),
           children: <FavouriteStep records={candidates} chosen={picks} onChange={(p) => patchStart({ picks: p })} />,
-        };
-      case "linea":
-        return {
-          title: "Preséntate en una línea",
-          band: "20dvh",
-          action: step1(bio.trim().length > 0),
-          children: (
-            <LineStep
-              value={bio}
-              onChange={setBio}
-              ideas={lineIdeas(
-                TASTES.filter((t) => tastes.includes(t.key)).map((t) => t.word),
-                own,
-                wish,
-              )}
-            />
-          ),
         };
       case "gente":
         return {
@@ -523,21 +513,16 @@ export default function Flow({
           bandLow: "24dvh",
           action: {
             label: "Ver mi estantería",
-            onPress: () => {
-              haptic("success");
-              finish();
-            },
+            onPress: finish,
           },
           children: (
             <PageStep
               who={who}
-              bio={bio.trim()}
               owned={own.length + before.length}
               wished={wish.length}
               following={following}
               saving={{ ...savesProgress(start), stalled }}
               onRetry={retrySaves}
-              onLeave={finish}
             />
           ),
         };
@@ -554,15 +539,28 @@ export default function Flow({
     return () => clearTimeout(t);
   }, [shown, step]);
 
+  const scene = sceneOf();
+  // manda lo último que se ha elegido; sin nada, la primera de las conocidas
+  const lead = [...scene.pieces].reverse().find((p) => p.src && !p.dim) ?? scene.pieces.find((p) => p.src);
+  // en la bienvenida las fundas van cambiando solas; el aire no
+  const tint = ending || step === "gente" ? candidates[0]?.cover : atHello ? null : lead?.src;
   const now = pageOf(step);
   const page = pageOf(shown);
+  const total = own.length + before.length;
+  const first = who.displayName.trim().split(/\s+/)[0];
   return (
+    <motion.div
+      className={`absolute inset-0 bg-surface [--eye:40%] ${ending ? "pointer-events-auto" : ""}`}
+      style={{ maskImage: mask, WebkitMaskImage: mask }}
+    >
+    <Ambient src={tint ?? wall()[0].cover} />
     <Frame
       page={{ ...page, id: shown }}
-      leaving={shown !== step}
+      leaving={shown !== step || ending}
+      gone={ending}
       // el sitio lo cambia con lo que se lee: antes empujaba lo que se estaba yendo
       foot={{ button: page.button, action: now.action }}
-      stage={(className) => <Stage scene={{ ...sceneOf(), id: step }} className={className} style={bandOf(now)} />}
+      stage={(className) => <Stage scene={{ ...scene, id: ending ? "fin" : step }} className={className} style={bandOf(now)} />}
       steps={
         atHello
           ? undefined
@@ -573,8 +571,20 @@ export default function Flow({
             })
       }
       onBack={atHello ? undefined : back}
-      onLater={atHello || atPage ? undefined : onLater}
     />
+      {ending && (
+        <Finale
+          who={you}
+          title={first ? `Todo listo, ${first}` : "Todo listo"}
+          note={total ? `${total} ${total === 1 ? "disco" : "discos"} en tu estantería` : "Tu estantería te espera"}
+          hole={hole}
+          onEnd={() => {
+            closeStart();
+            onDone();
+          }}
+        />
+      )}
+    </motion.div>
   );
 }
 

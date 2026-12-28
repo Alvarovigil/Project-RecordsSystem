@@ -12,12 +12,11 @@ import { publicUrl } from "@/lib/platform";
 import { PROFILE_EVENT } from "@/lib/site";
 import type { Profile } from "@/lib/data/types";
 
-type Draft = Pick<Profile, "displayName" | "username" | "bio" | "avatarUrl">;
+type Draft = Pick<Profile, "displayName" | "username" | "avatarUrl">;
 
 const draftOf = (p: Profile | null): Draft => ({
   displayName: p?.displayName ?? "",
   username: p?.username ?? "",
-  bio: p?.bio ?? "",
   avatarUrl: p?.avatarUrl ?? null,
 });
 
@@ -59,7 +58,6 @@ export function useProfileDraft(profile: Profile | null, open: boolean, onSaved?
       const next = await repo.updateProfile({
         displayName: draft.displayName.trim(),
         username: check.handle,
-        bio: draft.bio.trim(),
         avatarUrl: draft.avatarUrl,
       });
       onSaved?.(next);
@@ -89,10 +87,10 @@ export function useProfileDraft(profile: Profile | null, open: boolean, onSaved?
 
 export type ProfileDraft = ReturnType<typeof useProfileDraft>;
 
-/** Foto, nombre, usuario y bio: los mismos campos desde tu perfil y desde Ajustes. */
+/** Foto, nombre y usuario: los mismos campos desde tu perfil y desde Ajustes. */
 export default function ProfileFields({ form }: { form: ProfileDraft }) {
   const { draft, set, check } = form;
-  const { displayName, username, bio, avatarUrl } = draft;
+  const { displayName, username, avatarUrl } = draft;
   const handleState = check.state;
   const { user } = useSession();
   const toast = useToast();
@@ -218,16 +216,6 @@ export default function ProfileFields({ form }: { form: ProfileDraft }) {
             Prueba @{check.suggestion}
           </button>
         )}
-      </Field>
-
-      <Field label="Sobre ti" hint={`${bio.length}/160`}>
-        <textarea
-          value={bio}
-          maxLength={160}
-          rows={3}
-          onChange={(e) => set({ bio: e.target.value })}
-          className={`${inputCls} h-auto resize-none py-3 leading-relaxed`}
-        />
       </Field>
     </>
   );
