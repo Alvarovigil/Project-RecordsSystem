@@ -987,60 +987,40 @@ html {
     rgb(255 255 255 / 0.16)
   );
 }
-/* La llegada: el color de fondo, desenfocado en pequeño y agrandado. */
-.onboarding-ambient {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 25vmax;
-  height: 25vmax;
-  max-width: none;
-  object-fit: cover;
-  filter: blur(3vmax) saturate(1.1);
-  transform: translate(-50%, -50%) scale(6.4);
-}
-/* Un velo que desenfoca más cuanto más cerca del borde: lo que pasa por debajo
-   de la cabecera o del botón se deshace, sin una línea que lo corte. */
+/* La llegada: lo que pasa por debajo de la cabecera o del botón se apaga en el
+   mismo color plano del fondo. Solo cuando pasa algo. */
 .veil {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-}
-.veil[data-edge="top"] {
-  bottom: -28px;
-  -webkit-mask-image: linear-gradient(to bottom, #000 55%, transparent);
-  mask-image: linear-gradient(to bottom, #000 55%, transparent);
-}
-/* solo cuando pasa algo por debajo: sobre el fondo vacío sería una mancha */
-.veil[data-edge] {
   opacity: 0;
   transition: opacity var(--d-base) var(--ease-out);
+}
+.veil[data-edge="top"] {
+  bottom: -20px;
+  background: linear-gradient(to bottom, var(--surface) 72%, transparent);
+}
+.veil[data-edge="bottom"] {
+  top: -36px;
+  background: linear-gradient(to top, var(--surface) 78%, transparent);
 }
 [data-scrolled] .veil[data-edge="top"],
 [data-more] .veil[data-edge="bottom"] {
   opacity: 1;
 }
-.veil[data-edge="bottom"] {
-  top: -36px;
-  background: rgb(var(--ink-rgb) / 0.5);
-  -webkit-mask-image: linear-gradient(to top, #000 55%, transparent);
-  mask-image: linear-gradient(to top, #000 55%, transparent);
-}
-/* en un ordenador ocupa media pantalla: tampoco se corta por el lado */
-@media (min-width: 1024px) {
-  .veil[data-edge="bottom"] {
-    -webkit-mask-image: linear-gradient(to top, #000 55%, transparent), linear-gradient(to right, #000 82%, transparent);
-    -webkit-mask-composite: source-in;
-    mask-image: linear-gradient(to top, #000 55%, transparent), linear-gradient(to right, #000 82%, transparent);
-    mask-composite: intersect;
-  }
-}
 /* en una tablet de pie todo baja un poco: pegado arriba dejaba media pantalla vacía */
 .onboarding-frame {
-  --head: calc(var(--safe-top) + 54px);
+  --head-top: 6px;
+  --head: calc(var(--safe-top) + var(--head-top) + 48px);
+  --foot-bottom: 18px;
   --drop: 0px;
+}
+@media (min-width: 1024px) {
+  .onboarding-frame {
+    --head-top: 28px;
+    --head: 104px;
+    --foot-bottom: 40px;
+  }
 }
 @media (min-width: 640px) and (max-width: 1023px) and (min-height: 900px) {
   .onboarding-frame {
@@ -1051,9 +1031,25 @@ html {
 .band {
   height: var(--band, 0px);
 }
+/* el color plano de detrás: en el teléfono sube hasta arriba, por debajo de los pasos */
+.band-panel {
+  height: var(--panel, 0px);
+}
 @media (max-height: 640px) and (max-width: 1023px) {
   .band {
     height: var(--band-low, 0px);
+  }
+  .band-panel {
+    height: var(--panel-low, 0px);
+  }
+}
+/* en una tablet de pie sobra alto: el dibujo ocupa siempre lo mismo */
+@media (min-width: 768px) and (max-width: 1023px) and (min-height: 900px) {
+  .band {
+    height: var(--band-tab, 0px);
+  }
+  .band-panel {
+    height: var(--panel-tab, 0px);
   }
 }
 @keyframes stage-float {

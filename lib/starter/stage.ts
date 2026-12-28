@@ -40,7 +40,7 @@ export function placeOf(
     const gap = out ? s * 0.24 : 0;
     return i === 0 ? { x: gap, y: 0, s: s * 0.96, z: 1, r: 0 } : { x: -gap, y: 0, s, z: 2, r: 0 };
   }
-  if (layout === "you") return { x: 0, y: 0, s: unit * 0.74, z: 1, r: 0 };
+  if (layout === "you") return { x: 0, y: 0, s: unit * (band ? 0.92 : 0.66), z: 1, r: 0 };
 
   if (band) {
     // el tuyo no cabe entre los demás: en la franja van solo las fundas

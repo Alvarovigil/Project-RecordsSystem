@@ -2,12 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import { motion } from "framer-motion";
-import Avatar from "@/components/ui/Avatar";
 import { fileToAvatar } from "@/lib/avatar";
 import { FAKE_SESSION } from "@/lib/dev-session";
 import { haptic, publicUrl } from "@/lib/platform";
-import { ENTRY, Group, Row } from "./Entry";
-import { YouDisc } from "./Stage";
+import { COLUMN, FIELD } from "./Entry";
 
 export type Identity = { username: string; displayName: string; avatarUrl: string | null };
 
@@ -16,18 +14,18 @@ export const shownUrl = (handle: string) =>
   // en local la dirección sería localhost: en la prueba se enseña la de verdad
   FAKE_SESSION ? `rackr.club/u/${handle}` : publicUrl(`/u/${handle}`).replace(/^https?:\/\//, "");
 
-/** Tu nombre y tu cara. La dirección sale del nombre. */
+/** Tu nombre, y dentro del mismo campo, tu foto. La dirección sale del nombre. */
 export default function NameStep({
   value,
   onChange,
-  googleAvatar,
+  onSubmit,
   error,
   onError,
 }: {
   value: Identity;
   onChange: (patch: Partial<Identity>) => void;
-  /** la que llegó con la cuenta: se puede volver a ella */
-  googleAvatar: string | null;
+  /** con Intro se sigue */
+  onSubmit: () => void;
   error: string | null;
   onError: (e: string | null) => void;
 }) {
@@ -42,16 +40,45 @@ export default function NameStep({
     return () => clearTimeout(t);
   }, []);
   return (
-    <>
-      {/* tu vinilo, como va quedando; en un ordenador está al lado, en grande */}
-      <button
-        type="button"
-        onClick={() => fileRef.current?.click()}
-        aria-label={avatarUrl ? "Cambiar la foto" : "Poner una foto"}
-        className="pressable mb-8 h-[min(66vw,32dvh)] w-[min(66vw,32dvh)] rounded-full lg:hidden"
+    <div className={COLUMN}>
+      <div
+        className={`flex h-[52px] items-center rounded-[16px] pl-4 pr-1 transition-shadow duration-base focus-within:ring-paper/40 ${FIELD}`}
       >
-        <YouDisc who={{ name: displayName, handle: username, photo: avatarUrl }} />
-      </button>
+        <input
+          ref={nameRef}
+          value={displayName}
+          onChange={(e) => onChange({ displayName: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) onSubmit();
+          }}
+          aria-label="Tu nombre"
+          placeholder="Tu nombre"
+          autoComplete="name"
+          enterKeyHint="next"
+          maxLength={60}
+          className="h-full min-w-0 flex-1 bg-transparent text-body text-paper outline-none placeholder:text-content-muted"
+        />
+        <button
+          type="button"
+          onClick={() => {
+            haptic("tick");
+            fileRef.current?.click();
+          }}
+          aria-label={avatarUrl ? "Cambiar la foto" : "Añadir una foto"}
+          title={avatarUrl ? "Cambiar la foto" : "Añadir una foto"}
+          className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-content-muted transition-colors hover:text-paper"
+        >
+          {avatarUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={avatarUrl} alt="" referrerPolicy="no-referrer" className="h-8 w-8 rounded-full object-cover" />
+          ) : (
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" aria-hidden>
+              <path d="M3 8 A1.8 1.8 0 0 1 4.8 6.2 H6.9 L8.3 4.2 H13.7 L15.1 6.2 H17.2 A1.8 1.8 0 0 1 19 8 V15.6 A1.8 1.8 0 0 1 17.2 17.4 H4.8 A1.8 1.8 0 0 1 3 15.6 Z" />
+              <circle cx="11" cy="11.6" r="3.1" />
+            </svg>
+          )}
+        </button>
+      </div>
       <input
         ref={fileRef}
         type="file"
@@ -69,38 +96,8 @@ export default function NameStep({
           }
         }}
       />
-
-      <Group>
-        <Row>
-          <input
-            ref={nameRef}
-            value={displayName}
-            onChange={(e) => onChange({ displayName: e.target.value })}
-            aria-label="Tu nombre"
-            placeholder="Tu nombre"
-            autoComplete="name"
-            enterKeyHint="done"
-            maxLength={60}
-            className={ENTRY}
-          />
-        </Row>
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          className="flex h-[52px] w-full items-center gap-3 px-4 text-left text-body text-content-secondary transition-colors duration-base hover:bg-paper/[0.04] hover:text-paper"
-        >
-          <span className="flex-1">{avatarUrl ? "Cambiar la foto" : "Añadir una foto"}</span>
-          {avatarUrl ? (
-            <Avatar name={displayName || "?"} handle={username} src={avatarUrl} size="sm" />
-          ) : (
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden className="mr-0.5 text-content-muted">
-              <path d="M9 3.5V14.5M3.5 9H14.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-          )}
-        </button>
-      </Group>
       {/* la dirección es el nombre: se enseña y no se toca. El hueco está siempre, para que nada salte */}
-      <p className="mt-3 h-5 max-w-full truncate text-caption text-content-muted">
+      <p className="mt-2.5 h-5 truncate text-caption text-content-muted">
         {displayName.trim() && username && (
           // con una o dos letras aún se está escribiendo: se espera a ver si sigue
           <motion.span
@@ -113,20 +110,11 @@ export default function NameStep({
           </motion.span>
         )}
       </p>
-      {googleAvatar && avatarUrl !== googleAvatar && (
-        <button
-          type="button"
-          onClick={() => onChange({ avatarUrl: googleAvatar })}
-          className="pressable hit mt-4 text-sub text-content-muted transition-colors hover:text-paper"
-        >
-          Volver a la foto de Google
-        </button>
-      )}
       {error && (
-        <p role="alert" className="mt-3 text-sub text-danger">
+        <p role="alert" className="mt-1 text-sub text-danger">
           {error}
         </p>
       )}
-    </>
+    </div>
   );
 }

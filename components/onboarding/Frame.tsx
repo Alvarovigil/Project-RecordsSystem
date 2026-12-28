@@ -12,6 +12,8 @@ export type Page = {
   id: string;
   title: string;
   note?: string;
+  /** lo que se elige son muchas piezas sueltas: el botón, más separado que de un campo */
+  airy?: boolean;
   /** los pasos de portadas piden más sitio */
   wide?: boolean;
   /**
@@ -24,22 +26,21 @@ export type Page = {
   /** y en uno muy bajo */
   bandLow?: string;
   action: { label: string; count?: number; quiet?: boolean; disabled?: boolean; loading?: boolean; onPress: () => void };
-  second?: { label: string; onPress: () => void };
   children?: React.ReactNode;
 };
 
 /**
- * El marco de la llegada: todo sobre un mismo eje.
+ * El marco de la llegada: a un lado lo que se rellena, al otro los discos.
  *
- * Arriba los pasos, que se tocan para saltar; una sola cosa en el centro, y un
- * botón. Sin nada elegido el botón dice «Saltar»: ningún paso es obligatorio y
- * ninguno necesita un segundo botón para decirlo. El dibujo es uno solo y no se
- * va nunca: por eso va fuera de lo que cambia con cada paso.
+ * Volver, a la izquierda; arriba, por dónde se va; en el centro una sola cosa y
+ * su botón, del mismo ancho; abajo, el logo. Colores planos. En el teléfono los
+ * discos van arriba y el botón abajo, donde cae el pulgar. El dibujo es uno solo
+ * y no se va nunca: por eso va fuera de lo que cambia con cada paso.
  */
 export default function Frame({
   page,
   leaving,
-  foot: { button: place = "wide", action },
+  foot: base,
   stage,
   steps,
   onBack,
@@ -48,15 +49,16 @@ export default function Frame({
   /** lo que se ve; mientras se va, sigue siendo el paso de antes */
   page: Page;
   leaving: boolean;
-  /** el botón de abajo ya es el del paso nuevo: no parpadea entre uno y otro */
-  foot: Pick<Page, "button" | "action">;
+  /** el botón de abajo y el sitio del dibujo ya son los del paso nuevo: no parpadean entre uno y otro */
+  foot: Pick<Page, "button" | "action" | "band" | "bandLow">;
   stage: (className: string) => React.ReactNode;
-  /** el camino: por dónde se va y a qué pasos se puede saltar */
-  steps?: { label: string; current: boolean; go?: () => void }[];
+  /** el camino: cuántos pasos son y por cuál se va */
+  steps?: { at: number; of: number };
   onBack?: () => void;
   /** ha terminado: se va todo menos el dibujo */
   gone?: boolean;
 }) {
+  const { button: place = "wide", action } = base;
   const keyboard = useKeyboardInset();
   const foot = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -97,73 +99,40 @@ export default function Frame({
       <header
         inert={gone}
         className={`absolute inset-x-0 top-0 z-20 px-3 transition-opacity duration-base sm:px-6 ${gone ? "opacity-0" : ""}`}
-        style={{ paddingTop: "calc(var(--safe-top) + 6px)" }}
+        style={{ paddingTop: "calc(var(--safe-top) + var(--head-top))" }}
       >
         <span aria-hidden className="veil" data-edge="top" />
         <div className="relative grid h-12 grid-cols-[44px_1fr_44px] items-center">
-          {!steps && <span aria-hidden className="rackr-mark col-start-2 h-[18px] justify-self-center bg-paper" />}
-          <RoundIcon label="Atrás" onPress={onBack} d="M12.5 4 L6.5 10 L12.5 16" />
-          {steps && (
-            <motion.nav
-              aria-label="Pasos"
-              className="flex justify-center"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.4 }}
-            >
-              {steps.map((s) => (
-                <button
-                  key={s.label}
-                  type="button"
-                  onClick={s.go}
-                  disabled={!s.go}
-                  aria-label={s.label}
-                  aria-current={s.current ? "step" : undefined}
-                  title={s.label}
-                  className="group flex h-11 items-center px-[5px]"
-                >
-                  <span
-                    className={`relative block h-1 rounded-full transition-[width,background-color] duration-slow ease-out ${
-                      s.current ? "w-4" : "w-1"
-                    } ${s.go ? "bg-content-muted group-hover:bg-paper" : "bg-fill-strong"}`}
-                  >
-                    {/* una sola marca que viaja: se ve cuánto se ha avanzado */}
-                    {s.current && (
-                      <motion.span
-                        layoutId="onboarding-step"
-                        transition={{ type: "spring", duration: 0.55, bounce: 0.18 }}
-                        className="absolute inset-0 rounded-full bg-paper"
-                        style={{ borderRadius: 999 }}
-                      />
-                    )}
-                  </span>
-                </button>
-              ))}
-            </motion.nav>
-          )}
+          <RoundIcon label="Atrás" onPress={onBack} d="M17 10 H3.5 M9 4.5 L3.5 10 L9 15.5" />
+          <Rays at={steps?.at ?? 0} of={steps?.of ?? 6} />
         </div>
       </header>
 
       <div
         ref={scroller}
         onScroll={look}
-        className="scroll-y relative min-h-0 flex-1 overflow-x-hidden">
-        {stage("band absolute inset-x-0 top-[calc(var(--head)+var(--drop))] lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto")}
+        className="scroll-y relative min-h-0 flex-1 overflow-x-hidden"
+      >
+        <span
+          aria-hidden
+          style={bandOf(base)}
+          className={`band-panel absolute inset-x-0 top-0 bg-surface-overlay transition-[height,opacity] duration-slow ease-out lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto ${gone ? "opacity-0" : ""}`}
+        />
+        {stage("band absolute inset-x-0 top-[var(--head)] lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto")}
         <Step key={page.id} page={page} leaving={leaving} scroller={scroller} />
       </div>
 
       <div
         ref={foot}
         inert={gone}
-        className={`absolute inset-x-0 bottom-0 z-20 px-5 pt-3 transition-opacity duration-base ${gone ? "opacity-0" : ""} ${
-          place === "always" ? "hidden" : place === "wide" ? "lg:hidden" : ""
-        }`}
-        style={{ paddingBottom: keyboard ? keyboard + 12 : "calc(var(--safe-bottom) + 16px)" }}
+        className={`absolute inset-x-0 bottom-0 z-20 flex flex-col items-center px-5 pt-3 transition-opacity duration-base ${gone ? "opacity-0" : ""}`}
+        style={{ paddingBottom: keyboard ? keyboard + 12 : "calc(var(--safe-bottom) + var(--foot-bottom))" }}
       >
         <span aria-hidden className="veil" data-edge="bottom" />
-        <div className="relative flex justify-center">
-          <Act action={action} wide />
+        <div className={`relative w-full max-w-[20rem] ${place === "always" ? "hidden" : place === "wide" ? "md:hidden" : ""}`}>
+          <Act action={action} />
         </div>
+        {!keyboard && <span aria-hidden className="rackr-mark relative mt-5 h-[15px] shrink-0 bg-paper lg:mt-7 lg:h-5" />}
       </div>
     </div>
   );
@@ -171,7 +140,14 @@ export default function Frame({
 
 /** lo que ocupa el dibujo en el teléfono, para quien lo pinta y para quien le hace sitio */
 export const bandOf = (p: Pick<Page, "band" | "bandLow">) =>
-  ({ "--band": p.band ?? "0px", "--band-low": p.bandLow ?? "0px" }) as React.CSSProperties;
+  ({
+    "--band": p.band ?? "0px",
+    "--band-low": p.bandLow ?? "0px",
+    "--panel": p.band ? `calc(${p.band} + var(--head) + 20px)` : "0px",
+    "--panel-low": p.bandLow ? `calc(${p.bandLow} + var(--head) + 20px)` : "0px",
+    "--band-tab": p.band ? "36dvh" : "0px",
+    "--panel-tab": p.band ? "calc(36dvh + var(--head) + 40px)" : "0px",
+  }) as React.CSSProperties;
 
 /** lo que tarda en irse un paso, antes de que entre el siguiente */
 export const LEAVE = 170;
@@ -205,18 +181,18 @@ function Step({
     scroller.current?.scrollTo(0, 0);
     heading.current?.focus({ preventScroll: true });
   }, [scroller]);
-  const inline = place === "never" ? "hidden" : place === "always" ? "flex" : "hidden lg:flex";
+  const inline = place === "never" ? "hidden" : place === "always" ? "flex" : "hidden md:flex";
   return (
     <motion.div
       variants={GROUP}
       initial="before"
       animate={leaving ? "out" : "in"}
       inert={leaving}
-      className={`relative mx-auto flex min-h-full w-full flex-col items-center px-5 sm:px-6 ${
+      className={`relative mx-auto flex min-h-full w-full flex-col items-center px-5 pb-[calc(var(--layer-bottom-inset,0px)+16px)] sm:px-6 lg:pb-[var(--head)] lg:pt-[var(--head)] ${
+        page.band ? "pt-[var(--head)]" : "pt-[calc(var(--head)+var(--drop))]"
+      } ${
         // en las listas largas el título no se mueve aunque cambie lo de debajo
-        place === "never" ? "lg:pt-[calc(var(--head)+3vh)]" : "lg:justify-center"
-      } lg:pb-[calc(var(--layer-bottom-inset,0px)+48px)] ${
-        place === "always" ? "justify-center pb-[calc(var(--safe-bottom)+24px)] pt-[var(--head)]" : "pb-[calc(var(--layer-bottom-inset,0px)+16px)] pt-[calc(var(--head)+var(--drop))]"
+        place === "never" ? "lg:pb-[calc(var(--layer-bottom-inset,0px)+32px)]" : "lg:justify-center"
       } ${page.wide ? "max-w-3xl" : "max-w-md"}`}
     >
       <div aria-hidden className="band w-full shrink-0 lg:hidden" style={bandOf(page)} />
@@ -224,33 +200,26 @@ function Step({
         ref={heading}
         tabIndex={-1}
         className={`text-balance text-display font-medium text-paper outline-none ${
-          page.band ? "pt-7" : "pt-6 [@media(max-height:700px)]:pt-3 sm:pt-10"
-        } lg:pt-6`}
+          page.band ? "pt-12 md:pt-24 [@media(max-height:700px)]:pt-9" : "pt-6 [@media(max-height:700px)]:pt-3 sm:pt-10"
+        } lg:pt-0`}
       >
         <Words text={page.title} />
       </h2>
       {page.note && (
-        <motion.p variants={part} className="mt-2.5 text-balance text-body text-content-secondary">
+        <motion.p variants={part} className="mt-2 text-balance text-body text-content-muted">
           {page.note}
         </motion.p>
       )}
       {page.children && (
         <motion.div
           variants={part}
-          className={`flex w-full flex-col items-center py-8 [@media(max-height:700px)]:py-3 lg:flex-none lg:py-9 ${
-            place === "always" ? "" : "flex-1"
-          }`}
+          className="flex w-full flex-col items-center pt-7 [@media(max-height:700px)]:pt-4"
         >
           {page.children}
         </motion.div>
       )}
-      <motion.div variants={part} className={`${inline} flex-col items-center gap-1 ${page.children ? "" : "mt-10"}`}>
+      <motion.div variants={part} className={`${inline} w-full max-w-[20rem] flex-col items-center ${page.children && !page.airy ? "mt-3" : "mt-8"}`}>
         <Act action={page.action} />
-        {page.second && (
-          <Button variant="ghost" onClick={page.second.onPress}>
-            {page.second.label}
-          </Button>
-        )}
       </motion.div>
     </motion.div>
   );
@@ -280,11 +249,12 @@ function Words({ text }: { text: string }) {
 }
 
 /** El botón: cambia de palabra sin saltar, y cuenta lo que se va eligiendo. */
-function Act({ action, wide = false }: { action: Page["action"]; /** en el teléfono, de lado a lado: es donde cae el pulgar */ wide?: boolean }) {
+function Act({ action }: { action: Page["action"] }) {
   return (
     <Button
-      className={`${wide ? "h-12 w-full max-w-[22rem] lg:h-11 lg:w-auto lg:min-w-40" : "min-w-40"} ${action.quiet ? "backdrop-blur-2xl" : ""}`}
-      variant={action.quiet ? "quiet" : "primary"}
+      className="!h-[52px] w-full"
+      // apagado también se lee: se sabe qué hará cuando se pueda
+      variant={action.quiet || (action.disabled && !action.loading) ? "quiet" : "primary"}
       disabled={action.disabled}
       loading={action.loading}
       onClick={action.onPress}
@@ -335,5 +305,29 @@ function RoundIcon({ label, onPress, d }: { label: string; onPress?: () => void;
         <path d={d} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
+  );
+}
+
+/** Por dónde se va: un rayo por paso, y se van encendiendo. */
+function Rays({ at, of }: { at: number; of: number }) {
+  const n = Math.max(of, 5);
+  return (
+    <span
+      role={at ? "img" : undefined}
+      aria-label={at ? `Paso ${at} de ${of}` : undefined}
+      aria-hidden={!at || undefined}
+      className="justify-self-center"
+    >
+      <svg width="30" height="30" viewBox="-15 -15 30 30" fill="none" strokeWidth="2.6" strokeLinecap="round">
+        {Array.from({ length: n }, (_, i) => (
+          <path
+            key={i}
+            d="M0 -6.5 V-12.5"
+            transform={`rotate(${(360 / n) * i})`}
+            className={`transition-[stroke] duration-slow ease-out ${i < at ? "stroke-paper" : "stroke-paper/20"}`}
+          />
+        ))}
+      </svg>
+    </span>
   );
 }

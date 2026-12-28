@@ -37,7 +37,6 @@ import RecordStep from "./RecordStep";
 import { FavouriteStep, type Candidate } from "./AboutSteps";
 import PeopleStep from "./PeopleStep";
 import ChoiceStep from "./ChoiceStep";
-import Ambient from "./Ambient";
 import Finale from "./Finale";
 import PageStep from "./PageStep";
 
@@ -438,6 +437,7 @@ export default function Flow({
   };
 
   const at = STEPS.indexOf(step);
+  const total = own.length + before.length;
   const step1 = (some: boolean, count?: number) => ({
     label: some ? "Continuar" : "Saltar",
     count,
@@ -453,20 +453,22 @@ export default function Flow({
           title: "Te damos la bienvenida",
           note: "Tu estantería, lista en dos minutos.",
           button: "always",
-          band: "44dvh",
-          bandLow: "34dvh",
+          band: "46dvh",
+          bandLow: "36dvh",
           action: { label: "Empezar", onPress: next },
         };
       }
       case "nombre":
         return {
           title: "¿Cómo te llamas?",
+          band: "30dvh",
+          bandLow: "26dvh",
           action: { label: "Continuar", disabled: nameless || busy, loading: busy, onPress: next },
           children: (
             <NameStep
               value={who}
               onChange={tell}
-              googleAvatar={googleAvatar}
+              onSubmit={() => !busy && next()}
               error={error}
               onError={setError}
             />
@@ -490,9 +492,10 @@ export default function Flow({
       case "gustos":
         return {
           wide: true,
+          airy: true,
           title: "¿Qué escuchas?",
           note: "Elige todo lo que te guste.",
-          band: "19dvh",
+          band: "20dvh",
           action: step1(tastes.length > 0, tastes.length),
           children: <TasteStep chosen={tastes} onChange={(t) => patchStart({ tastes: t })} />,
         };
@@ -507,6 +510,7 @@ export default function Flow({
         };
       case "favoritos":
         return {
+          airy: true,
           title: "Tus tres favoritos",
           note: "Lo primero que se ve en tu perfil.",
           button: candidates.length > 15 ? "never" : "wide",
@@ -533,6 +537,13 @@ export default function Flow({
       case "pagina":
         return {
           title: "Tu perfil está listo",
+          note: [
+            total && `${total} ${total === 1 ? "disco" : "discos"}`,
+            wish.length && `${wish.length} ${wish.length === 1 ? "deseo" : "deseos"}`,
+            following && `${following} siguiendo`,
+          ]
+            .filter(Boolean)
+            .join(" · "),
           band: "24dvh",
           bandLow: "24dvh",
           action: {
@@ -542,9 +553,6 @@ export default function Flow({
           children: (
             <PageStep
               who={who}
-              owned={own.length + before.length}
-              wished={wish.length}
-              following={following}
               saving={{ ...savesProgress(start), stalled }}
               onRetry={retrySaves}
             />
@@ -564,36 +572,23 @@ export default function Flow({
   }, [shown, step]);
 
   const scene = sceneOf();
-  // manda lo último que se ha elegido; sin nada, la primera de las conocidas
-  const lead = [...scene.pieces].reverse().find((p) => p.src && !p.dim) ?? scene.pieces.find((p) => p.src);
-  // en la bienvenida las fundas van cambiando solas; el aire no
-  const tint = ending || step === "gente" ? candidates[0]?.cover : atHello ? null : lead?.src;
+  const path = STEPS.filter((x) => x !== "hola" && (x === step || applies(x)));
   const now = pageOf(step);
   const page = pageOf(shown);
-  const total = own.length + before.length;
   const first = who.displayName.trim().split(/\s+/)[0];
   return (
     <motion.div
       className={`absolute inset-0 bg-surface [--eye:40%] ${ending ? "pointer-events-auto" : ""}`}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
     >
-    <Ambient src={tint ?? wall()[0].cover} />
     <Frame
       page={{ ...page, id: shown }}
       leaving={shown !== step || ending}
       gone={ending}
       // el sitio lo cambia con lo que se lee: antes empujaba lo que se estaba yendo
-      foot={{ button: page.button, action: now.action }}
+      foot={{ button: page.button, action: now.action, band: now.band, bandLow: now.bandLow }}
       stage={(className) => <Stage scene={{ ...scene, id: ending ? "fin" : step }} className={className} style={bandOf(now)} />}
-      steps={
-        atHello
-          ? undefined
-          : STEPS.filter((x) => x !== "hola" && (x === step || applies(x))).map((x) => {
-              const i = STEPS.indexOf(x);
-              const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && nameless);
-              return { label: LABEL[x], current: x === step, go: open ? () => (i > at ? advance(x) : go(x)) : undefined };
-            })
-      }
+      steps={atHello ? undefined : { at: path.indexOf(step) + 1, of: path.length }}
       onBack={atHello ? undefined : back}
     />
       {ending && (

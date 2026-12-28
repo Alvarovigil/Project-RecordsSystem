@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import SwitchRow from "@/components/ui/SwitchRow";
-import { Group } from "./Entry";
+import { COLUMN, FIELD } from "./Entry";
 import { useToast } from "@/components/ui/Toast";
 import { usePush } from "@/hooks/usePush";
 import { useSocial } from "@/hooks/useSocial";
@@ -77,8 +77,7 @@ export default function ChoiceStep({ onShelf }: { /** la colección se ve, o no:
   };
 
   return (
-    <Group>
-      <ul className="divide-y divide-paper/[0.07] [&>li]:border-0">
+      <ul className={`divide-y divide-paper/[0.1] overflow-hidden rounded-[16px] [&>li]:border-0 ${COLUMN} ${FIELD}`}>
         <SwitchRow label="Tu colección" note={seesIt(isOpen("collection"))} on={isOpen("collection")} onFlip={() => void flipShelf("collection")} />
         <SwitchRow label="Tu lista de deseos" note={seesIt(isOpen("wishlist"))} on={isOpen("wishlist")} onFlip={() => void flipShelf("wishlist")} />
         {features?.recommendations && (
@@ -94,7 +93,6 @@ export default function ChoiceStep({ onShelf }: { /** la colección se ve, o no:
           />
         )}
       </ul>
-    </Group>
   );
 }
 

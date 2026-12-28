@@ -6,7 +6,7 @@ import Button from "@/components/ui/Button";
 import Segmented from "@/components/ui/Segmented";
 import Skeleton from "@/components/ui/Skeleton";
 import PickTile from "@/components/record/PickTile";
-import { GLASS } from "./Entry";
+import { FIELD } from "./Entry";
 import { useCatalogueSearch, type DiscogsResult } from "@/hooks/useCatalogueSearch";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle, artistSlug, isNobody } from "@/lib/artist";
 import { genreLabel } from "@/lib/doors";
@@ -128,9 +128,9 @@ export default function RecordStep({
     <div className="flex w-full max-w-xl flex-1 flex-col items-center lg:flex-none">
       {/* siempre a mano: al bajar por las portadas se queda arriba */}
       <div className="sticky top-[var(--head)] z-10 flex w-full flex-col items-center gap-3 pb-5 pt-2">
-        <span aria-hidden className="veil -left-6 -right-6 !-top-16 !bottom-[-10px]" data-edge="top" />
+        <span aria-hidden className="veil !-left-3 !-right-3 !-top-28 !bottom-0 !bg-[linear-gradient(to_bottom,var(--surface)_calc(100%-20px),transparent)]" data-edge="top" />
         <label
-          className={`relative flex h-12 w-full max-w-[26rem] cursor-text items-center gap-3 rounded-full pl-4 pr-1 transition-[background-color,box-shadow] duration-base ease-out focus-within:bg-paper/[0.11] focus-within:ring-paper/25 hover:bg-paper/[0.1] ${GLASS}`}
+          className={`relative flex h-[52px] w-full max-w-[20rem] cursor-text items-center gap-3 rounded-[16px] pl-4 pr-1 transition-shadow duration-base focus-within:ring-paper/40 ${FIELD}`}
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden className="shrink-0 text-content-muted">
             <circle cx="9" cy="9" r="5.5" stroke="currentColor" strokeWidth="1.6" />
@@ -167,7 +167,7 @@ export default function RecordStep({
         </label>
         <Segmented
           size="sm"
-          className="ring-1 ring-inset ring-paper/[0.07]"
+          className="relative"
           value={shelf}
           onChange={setShelf}
           segments={[

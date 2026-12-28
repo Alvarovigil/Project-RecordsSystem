@@ -106,7 +106,8 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
 
   const [over, setOver] = useState<string | null>(null);
   const pointed = scene.pieces.find((p) => p.key === over && p.title);
-  const caption = pointed?.title ? { title: pointed.title, artist: pointed.artist } : scene.caption;
+  const said = pointed ?? (scene.caption === undefined ? scene.pieces.find((p) => p.title && !p.dim) : undefined);
+  const caption = said?.title ? { title: said.title, artist: said.artist } : scene.caption;
 
   const shown = size.h > 40 ? scene.pieces : [];
   // en una tablet la franja es ancha pero también alta: cabe la composición entera
@@ -138,14 +139,14 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
               ) : p.kind === "disc" ? (
                 <Disc dress={BARE} spinning={scene.out && !still} />
               ) : p.src && p.kind !== "blank" ? (
-                // la que aún no es tuya, fuera de foco; y opaca: la de detrás no se transparenta
-                <span className={`block h-full w-full overflow-hidden rounded-[3px] shadow-[0_24px_60px_rgba(0,0,0,0.45)] ${p.dim ? "bg-ink/70" : "bg-surface-raised"}`}>
+                // la que aún no es tuya, apagada; y opaca: la de detrás no se transparenta
+                <span className={`block h-full w-full overflow-hidden rounded-[3px] ${p.dim ? "bg-surface" : "bg-surface-raised"}`}>
                   <RetryImg
                     src={band ? p.src : sharp(p.src)}
                     alt=""
                     loading="eager"
                     draggable={false}
-                    className={`h-full w-full object-cover transition-[opacity,filter,transform] duration-slow ease-out ${p.dim ? "scale-110 opacity-40 blur-[6px]" : ""}`}
+                    className={`h-full w-full object-cover transition-opacity duration-slow ease-out ${p.dim ? "opacity-30" : ""}`}
                   />
                 </span>
               ) : (

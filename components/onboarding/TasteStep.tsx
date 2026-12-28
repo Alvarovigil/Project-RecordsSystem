@@ -1,7 +1,7 @@
 "use client";
 
 import { haptic } from "@/lib/platform";
-import { GLASS } from "./Entry";
+import { FIELD } from "./Entry";
 import { TASTES } from "@/lib/starter/tastes";
 
 /** Qué escuchas: se encienden los que se tocan, y cada uno pone su disco en el dibujo. */
@@ -20,7 +20,7 @@ export default function TasteStep({ chosen, onChange }: { chosen: string[]; onCh
                 onChange(on ? chosen.filter((k) => k !== t.key) : [...chosen, t.key]);
               }}
               className={`pressable flex h-10 items-center rounded-full px-4 text-sub font-medium transition-[background-color,color,box-shadow] duration-base ease-out ${
-                on ? "bg-paper text-ink" : `text-content-secondary hover:bg-paper/[0.12] hover:text-paper ${GLASS}`
+                on ? "bg-paper text-ink" : `text-content-secondary hover:text-paper hover:ring-paper/40 ${FIELD}`
               }`}
             >
               {t.label}
