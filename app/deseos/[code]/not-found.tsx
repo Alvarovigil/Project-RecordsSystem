@@ -5,7 +5,7 @@ export default function WishesGone() {
   return (
     <WishesNotice
       title="Este enlace ya no está disponible"
-      body="Si te lo ha mandado alguien, pídele que te lo pase otra vez."
+      body="Pide uno nuevo a quien te lo mandó."
     />
   );
 }

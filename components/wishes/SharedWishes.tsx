@@ -16,7 +16,7 @@ import { artistText, labelText } from "@/lib/record-text";
 import { recordIdOf } from "@/lib/track-sound";
 import { stepsIn } from "@/lib/steps";
 import { hasWebGL } from "@/lib/webgl";
-import { ASK, type SharedRecord, type SharedWishes as Wishes, wishWords } from "@/lib/wish-link";
+import { ASK, type SharedRecord, type SharedWishes as Wishes, discsWord } from "@/lib/wish-link";
 import { JoinPill, Logo, MakeYours } from "./MakeYours";
 import WishSheet, { CopyName } from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
@@ -267,44 +267,37 @@ function Ask({ href, onClick }: { href: string; onClick: () => void }) {
   );
 }
 
-/** de quién es y cuántos hay; con cuenta, el nombre lleva a su perfil */
+/** qué es, de quién y cuántos hay; con cuenta, el nombre lleva a su perfil */
 function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean }) {
   const { name, avatar, records, username, mine } = wishes;
-  const title = `Los deseos de ${name}`;
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar name={name} src={avatar} size="md" />
       <div className="min-w-0">
-        <h1 className="text-body font-medium md:text-title leading-tight [overflow-wrap:anywhere] [text-wrap:balance]">
+        <h1 className="text-body font-medium md:text-title leading-tight">
+          Lista de deseos<span className="sr-only"> de {name}</span>
+        </h1>
+        <p className="mt-0.5 text-sub leading-snug text-content-secondary [overflow-wrap:anywhere]">
           {member && username && !mine ? (
-            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:underline">
-              {title}
+            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:text-paper hover:underline">
+              {name}
             </Link>
           ) : (
-            title
-          )}
-        </h1>
-        <p className="mt-0.5 text-sub text-content-secondary">
-          {mine ? (
-            <>
-              Así la ve quien abre tu enlace.{" "}
-              <Link
-                href={WISHES_HREF}
-                className="hit pointer-events-auto whitespace-nowrap text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
-              >
-                Ir a tus deseos
-              </Link>
-            </>
-          ) : records.length === 0 ? (
-            wishWords(wishes).description
-          ) : (
-            <>
-              {records.length} {records.length === 1 ? "vinilo" : "vinilos"}
-              {/* en el teléfono partiría la línea, y encima de las fundas estorba */}
-              <span className="max-md:hidden"> que le haría ilusión tener.</span>
-            </>
-          )}
+            name
+          )}{" "}
+          {records.length > 0 && <span className="whitespace-nowrap">· {discsWord(records.length)}</span>}
         </p>
+        {mine && (
+          <p className="mt-0.5 text-sub leading-snug text-content-secondary">
+            Es tu enlace.{" "}
+            <Link
+              href={WISHES_HREF}
+              className="hit pointer-events-auto whitespace-nowrap text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
+            >
+              Ir a tus deseos
+            </Link>
+          </p>
+        )}
       </div>
     </div>
   );
@@ -319,7 +312,7 @@ function NoWishes({ wishes }: { wishes: Wishes }) {
       >
         <Whose wishes={wishes} />
         <p className="mt-6 max-w-[38ch] text-sub text-content-muted">
-          Guarda este enlace: cuando añada alguno, lo verás aquí.
+          Todavía no tiene discos. Cuando añada alguno, saldrá en este enlace.
         </p>
       </main>
       <MakeYours />
