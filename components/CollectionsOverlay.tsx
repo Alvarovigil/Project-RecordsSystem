@@ -1,6 +1,7 @@
 "use client";
 
 import RackAudience, { RackAudienceLine } from "@/components/community/RackAudience";
+import CloseButton from "@/components/ui/CloseButton";
 import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
@@ -337,12 +338,21 @@ export default function CollectionsOverlay({
             <span className="label text-paper/50">
               {editing ? `Editar ${whatIs(editing.kind)}` : "Racks"}
             </span>
-            <button
-              onClick={editing ? () => setEditId(null) : onClose}
-              className="hit label text-paper/50 hover:text-paper transition"
-            >
-              {editing ? "← Atrás" : "Cerrar"}
-            </button>
+            {editing ? (
+              <button
+                onClick={() => {
+                  setEditId(null);
+                  // este botón se va: el teclado se queda en el panel
+                  panelRef.current?.focus({ preventScroll: true });
+                }}
+                className="hit label text-paper/50 hover:text-paper transition"
+              >
+                ← Atrás
+              </button>
+            ) : (
+              // el aspa acaba donde el contenido; la cabecera no crece por ella
+              <CloseButton onClick={onClose} className="-my-[9px] -mr-[11px]" />
+            )}
           </header>
 
           {editing ? (

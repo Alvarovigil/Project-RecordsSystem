@@ -1,6 +1,7 @@
 "use client";
 
 import LayerLink from "@/components/ui/LayerLink";
+import CloseButton from "@/components/ui/CloseButton";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, PresenceContext, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
@@ -476,15 +477,7 @@ function Header({
           <div className="flex shrink-0 items-center gap-2">
             {action}
             {onClose && (
-              <button
-                onClick={onClose}
-                aria-label="Cerrar"
-                className="pressable -mr-1.5 -mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-content-muted transition-colors hover:bg-fill hover:text-paper"
-              >
-                <svg width="12" height="12" viewBox="0 0 14 14" fill="none">
-                  <path d="M2 2 L12 12 M12 2 L2 12" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-                </svg>
-              </button>
+              <CloseButton onClick={onClose} className="-mr-1.5 -mt-0.5" />
             )}
           </div>
         </div>

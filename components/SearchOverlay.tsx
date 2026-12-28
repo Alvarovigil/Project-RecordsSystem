@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import type { Collection } from "@/lib/collections";
 import { DestinationBar, RowSave } from "./SaveToList";
+import CloseButton from "./ui/CloseButton";
 import RackMark from "./ui/RackMark";
 import BarcodeScanner, { BarcodeIcon, useCanScan } from "./BarcodeScanner";
 import CatalogueSheet from "./CatalogueSheet";
@@ -437,15 +438,15 @@ export default function SearchOverlay({
             </button>
           )}
           {/* también es un botón: en una tableta no hay tecla Esc */}
-          <button type="button" onClick={onClose} aria-label="Cerrar el buscador" className="hit group shrink-0">
-            {touch ? (
-              <span className="text-sub text-content-secondary">Cerrar</span>
-            ) : (
+          {touch ? (
+            <CloseButton onClick={onClose} label="Cerrar el buscador" className="-mr-[11px]" />
+          ) : (
+            <button type="button" onClick={onClose} aria-label="Cerrar el buscador" className="hit group shrink-0">
               <kbd className="mono inline-flex h-[22px] min-w-[22px] items-center justify-center rounded-[3px] border border-paper/20 px-1.5 text-[12px] text-paper/50 transition-colors group-hover:border-paper/40 group-hover:text-paper">
                 Esc
               </kbd>
-            )}
-          </button>
+            </button>
+          )}
         </div>
         {/* one destination for everything you save here */}
         <div className={`mt-3 ${mode === "people" ? "hidden" : ""}`}>

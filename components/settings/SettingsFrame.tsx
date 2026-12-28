@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import CloseButton from "@/components/ui/CloseButton";
 import Button from "@/components/ui/Button";
 import type { ProfileDraft } from "@/components/community/ProfileFields";
 import type { Profile } from "@/lib/data/types";
@@ -38,16 +39,7 @@ export default function SettingsFrame({
       <nav aria-label="Secciones de Ajustes" className="flex min-h-0 flex-col overflow-y-auto border-r border-line p-3">
         <div className="flex h-11 shrink-0 items-center gap-1 px-1">
           {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Cerrar"
-              className="pressable -ml-0.5 flex h-8 w-8 items-center justify-center rounded-full text-content-secondary transition-colors hover:bg-fill hover:text-paper"
-            >
-              <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M2 2 L12 12 M12 2 L2 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-              </svg>
-            </button>
+            <CloseButton onClick={onClose} className="-ml-0.5" />
           )}
           <h1 className={`text-body font-medium text-paper ${onClose ? "" : "px-2"}`}>Ajustes</h1>
         </div>
