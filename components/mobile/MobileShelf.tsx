@@ -48,6 +48,7 @@ import { shareOfRack } from "@/lib/share-rack";
 import { findCollection, findWishlist } from "@/lib/collections";
 import LightLab, { DEFAULT_RIG, useLightLab } from "./LightLab";
 import { useRepository } from "@/hooks/useRepository";
+import { isRealId } from "@/lib/data";
 import type { Collection } from "@/lib/collections";
 import type { ListVisibility, SavedList } from "@/lib/data/types";
 import type { SortMode } from "@/lib/collections";
@@ -171,7 +172,7 @@ export default function MobileShelf({
   /** take a record out of a list from the list's own editor */
   onRemoveRecordFromList: (listId: string, vinylId: string) => void;
   /** meter un disco en un rack: lo usa la pantalla de crear uno */
-  onAddRecordToList: (listId: string, v: Vinyl) => void;
+  onAddRecordToList: (listId: string, v: Vinyl) => Promise<unknown> | void;
   /** "ya lo tengo", from the wishlist grid — absent means don't offer it */
   onAcquire?: (v: Vinyl) => void;
   /** abrir «Sonando», con el disco que la estantería tiene delante si se sabe */
@@ -186,7 +187,7 @@ export default function MobileShelf({
   readOnly?: boolean;
 }) {
   /** the wishlist is the only list where "ya lo tengo" means anything */
-  const isWishlist = findWishlist(collections)?.id === activeListId;
+  const isWishlist = !readOnly && findWishlist(collections)?.id === activeListId;
 
   /**
    * The two ways of looking at the same records — the phone's version of the
@@ -312,7 +313,7 @@ export default function MobileShelf({
     };
   }, [activeName, viewCaption]);
   const canScan = useCanScan();
-  const isCollection = findCollection(collections)?.id === activeListId;
+  const isCollection = !readOnly && findCollection(collections)?.id === activeListId;
   /**
    * Same order as the desktop panel: the two you always have, a rule, then the
    * ones you made. Furniture first, so it is found without reading.
@@ -323,6 +324,9 @@ export default function MobileShelf({
     ...primary.sort((a) => (a.kind === "collection" ? -1 : 1)),
     ...custom,
   ];
+
+  /** un rack tuyo que se puede llenar con lo que ya tienes */
+  const fromMine = !readOnly && !isCollection && !isWishlist && mine.length > 0;
 
   /* una portada lee mejor que un mosaico a este tamaño, y la última que entró
      es la que más probablemente reconozcas */
@@ -338,10 +342,18 @@ export default function MobileShelf({
   /* cuál, no cómo era al abrirlo: con una copia, el segundo toque en «Quitar»
      lo volvía a meter y el nombre cambiado parecía el de antes */
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editStart, setEditStart] = useState<"root" | "add">("root");
+  const edit = (id: string, start: "root" | "add" = "root") => {
+    setEditStart(start);
+    setEditingId(id);
+  };
   const editing = collections.find((c) => c.id === editingId) ?? null;
+  const active = collections.find((c) => c.id === activeListId);
+  /** los racks que has hecho tú, para avisar de un nombre repetido */
+  const namesBut = (id?: string) => custom.filter((c) => c.id !== id && !c.sharedBy).map((c) => c.name);
   useEffect(() => {
     if (!editAsk) return;
-    setEditingId(editAsk);
+    edit(editAsk);
     onEditAsked();
     // solo al pedirlo
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -355,7 +367,10 @@ export default function MobileShelf({
    * exist on one device and simply do not on the other.
    */
   /** the rack whose 9:16 card is open */
-  const [sharingList, setSharingList] = useState<SavedList | null>(null);
+  const [sharingList, setSharingList] = useState<Pick<
+    SavedList,
+    "id" | "title" | "slug" | "visibility" | "owner"
+  > | null>(null);
   const [listMenu, setListMenu] = useState<SavedList | null>(null);
 
   // the lighting bench, and only when it has been asked for by hand
@@ -381,6 +396,31 @@ export default function MobileShelf({
    */
   const [savedCovers, setSavedCovers] = useState<Record<string, string[]>>({});
   const repo = useRepository();
+  /**
+   * Un rack tuyo, para dárselo a alguien.
+   *
+   * La estantería lleva los racks sin su dirección, que solo hace falta aquí:
+   * se pide al tocar «Compartir», y si no llega se dice.
+   */
+  const shareMine = async (id: string) => {
+    try {
+      const [lists, me] = await Promise.all([repo.listLists(), repo.getProfile(myId)]);
+      const list = lists.find((l) => l.id === id);
+      if (!list || !me) throw new Error("sin dirección");
+      setSharingList({ ...list, visibility: visibilityOf(id), owner: me });
+    } catch {
+      toast.show("No hemos podido preparar el enlace.", {
+        tone: "error",
+        action: { label: "Reintentar", onClick: () => void shareMine(id) },
+      });
+    }
+  };
+  /** el rack guardado que hay puesto en la estantería */
+  const [openedSaved, setOpenedSaved] = useState<string | null>(null);
+  const viewingSaved = readOnly
+    ? (savedLists.find((l) => l.id === openedSaved && l.title === activeName) ??
+      savedLists.find((l) => l.title === activeName))?.id
+    : undefined;
   useEffect(() => {
     if (savedLists.length === 0) return;
     let alive = true;
@@ -435,7 +475,7 @@ export default function MobileShelf({
             <button
               onClick={() => setSwitching(true)}
               data-coach="rack-switch"
-              aria-label={`Rack actual: ${activeName}, ${vinilos.length === 1 ? "1 disco" : `${vinilos.length} discos`}. Cambiar de rack`}
+              aria-label={`Viendo ${activeName}, ${vinilos.length === 1 ? "1 disco" : `${vinilos.length} discos`}. Cambiar de rack`}
               /**
                * A ceiling, or the marquee never runs.
                *
@@ -527,21 +567,35 @@ export default function MobileShelf({
       {vinilos.length === 0 && !loading ? (
         <div className="px-5 pb-chrome" style={{ paddingTop: "calc(var(--safe-top) + 130px)" }}>
           <EmptyState
-            title={isCollection ? "Tu colección está vacía" : "Este rack está vacío"}
+            title={
+              isCollection
+                ? "Tu colección está vacía"
+                : isWishlist
+                  ? "Tu lista de deseos está vacía"
+                  : "Este rack está vacío"
+            }
             body={
               readOnly
                 ? "Quien lo hizo todavía no ha añadido ningún disco."
                 : isCollection
                   ? "Busca un disco por título o artista, o escanea el código de barras de la funda."
-                  : "Busca un disco o escanea su código, y añádelo a este rack."
+                  : isWishlist
+                    ? "Busca los discos que quieres tener y guárdalos aquí."
+                    : mine.length > 0
+                      ? "Llénalo con discos de tu colección, o busca uno nuevo."
+                      : "Busca un disco o escanea su código, y añádelo a este rack."
             }
             action={
               readOnly
                 ? { label: "Ver tus racks", onClick: () => setSwitching(true) }
+                : fromMine
+                  ? { label: "Añadir discos", onClick: () => edit(activeListId, "add") }
                 : { label: "Buscar un disco", onClick: () => onSearch() }
             }
             secondary={
-              canScan && !readOnly
+              fromMine
+                ? { label: "Buscar uno nuevo", onClick: () => onSearch() }
+                : canScan && !readOnly
                 ? { label: "Escanear el código", onClick: () => onSearch(true) }
                 : undefined
             }
@@ -549,6 +603,8 @@ export default function MobileShelf({
             more={
               isCollection && !readOnly && features?.imports
                 ? { label: "Traer mi colección", onClick: () => setImporting(true) }
+                : fromMine && canScan
+                  ? { label: "Escanear el código", onClick: () => onSearch(true) }
                 : undefined
             }
           />
@@ -644,7 +700,8 @@ export default function MobileShelf({
           {ordered.map((c, i) => {
             const startsCustom =
               i === primary.length && primary.length > 0 && custom.length > 0;
-            const isActive = c.id === activeListId;
+            // con uno de otra persona puesto, el tuyo no es el que se está viendo
+            const isActive = !readOnly && c.id === activeListId;
             const isPrimary = (c.kind ?? "custom") !== "custom";
             return (
               <li
@@ -665,7 +722,7 @@ export default function MobileShelf({
                 />
 
                 <button
-                  onClick={() => setEditingId(c.id)}
+                  onClick={() => edit(c.id)}
                   aria-label={`Opciones de ${c.name}`}
                   className="pressable absolute right-0 top-1/2 flex h-tap w-tap -translate-y-1/2 items-center justify-center text-content-muted"
                 >
@@ -705,11 +762,15 @@ export default function MobileShelf({
               {savedLists.map((l) => (
                 <li key={l.id} className="relative">
                   <RackRow
-                    rack={rackOfList(l, (savedCovers[l.id] ?? [])[0] ?? null)}
+                    rack={rackOfList(l, (savedCovers[l.id] ?? [])[0] ?? null, false, {
+                      note: l.id === viewingSaved ? "viendo ahora" : undefined,
+                    })}
+                    active={l.id === viewingSaved}
                     showOwner
                     as="button"
                     className="!pr-12"
                     onClick={() => {
+                      setOpenedSaved(l.id);
                       onOpenSaved(l);
                       setSwitching(false);
                     }}
@@ -738,12 +799,21 @@ export default function MobileShelf({
         onClose={() => setInfoOpen(false)}
         title={activeName}
         records={vinilos}
+        newest={
+          readOnly
+            ? undefined
+            : active?.vinylIds
+                .map((id) => allVinilos.find((v) => v.id === id))
+                .filter((v): v is Vinyl => Boolean(v))
+                .pop()
+        }
+        editLabel={isCollection ? "Editar colección" : isWishlist ? "Editar deseos" : undefined}
         onEdit={
           readOnly
             ? undefined
             : () => {
                 setInfoOpen(false);
-                setEditingId(activeListId);
+                edit(activeListId);
               }
         }
       />
@@ -752,13 +822,18 @@ export default function MobileShelf({
         open={creatingRack}
         onClose={() => setCreatingRack(false)}
         records={mine}
+        taken={namesBut()}
         onCreate={async ({ title, description, vinylIds, visibility }) => {
           const id = await onCreateList(title, visibility, description);
-          for (const vid of vinylIds) {
-            const v = allVinilos.find((x) => x.id === vid);
-            if (v) onAddRecordToList(id, v);
-          }
           onActivate(id);
+          /* de uno en uno: cada disco se coloca detrás del último guardado, y
+             todos a la vez caían en el mismo sitio y salían desordenados */
+          void (async () => {
+            for (const vid of vinylIds) {
+              const v = allVinilos.find((x) => x.id === vid);
+              if (v) await onAddRecordToList(id, v);
+            }
+          })();
           setSwitching(false);
           return id;
         }}
@@ -778,8 +853,10 @@ export default function MobileShelf({
         {listMenu && (
           <div className="py-1">
             <SheetRow
-              label="Quitar de mi colección"
+              label="Dejar de guardarlo"
               onClick={() => {
+                // si es el que hay puesto, se vuelve a lo tuyo
+                if (listMenu.id === viewingSaved) onActivate(activeListId);
                 onUnsaveList(listMenu.id);
                 setListMenu(null);
               }}
@@ -850,6 +927,22 @@ export default function MobileShelf({
         onDeleteRecord={onDeleteRecord}
         mine={mine}
         onAddRecord={onAddRecord}
+        collected={findCollection(collections)?.vinylIds ?? []}
+        start={editStart}
+        taken={namesBut(editing?.id)}
+        onFind={(id, query) => {
+          // el buscador guarda en el rack que hay puesto: que sea este
+          setEditingId(null);
+          setSwitching(false);
+          onActivate(id);
+          openSearch({ query });
+        }}
+        // la colección y los deseos no se comparten como un rack; sin cuenta no hay enlace
+        onShare={
+          editing && !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
+            ? (id) => void shareMine(id)
+            : undefined
+        }
       />
     </main>
   );

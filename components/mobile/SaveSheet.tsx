@@ -110,7 +110,7 @@ export default function SaveSheet({
 
         {outside.length > 0 && (
           <>
-            <Heading>{inside.length > 0 ? "Añadir a" : "Tus racks"}</Heading>
+            <Heading>Añadir a</Heading>
             <ul className="flex flex-col gap-1 px-3">
               {outside.map((c) => (
                 <Row key={c.id} c={c} held={false} />

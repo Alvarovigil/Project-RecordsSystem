@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
 import { DEFAULT_ID, type Collection, RACK_NAME_MAX } from "@/lib/collections";
+import Button from "@/components/ui/Button";
 import Sheet from "./ui/Sheet";
 import CatalogueSheet from "./CatalogueSheet";
 import { useToast } from "./ui/Toast";
@@ -252,6 +253,7 @@ export default function BarcodeScanner({
   // con número: dos fallos iguales seguidos son dos avisos, no uno
   const say = useCallback((text: string) => setSaid((x) => ({ text, n: x.n + 1 })), []);
   const [naming, setNaming] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [visibility, setVisibility] = useState<ListVisibility>("public");
 
   // The scan loop lives outside React's render cycle, so everything it needs to
@@ -1018,10 +1020,17 @@ export default function BarcodeScanner({
                 e.preventDefault();
                 const input = e.currentTarget.elements.namedItem("name") as HTMLInputElement;
                 const name = input.value.trim();
-                if (!name) return;
-                setNaming(false);
-                choose(await onCreateList(name, visibility));
-                setVisibility("public");
+                if (!name || creating) return;
+                setCreating(true);
+                try {
+                  choose(await onCreateList(name, visibility));
+                  setNaming(false);
+                  setVisibility("public");
+                } catch {
+                  // ya se ha dicho por qué; el nombre sigue escrito para reintentarlo
+                } finally {
+                  setCreating(false);
+                }
               }}
             >
               <input
@@ -1029,9 +1038,14 @@ export default function BarcodeScanner({
                 maxLength={RACK_NAME_MAX}
                 autoFocus
                 placeholder="Nombre del rack"
+                aria-label="Nombre del rack"
+                enterKeyHint="done"
                 className="mb-3 h-12 w-full rounded-control bg-fill-subtle px-3 text-body text-content outline-none placeholder:text-content-faint"
               />
               <RackAudienceLine value={visibility} onChange={setVisibility} />
+              <Button type="submit" variant="primary" block className="mt-3" disabled={creating}>
+                {creating ? "Creando…" : "Crear rack"}
+              </Button>
             </form>
           ) : (
             <button

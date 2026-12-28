@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/ui/Button";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
 import { SORT_LABELS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
+import { useBackToClose } from "@/hooks/useBackToClose";
+import { isTaken } from "./rack-name";
 import { VISIBILITY } from "@/lib/visibility";
 import { coverFor } from "@/lib/cover";
 import type { Vinyl } from "@/lib/types";
@@ -45,6 +47,11 @@ export default function ListEditSheet({
   onDeleteRecord,
   mine,
   onAddRecord,
+  collected,
+  start = "root",
+  taken,
+  onFind,
+  onShare,
 }: {
   open: boolean;
   onClose: () => void;
@@ -66,6 +73,16 @@ export default function ListEditSheet({
   /** tus discos: de donde se llena el rack */
   mine: Vinyl[];
   onAddRecord: (listId: string, v: Vinyl) => void;
+  /** lo que hay en tu colección: en un rack puede haber discos de quien colabora */
+  collected: string[];
+  /** por dónde se abre: desde un rack vacío, directo a añadir discos */
+  start?: "root" | "add";
+  /** los nombres de los demás racks */
+  taken: string[];
+  /** buscar en el catálogo lo que no está en tu colección */
+  onFind: (listId: string, query: string) => void;
+  /** sin él no hay enlace que dar: la fila no sale */
+  onShare?: (listId: string) => void;
 }) {
   const toast = useToast();
   const [name, setName] = useState("");
@@ -77,14 +94,19 @@ export default function ListEditSheet({
   /** el disco que se va a quitar de Mi Colección, a la espera del sí */
   const [dropping, setDropping] = useState<Vinyl | null>(null);
   const [query, setQuery] = useState("");
+  /** el último nombre pedido: soltar el campo y cerrar no son dos cambios */
+  const asked = useRef<string | null>(null);
 
   const listId = list?.id;
   const listName = list?.name;
   useEffect(() => {
     if (!open || !listId) return;
-    setPane("root");
+    setPane(start);
     setQuery("");
-  }, [open, listId]);
+    asked.current = null;
+  }, [open, listId, start]);
+  // «atrás» deshace un paso: de un apartado se vuelve a la hoja, no se sale de ella
+  useBackToClose(open && pane !== start, () => setPane(start));
   useEffect(() => {
     if (open && listName) setName(listName);
   }, [open, listName]);
@@ -109,8 +131,18 @@ export default function ListEditSheet({
 
   const commitName = () => {
     const clean = name.trim();
-    if (theirs || isPrimary || !clean || clean === list.name) return;
-    void confirmed(onRename(list.id, clean), "Rack renombrado");
+    if (theirs || isPrimary) return;
+    // un rack no se queda sin nombre: vuelve el que tenía
+    if (!clean) return setName(list.name);
+    if (clean === list.name || clean === asked.current) return;
+    asked.current = clean;
+    void confirmed(
+      onRename(list.id, clean).then((ok) => {
+        asked.current = null;
+        return ok;
+      }),
+      "Rack renombrado",
+    );
   };
 
   return (
@@ -137,9 +169,10 @@ export default function ListEditSheet({
         subtitle={pane === "root" ? `${list.vinylIds.length} ${list.vinylIds.length === 1 ? "disco" : "discos"}` : list.name}
         size={pane === "records" || pane === "add" ? "tall" : "auto"}
         width={400}
+        done={pane === start}
         action={
-          pane !== "root" ? (
-            <Button size="sm" variant="ghost" onClick={() => setPane("root")}>
+          pane !== start ? (
+            <Button size="sm" variant="ghost" onClick={() => setPane(start)}>
               Atrás
             </Button>
           ) : undefined
@@ -167,6 +200,11 @@ export default function ListEditSheet({
                 enterKeyHint="done"
                 className="mt-2 h-11 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-paper outline-none transition-colors focus:border-line-focus"
               />
+              {name.trim() !== list.name && isTaken(name, taken) && (
+                <p role="status" className="mt-2 text-caption text-content-muted">
+                  Ya tienes un rack con ese nombre.
+                </p>
+              )}
             </div>
             )}
 
@@ -196,6 +234,13 @@ export default function ListEditSheet({
               />
               </>
               )}
+              {onShare && (
+                <SheetRow
+                  label="Compartir"
+                  detail={visibility === "public" ? "Imagen para historias" : undefined}
+                  onClick={() => onShare(list.id)}
+                />
+              )}
               {!isPrimary && (
                 <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => setSharing(true)} />
               )}
@@ -223,9 +268,18 @@ export default function ListEditSheet({
         {pane === "records" && (
           <div className="pb-2">
             {records.length === 0 ? (
-              <p className="px-5 py-6 text-sub leading-relaxed text-content-muted">
-                {isPrimary ? "Aquí no hay discos todavía." : "Este rack está vacío. Vuelve atrás y toca «Añadir discos»."}
-              </p>
+              <div className="px-5 py-6">
+                <p className="text-sub leading-relaxed text-content-muted">
+                  {isPrimary ? "Aquí no hay discos todavía." : "Este rack está vacío."}
+                </p>
+                <Button
+                  variant="secondary"
+                  className="mt-4"
+                  onClick={() => (isPrimary ? onFind(list.id, "") : setPane("add"))}
+                >
+                  {isPrimary ? "Buscar un disco" : "Añadir discos"}
+                </Button>
+              </div>
             ) : (
               <ul className="divide-y divide-line">
                 {records.map((v) => (
@@ -248,7 +302,7 @@ export default function ListEditSheet({
                     <button
                       onClick={() => (isCollection ? setDropping(v) : onRemoveRecord(list.id, v.id))}
                       aria-label={`Quitar ${v.title} de ${list.name}`}
-                      className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-content-muted transition-colors hover:border-danger hover:text-danger"
+                      className="hit pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line text-content-muted transition-colors hover:border-danger hover:text-danger"
                     >
                       <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden>
                         <path d="M2 6h8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
@@ -285,11 +339,18 @@ export default function ListEditSheet({
               />
             </div>
             {outside.length === 0 ? (
-              <p className="px-5 py-4 text-sub leading-relaxed text-content-muted">
-                {query.trim()
-                  ? `Nada en tu colección con «${query.trim()}».`
-                  : "Todos tus discos están ya en este rack."}
-              </p>
+              <div className="px-5 py-4">
+                <p className="text-sub leading-relaxed text-content-muted">
+                  {mine.length === 0
+                    ? "Todavía no tienes discos en tu colección."
+                    : query.trim()
+                      ? `Ningún disco tuyo con «${query.trim()}» fuera de este rack.`
+                      : "Todos tus discos están ya en este rack."}
+                </p>
+                <Button variant="secondary" className="mt-4" onClick={() => onFind(list.id, query.trim())}>
+                  Buscar en el catálogo
+                </Button>
+              </div>
             ) : (
               <ul className="divide-y divide-line">
                 {outside.map((v) => (
@@ -397,6 +458,9 @@ export default function ListEditSheet({
         body={
           list.vinylIds.length === 0
             ? "El rack desaparece. No tiene discos dentro."
+            : // los que ha puesto otra persona no están en tu colección
+              list.vinylIds.some((id) => !collected.includes(id))
+              ? "El rack desaparece. Tus discos siguen en tu colección."
             : list.vinylIds.length === 1
               ? "El rack desaparece. Su disco sigue en tu colección."
               : `El rack desaparece. Los ${list.vinylIds.length} discos siguen en tu colección.`

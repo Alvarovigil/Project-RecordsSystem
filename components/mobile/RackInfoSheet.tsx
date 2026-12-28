@@ -26,6 +26,8 @@ export default function RackInfoSheet({
   title,
   description,
   records,
+  newest,
+  editLabel = "Editar el rack",
   onRename,
   onEdit,
   onShare,
@@ -35,18 +37,21 @@ export default function RackInfoSheet({
   title: string;
   description?: string;
   records: Vinyl[];
+  /** el último que entró: `records` llega ya ordenado y no lo dice */
+  newest?: Vinyl;
+  /** «Editar colección» y no «Editar el rack», donde toca */
+  editLabel?: string;
   onRename?: () => void;
   onEdit?: () => void;
   onShare?: () => void;
 }) {
   const portrait = portraitOf(records);
   const artists = new Set(records.map((v) => cleanArtist(v.artist)).filter(Boolean)).size;
-  const last = records[records.length - 1];
 
   const facts: { k: string; v: string; note?: string }[] = [
     { k: "Discos", v: String(records.length), note: `${artists} ${artists === 1 ? "artista" : "artistas"}` },
   ];
-  if (last) facts.push({ k: "Lo último", v: last.title, note: cleanArtist(last.artist) });
+  if (newest) facts.push({ k: "Lo último", v: newest.title, note: cleanArtist(newest.artist) });
   if (portrait.genre)
     facts.push({ k: "Sobre todo", v: genreLabel(portrait.genre.name) ?? portrait.genre.name, note: `${portrait.genre.share}% de los discos` });
   if (portrait.decade)
@@ -75,7 +80,7 @@ export default function RackInfoSheet({
                 onClick={onEdit}
                 className="pressable h-11 flex-1 rounded-full bg-fill text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
               >
-                Editar discos
+                {editLabel}
               </button>
             )}
             {onRename && (
