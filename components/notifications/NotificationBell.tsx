@@ -3,9 +3,10 @@
 import { useRef, useState } from "react";
 import Popover from "@/components/ui/Popover";
 import Sheet from "@/components/ui/Sheet";
+import Tooltip from "@/components/ui/Tooltip";
 import { useDevice } from "@/hooks/useDevice";
 import { useHydrated } from "@/hooks/useHydrated";
-import { useUnreadCount } from "@/hooks/useNotifications";
+import { useNotifications } from "@/hooks/useNotifications";
 import { useSession } from "@/hooks/useSession";
 import NotificationList from "./NotificationList";
 import NotificationSettings from "./NotificationSettings";
@@ -18,10 +19,13 @@ export default function NotificationBell({ className = "" }: { className?: strin
   const { user } = useSession();
   const { isPhone } = useDevice();
   const hydrated = useHydrated();
-  const unread = useUnreadCount();
+  const { unread, markRead } = useNotifications();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
+  const gear = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   const [settings, setSettings] = useState(false);
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [at, setAt] = useState({ top: 0, right: 0 });
 
   if (!hydrated || !user) return null;
@@ -31,19 +35,73 @@ export default function NotificationBell({ className = "" }: { className?: strin
     const box = button.current!.getBoundingClientRect();
     setAt({ top: box.bottom + 12, right: Math.max(16, window.innerWidth - box.right - 52) });
     setSettings(false);
+    setOnlyUnread(false);
     setOpen(!open);
   };
+  // cada uno se va al pulsarlo: el teclado pasa al que ocupa su sitio
+  const showSettings = (on: boolean) => {
+    setSettings(on);
+    requestAnimationFrame(() => (on ? back : gear).current?.focus({ preventScroll: true }));
+  };
   const title = settings ? "Ajustes de notificaciones" : "Notificaciones";
-  const swap = (
+  const tools = settings ? (
     <button
-      onClick={() => setSettings(!settings)}
-      aria-label={settings ? "Volver a las notificaciones" : "Ajustes de notificaciones"}
-      className="pressable hit flex h-8 items-center justify-center rounded-full px-2 text-sub font-medium text-content-secondary transition-colors hover:bg-fill hover:text-paper"
+      ref={back}
+      onClick={() => showSettings(false)}
+      aria-label="Volver a las notificaciones"
+      className={`${TOOL} px-2`}
     >
-      {settings ? "Volver" : <Gear />}
+      Volver
     </button>
+  ) : (
+    <div className="flex items-center">
+      {/* sin nada pendiente no hay qué filtrar; puesto, se queda para quitarlo */}
+      {(unread > 0 || onlyUnread) && (
+        <button
+          onClick={() => {
+            setOnlyUnread(!onlyUnread);
+            if (unread === 0) gear.current?.focus({ preventScroll: true });
+          }}
+          aria-pressed={onlyUnread}
+          className={`${TOOL} gap-1 px-2 max-md:px-1.5 md:mr-1 ${onlyUnread ? "bg-fill-strong !text-paper" : ""}`}
+        >
+          {/* en em: también se va cuando lo estrecho es la letra, que ha crecido */}
+          Sin leer
+          {unread > 0 && <span className="tabular-nums [@media(max-width:22.4em)]:hidden">{unread > 99 ? "99+" : unread}</span>}
+        </button>
+      )}
+      {unread > 0 && (
+        <Tooltip label="Marcar todas como leídas">
+          <button
+            onClick={() => {
+              void markRead();
+              // el botón se va con lo que marca: el teclado pasa al de al lado
+              gear.current?.focus({ preventScroll: true });
+            }}
+            aria-label="Marcar todas como leídas"
+            className={`${TOOL} ${ICON}`}
+          >
+            <Checks />
+          </button>
+        </Tooltip>
+      )}
+      <Tooltip label="Ajustes">
+        <button
+          ref={gear}
+          onClick={() => showSettings(true)}
+          aria-label="Ajustes de notificaciones"
+          className={`${TOOL} ${ICON} -mr-1.5 max-md:-mr-3`}
+        >
+          <Gear />
+        </button>
+      </Tooltip>
+    </div>
   );
-  const content = settings ? <NotificationSettings onNavigate={close} /> : <NotificationList onNavigate={close} />;
+  const content = settings ? (
+    <NotificationSettings onNavigate={close} />
+  ) : (
+    <NotificationList onlyUnread={onlyUnread} onNavigate={close} />
+  );
 
   return (
     <>
@@ -70,7 +128,7 @@ export default function NotificationBell({ className = "" }: { className?: strin
         )}
       </button>
       {isPhone ? (
-        <Sheet open={open} onClose={close} title={title} action={swap} size="tall">
+        <Sheet open={open} onClose={close} title={title} action={tools} size="tall">
           {content}
         </Sheet>
       ) : (
@@ -80,13 +138,13 @@ export default function NotificationBell({ className = "" }: { className?: strin
           anchor={button}
           label={title}
           style={{ ...at, transformOrigin: "top right" }}
-          className="w-[400px] max-w-[calc(100vw-2rem)]"
+          className="w-[368px] max-w-[calc(100vw-2rem)]"
         >
           {/* `data-picker`: con él abierto, escribir no abre el buscador */}
           <div data-picker className="flex max-h-[min(640px,calc(100dvh-6rem))] flex-col">
-            <div className="flex shrink-0 items-center justify-between px-4 pb-2 pt-3.5">
-              <h2 className="text-body font-medium text-paper">{title}</h2>
-              {swap}
+            <div className="flex shrink-0 items-center justify-between px-4 pb-1.5 pt-2.5">
+              <h2 className="text-sub font-medium text-paper">{title}</h2>
+              {tools}
             </div>
             <div className="scroll-y min-h-0 overflow-y-auto">{content}</div>
           </div>
@@ -95,6 +153,12 @@ export default function NotificationBell({ className = "" }: { className?: strin
     </>
   );
 }
+
+/** los mandos de la cabecera: se ven pequeños y se tocan con 44 px de alto */
+const TOOL =
+  "pressable hit-y flex h-7 shrink-0 items-center justify-center rounded-full text-caption text-content-muted transition-colors hover:bg-fill hover:text-paper";
+/** con el dedo, 44 px también de ancho: van pegados y uno no se deshace */
+const ICON = "w-7 [@media(pointer:coarse)]:w-tap";
 
 function Bell() {
   return (
@@ -110,10 +174,24 @@ function Bell() {
   );
 }
 
+function Checks() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <path
+        d="m1.8 8.6 2.8 2.8 6-6.4M7.6 11l.4.4 6-6.4"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 /** mandos y no un engranaje: a este tamaño el engranaje parece un sol */
 function Gear() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
+    <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
       <path
         d="M2.5 5.5h6M12.5 5.5h3M2.5 12.5h3M9.5 12.5h6"
         stroke="currentColor"
