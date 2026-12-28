@@ -3,7 +3,11 @@
 import type { ListVisibility } from "@/lib/data/types";
 import { RackAudienceLine } from "@/components/community/RackAudience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import RackMark from "@/components/ui/RackMark";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
+import { rackOfCollection } from "@/lib/rack";
+
+type CoverOf = (vinylId: string) => string | null;
 
 const isPrimary = (c: Collection) => (c.kind ?? "custom") !== "custom";
 
@@ -13,6 +17,7 @@ type PickerProps = {
   anchor: HTMLElement | null;
   disabledIds?: string[];
   onPick: (listId: string) => void;
+  coverOf?: CoverOf;
   onCreate: (name: string, visibility?: ListVisibility) => Promise<string>;
   onClose: () => void;
 };
@@ -27,6 +32,7 @@ export function ListPicker({
   anchor,
   disabledIds = [],
   onPick,
+  coverOf,
   onCreate,
   onClose,
 }: PickerProps) {
@@ -74,14 +80,18 @@ export function ListPicker({
 
   const Row = ({ c }: { c: Collection }) => {
     const off = disabledIds.includes(c.id);
+    const { cover, plain } = rackOfCollection(c, coverOf);
     return (
       <button
         onClick={() => !off && onPick(c.id)}
         disabled={off}
-        className={`flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] transition ${
+        className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ${
           off ? "cursor-default text-paper/25" : "text-paper/85 hover:bg-paper/[0.06] hover:text-paper"
         }`}
       >
+        <span className={off ? "opacity-40" : ""}>
+          <RackMark cover={cover} plain={plain} size={28} />
+        </span>
         <span className="flex-1 truncate">{c.name}</span>
         {off ? (
           <Check className="text-paper/30" />
@@ -143,11 +153,9 @@ export function ListPicker({
         ) : (
           <button
             onClick={() => setCreating(true)}
-            className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-[13px] text-paper/70 transition hover:bg-paper/[0.06] hover:text-paper"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-paper/70 transition hover:bg-paper/[0.06] hover:text-paper"
           >
-            <span className="flex h-4 w-4 items-center justify-center border border-paper/30 text-[12px] leading-none">
-              +
-            </span>
+            <RackMark fresh size={28} />
             Rack nuevo
           </button>
         )}
@@ -165,9 +173,11 @@ export function DestinationBar({
   targetId,
   onTargetChange,
   onCreateList,
+  coverOf,
 }: {
   collections: Collection[];
   targetId: string;
+  coverOf?: CoverOf;
   onTargetChange: (id: string) => void;
   onCreateList: (name: string, visibility?: ListVisibility) => Promise<string>;
 }) {
@@ -195,6 +205,7 @@ export function DestinationBar({
           collections={collections}
           targetId={targetId}
           anchor={btnRef.current}
+          coverOf={coverOf}
           onCreate={onCreateList}
           onPick={(id) => {
             onTargetChange(id);
@@ -229,9 +240,11 @@ export function RowSave({
   onUndo,
   onCreateList,
   onTargetChange,
+  coverOf,
 }: {
   collections: Collection[];
   targetId: string;
+  coverOf?: CoverOf;
   containedIn?: string[];
   savedIn?: string | null;
   busy?: boolean;
@@ -297,6 +310,7 @@ export function RowSave({
           collections={collections}
           targetId={targetId}
           anchor={wrapRef.current}
+          coverOf={coverOf}
           disabledIds={containedIn}
           onCreate={onCreateList}
           onPick={(id) => {

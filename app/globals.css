@@ -1520,6 +1520,16 @@ input[type="search"]::-webkit-search-decoration {
   appearance: none;
 }
 
+/* La cara de la caja en `RackMark`: un velo claro que baja, el canto de arriba
+   con luz y una sombra corta sobre la funda, que es lo que la pone delante. */
+.rack-glass {
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.08));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    inset 0 1px 0 rgb(255 255 255 / 0.22),
+    0 -1px 3px rgb(0 0 0 / 0.28);
+}
+
 /* The crate opens a little when you point at it.
    Each sleeve rises by its own amount — the ones behind travel furthest — so
    the stack fans instead of sliding, and it staggers back to front so it reads

@@ -1,6 +1,7 @@
 "use client";
 
 import LayerLink from "@/components/ui/LayerLink";
+import RackMark from "@/components/ui/RackMark";
 import RetryImg from "@/components/ui/RetryImg";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
@@ -33,6 +34,9 @@ export default function RackStrip({
     <article className={`${FRAME} relative transition-colors duration-fast hover:border-line-strong xl:grid-cols-6`}>
       <div className={FRAME_TEXT}>
         <div className="min-w-0">
+          <span className="mb-3 flex justify-center">
+            <RackMark cover={covers[0]} plain={list.kind !== "custom"} />
+          </span>
           {/* el enlace es el marco entero; el corazón va por encima */}
           <LayerLink
             href={`/u/${list.owner.username}/${list.slug}`}
@@ -76,7 +80,7 @@ export function SkeletonRackStrips({ n = 3 }: { n?: number }) {
     <div aria-hidden className="space-y-4 sm:space-y-6">
       {Array.from({ length: n }).map((_, i) => (
         <div key={i} className={`${FRAME} opacity-40 xl:grid-cols-6`}>
-          <span className="h-16 sm:h-auto" />
+          <span className="h-[120px] sm:h-auto" />
           <Covers covers={[]} count={5} />
         </div>
       ))}

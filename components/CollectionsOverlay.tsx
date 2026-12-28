@@ -25,6 +25,7 @@ const whatIs = (kind?: string) => WHAT[kind ?? ""] ?? "rack";
 const isPrimaryIn = (cols: Collection[], id: string) => kindOf(cols, id) !== "custom";
 import type { Vinyl } from "@/lib/types";
 
+import RackMark from "@/components/ui/RackMark";
 import RetryImg from "@/components/ui/RetryImg";
 type Props = {
   open: boolean;
@@ -455,16 +456,12 @@ export default function CollectionsOverlay({
                               : "bg-paper/[0.03] hover:bg-paper/[0.07]"
                           }`}
                         >
-                          {/* a strip of covers says more than a count */}
-                          <span className="flex h-9 w-9 shrink-0 overflow-hidden rounded-sm bg-paper/[0.06]">
-                            {cover && (
-                              <RetryImg
-                                src={cover.cover as string}
-                                alt=""
-                                className="h-full w-full object-cover"
-                              />
-                            )}
-                          </span>
+                          <RackMark
+                            cover={cover?.cover}
+                            plain={isPrimaryIn(collections, c.id)}
+                            size={36}
+                            loading="eager"
+                          />
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5">
                               <span className="truncate text-[14px] text-paper">{c.name}</span>
@@ -574,11 +571,7 @@ export default function CollectionsOverlay({
                             className="flex w-full items-center gap-3 rounded-md bg-paper/[0.03] px-3 py-2.5 text-left transition hover:bg-paper/[0.07]"
                           >
                             <span className="relative shrink-0">
-                              <span className="flex h-9 w-9 overflow-hidden rounded-sm bg-paper/[0.06]">
-                                {covers[0] && (
-                                  <RetryImg src={covers[0]} alt="" className="h-full w-full object-cover" />
-                                )}
-                              </span>
+                              <RackMark cover={covers[0]} plain={l.kind !== "custom"} size={36} loading="eager" />
                               {/* A shadow, not a ring.
                                   A ring has to match the surface behind it, and
                                   this one sits on a translucent row that

@@ -146,6 +146,7 @@ export default function SearchOverlay({
   // «atrás» cierra el buscador, no la pantalla de debajo
   useBackToClose(open, onClose);
   const { touch } = useDevice();
+  const coverOf = (id: string) => allVinilos.find((v) => v.id === id)?.cover ?? null;
   const suggestions = useSearchSuggestions(open && mode === "people");
   const history = useRecentSearches(
     open,
@@ -437,6 +438,7 @@ export default function SearchOverlay({
             targetId={targetId}
             onTargetChange={setTargetId}
             onCreateList={onCreateList}
+            coverOf={coverOf}
           />
         </div>
 
@@ -616,6 +618,7 @@ export default function SearchOverlay({
                     targetId={targetId}
                     onTargetChange={setTargetId}
                     onCreateList={onCreateList}
+                    coverOf={coverOf}
                     containedIn={listsHolding(v.id)}
                     savedIn={savedIn[v.id]?.listId ?? null}
                     onSave={(listId: string) => {
@@ -688,6 +691,7 @@ export default function SearchOverlay({
                     targetId={targetId}
                     onTargetChange={setTargetId}
                     onCreateList={onCreateList}
+                    coverOf={coverOf}
                     containedIn={known ? listsHolding(known.id) : []}
                     savedIn={savedIn[`d${r.id}`]?.listId ?? null}
                     busy={adding === r.id || savingNow(r.id)}
