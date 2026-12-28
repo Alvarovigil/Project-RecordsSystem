@@ -64,21 +64,28 @@ export default function Tracklist({
    * Dar por muerta una lista que todavía está cargando es la manera más rápida
    * de que nadie vuelva a intentarlo.
    */
-  const [previews, setPreviews] = useState<Record<string, string> | null>(null);
+  const [found, setFound] = useState<{ tracks: Record<string, string>; whole?: boolean; failed?: boolean } | null>(null);
+  const previews = found && found.tracks;
   useEffect(() => {
     if (!vinyl.artist || !vinyl.title) return;
     let alive = true;
-    setPreviews(null);
+    setFound(null);
     const q = new URLSearchParams({ artist: vinyl.artist, album: vinyl.title });
     if (vinyl.discogsId) q.set("id", String(vinyl.discogsId));
     fetch(`/api/preview/album?${q}`)
       .then((r) => r.json())
-      .then((d) => alive && setPreviews(d.tracks ?? {}))
-      .catch(() => alive && setPreviews({}));
+      .then((d) => alive && setFound({ ...d, tracks: d.tracks ?? {}, failed: Boolean(d.failed || d.error) }))
+      .catch(() => alive && setFound({ tracks: {}, failed: true }));
     return () => {
       alive = false;
     };
   }, [vinyl.id, vinyl.artist, vinyl.title, vinyl.discogsId]);
+
+  // la lista y el botón grande dicen lo mismo: si no hay nada, no hay nada
+  const { setMute } = audio;
+  useEffect(() => {
+    if (found && !found.failed && !found.whole && !parsed.some((p) => found.tracks[songKey(p.track.title)])) setMute(vinyl);
+  }, [found, parsed, setMute, vinyl]);
 
   if (parsed.length === 0) return null;
 

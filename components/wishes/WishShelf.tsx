@@ -225,13 +225,13 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
     const from = soundingId ? vinyls.findIndex((v) => v.id === soundingId) : active;
     for (let step = 1; step <= n; step++) {
       const i = (((from + dir * step) % n) + n) % n;
-      if (!vinyls[i].previewUrl) continue;
+      if (!audio.canPlay(vinyls[i])) continue;
       shelf.current?.goTo(i);
       audio.play(vinyls[i]);
       return;
     }
   };
-  const silent = !vinyls.some((v) => v.previewUrl);
+  const silent = !vinyls.some(audio.canPlay);
 
   /* ------------------------------------------------------------- teclado -- */
   const keys = useRef((_e: KeyboardEvent) => {});
@@ -439,7 +439,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
         <Transport
           left={shifted ? `calc(50% - ${PANEL} / 2)` : "50%"}
           playing={playing}
-          disabled={!nowPlaying && !front.previewUrl}
+          disabled={!nowPlaying && !audio.canPlay(front)}
           onToggle={() => (nowPlaying ? audio.toggleCurrent() : audio.toggle(front))}
           onPrev={() => skip(-1)}
           onNext={() => skip(1)}

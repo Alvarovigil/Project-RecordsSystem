@@ -1,6 +1,9 @@
+import { createClient } from "@supabase/supabase-js";
 import { NextRequest } from "next/server";
 import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
 import { clientKey, clientRequestWait, rateLimitedResponse } from "@/lib/discogs-budget";
+import { hearRecord, playable, type Found, type Heard } from "@/lib/hear-record";
+import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -23,121 +26,90 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
  * id proves nothing: whoever calls can send one record's id with another
  * record's name, and the answer would have been kept for everybody.
  */
-const norm = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase()
-    // "Song (Remastered)" and "Song - Live Version" are the same song here
-    .replace(/\s*[([].*?[)\]]\s*/g, " ")
-    .replace(/[^a-z0-9]/g, "");
 
-/** los fragmentos, y si salen del disco entero o de canciones sueltas suyas */
-type Heard = { tracks: Record<string, string>; whole: boolean };
-type Found = {
-  wrapperType?: string;
-  collectionId?: number;
-  collectionName?: string;
-  artistName?: string;
-  trackName?: string;
-  previewUrl?: string;
+/** lo más que espera quien ha pulsado, entre todas las preguntas */
+const LONGEST = 12_000;
+
+const asker = () => {
+  const whole = AbortSignal.timeout(LONGEST);
+  return async (path: string): Promise<Found[]> => {
+    const r = await fetch(`https://itunes.apple.com/${path}`, {
+      signal: AbortSignal.any([whole, AbortSignal.timeout(5000)]),
+    });
+    // «ahora no» no es «no hay»: quien pregunta tiene que poder volver a probar
+    if (!r.ok) throw new Error(`preview ${r.status}`);
+    return (await r.json()).results ?? [];
+  };
 };
-
-const ask = async (path: string): Promise<Found[]> => {
-  const r = await fetch(`https://itunes.apple.com/${path}`, { signal: AbortSignal.timeout(5000) });
-  // «ahora no» no es «no hay»: quien pregunta tiene que poder volver a probar
-  if (!r.ok) throw new Error(`preview ${r.status}`);
-  return (await r.json()).results ?? [];
-};
-
-/** título → fragmento; los videoclips se quedan fuera, que aquí no suenan */
-function byTitle(songs: Found[]): Record<string, string> {
-  const tracks: Record<string, string> = {};
-  for (const s of songs) {
-    const title = norm(s.trackName ?? "");
-    if (title && s.previewUrl && !/^https:\/\/video-ssl\./i.test(s.previewUrl) && !tracks[title])
-      tracks[title] = s.previewUrl;
-  }
-  return tracks;
-}
 
 /**
- * El disco, por tres caminos y en orden de confianza.
+ * Los títulos del disco, con los que se comprueba que una canción es suya.
  *
- * Buscar álbumes se deja discos enteros: «Currents» no sale, y sí el de sus
- * remezclas, que es lo que sonaba. Buscando canciones aparece. Y si el disco no
- * está de ninguna manera, valen las canciones del mismo artista: se emparejan
- * por título con la lista, así que la que suena es la que se ha pulsado.
+ * El número de quien llama solo decide qué fragmentos se le ofrecen a él; no
+ * cambia nada de lo que se guarda para todos.
  */
-async function hear(artist: string, album: string): Promise<Heard> {
-  // sin tildes: con ellas hay búsquedas que vuelven vacías
-  const term = encodeURIComponent(
-    `${artist} ${album}`.normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+async function songsOf(id: string | null): Promise<string[]> {
+  if (!id || !/^\d{1,12}$/.test(id) || !isSupabaseConfigured) return [];
+  const titles = (list: unknown) =>
+    (Array.isArray(list) ? list : []).map((t: { title?: string }) => t?.title ?? "").filter(Boolean);
+  const anyone = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const { data } = await anyone.from("releases").select("tracklist").eq("discogs_id", id).limit(1);
+  const kept = titles(data?.[0]?.tracklist);
+  if (kept.length) return kept;
+  // uno que no es de nadie: su ficha, si alguien la ha abierto
+  const sb = getSupabaseAdminClient();
+  const specs = await Promise.all(
+    ["", ":album"].map((kind) => readCatalogueCache<{ tracklist?: unknown }>(sb, `specs:v6:${id}${kind}`, 30 * DAY_MS)),
   );
-  const target = norm(album);
-  const who = norm(artist);
-  const theirs = (c: Found) => norm(c.artistName ?? "").includes(who);
-  const exact = (c: Found) => theirs(c) && norm(c.collectionName ?? "") === target;
-  const near = (c: Found) =>
-    theirs(c) &&
-    Boolean(target) &&
-    norm(c.collectionName ?? "").startsWith(target) &&
-    !/remix|b-sides|live|karaoke|instrumental|tribute|- single/i.test(c.collectionName ?? "");
-
-  const albums = await ask(`search?term=${term}&entity=album&limit=10`);
-  let pick = albums.find(exact);
-  let songs: Found[] = [];
-  if (!pick) {
-    songs = await ask(`search?term=${term}&entity=song&limit=100`);
-    pick = songs.find(exact) ?? albums.find(near) ?? songs.find(near);
-  }
-  if (pick?.collectionId) {
-    const all = await ask(`lookup?id=${pick.collectionId}&entity=song&limit=200`);
-    const tracks = byTitle(all.filter((r) => r.wrapperType === "track"));
-    if (Object.keys(tracks).length > 0) return { tracks, whole: true };
-  }
-  return { tracks: byTitle(songs.filter(theirs)), whole: false };
+  return specs.flatMap((s) => titles(s?.tracklist));
 }
 
 export async function GET(req: NextRequest) {
-  const artist = req.nextUrl.searchParams.get("artist")?.trim().slice(0, 200);
-  const album = req.nextUrl.searchParams.get("album")?.trim().slice(0, 200);
-  /* `listen=1`: no la lista, sino algo que suene. Contesta con el primer
-     fragmento, y con un 404 si no hay ninguno (ver lib/catalogue-sound). */
-  const listen = req.nextUrl.searchParams.get("listen") === "1";
-  const answer = ({ tracks, whole }: Heard, extra = {}) => {
-    if (!listen) return Response.json({ tracks, whole, ...extra });
-    // el corte que da nombre al disco, si está; si no, el que haya
-    // canciones sueltas del artista no son este disco: antes nada que otra cosa
-    const first = whole ? tracks[norm(album ?? "")] ?? Object.values(tracks)[0] : undefined;
-    return first
+  const ask = req.nextUrl.searchParams;
+  const artist = ask.get("artist")?.trim().slice(0, 200);
+  const album = ask.get("album")?.trim().slice(0, 200);
+  /* `listen=1`: no la lista, sino algo que suene; `n`, el que toca si los
+     anteriores no han cargado (ver lib/record-sound). Un 404 es «no hay»; si
+     ahora mismo no se puede saber, 429 o 503. */
+  const listen = ask.get("listen") === "1";
+  const nth = Math.max(0, Number(ask.get("n")) || 0);
+  const answer = async (heard: Heard, extra = {}) => {
+    if (!listen) return Response.json({ tracks: heard.tracks, whole: heard.whole, ...extra });
+    const songs = heard.whole && !heard.near ? [] : await songsOf(ask.get("id"));
+    const url = playable(heard, album ?? "", songs)[nth];
+    return url
       ? new Response(null, {
           status: 307,
           headers: {
-            Location: `/api/preview?url=${encodeURIComponent(first)}`,
+            Location: `/api/preview?url=${encodeURIComponent(url)}`,
             "Cache-Control": "private, max-age=3600",
           },
         })
-      : new Response(null, { status: 404 });
+      : new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   };
-  if (!artist || !album) return answer({ tracks: {}, whole: false });
+  const nothing: Heard = { tracks: {}, whole: false };
+  if (!artist || !album) return answer(nothing);
 
-  // v3: la v2 guardó, para algunos discos, los fragmentos de otro parecido
-  const key = `tracks:v3:${JSON.stringify([artist, album]).toLowerCase()}`;
+  // v4: la v3 no encontraba las ediciones con apellido
+  const key = `tracks:v4:${JSON.stringify([artist, album]).toLowerCase()}`;
+  // lo que no se encuentra se vuelve a buscar al día siguiente
+  const missing = `none:${key}`;
   const sb = getSupabaseAdminClient();
-  const known = await readCatalogueCache<Heard>(sb, key, 30 * DAY_MS);
+  const known =
+    (await readCatalogueCache<Heard>(sb, key, 30 * DAY_MS)) ?? (await readCatalogueCache<Heard>(sb, missing, DAY_MS));
   if (known) return answer(known, { cached: true });
 
   // no gasta catálogo, pero cada pregunta nueva deja una fila
   const wait = clientRequestWait("preview", clientKey(req.headers));
   if (wait > 0) return rateLimitedResponse(wait, { tracks: {} });
 
-  let heard: Heard = { tracks: {}, whole: false };
+  let heard: Heard;
   try {
-    heard = await hear(artist, album);
+    heard = await hearRecord(asker(), artist, album);
   } catch {
-    return answer(heard, { failed: true });
+    if (!listen) return answer(nothing, { failed: true });
+    return new Response(null, { status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store" } });
   }
-  if (Object.keys(heard.tracks).length > 0) await writeCatalogueCache(sb, key, heard);
+  await writeCatalogueCache(sb, Object.keys(heard.tracks).length > 0 ? key : missing, heard);
   return answer(heard);
 }

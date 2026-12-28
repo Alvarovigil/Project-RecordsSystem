@@ -22,7 +22,7 @@ export function useTileSound() {
     playing,
     loading,
     dim: Boolean(nowPlaying) && soundingId !== v.id,
-    onPlay: v.previewUrl
+    onPlay: audio.canPlay(v)
       ? () => (soundingId === v.id ? audio.toggleCurrent() : audio.toggle(v))
       : undefined,
   });

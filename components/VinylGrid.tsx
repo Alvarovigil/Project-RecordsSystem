@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePlaybackContext } from "@/lib/playback-context";
 import type { Vinyl } from "@/lib/types";
 import CollectionDoors, { useGenreFilter } from "@/components/mobile/CollectionDoors";
 import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
@@ -40,6 +41,7 @@ export default function VinylGrid({
   onAcquire,
   acquired,
 }: Props) {
+  const { canPlay } = usePlaybackContext();
   const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
   const pickGenre = (g: string | null) => {
     genreRef.current = g;
@@ -88,7 +90,7 @@ export default function VinylGrid({
             title={v.title}
             subtitle={v.artist}
             onOpen={() => onSelect(v)}
-            onPlay={v.previewUrl ? () => onPlay(v) : undefined}
+            onPlay={canPlay(v) ? () => onPlay(v) : undefined}
             sounding={playingId === v.id}
             playing={isPlaying}
             dim={Boolean(playingId) && playingId !== v.id}

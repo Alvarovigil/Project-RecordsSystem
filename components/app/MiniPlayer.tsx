@@ -37,7 +37,12 @@ export default function MiniPlayer({
   const { nowPlaying, silent } = usePlaybackContext();
   const toast = useToast();
   useEffect(() => {
-    if (silent) toast.show(`No hay fragmento de ${silent.title}`);
+    if (silent)
+      toast.show(
+        silent.later
+          ? `Ahora mismo no se puede escuchar ${silent.title}. Prueba otra vez`
+          : `No hay fragmento de ${silent.title}`,
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [silent]);
   const pathname = usePathname();

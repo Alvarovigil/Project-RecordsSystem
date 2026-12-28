@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
-import { previewSrc } from "@/lib/audio";
-import { isCatalogueSound } from "@/lib/catalogue-sound";
 import { coverFor } from "@/lib/cover";
+import { playFirst, sourcesOf } from "@/lib/record-sound";
 import { setNowPlaying as announce, setPlaybackState } from "@/lib/platform";
 
 /**
@@ -30,8 +29,12 @@ export type Playback = {
   nowPlaying: Vinyl | null;
   playing: boolean;
   loading: boolean;
-  /** el último que no tenía nada que escuchar (objeto nuevo cada vez) */
-  silent: { title: string } | null;
+  /** el último que no ha sonado (objeto nuevo cada vez); `later`, si otra vez quizá sí */
+  silent: { title: string; later: boolean } | null;
+  /** si su botón de escuchar está encendido: hasta que se sepa que no hay nada, sí */
+  canPlay: (v: Vinyl) => boolean;
+  /** se ha sabido sin pulsar que no tiene nada que escuchar */
+  setMute: (v: Vinyl) => void;
   /** paused by the user, as opposed to stalled or finished */
   pausedByUser: boolean;
   play: (v: Vinyl) => void;
@@ -49,61 +52,67 @@ export function usePlayback(): Playback {
   const [playing, setPlaying] = useState(false);
   const [loading, setLoading] = useState(false);
   const [pausedByUser, setPausedByUser] = useState(false);
-  const [silent, setSilent] = useState<{ title: string } | null>(null);
+  const [silent, setSilent] = useState<Playback["silent"]>(null);
 
-  useEffect(() => () => releaseAudio(audioRef.current), []);
+  /** los que ya se sabe que no tienen nada que escuchar */
+  const [mute, setMuted] = useState<ReadonlySet<string>>(new Set());
+  /** suelta lo que se estaba intentando poner */
+  const drop = useRef(() => {});
+
+  useEffect(
+    () => () => {
+      drop.current();
+      releaseAudio(audioRef.current);
+    },
+    [],
+  );
+
+  const canPlay = useCallback((v: Vinyl) => !mute.has(v.id) && sourcesOf(v).length > 0, [mute]);
+  const setMute = useCallback(
+    (v: Vinyl) => setMuted((all) => (v.previewUrl || all.has(v.id) ? all : new Set(all).add(v.id))),
+    [],
+  );
 
   const play = useCallback((v: Vinyl) => {
-    if (!v.previewUrl) return;
+    const sources = sourcesOf(v);
+    if (sources.length === 0) return;
+    drop.current();
     releaseAudio(audioRef.current);
 
-    const audio = new Audio(previewSrc(v.previewUrl));
+    const audio = new Audio();
     audio.preload = "auto";
-    audio.addEventListener("playing", () => setLoading(false));
+    const mine = () => audioRef.current === audio;
+    audio.addEventListener("playing", () => mine() && setLoading(false));
     audio.addEventListener("ended", () => {
+      if (!mine()) return;
       audio.currentTime = 0;
       setPlaying(false);
       setLoading(false);
     });
-    audio.addEventListener("error", () => {
-      if (audioRef.current !== audio) return;
-      setPlaying(false);
-      setLoading(false);
-      // un disco del catálogo sin fragmento: no se queda puesto en silencio
-      if (isCatalogueSound(v)) {
-        audioRef.current = null;
-        setNowPlaying(null);
-        setSilent({ title: v.title });
-      }
-    });
     audioRef.current = audio;
     setNowPlaying(v);
+    setPlaying(false);
     setLoading(true);
     setPausedByUser(false);
 
-    const start = () =>
-      audio
-        .play()
-        .then(() => {
-          if (audioRef.current === audio) setPlaying(true);
-        })
-        .catch(() => false);
-
-    // play() can reject while the stream is still opening; wait for the
-    // element to say it's ready and try once more
-    start().then((ok) => {
-      if (ok !== false || audioRef.current !== audio) return;
-      audio.addEventListener(
-        "canplay",
-        () => {
-          if (audioRef.current === audio) start();
-        },
-        { once: true },
-      );
+    drop.current = playFirst(audio, sources, {
+      playing: () => setPlaying(true),
+      blocked: () => setLoading(false),
+      // nada que escuchar: no se queda puesto en silencio
+      failed: (why) => {
+        releaseAudio(audio);
+        audioRef.current = null;
+        setPlaying(false);
+        setLoading(false);
+        setNowPlaying(null);
+        setSilent({ title: v.title, later: why === "later" });
+        if (why === "none") setMute(v);
+      },
     });
-  }, []);
+  }, [setMute]);
 
   const stop = useCallback(() => {
+    drop.current();
     releaseAudio(audioRef.current);
     audioRef.current = null;
     setPlaying(false);
@@ -144,9 +153,9 @@ export function usePlayback(): Playback {
         toggleCurrent();
         return;
       }
-      if (v?.previewUrl) play(v);
+      if (v && canPlay(v)) play(v);
     },
-    [nowPlaying, play, toggleCurrent],
+    [nowPlaying, play, canPlay, toggleCurrent],
   );
 
   /**
@@ -175,5 +184,5 @@ export function usePlayback(): Playback {
     if (nowPlaying) setPlaybackState(playing ? "playing" : "paused");
   }, [nowPlaying, playing]);
 
-  return { nowPlaying, playing, loading, silent, pausedByUser, play, toggle, toggleCurrent, stop, clock, seek };
+  return { nowPlaying, playing, loading, silent, canPlay, setMute, pausedByUser, play, toggle, toggleCurrent, stop, clock, seek };
 }

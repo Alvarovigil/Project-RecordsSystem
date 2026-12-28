@@ -4,6 +4,7 @@ import RetryImg from "@/components/ui/RetryImg";
 import ShareIcon from "@/components/ui/ShareIcon";
 import Tooltip from "@/components/ui/Tooltip";
 import { coverFor } from "@/lib/cover";
+import { usePlaybackContext } from "@/lib/playback-context";
 import type { Vinyl } from "@/lib/types";
 
 /**
@@ -41,6 +42,7 @@ export default function Transport({
   /** compartir lo que se ve; va aparte, a la derecha, para no mover el centro */
   share?: { label: string; onClick: () => void } | null;
 }) {
+  const { canPlay } = usePlaybackContext();
   return (
       <div
         style={{ left }}
@@ -95,7 +97,7 @@ export default function Transport({
               <Tooltip label="Reproducir este disco" side="top">
                 <button
                   onClick={onPlayFront}
-                  disabled={!front?.previewUrl || !elsewhere}
+                  disabled={!front || !canPlay(front) || !elsewhere}
                   tabIndex={elsewhere ? 0 : -1}
                   aria-label="Reproducir este disco"
                   className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-paper/25 bg-ink text-paper transition-[opacity,transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-paper/70 ${

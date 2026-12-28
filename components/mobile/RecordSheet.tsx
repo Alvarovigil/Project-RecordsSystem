@@ -372,7 +372,7 @@ export default function RecordSheet({
           trailing={
             <button
               onClick={() => onTogglePlay(vinyl)}
-              disabled={!vinyl.previewUrl}
+              disabled={!audio.canPlay(vinyl)}
               aria-label={playing ? "Pausar" : `Escuchar ${vinyl.title}`}
               className="hit flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-paper/25 text-paper transition hover:border-paper/60 disabled:opacity-30"
             >
@@ -440,11 +440,11 @@ export default function RecordSheet({
             <div className={`mt-6 flex items-center gap-3 ${save === null ? "justify-center" : ""}`}>
               <button
                 onClick={() => onTogglePlay(vinyl)}
-                disabled={!vinyl.previewUrl}
+                disabled={!audio.canPlay(vinyl)}
                 aria-label={
                   playing
                     ? "Pausar"
-                    : vinyl.previewUrl
+                    : audio.canPlay(vinyl)
                       ? `Escuchar ${vinyl.title}`
                       : "Este disco no tiene fragmento"
                 }

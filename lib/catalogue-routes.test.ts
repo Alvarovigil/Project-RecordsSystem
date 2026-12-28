@@ -21,6 +21,8 @@ type Saved = { query: string; results: any; created_at?: string };
 let saved: Saved[] = [];
 let stored: Record<string, Saved> = {};
 let asked: string[] = [];
+/** la tienda de música, caída */
+let shopDown = false;
 
 const RELEASE = {
   title: "Rumours",
@@ -54,6 +56,7 @@ globalThis.fetch = (async (input: any, init?: RequestInit) => {
   }
   if (url.host === "itunes.apple.com") {
     asked.push(`itunes:${url.searchParams.get("term")}`);
+    if (shopDown) return new Response(null, { status: 403 });
     if (url.pathname === "/lookup")
       return json({ results: [{ wrapperType: "track", trackName: "Dreams", previewUrl: "https://p.test/1" }] });
     return json({
@@ -95,6 +98,7 @@ beforeEach(async () => {
   saved = [];
   stored = {};
   asked = [];
+  shopDown = false;
 });
 
 const cases = [
@@ -185,6 +189,21 @@ test("canciones: el id que mande quien llama no decide dónde se guardan", async
   assert.equal(saved[0].query, saved[1].query);
   assert.ok(saved[0].query.includes("fleetwood mac") && saved[0].query.includes("rumours"));
   assert.ok(saved[0].created_at);
+});
+
+test("escuchar un disco: suena, no hay, o ahora no; y lo que no se sabe no se guarda", async () => {
+  const listen = (album: string, n = 0) => get("album", `listen=1&artist=Fleetwood+Mac&album=${album}&n=${n}`);
+  const yes = await listen("Rumours+(Deluxe)");
+  assert.equal(yes.status, 307);
+  assert.match(yes.headers.get("location")!, /^\/api\/preview\?url=https%3A%2F%2Fp\.test/);
+  assert.equal((await listen("Rumours", 1)).status, 404);
+  assert.equal((await listen("Inventado")).status, 404);
+  assert.ok(saved.some((s) => s.query.startsWith("none:")));
+  saved = [];
+  shopDown = true;
+  const later = await listen("Tusk");
+  assert.equal(later.status, 503);
+  assert.deepEqual(saved, []);
 });
 
 test("artista: sin su ficha del catálogo no se guarda con el nombre que llega", async () => {

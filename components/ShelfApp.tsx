@@ -1177,7 +1177,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     for (let step = 1; step <= N; step++) {
       const idx = ((fromIdx + dir * step) % N + N) % N;
       const candidate = vinilos[idx];
-      if (!candidate.previewUrl) continue;
+      if (!audio.canPlay(candidate)) continue;
       shelfRef.current?.goTo(idx);
       playPreview(candidate);
       return;
@@ -1887,7 +1887,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         // sin discos no hay nada que pasar ni que poner
         idle={onShelf.length === 0 && !nowPlaying}
         playing={playing}
-        disabled={!nowPlaying && !transportTarget?.previewUrl}
+        disabled={!nowPlaying && !(transportTarget && audio.canPlay(transportTarget))}
         onToggle={toggleTransport}
         onPrev={goPrev}
         onNext={goNext}
