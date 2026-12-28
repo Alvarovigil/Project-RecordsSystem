@@ -100,7 +100,7 @@ export default function CollectionDoors({
         open={artistsOpen}
         onClose={() => setArtistsOpen(false)}
         title="Artistas"
-        subtitle={`${artists.length} en este rack`}
+        subtitle={`${artists.length} en estos discos`}
         size="tall"
         width={420}
       >

@@ -20,6 +20,9 @@ import type { ListVisibility, ListWithRecord } from "@/lib/data/types";
 /** Predefined lists are told apart by what they are, not by their id. */
 const kindOf = (cols: Collection[], id: string) =>
   cols.find((c) => c.id === id)?.kind ?? "custom";
+/** la colección y la lista de deseos no son racks, y no se las llama así */
+const WHAT: Record<string, string> = { collection: "colección", wishlist: "lista de deseos" };
+const whatIs = (kind?: string) => WHAT[kind ?? ""] ?? "rack";
 const isPrimaryIn = (cols: Collection[], id: string) => kindOf(cols, id) !== "custom";
 import type { Vinyl } from "@/lib/types";
 
@@ -249,7 +252,7 @@ export default function CollectionsOverlay({
         <div className="h-full flex flex-col">
           <header className="flex items-center justify-between px-6 pt-6 pb-3">
             <span className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
-              {editing ? "Editar el rack" : "Racks"}
+              {editing ? `Editar ${whatIs(editing.kind)}` : "Racks"}
             </span>
             <button
               onClick={editing ? () => setEditId(null) : onClose}
@@ -385,7 +388,7 @@ export default function CollectionsOverlay({
                       onClick={() => setEditId(active.id)}
                       className="hit-y flex-1 rounded-control bg-paper/5 px-3 py-1.5 text-[12px] text-paper transition hover:bg-paper/10"
                     >
-                      Editar rack →
+                      Editar {whatIs(active.kind)} →
                     </button>
                     {active.sharedBy && (
                       <button
@@ -930,7 +933,7 @@ function EditPanel({
         <div className={`flex items-center justify-between gap-4 py-3 ${editing.sharedBy ? "hidden" : ""}`}>
           <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Orden</span>
           <Select
-            label="Orden del rack"
+            label="Orden de los discos"
             value={sortBy}
             onChange={(m) => onSetSort(editing.id, m)}
             options={(Object.keys(SORT_LABELS) as SortMode[]).map((m) => ({
@@ -945,7 +948,7 @@ function EditPanel({
         {/* section header — stays put while the list scrolls under it */}
         <div className="sticky top-0 z-10 flex items-baseline justify-between bg-[#0a0a0a] px-6 pb-2 pt-5">
           <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-            En el rack
+            Discos
           </span>
           <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
             {orderedVinilos.length}
@@ -1032,7 +1035,7 @@ function EditPanel({
             );
           })}
           {orderedVinilos.length === 0 && (
-            <li className="px-3 py-3 text-[12px] text-paper/50">Rack vacío</li>
+            <li className="px-3 py-3 text-[12px] text-paper/50">Aquí no hay discos todavía</li>
           )}
         </ul>
 

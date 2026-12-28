@@ -48,7 +48,7 @@ export default function RackInfoSheet({
   ];
   if (last) facts.push({ k: "Lo último", v: last.title, note: cleanArtist(last.artist) });
   if (portrait.genre)
-    facts.push({ k: "Sobre todo", v: genreLabel(portrait.genre.name) ?? portrait.genre.name, note: `${portrait.genre.share}% del rack` });
+    facts.push({ k: "Sobre todo", v: genreLabel(portrait.genre.name) ?? portrait.genre.name, note: `${portrait.genre.share}% de los discos` });
   if (portrait.decade)
     facts.push({ k: "Su década", v: portrait.decade.label, note: `${portrait.decade.count} ${portrait.decade.count === 1 ? "disco" : "discos"}` });
   if (portrait.label)
@@ -89,7 +89,7 @@ export default function RackInfoSheet({
             {onShare && (
               <button
                 onClick={onShare}
-                aria-label="Compartir el rack"
+                aria-label="Compartir"
                 className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-content"
               >
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
