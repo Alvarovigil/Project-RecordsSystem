@@ -929,13 +929,6 @@ html {
 .sleeve[data-out] .sleeve-disc:not([data-second]) {
   transform: translateX(calc((var(--pull) + 0.02) / 0.96 * 100%));
 }
-/* con dos, el de detrás sigue asomando un canto: lo que sale la pareja es lo mismo */
-.sleeve[data-out] .sleeve-disc[data-second] {
-  transform: translateX(calc((var(--pull) + 0.02) / 0.96 * 100%));
-}
-.sleeve[data-out] .sleeve-disc[data-second] + .sleeve-disc {
-  transform: translateX(calc((var(--pull) - 0.03) / 0.96 * 100%));
-}
 .sleeve-touch {
   width: calc(100% * (1 + var(--peek)));
 }
@@ -1294,12 +1287,6 @@ html {
 .shelf-disc[data-out] > button:not([data-second]) {
   transform: translateX(var(--pull));
 }
-.shelf-disc[data-out] > [data-second] {
-  transform: translateX(var(--pull));
-}
-.shelf-disc[data-out] > [data-second] + button {
-  transform: translateX(calc(var(--pull) - var(--half) * 0.1));
-}
 /* Los datos de la derecha le hacen sitio al disco: el mismo recorrido, el
    mismo tiempo y la misma curva, para que se muevan como una sola cosa. */
 .shelf-side {
@@ -1316,7 +1303,7 @@ html {
   transform: none;
   animation: shelf-disc-back 360ms cubic-bezier(0.5, 0, 0.2, 1);
 }
-.shelf-disc[data-gone="out"] > * {
+.shelf-disc[data-gone="out"] > button {
   --was: var(--pull);
 }
 @keyframes shelf-disc-back {
