@@ -43,9 +43,10 @@ export type SheetProps = {
   /**
    * How tall the sheet is on a phone. "auto" hugs its content (menus, confirms),
    * "tall" takes most of the screen (lists you browse), "full" takes all of it
-   * (a flow you are inside of, like search).
+   * (a flow you are inside of, like search). "page" es la pantalla entera, sin
+   * esquinas ni nada asomando por detrás, y con su ✕: un sitio, no un recado.
    */
-  size?: "auto" | "tall" | "full";
+  size?: "auto" | "tall" | "full" | "page";
   /** en escritorio, casi la ventana entera: lo que se abre es el asunto, no un recado */
   wide?: boolean;
   /** desktop dialog width */
@@ -176,7 +177,9 @@ export default function Sheet({
                         </button>
                       ) : undefined)
                     }
-                    grabber
+                    onClose={size === "page" ? onClose : undefined}
+                    grabber={size !== "page"}
+                    page={size === "page"}
                   />
                 )}
                 {children}
@@ -308,7 +311,7 @@ function PhoneSheet({
   onClose,
   children,
 }: {
-  size: "auto" | "tall" | "full";
+  size: "auto" | "tall" | "full" | "page";
   /** falso mientras sale: deja de escuchar al teclado en cuanto se cierra */
   open: boolean;
   onClose: () => void;
@@ -394,8 +397,9 @@ function PhoneSheet({
     if (far || fast) onClose();
   };
 
-  const room = `calc(100dvh - var(--safe-top) - 8px - ${keyboard}px)`;
-  const height = size === "full" ? room : size === "tall" ? `min(88dvh, 760px, ${room})` : undefined;
+  const page = size === "page";
+  const room = page ? `calc(100dvh - ${keyboard}px)` : `calc(100dvh - var(--safe-top) - 8px - ${keyboard}px)`;
+  const height = page || size === "full" ? room : size === "tall" ? `min(88dvh, 760px, ${room})` : undefined;
 
   return (
     <motion.div
@@ -417,7 +421,9 @@ function PhoneSheet({
       dragConstraints={{ top: 0, bottom: 0 }}
       dragElastic={{ top: 0.02, bottom: 0.9 }}
       onDragEnd={onDragEnd}
-      className="relative flex w-full flex-col overflow-hidden rounded-t-sheet border-t border-line-overlay bg-surface-raised shadow-overlay"
+      className={`relative flex w-full flex-col overflow-hidden ${
+        page ? "bg-surface" : "rounded-t-sheet border-t border-line-overlay bg-surface-raised shadow-overlay"
+      }`}
     >
       <div ref={scrollRef} onScroll={onScroll} className="scroll-y flex min-h-0 flex-1 flex-col">
         {children}
@@ -445,6 +451,7 @@ function Header({
   action,
   onClose,
   grabber = false,
+  page = false,
 }: {
   id: string;
   title?: string;
@@ -452,6 +459,8 @@ function Header({
   action?: React.ReactNode;
   onClose?: () => void;
   grabber?: boolean;
+  /** la pantalla entera: deja sitio a la hora y la batería */
+  page?: boolean;
 }) {
   return (
     /* Un filete bajo la cabecera, y aire suficiente.
@@ -459,7 +468,10 @@ function Header({
        debajo — misma medida, mismo peso, misma sangría — y «Guardar en» pasaba
        por ser el nombre de un rack. Es la única línea de la hoja que no es una
        opción, así que tiene que verse que no lo es. */
-    <div className="sticky top-0 z-10 shrink-0 border-b border-line bg-surface-raised/95 backdrop-blur-sm">
+    <div 
+      style={page ? { paddingTop: "calc(var(--safe-top) + 6px)" } : undefined}
+      className={`sticky top-0 z-10 shrink-0 border-b border-line backdrop-blur-sm ${page ? "bg-surface/95" : "bg-surface-raised/95"}`}
+    >
       {grabber && (
         <div className="flex justify-center pb-1 pt-2.5">
           <span className="sheet-grabber" aria-hidden />

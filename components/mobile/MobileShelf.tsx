@@ -774,7 +774,7 @@ export default function MobileShelf({
         open={switching}
         onClose={() => setSwitching(false)}
         title="Tus racks"
-        size="tall"
+        size="page"
         width={400}
       >
         <div className="border-b border-line px-1 py-1.5">
