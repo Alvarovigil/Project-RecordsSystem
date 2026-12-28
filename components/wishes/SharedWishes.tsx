@@ -313,7 +313,7 @@ function NoWishes({ wishes }: { wishes: Wishes }) {
       >
         <Whose wishes={wishes} />
         <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-          <EmptyFan art="wishes" className="mb-5" />
+          <EmptyFan art="records" className="mb-5" />
           <p className="text-heading">Todavía no tiene discos</p>
           <p className="mt-1.5 text-sub text-content-muted">Cuando añada alguno, saldrá en este enlace.</p>
         </div>

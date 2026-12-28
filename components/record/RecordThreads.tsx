@@ -107,7 +107,7 @@ export default function RecordThreads({
             )}
           </>
         ) : (
-          <Quiet>Aún no está en ningún rack público. El tuyo puede ser el primero.</Quiet>
+          <Quiet>Todavía no está en ningún rack público.</Quiet>
         )}
       </div>
     </section>

@@ -1,13 +1,12 @@
 /**
  * El dibujo de un sitio vacío: un abanico de fundas con un vinilo asomando.
  *
- * El mismo en la colección y en los racks. En los deseos, el del centro es solo
- * su contorno: es el que falta. Con la gente, el mismo gesto con retratos en
- * blanco.
+ * El mismo para la colección, los deseos y los racks. Con la gente, el mismo
+ * gesto con retratos en blanco.
  *
  * Se abre una vez, al llegar. Es adorno: quien usa lector de pantalla no lo oye.
  */
-export type EmptyArt = "records" | "wishes" | "people";
+export type EmptyArt = "records" | "people";
 
 /** papel sobre tinta, opaco: una funda tiene que tapar la de detrás */
 const tone = (p: number) => ({ fill: `color-mix(in srgb, var(--paper) ${p}%, var(--ink))` });
@@ -33,14 +32,7 @@ function Sleeve({ fill, edge }: { fill: number; edge: number }) {
   );
 }
 
-function Disc({ outline }: { outline: boolean }) {
-  if (outline)
-    return (
-      <g className="fan-disc">
-        <circle cx={X} cy={TOP} r="30" style={{ fill: "var(--ink)", ...line(0.3) }} />
-        <circle cx={X} cy={TOP} r="10" fill="none" style={line(0.3)} />
-      </g>
-    );
+function Disc() {
   return (
     <g className="fan-disc">
       <circle cx={X} cy={TOP} r="30" style={{ ...tone(2), ...line(0.2) }} />
@@ -81,7 +73,6 @@ export default function EmptyFan({ art, className = "" }: { art: EmptyArt; class
       </svg>
     );
 
-  const missing = art === "wishes";
   return (
     <svg aria-hidden viewBox="20 6 200 130" width="200" height="130" className={`fan max-w-full ${className}`}>
       {LEAVES.map(({ angle, fill, edge }) => (
@@ -89,8 +80,8 @@ export default function EmptyFan({ art, className = "" }: { art: EmptyArt; class
           <Sleeve fill={fill} edge={edge} />
         </g>
       ))}
-      <Disc outline={missing} />
-      <Sleeve fill={missing ? 0 : 13} edge={missing ? 0.42 : 0.26} />
+      <Disc />
+      <Sleeve fill={13} edge={0.26} />
     </svg>
   );
 }

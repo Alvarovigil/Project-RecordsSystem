@@ -1053,20 +1053,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     }
   }, [isPhone, open, leaving, vinilos, handleClose]);
 
-  /** se ha vaciado delante de ti, o ya estaba así al llegar */
-  const [emptied, setEmptied] = useState<string | null>(null);
-  const filled = useRef<string | null>(null);
-  useEffect(() => {
-    if (vinilos.length > 0) {
-      filled.current = activeCollectionId;
-      setEmptied(null);
-    } else if (filled.current === activeCollectionId) setEmptied(activeCollectionId);
-    else {
-      filled.current = null;
-      setEmptied(null);
-    }
-  }, [vinilos.length, activeCollectionId]);
-
   /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
      un instante en centrarlo, y mientras se leía el título de otro */
 
@@ -1934,14 +1920,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         >
           <div className="pointer-events-auto w-[420px] max-w-[90vw]">
             <EmptyState
-              art={onWishes ? "wishes" : "records"}
+              art="records"
               title={
                 onCollection
                   ? "Tu colección está vacía"
                   : onWishes
-                    ? emptied === activeCollectionId
-                      ? "No te queda ningún deseo"
-                      : "Tu lista de deseos está vacía"
+                    ? "Tu lista de deseos está vacía"
                     : "Este rack está vacío"
               }
               body={
