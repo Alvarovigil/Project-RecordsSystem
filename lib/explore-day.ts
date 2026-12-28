@@ -225,6 +225,27 @@ function reasonFor(taste: Taste, s: CatalogueSection): string | null {
 
 /** los que caben en una fila del catálogo */
 export const ROW = 12;
+/** El disco por su nombre: ni la edición ni lo que diga entre paréntesis lo hacen otro. */
+export const nameOf = (r: { artist: string; title: string }) =>
+  albumKey({ artist: r.artist, title: r.title.replace(/\s*[([][^)\]]*[)\]]/g, "").trim() || r.title });
+
+/**
+ * Qué discos se ven ya, para que ninguno salga en dos secciones.
+ *
+ * Cada sección se pinta en cuanto contesta el catálogo, sin esperar a las
+ * demás: el disco se lo queda la primera, y la otra pone el siguiente.
+ */
+export function onePlacePerRecord() {
+  const places = new Map<string, Set<string>>();
+  return {
+    /** los de un sitio; volver a decirlos sustituye a los de antes */
+    put: (place: string, names: string[]) => void places.set(place, new Set(names)),
+    /** ¿se ve ya en otro de estos sitios? */
+    elsewhere: (place: string, among: string[], name: string) =>
+      among.some((p) => p !== place && !!places.get(p)?.has(name)),
+  };
+}
+
 type Row = { id: number; title: string; year?: number; genre?: string; country?: string };
 
 /**

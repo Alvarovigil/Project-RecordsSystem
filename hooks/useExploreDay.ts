@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { useLibrary } from "@/hooks/useLibrary";
 import { artistFromCatalogueTitle, albumFromCatalogueTitle } from "@/lib/artist";
-import { communityToday, rowsForToday, sectionsToday, type SectionToday } from "@/lib/explore-day";
+import { communityToday, nameOf, onePlacePerRecord, rowsForToday, sectionsToday, type SectionToday } from "@/lib/explore-day";
 import { settled } from "@/lib/explore-memory";
 import { NO_TASTE, buildTaste, type TasteInput } from "@/lib/taste";
 import { albumKey, type HeldRack } from "@/lib/threads";
@@ -31,6 +31,9 @@ export type Community = {
   finds: Find[];
   people: SuggestedProfile[];
 };
+
+/** el rack de hoy, como sitio donde ya se ve un disco */
+const HERO = "rack-de-hoy";
 
 /** Lo más que se espera a saber qué discos tienes antes de elegir sin ellos. */
 const PATIENCE = 4000;
@@ -63,6 +66,7 @@ export function useExploreDay({
   const [community, setCommunity] = useState<Community | null>(null);
   const [sections, setSections] = useState<{ person: string; day: number; list: SectionToday[] } | null>(null);
   const [late, setLate] = useState(false);
+  const [seen] = useState(onePlacePerRecord);
   useEffect(() => {
     const t = setTimeout(() => setLate(true), PATIENCE);
     return () => clearTimeout(t);
@@ -168,29 +172,37 @@ export function useExploreDay({
     const lookup = byId(racks);
     const faces = byId(read.people);
     const records = byId([...finds.from].map(([id, l]) => l.records.find((r) => r.id === id)!));
+    const rack = lookup.from(keep(person, hero.slot, hero.ids, lookup.has))[0] ?? null;
+    seen.put(HERO, rack?.records.map(nameOf) ?? []);
     setCommunity({
       of: read,
-      today: lookup.from(keep(person, hero.slot, hero.ids, lookup.has))[0] ?? null,
+      today: rack,
       racks: lookup.from(keep(person, some.slot, some.ids, lookup.has)),
       finds: records
         .from(keep(person, finds.slot, finds.ids, records.has))
         .map((vinyl) => ({ vinyl, from: finds.from.get(vinyl.id)! })),
       people: faces.from(keep(person, people.slot, people.ids, faces.has)),
     });
-  }, [ready, person, read]);
+  }, [ready, person, read, seen]);
 
-  /** los discos de una sección del catálogo, sin los que ya tienes */
+  /** los discos de una sección del catálogo, sin los que ya tienes ni los que se ven en otra */
   const rowsOf = (section: SectionToday) => (rows: WantedRow[]) => {
     const { mine, taste } = yours();
     const numbers = new Set(mine.map((v) => v.discogsId));
     const names = new Set(mine.map(albumKey));
+    const parts = (r: WantedRow) => ({
+      artist: artistFromCatalogueTitle(r.title) ?? "",
+      title: albumFromCatalogueTitle(r.title),
+    });
+    const places = [HERO, ...(sections?.list ?? []).map((s) => s.id)];
     const has = (r: WantedRow) =>
-      numbers.has(r.id) ||
-      names.has(albumKey({ artist: artistFromCatalogueTitle(r.title) ?? "", title: albumFromCatalogueTitle(r.title) }));
+      numbers.has(r.id) || names.has(albumKey(parts(r))) || seen.elsewhere(section.id, places, nameOf(parts(r)));
     const left = byId(rows.filter((r) => !has(r)).map((row) => ({ id: String(row.id), row })));
     const fresh = rowsForToday(rows, { taste, person, section, has }).map((r) => String(r.id));
     const slot = { name: `filas:${section.slot.name}`, turn: `${section.slot.turn}:${section.id}` };
-    return left.from(keep(person, slot, fresh, left.has)).map((x) => x.row);
+    const out = left.from(keep(person, slot, fresh, left.has)).map((x) => x.row);
+    seen.put(section.id, out.map((r) => nameOf(parts(r))));
+    return out;
   };
 
   return { community, sections: sections?.person === person ? sections.list : null, rowsOf };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { communityToday, isYours, rowsForToday, sectionsToday, type CommunityInput, type SectionsInput } from "./explore-day";
+import { communityToday, isYours, nameOf, onePlacePerRecord, rowsForToday, sectionsToday, type CommunityInput, type SectionsInput } from "./explore-day";
 import { bandOf, pick, type Candidate } from "./explore-pick";
 import { EXPLORE_KEY, forgetExplore, settled } from "./explore-memory";
 import { COUNTRY_SECTIONS, DECADE_SECTIONS, LABEL_SECTIONS, SOUND_SECTIONS, openSections } from "./catalogue-sections";
@@ -220,6 +220,39 @@ test("filas del catálogo: sin lo que tienes, uno por artista y en su orden", ()
   assert.equal(new Set(got.map((r) => r.id % 30)).size, 12);
   assert.deepEqual(got.map((r) => r.id), got.map((r) => r.id).sort((a, b) => a - b));
   assert.deepEqual(rowsForToday(rows, { taste: jazz, person: "ana", section, has: (r) => r.id < 5 }), got);
+});
+
+test("filas del catálogo: un disco sale en una sola sección, y la otra pone el siguiente", () => {
+  const name = (r: { title: string }) => nameOf({ artist: r.title.split(" - ")[0], title: r.title.split(" - ")[1] });
+  const same = "Donna Summer - I Feel Love";
+  assert.equal(name({ title: `${same} (Special New Version) (15 Min Remix)` }), name({ title: same }));
+  assert.notEqual(nameOf({ artist: "X", title: "(1)" }), nameOf({ artist: "X", title: "(2)" }));
+
+  const rows = (from: number, extra: string) => [
+    { id: from, title: extra },
+    ...Array.from({ length: 20 }, (_, i) => ({ id: from + 1 + i, title: `Grupo ${from % 7}${i} - Disco ${i}` })),
+    { id: from + 50, title: "New Order - Blue Monday" },
+  ];
+  const sections = exploreDay(world()).sections.slice(0, 2);
+  const lists = [rows(100, same), rows(201, `${same} (Special New Version)`)];
+  // conteste primero la que conteste
+  for (const order of [[0, 1], [1, 0]]) {
+    const seen = onePlacePerRecord();
+    seen.put("rack", ["Blue Monday"].map((title) => nameOf({ artist: "New Order", title })));
+    const places = ["rack", ...sections.map((s) => s.id)];
+    const out: string[] = [];
+    for (const i of order) {
+      const has = (r: { title: string }) => seen.elsewhere(sections[i].id, places, name(r));
+      const got = rowsForToday(lists[i], { taste: NO_TASTE, person: "ana", section: sections[i], has });
+      assert.equal(got.length, 12);
+      seen.put(sections[i].id, got.map(name));
+      out.push(...got.map(name));
+      // volver a pedir la misma sección no se quita a sí misma
+      assert.deepEqual(rowsForToday(lists[i], { taste: NO_TASTE, person: "ana", section: sections[i], has }), got);
+    }
+    assert.equal(new Set(out).size, 24);
+    assert.ok(!out.includes(name({ title: "New Order - Blue Monday" })));
+  }
 });
 
 test("memoria: guardar un disco no baraja lo que ya se veía", () => {
