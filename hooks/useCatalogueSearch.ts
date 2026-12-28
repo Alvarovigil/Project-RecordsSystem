@@ -45,6 +45,8 @@ export type DiscogsResult = {
   cover_image?: string;
   thumb?: string;
   format?: string[];
+  /** cuánta gente lo tiene; falta en lo preguntado hace tiempo */
+  have?: number;
 };
 
 /**

@@ -12,12 +12,11 @@ import { useToast } from "@/components/ui/Toast";
 import { blockedPeople } from "@/hooks/useSocial";
 import { coverFor } from "@/lib/cover";
 import { cleanArtist } from "@/lib/artist";
-import { handleCandidates, handleFrom } from "@/lib/handle";
 import { haptic } from "@/lib/platform";
 import { localLibraryMigrated, localLibrarySize, migrateLocalLibrary } from "@/lib/migrate";
 import type { Profile, SuggestedProfile } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
-import { albumKey, HAD, keyOf, picksFor } from "@/lib/starter/plan";
+import { albumKey, HAD, keyOf } from "@/lib/starter/plan";
 import {
   closeStart,
   commitPicks,
@@ -28,8 +27,10 @@ import {
   savesProgress,
   subscribeStart,
 } from "@/lib/starter/save";
+import { mix, type Slot } from "@/lib/starter/shelf";
 import { faceOf, recordsFor, TASTES, wall } from "@/lib/starter/tastes";
 import Frame, { bandOf, LEAVE, type Page } from "./Frame";
+import { fetchShelf } from "./ShelfPreview";
 import Stage, { fetchCover, type Piece, type Scene } from "./Stage";
 import NameStep, { type Identity } from "./NameStep";
 import TasteStep from "./TasteStep";
@@ -134,21 +135,14 @@ export default function Flow({
     const told = step !== "hola" && step !== "nombre";
     return {
       username: told ? profile.username : "",
-      displayName: told ? profile.displayName : "",
+      // sin nombre completo se guarda el apodo: no es uno que haya escrito
+      displayName: told && profile.displayName !== profile.username ? profile.displayName : "",
       avatarUrl: profile.avatarUrl ?? googleAvatar,
     };
   });
-  /** la dirección es el nombre: no se escribe aparte */
-  const tell = (p: Partial<Identity>) =>
-    setWho((w) => ({
-      ...w,
-      ...p,
-      ...(p.displayName !== undefined ? { username: handleFrom(p.displayName) || profile.username } : null),
-    }));
+  const tell = (p: Partial<Identity>) => setWho((w) => ({ ...w, ...p }));
   const check = useHandleCheck(who.username, { current: profile.username, userId: profile.id, enabled: !dry });
-  // cogida: se pasa a la primera libre, y si no hay ninguna, a la que ya tiene la cuenta
-  if (check.state === "taken") setWho({ ...who, username: check.suggestion ?? profile.username });
-  const nameless = !who.displayName.trim() || check.blocked;
+  const nameless = check.blocked;
 
   /* La biblioteca tal como estaba al llegar a los discos: lo que se va
      guardando ahora entra en ella, y no por eso desaparece de la pantalla. */
@@ -169,6 +163,9 @@ export default function Flow({
   const own = useMemo(() => start?.own ?? [], [start?.own]);
   const wish = useMemo(() => start?.wish ?? [], [start?.wish]);
   const tastes = useMemo(() => start?.tastes ?? [], [start?.tastes]);
+  // los discos de cada gusto, en su sitio: al tocar otro solo cambia lo que toca
+  const [mixed, setMixed] = useState<{ of: string[]; slots: Slot[] }>({ of: [], slots: [] });
+  if (mixed.of !== tastes) setMixed({ of: tastes, slots: mix(mixed.slots, tastes, (t) => recordsFor([t])) });
 
   const candidates: Candidate[] = useMemo(
     () => [
@@ -177,7 +174,16 @@ export default function Flow({
     ],
     [own, before],
   );
-  const picks = picksFor(candidates.map((c) => c.key), start?.picks ?? []);
+  /* Un favorito no tiene por qué estar en casa: vale lo que se quiere, y vale
+     cualquiera del catálogo. */
+  const loved = useMemo(() => start?.loved ?? [], [start?.loved]);
+  const pool: Candidate[] = useMemo(() => {
+    const all = new Map(candidates.map((c) => [c.key, c]));
+    for (const i of [...wish, ...loved])
+      if (!all.has(keyOf(i))) all.set(keyOf(i), { key: keyOf(i), title: i.title, artist: i.artist, cover: i.cover });
+    return [...all.values()];
+  }, [candidates, wish, loved]);
+  const three = (start?.picks ?? []).flatMap((k) => pool.find((c) => c.key === k) ?? []).slice(0, 3);
 
   // la gente se pide antes de llegar a ella: el paso existe solo si hay alguien
   const [people, setPeople] = useState<SuggestedProfile[] | null>(null);
@@ -204,8 +210,6 @@ export default function Flow({
 
   const applies = (s: Step) => {
     if (s === "subir") return pending > 0;
-    // hasta tres no hay nada que elegir: son esos
-    if (s === "favoritos") return candidates.length > 3;
     if (s === "gente") return people === null || people.length > 0;
     return true;
   };
@@ -232,8 +236,9 @@ export default function Flow({
   // «atrás» del teléfono es el paso anterior, no salirse de la aplicación
   useBackToClose(true, () => !ending && back());
 
-  // el paso de la gente, si al final no hay nadie, no se queda en blanco
-  const skipPeople = step === "gente" && people?.length === 0;
+  // un paso que al final no toca no se queda en blanco: nadie a quien seguir, o
+  // seguir en otro aparato, donde no hay nada que subir
+  const skip = !applies(step);
   const skipRef = useRef(() => {});
   useEffect(() => {
     skipRef.current = () => {
@@ -242,34 +247,28 @@ export default function Flow({
     };
   });
   useEffect(() => {
-    if (skipPeople) skipRef.current();
-  }, [skipPeople]);
+    if (skip) skipRef.current();
+  }, [skip]);
 
   const saveName = async (to: Step) => {
     if (nameless) return;
     const displayName = who.displayName.trim();
     setBusy(true);
     setError(null);
-    // si alguien coge la dirección justo ahora, se prueba la siguiente: no es asunto de quien llega
-    const tries = [who.username, ...handleCandidates(who.username), profile.username];
     try {
-      let username = who.username;
+      // en el resto de la aplicación siempre hay un nombre que leer: si no lo dice, el apodo
       if (!dry)
-        for (const [i, candidate] of tries.entries()) {
-          try {
-            await repo.updateProfile({ username: candidate, displayName, avatarUrl: who.avatarUrl });
-            username = candidate;
-            break;
-          } catch (e) {
-            const taken = e instanceof Error && /duplicate|unique/i.test(e.message);
-            if (!taken || i === tries.length - 1) throw e;
-          }
-        }
-      setWho({ ...who, username, displayName });
+        await repo.updateProfile({
+          username: who.username,
+          displayName: displayName || who.username,
+          avatarUrl: who.avatarUrl,
+        });
+      setWho({ ...who, displayName });
       haptic("success");
       go(to);
-    } catch {
-      setError("No se ha podido guardar. Inténtalo otra vez.");
+    } catch (e) {
+      const taken = e instanceof Error && /duplicate|unique/i.test(e.message);
+      setError(taken ? "Alguien acaba de coger ese apodo. Prueba con otro." : "No se ha podido guardar. Inténtalo otra vez.");
     } finally {
       setBusy(false);
     }
@@ -297,12 +296,8 @@ export default function Flow({
   const advance = (to: Step) => {
     if (busy) return;
     if (step === "nombre") return void saveName(to);
-    if (step === "discos") {
-      commitRecords();
-      // hasta tres no hay nada que elegir: son esos
-      if (candidates.length <= 3) commitPicks(candidates.map((c) => c.key));
-    }
-    if (step === "favoritos" && picks.length) commitPicks(picks);
+    if (step === "discos") commitRecords();
+    if (step === "favoritos") commitPicks(three.map((c) => c.key));
     go(to);
   };
   const next = () => {
@@ -359,32 +354,31 @@ export default function Flow({
     return () => clearTimeout(t);
   }, [atHello]);
 
-  const you = { name: who.displayName, handle: who.username, photo: who.avatarUrl };
-  const three = picks.slice(0, 3).flatMap((k) => candidates.find((c) => c.key === k) ?? []);
+  const beforeShelf = step === "gustos";
+  useEffect(() => {
+    if (beforeShelf && window.matchMedia("(min-width: 1024px)").matches) fetchShelf();
+  }, [beforeShelf]);
+
+  const you = { name: who.username, handle: who.username, photo: who.avatarUrl };
   const sceneOf = (): Omit<Scene, "id"> => {
     // todo al montón: de ahí sale el vinilo del final
     if (ending) return { layout: "page", pieces: [] };
     switch (step) {
       case "hola": {
-        return { layout: "ring", from: "place", pieces: hello(turn) };
+        return { layout: "ring", from: "place", pieces: hello(turn), shelf: { loop: wall() } };
       }
       case "nombre":
       case "subir":
         return { layout: "you", pieces: [{ key: "you", kind: "you" }], who: you };
       case "gustos": {
-        const faces = tastes
-          .slice(-7)
-          .reverse()
-          .flatMap((k) => {
-            const r = faceOf(k);
-            return r ? [cover({ ...r, key: k })] : [];
-          });
-        const last = faces[0];
+        const mine = mixed.slots.map((s) => cover({ ...s.item, key: keyOf(s.item) }));
+        const top = mine[0];
         return {
           layout: "collage",
-          // antes de elegir, de ejemplo; después se apagan y van dejando el sitio
-          pieces: [...faces, ...examples(5 - faces.length, faces, faces.length > 0)],
-          caption: last ? { title: last.title!, artist: last.artist } : null,
+          from: "swap",
+          // antes de elegir, unos que conoce todo el mundo
+          pieces: top ? mine : examples(7, [], false),
+          caption: top ? { title: top.title!, artist: top.artist } : null,
         };
       }
       case "discos": {
@@ -392,26 +386,23 @@ export default function Flow({
           ...own.map((r) => cover({ ...r, key: keyOf(r) })),
           ...wish.map((r) => ({ ...cover({ ...r, key: keyOf(r) }), dim: true })),
         ].slice(-16);
-        const said = [
-          own.length && `${own.length} ${own.length === 1 ? "disco" : "discos"}`,
-          wish.length && `${wish.length} ${wish.length === 1 ? "deseo" : "deseos"}`,
-        ].filter(Boolean);
         return {
           layout: "grid",
           from: "left",
-          pieces: all.length ? all : examples(6),
-          caption: { title: said.join(" · ") || "Aquí irán tus discos" },
+          pieces: all,
+          shelf: { mine: own },
+          caption: null,
         };
       }
       case "favoritos": {
-        // lo que falta, con los suyos sin elegir, apagados
-        const mine = [
-          ...three.map(cover),
-          ...candidates.filter((c) => !three.includes(c)).map((c) => ({ ...cover(c), dim: true })),
-        ].slice(0, 3);
+        // el perfil de verdad, con los tres en su sitio
+        const mine = three.map(cover);
         return {
           layout: "trio",
           pieces: [...mine, ...examples(3 - mine.length, mine)],
+          who: { ...you, name: who.displayName.trim() || who.username },
+          profile: true,
+          caption: null,
         };
       }
       case "gente": {
@@ -438,8 +429,9 @@ export default function Flow({
 
   const at = STEPS.indexOf(step);
   const total = own.length + before.length;
-  const step1 = (some: boolean, count?: number) => ({
-    label: some ? "Continuar" : "Saltar",
+  /** `later`: lo que se puede rellenar otro día sin perder nada */
+  const step1 = (some: boolean, count?: number, later = false) => ({
+    label: some ? "Continuar" : later ? "Más tarde" : "Saltar",
     count,
     quiet: !some,
     loading: busy,
@@ -450,16 +442,17 @@ export default function Flow({
     switch (which) {
       case "hola": {
         return {
+          logo: true,
           title: "Te damos la bienvenida",
-          note: "Tu estantería, lista en dos minutos.",
           button: "always",
           band: "46dvh",
-          bandLow: "36dvh",
+          bandLow: "26dvh",
           action: { label: "Empezar", onPress: next },
         };
       }
       case "nombre":
         return {
+          airy: true,
           title: "¿Cómo te llamas?",
           band: "30dvh",
           bandLow: "26dvh",
@@ -467,6 +460,7 @@ export default function Flow({
           children: (
             <NameStep
               value={who}
+              check={check}
               onChange={tell}
               onSubmit={() => !busy && next()}
               error={error}
@@ -503,26 +497,26 @@ export default function Flow({
         return {
           wide: true,
           title: "¿Qué discos tienes?",
-          note: "Búscalos, o toca los que reconozcas.",
-          button: "never",
-          action: step1(own.length + wish.length > 0, own.length + wish.length),
+          note: "Cuéntanos qué tienes y qué te gusta.",
+          action: step1(own.length + wish.length > 0, own.length + wish.length, true),
           children: <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />,
         };
       case "favoritos":
         return {
-          airy: true,
+          wide: true,
           title: "Tus tres favoritos",
-          note: "Lo primero que se ve en tu perfil.",
-          button: candidates.length > 15 ? "never" : "wide",
-          action: step1(picks.length > 0, picks.length),
-          children: <FavouriteStep records={candidates} chosen={picks} onChange={(p) => patchStart({ picks: p })} />,
+          note: "Tu carta de presentación: lo primero que se ve en tu perfil. Los tengas o no.",
+          action: step1(three.length > 0, three.length, true),
+          children: (
+            <FavouriteStep records={candidates} tastes={tastes} chosen={three} loved={loved} onChange={patchStart} />
+          ),
         };
       case "gente":
         return {
           wide: true,
           title: "¿A quién quieres seguir?",
           note: "Verás los discos que añadan.",
-          button: "never",
+          airy: true,
           action: { label: "Continuar", onPress: next },
           children: <PeopleStep people={people ?? []} />,
         };
@@ -575,7 +569,7 @@ export default function Flow({
   const path = STEPS.filter((x) => x !== "hola" && (x === step || applies(x)));
   const now = pageOf(step);
   const page = pageOf(shown);
-  const first = who.displayName.trim().split(/\s+/)[0];
+  const first = who.displayName.trim().split(/\s+/)[0] || who.username;
   return (
     <motion.div
       className={`absolute inset-0 bg-surface [--eye:40%] ${ending ? "pointer-events-auto" : ""}`}

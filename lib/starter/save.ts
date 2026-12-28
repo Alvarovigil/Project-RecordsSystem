@@ -1,7 +1,8 @@
 import { getRepository } from "@/lib/data";
 import type { Vinyl } from "@/lib/types";
 import { LIBRARY_EVENT, START_KEY } from "@/lib/site";
-import { nextTask, NO_SAVES, progress, wanting, type Saves, type StartItem, type Task } from "./plan";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { markOf, newest, nextTask, NO_SAVES, progress, wanting, type Saves, type StartItem, type Task } from "./plan";
 
 /**
  * Lo elegido al llegar se guarda por detrás, mientras se sigue.
@@ -14,20 +15,26 @@ import { nextTask, NO_SAVES, progress, wanting, type Saves, type StartItem, type
 export type Start = {
   user: string;
   step: string | null;
+  /** cuándo se llegó a ese paso */
+  at: number;
   tastes: string[];
   own: StartItem[];
   wish: StartItem[];
   picks: string[];
+  /** los favoritos sacados del catálogo, se tengan o no */
+  loved: StartItem[];
   saves: Saves;
 };
 
 export const fresh = (user: string): Start => ({
   user,
   step: null,
+  at: 0,
   tastes: [],
   own: [],
   wish: [],
   picks: [],
+  loved: [],
   saves: NO_SAVES,
 });
 
@@ -77,8 +84,51 @@ export function openStart(user: string, dry = false): Start {
 }
 
 export const patchStart = (p: Partial<Omit<Start, "user" | "saves">>) => {
-  if (start) write({ ...start, ...p });
+  if (!start) return;
+  write({ ...start, ...p, ...(p.step ? { at: Date.now() } : null) });
+  if (p.step) void tellAccount();
 };
+
+/**
+ * El paso, también en la cuenta.
+ *
+ * Lo del aparato no basta: se pierde al salir de la sesión, Safari lo borra a
+ * la semana, y en otro móvil no está. Si no se puede apuntar no pasa nada: se
+ * apunta con el paso siguiente.
+ */
+let telling = false;
+async function tellAccount() {
+  const auth = getSupabaseBrowserClient()?.auth;
+  if (telling || pretend || !auth) return;
+  telling = true;
+  try {
+    for (let told = 0; start?.step && start.at !== told; ) {
+      const { user, step, tastes, at } = start;
+      told = at;
+      const { data } = await auth.getSession();
+      if (data.session?.user.id !== user) return;
+      const { error } = await auth.updateUser({ data: { onboarding: { step, tastes, at } } });
+      if (error) return;
+    }
+  } catch {
+    /* sin red: con el siguiente */
+  } finally {
+    telling = false;
+  }
+}
+
+/** Antes de abrir: si en otro aparato se llegó más lejos, se sigue desde ahí. */
+export async function catchUp(user: string) {
+  openStart(user);
+  const auth = getSupabaseBrowserClient()?.auth;
+  try {
+    const got = await auth?.getUser();
+    if (got?.data.user?.id === user && start?.user === user)
+      write(newest(start, markOf(got.data.user.user_metadata?.onboarding)));
+  } catch {
+    /* sin respuesta: lo de este aparato */
+  }
+}
 
 const patchSaves = (p: Partial<Saves>) => {
   if (start) write({ ...start, saves: { ...start.saves, ...p } });
@@ -87,11 +137,15 @@ const patchSaves = (p: Partial<Saves>) => {
 /** Lo de ahora va en serio: a guardar. */
 export function commitRecords() {
   if (!start) return;
-  write({ ...start, saves: wanting(start.saves, start.own, start.wish) });
+  write({ ...start, saves: wanting(start.saves, start.own, start.wish, start.loved) });
   void run();
 }
 export function commitPicks(keys: string[]) {
-  patchSaves({ picks: keys.length ? keys : null, picksSaved: false });
+  if (!start) return;
+  // sin ninguno no hay nada que guardar, salvo que antes los hubiera
+  const picks = keys.length || start.saves.picks ? keys : null;
+  const want = wanting(start.saves, start.own, start.wish, start.loved);
+  write({ ...start, saves: { ...want, picks, picksSaved: false } });
   void run();
 }
 export function retrySaves() {
@@ -185,18 +239,18 @@ async function perform(task: Task) {
   }
   const at = await shelves(user);
   if (task.kind === "remove") {
-    await repo.removeFromList(at[task.shelf], task.slug);
+    if (task.shelf !== "pick") await repo.removeFromList(at[task.shelf], task.slug);
     return settle(task, "");
   }
   let slug = task.slug;
   if (slug) {
-    await repo.addToList(at[task.shelf], slug);
-    await repo.removeFromList(at[task.shelf === "own" ? "wish" : "own"], slug);
+    if (task.shelf !== "pick") await repo.addToList(at[task.shelf], slug);
+    for (const other of ["own", "wish"] as const) if (other !== task.shelf) await repo.removeFromList(at[other], slug);
   } else {
     const vinyl = await fetchRecord(task.item);
     if (!vinyl) return patchSaves({ dropped: [...start!.saves.dropped, task.key] });
     await repo.upsertRelease(vinyl);
-    await repo.addToList(at[task.shelf], vinyl.id);
+    if (task.shelf !== "pick") await repo.addToList(at[task.shelf], vinyl.id);
     slug = vinyl.id;
   }
   // entre medias ha podido entrar otra persona

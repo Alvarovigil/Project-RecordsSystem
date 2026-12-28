@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import Button from "@/components/ui/Button";
+import { PANEL } from "./Entry";
 import { useKeyboardInset } from "@/hooks/useKeyboardInset";
 
 const OUT = [0.16, 1, 0.3, 1] as const;
@@ -14,6 +15,8 @@ export type Page = {
   note?: string;
   /** lo que se elige son muchas piezas sueltas: el botón, más separado que de un campo */
   airy?: boolean;
+  /** lleva el logo en grande, encima del título */
+  logo?: boolean;
   /** los pasos de portadas piden más sitio */
   wide?: boolean;
   /**
@@ -104,7 +107,7 @@ export default function Frame({
         <span aria-hidden className="veil" data-edge="top" />
         <div className="relative grid h-12 grid-cols-[44px_1fr_44px] items-center">
           <RoundIcon label="Atrás" onPress={onBack} d="M17 10 H3.5 M9 4.5 L3.5 10 L9 15.5" />
-          <Rays at={steps?.at ?? 0} of={steps?.of ?? 6} />
+          {steps && <Rays at={steps.at} of={steps.of} />}
         </div>
       </header>
 
@@ -115,8 +118,8 @@ export default function Frame({
       >
         <span
           aria-hidden
-          style={bandOf(base)}
-          className={`band-panel absolute inset-x-0 top-0 bg-surface-overlay transition-[height,opacity] duration-slow ease-out lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto ${gone ? "opacity-0" : ""}`}
+          style={{ ...bandOf(base), background: PANEL }}
+          className={`band-panel absolute inset-x-0 top-0 transition-[height,opacity] duration-slow ease-out lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto ${gone ? "opacity-0" : ""}`}
         />
         {stage("band absolute inset-x-0 top-[var(--head)] lg:fixed lg:inset-y-0 lg:left-1/2 lg:right-0 lg:h-auto")}
         <Step key={page.id} page={page} leaving={leaving} scroller={scroller} />
@@ -132,7 +135,10 @@ export default function Frame({
         <div className={`relative w-full max-w-[20rem] ${place === "always" ? "hidden" : place === "wide" ? "md:hidden" : ""}`}>
           <Act action={action} />
         </div>
-        {!keyboard && <span aria-hidden className="rackr-mark relative mt-5 h-[15px] shrink-0 bg-paper lg:mt-7 lg:h-5" />}
+        {!keyboard && (
+          <span className="relative mt-5 flex aspect-[984/249] h-[15px] overflow-hidden shrink-0 lg:mt-7 lg:h-5">{/* sin prisa: asoma desde abajo cuando la bienvenida ya se ha ido */}
+            <AnimatePresence>{!!steps && <SmallMark />}</AnimatePresence></span>
+        )}
       </div>
     </div>
   );
@@ -184,6 +190,8 @@ function Step({
   const inline = place === "never" ? "hidden" : place === "always" ? "flex" : "hidden md:flex";
   return (
     <motion.div
+      // la estantería escucha la rueda de toda la ventana: aquí es para bajar
+      data-scrollable
       variants={GROUP}
       initial="before"
       animate={leaving ? "out" : "in"}
@@ -192,15 +200,22 @@ function Step({
         page.band ? "pt-[var(--head)]" : "pt-[calc(var(--head)+var(--drop))]"
       } ${
         // en las listas largas el título no se mueve aunque cambie lo de debajo
-        place === "never" ? "lg:pb-[calc(var(--layer-bottom-inset,0px)+32px)]" : "lg:justify-center"
+        place === "never" ? "lg:pb-[calc(var(--layer-bottom-inset,0px)+32px)] lg:!pt-[calc(var(--head)+clamp(0px,5vh,56px))]" : "lg:justify-center"
       } ${page.wide ? "max-w-3xl" : "max-w-md"}`}
     >
       <div aria-hidden className="band w-full shrink-0 lg:hidden" style={bandOf(page)} />
+      {page.logo && (
+        <motion.span
+          aria-hidden
+          variants={part} className="flex h-[92px] shrink-0 pt-12 md:h-[152px] md:pt-24 lg:h-16 lg:pt-0 [@media(max-height:700px)]:h-[72px] [@media(max-height:700px)]:pt-8">
+          <span className="rackr-mark block h-full bg-paper" />
+        </motion.span>
+      )}
       <h2
         ref={heading}
         tabIndex={-1}
-        className={`text-balance text-display font-medium text-paper outline-none ${
-          page.band ? "pt-12 md:pt-24 [@media(max-height:700px)]:pt-9" : "pt-6 [@media(max-height:700px)]:pt-3 sm:pt-10"
+        className={`text-balance outline-none ${page.logo ? "text-body text-content-secondary" : "text-display font-medium text-paper"} ${
+          page.logo ? "pt-5 lg:!pt-6" : page.band ? "pt-12 md:pt-24 [@media(max-height:700px)]:pt-9" : "pt-9 [@media(max-height:700px)]:pt-3 sm:pt-12"
         } lg:pt-0`}
       >
         <Words text={page.title} />
@@ -309,10 +324,29 @@ function RoundIcon({ label, onPress, d }: { label: string; onPress?: () => void;
 }
 
 /** Por dónde se va: un rayo por paso, y se van encendiendo. */
+/** El logo de abajo: sube desde detrás del borde, y por ahí se va. */
+function SmallMark() {
+  const still = useReducedMotion();
+  const under = still ? { opacity: 0 } : { y: "110%" };
+  return (
+    <motion.span
+      aria-hidden
+      initial={under}
+      animate={{ y: 0, opacity: 1, transition: { duration: 0.8, delay: 0.4, ease: OUT } }}
+      exit={{ ...under, transition: { duration: 0.25, ease: [0.6, 0, 0.8, 0.4] } }}
+      className="rackr-mark block h-full bg-paper"
+    />
+  );
+}
+
 function Rays({ at, of }: { at: number; of: number }) {
+  const still = useReducedMotion();
   const n = Math.max(of, 5);
   return (
-    <span
+    <motion.span
+      // espera a que el logo le deje el sitio
+      initial={{ opacity: 0, scale: still ? 1 : 0.6, rotate: still ? 0 : -60 }}
+      animate={{ opacity: 1, scale: 1, rotate: 0, transition: { duration: 0.6, delay: 0.35, ease: OUT } }}
       role={at ? "img" : undefined}
       aria-label={at ? `Paso ${at} de ${of}` : undefined}
       aria-hidden={!at || undefined}
@@ -328,6 +362,6 @@ function Rays({ at, of }: { at: number; of: number }) {
           />
         ))}
       </svg>
-    </span>
+    </motion.span>
   );
 }

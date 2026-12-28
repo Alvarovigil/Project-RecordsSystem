@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { nextTask, NO_SAVES, picksFor, progress, wanting, type Saves, type StartItem } from "./plan";
+import { nextTask, NO_SAVES, progress, wanting, type Saves, type StartItem } from "./plan";
 
 const rec = (id: number, title = `T${id}`): StartItem => ({ id, title, artist: `A${id}`, cover: null, genre: "Jazz" });
 
@@ -51,7 +51,24 @@ test("un favorito que se queda sin disco no deja la cola dando vueltas", () => {
   assert.equal(nextTask({ ...NO_SAVES, picks: ["r9"] }), null);
 });
 
-test("hasta tres discos, los favoritos son esos; con más, los elegidos que sigan estando", () => {
-  assert.deepEqual(picksFor(["r1", "r2"], []), ["r1", "r2"]);
-  assert.deepEqual(picksFor(["r1", "r2", "r3", "r4"], ["r9", "r4"]), ["r4"]);
+test("un favorito puede ser uno que no se tiene: se guarda sin meterlo en ningún sitio", () => {
+  const s = { ...wanting(NO_SAVES, [rec(1)], [], [rec(9), rec(1)]), picks: ["r9", "r1"] };
+  const { did } = drain(s);
+  assert.ok(did.includes("add r9 pick"));
+  assert.ok(did.includes("add r1 own"));
+  assert.equal(did.at(-1), "picks sr9,sr1");
+  // y si se quitan todos, se quitan también del perfil
+  assert.deepEqual(nextTask({ ...NO_SAVES, picks: [] }), { kind: "picks", slugs: [] });
+});
+
+test("se sigue por lo último, se dejara en este aparato o en otro", async () => {
+  const { markOf, newest } = await import("./plan");
+  const here = { step: "gustos" as string | null, tastes: ["jazz"], at: 100, own: [1] };
+  assert.equal(newest(here, null), here);
+  assert.equal(newest(here, { step: "nombre", tastes: [], at: 50 }).step, "gustos");
+  assert.deepEqual(newest(here, { step: "gente", tastes: ["pop"], at: 200 }), { step: "gente", tastes: ["pop"], at: 200, own: [1] });
+  assert.equal(newest({ ...here, step: null, at: 0 }, { step: "gente", tastes: [], at: 5 }).step, "gente");
+  assert.equal(markOf({ step: 3, at: 1 }), null);
+  assert.equal(markOf(undefined), null);
+  assert.deepEqual(markOf({ step: "gente", at: 1, tastes: ["a", 2] }), { step: "gente", at: 1, tastes: ["a"] });
 });

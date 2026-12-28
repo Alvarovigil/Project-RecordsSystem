@@ -17,7 +17,7 @@ export function linesOf(name: string): string[] {
   return best;
 }
 /** el cuerpo más grande con el que un texto cabe en ese ancho */
-const fit = (text: string, width: number, max: number) => Math.min(max, width / (Math.max(1, text.length) * 0.58));
+const fit = (text: string, width: number, max: number) => Math.min(max, width / (Math.max(1, text.length) * 0.66));
 
 /** los rayos que salen del eje: es lo que se ve girar */
 const RAYS = Array.from({ length: 24 }, (_, i) => {
@@ -34,7 +34,8 @@ const RAYS = Array.from({ length: 24 }, (_, i) => {
  */
 export default function YouLabel({ name, handle, photo }: { name: string; handle: string; photo: string | null }) {
   const id = useId();
-  const lines = linesOf(name);
+  // impreso siempre en mayúsculas, se escriba como se escriba
+  const lines = linesOf(name.toLocaleUpperCase("es"));
   const size = Math.min(...lines.map((l, i) => fit(l, i ? 108 : 132, lines.length > 1 ? 19 : 26)));
   return (
     <span className="relative block h-full w-full overflow-hidden rounded-full bg-accent">
@@ -57,7 +58,7 @@ export default function YouLabel({ name, handle, photo }: { name: string; handle
                 y={(lines.length > 1 ? 38 : 45) + i * size * 1.02}
                 fontSize={size}
                 fontWeight="600"
-                letterSpacing="-0.035em"
+                letterSpacing="-0.02em"
               >
                 {l}
               </text>

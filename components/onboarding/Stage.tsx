@@ -17,12 +17,15 @@ import { paperInks } from "@/lib/vinyl/paper";
 import { PLAIN } from "@/lib/vinyl/pressing";
 import { placeOf, type Layout } from "@/lib/starter/stage";
 import YouLabel from "./YouLabel";
+import ProfilePeek from "./ProfilePeek";
+import ShelfPreview, { ShelfLoop } from "./ShelfPreview";
+import type { StartItem } from "@/lib/starter/plan";
 
 /** Una funda en blanco: el sitio de un disco que todavía no se ha elegido. */
 export const BLANK = "rounded-[3px] bg-paper/[0.05] ring-1 ring-inset ring-paper/[0.08]";
 
 /** la misma portada para media pantalla de ordenador, donde la de una casilla se ve blanda */
-const sharp = (src: string) => src.replace("400x400bb", "800x800bb");
+export const sharp = (src: string) => src.replace("400x400bb", "800x800bb");
 /** bajarla antes de que haga falta, al tamaño en que se va a ver */
 export const fetchCover = (src?: string | null) => {
   if (src) new Image().src = window.matchMedia("(min-width: 1024px)").matches ? sharp(src) : src;
@@ -44,11 +47,15 @@ export type Scene = {
   layout: Layout;
   pieces: Piece[];
   /** de dónde sale lo que se añade con la escena ya puesta */
-  from?: "pile" | "left" | "place";
+  from?: "pile" | "left" | "place" | "swap";
   /** de quién es el vinilo «you» */
   who?: Who;
   /** lo que se lee en la esquina cuando no se señala nada */
   caption?: { title: string; artist?: string } | null;
+  /** la estantería de verdad: llenándose, o pasando sola. Donde no hay 3D, las piezas de siempre */
+  shelf?: { mine: StartItem[] } | { loop: StartItem[] };
+  /** las piezas, puestas en un perfil: así se ve para qué son */
+  profile?: boolean;
   /** el vinilo está fuera de su funda */
   out?: boolean;
 };
@@ -109,12 +116,15 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
   const said = pointed ?? (scene.caption === undefined ? scene.pieces.find((p) => p.title && !p.dim) : undefined);
   const caption = said?.title ? { title: said.title, artist: said.artist } : scene.caption;
 
-  const shown = size.h > 40 ? scene.pieces : [];
+  const [flat, setFlat] = useState(false);
+  const shelf = !flat && size.h > 150 ? scene.shelf : undefined;
+  const card = scene.profile && size.h > 400;
+  const shown = size.h > 40 && !shelf && !card ? scene.pieces : [];
   // en una tablet la franja es ancha pero también alta: cabe la composición entera
   const band = size.h < 400 && size.w / Math.max(1, size.h) > 1.45;
   const unit = Math.min(size.w, size.h);
   return (
-    <div ref={box} aria-hidden style={style} className={`pointer-events-none select-none lg:pointer-events-auto lg:overflow-hidden ${className}`}>
+    <div ref={box} aria-hidden data-scrollable="" style={style} className={`pointer-events-none select-none lg:pointer-events-auto lg:overflow-hidden ${className}`}>
       <AnimatePresence custom={scene.id}>
         {shown.map((p, i) => {
           const at = placeOf(scene.layout, i, shown.length, size, { band, out: scene.out });
@@ -126,6 +136,7 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
               middle={size.h / 2}
               at={at}
               order={i}
+              src={p.src && p.kind !== "blank" ? (band ? p.src : sharp(p.src)) : null}
               pile={(unit * PILE) / at.s}
               from={dealing ? "deal" : (scene.from ?? "pile")}
               left={-size.w / 2 - at.s}
@@ -145,6 +156,7 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
                     src={band ? p.src : sharp(p.src)}
                     alt=""
                     loading="eager"
+                    decoding="sync"
                     draggable={false}
                     className={`h-full w-full object-cover transition-opacity duration-slow ease-out ${p.dim ? "opacity-30" : ""}`}
                   />
@@ -157,9 +169,32 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
         })}
       </AnimatePresence>
 
-      <div className="absolute bottom-7 left-8 hidden max-w-[70%] text-left text-caption lg:block">
+      <AnimatePresence>
+        {card && <ProfilePeek key={scene.id} who={scene.who!} pieces={scene.pieces} wait={still ? 0 : GATHER} />}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shelf && (
+          <motion.div
+            key={"loop" in shelf ? "loop" : "mine"}
+            // hasta donde acaba el color de detrás: cortadas antes, se veía la costura
+            className="absolute inset-x-0 -bottom-5 top-0 md:-bottom-10 lg:bottom-0"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.6, delay: still ? 0 : GATHER } }}
+            exit={{ opacity: 0, transition: { duration: 0.25 } }}
+          >
+            {"loop" in shelf ? (
+              <ShelfLoop records={shelf.loop} onUnavailable={() => setFlat(true)} />
+            ) : (
+              <ShelfPreview {...shelf} onUnavailable={() => setFlat(true)} />
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <div className="pointer-events-none absolute bottom-7 left-8 hidden max-w-[70%] text-left text-caption lg:block">
         <AnimatePresence mode="wait" initial={false}>
-          {caption && (
+          {caption && !shelf && (
             <motion.p
               key={`${caption.title}·${caption.artist ?? ""}`}
               initial={{ opacity: 0, y: still ? 0 : 4 }}
@@ -177,6 +212,25 @@ export default function Stage({ scene, className = "", style }: { scene: Scene; 
   );
 }
 
+/** si una portada ya se puede pintar de golpe; una que no llega no deja el sitio esperando */
+export function useReady(src: string | null) {
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    let on = true;
+    const go = () => on && setDone(src);
+    const img = new Image();
+    img.src = src;
+    img.decode().then(go, go);
+    const t = setTimeout(go, 5000);
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [src]);
+  return !src || done === src;
+}
+
 type At = { x: number; y: number; s: number; z: number; r: number };
 
 function Placed({
@@ -184,6 +238,7 @@ function Placed({
   middle,
   at,
   order,
+  src,
   pile,
   from,
   left,
@@ -201,9 +256,11 @@ function Placed({
   middle: number;
   at: At;
   order: number;
+  /** su portada: hasta que no está lista no entra, o entraría un cuadro negro */
+  src: string | null;
   /** lo que encoge para ser una más del montón */
   pile: number;
-  from: "deal" | "pile" | "left" | "place";
+  from: "deal" | "pile" | "left" | "place" | "swap";
   left: number;
   still: boolean;
   mx: MotionValue<number>;
@@ -217,6 +274,7 @@ function Placed({
   // un poco girada en el montón: así se ve que hay varias
   const askew = ((order * 37) % 9) - 4;
 
+  const ready = useReady(src);
   const y = middle + at.y;
   const start = still
     ? { opacity: 0, x: at.x, y, scale: 1, rotate: at.r }
@@ -225,8 +283,10 @@ function Placed({
         pile: { opacity: 0, x: at.x * 0.4, y: middle + at.y * 0.4, scale: 0.6, rotate: at.r },
         left: { opacity: 1, x: left, y: middle + at.y * 0.5, scale: 1, rotate: -8 },
         place: { opacity: 0, x: at.x, y, scale: 0.94, rotate: at.r },
+        // se posa donde estaba el que se va
+        swap: { opacity: 0, x: at.x * 1.06, y: y + at.s * 0.1, scale: 0.88, rotate: askew },
       }[from];
-  const wait = from === "deal" && !still ? GATHER + 0.03 + order * 0.025 : 0;
+  const wait = still ? 0 : from === "deal" ? GATHER + 0.03 + order * 0.025 : from === "swap" ? 0.14 + order * 0.055 : 0;
 
   return (
     <motion.div
@@ -248,13 +308,13 @@ function Placed({
                   opacity: 0,
                   transition: { duration: GATHER, ease: [0.6, 0, 0.2, 1], opacity: { delay: GATHER, duration: 0.06 } },
                 }
-              : { opacity: 0, scale: 0.86, transition: { duration: 0.2, ease: [0.16, 1, 0.3, 1] } },
+              : { opacity: 0, scale: 0.92, transition: { duration: 0.26, delay: from === "swap" ? order * 0.03 : 0, ease: [0.4, 0, 0.2, 1] } },
       }}
       initial={start}
-      animate={{ opacity: 1, x: at.x, y, scale: 1, rotate: at.r }}
+      animate={ready ? { opacity: 1, x: at.x, y, scale: 1, rotate: at.r } : start}
       exit="exit"
       transition={
-        still ? { duration: 0.15 } : { ...SETTLE, delay: wait, opacity: { delay: wait, duration: from === "deal" ? 0.05 : 0.25 } }
+        still ? { duration: 0.15 } : { ...SETTLE, delay: wait, opacity: { delay: wait, duration: from === "deal" ? 0.05 : from === "swap" ? 0.4 : 0.25 } }
       }
     >
       <motion.div className="h-full w-full" style={{ x: px, y: py }}>
@@ -271,7 +331,7 @@ function Placed({
 
 const NO_PRINT = { title: "", artist: "", label: null, catno: null, year: null };
 /** un vinilo negro, sin nada escrito */
-const BARE = {
+export const BARE = {
   look: PLAIN,
   size: 12 as const,
   print: NO_PRINT,

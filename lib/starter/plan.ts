@@ -15,7 +15,8 @@ export type StartItem = {
   genre: string;
 };
 
-export type Shelf = "own" | "wish";
+/** «pick» no es de ninguna estantería: está solo para poder ser un favorito */
+export type Shelf = "own" | "wish" | "pick";
 
 export type Saves = {
   /** dónde tiene que acabar cada disco */
@@ -46,8 +47,9 @@ const norm = (s: string) =>
 export const albumKey = (r: { title: string; artist: string }) => `${norm(r.artist)}·${norm(r.title)}`;
 
 /** Lo elegido de verdad: sustituye a lo anterior, y lo que ya no está se quita. */
-export function wanting(s: Saves, own: StartItem[], wish: StartItem[]): Saves {
+export function wanting(s: Saves, own: StartItem[], wish: StartItem[], loved: StartItem[] = []): Saves {
   const want: Saves["want"] = {};
+  for (const item of loved) want[keyOf(item)] = { item, shelf: "pick" };
   for (const item of wish) want[keyOf(item)] = { item, shelf: "wish" };
   // si está en los dos lados, se tiene
   for (const item of own) want[keyOf(item)] = { item, shelf: "own" };
@@ -71,9 +73,10 @@ export function nextTask(s: Saves): Task | null {
   if (s.picks && !s.picksSaved) {
     const slugs = s.picks.flatMap((k) =>
       // los que ya estaban en la colección no pasan por la cola
-      k.startsWith(HAD) ? [k.slice(HAD.length)] : s.saved[k]?.shelf === "own" ? [s.saved[k].slug] : [],
+      k.startsWith(HAD) ? [k.slice(HAD.length)] : s.saved[k] ? [s.saved[k].slug] : [],
     );
-    if (slugs.length) return { kind: "picks", slugs };
+    // ninguno, si es que se han quitado todos
+    if (slugs.length || !s.picks.length) return { kind: "picks", slugs };
   }
   return null;
 }
@@ -84,7 +87,16 @@ export function progress(s: Saves) {
   return { total: keys.length, done: keys.filter((k) => s.saved[k]?.shelf === s.want[k].shelf).length };
 }
 
-/** Hasta tres no hay nada que elegir: son esos. */
-export const picksFor = (keys: string[], chosen: string[]) => {
-  return keys.length <= 3 ? keys : chosen.filter((k) => keys.includes(k));
-};
+/** por dónde iba, para seguir igual en cualquier aparato */
+export type Mark = { step: string; tastes: string[]; at: number };
+
+/** Lo que hay apuntado en la cuenta, si es de fiar. */
+export function markOf(raw: unknown): Mark | null {
+  const m = raw as Partial<Mark> | null | undefined;
+  if (typeof m?.step !== "string" || typeof m.at !== "number") return null;
+  return { step: m.step, at: m.at, tastes: Array.isArray(m.tastes) ? m.tastes.filter((t) => typeof t === "string") : [] };
+}
+
+/** De lo apuntado en este aparato y en la cuenta, lo último: puede que se siguiera en otro. */
+export const newest = <T extends { step: string | null; tastes: string[]; at: number }>(here: T, there: Mark | null): T =>
+  there && (!here.step || there.at > here.at) ? { ...here, ...there } : here;

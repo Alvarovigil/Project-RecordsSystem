@@ -118,7 +118,7 @@ export async function GET(req: NextRequest) {
      respuestas a medias por el límite, y alguna se quedaría un mes. Y
      «artistsearch» no es «artist»: ese es el nombre de las fichas, por su
      número, y hay artistas que se llaman como un número. */
-  const cacheKey = artistOnly ? `artistsearch:v4:${norm(raw)}` : `v3:${norm(raw)}`;
+  const cacheKey = artistOnly ? `artistsearch:v5:${norm(raw)}` : `v3:${norm(raw)}`;
   if (sb && cacheKey) {
     const { data } = await sb
       .from("discogs_search_cache")
@@ -338,6 +338,8 @@ export async function GET(req: NextRequest) {
     cover_image: r.cover_image,
     thumb: r.thumb,
     format: r.format,
+    /** cuánta gente lo tiene: distingue uno que suena de uno que no conoce nadie */
+    have: r.community?.have,
   }));
 
   /**

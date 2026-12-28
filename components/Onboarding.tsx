@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -9,7 +9,7 @@ import { useSession } from "@/hooks/useSession";
 import { useDevice } from "@/hooks/useDevice";
 import { TOUR_EVENT } from "@/lib/site";
 import { FAKE_SESSION } from "@/lib/dev-session";
-import { openStart, patchStart, resumeSaves } from "@/lib/starter/save";
+import { catchUp, openStart, patchStart, resumeSaves } from "@/lib/starter/save";
 
 // solo se baja quien lo necesita: a los demás no les pesa
 const Slides = dynamic(() => import("@/components/onboarding/Slides"), { ssr: false });
@@ -34,29 +34,36 @@ export default function Onboarding() {
   const [open, setOpen] = useState<"start" | "tour" | null>(null);
   const userId = user?.id;
   const known = Boolean(profile);
+  /** ya completado en esta visita: que un aviso de la sesión no lo vuelva a abrir */
+  const finished = useRef(false);
+  const signedIn = Boolean(session);
 
   useEffect(() => {
     // la sesión falsa de desarrollo no tiene fila en profiles: preguntar daba un 400
-    if (!userId || !known || !supabase || !session) return;
+    if (!userId || !known || !supabase || !signedIn) return;
     let alive = true;
     // discos elegidos que se quedaron a medio guardar: se termina, se abra o no
     resumeSaves(userId);
-    supabase
-      .from("profiles")
-      .select("onboarded_at")
-      .eq("id", userId)
-      .maybeSingle()
-      .then(({ data }) => {
-        // Only a definite "no" opens it. A failed read must not put it in front
-        // of someone who already went through — asking twice is worse than never.
-        if (!alive || !data || data.onboarded_at) return;
-        openStart(userId);
-        setOpen("start");
-      });
+    const ask = async () => {
+      // Only a definite "no" opens it. A failed read must not put it in front
+      // of someone who already went through; it is asked again, a little later.
+      for (const wait of [0, 2000, 6000]) {
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        if (!alive) return;
+        const { data, error } = await supabase.from("profiles").select("onboarded_at").eq("id", userId).maybeSingle();
+        if (error) continue;
+        if (!data || data.onboarded_at) return;
+        // por donde iba, en este aparato o en otro
+        await catchUp(userId);
+        if (alive && !finished.current) setOpen("start");
+        return;
+      }
+    };
+    void ask();
     return () => {
       alive = false;
     };
-  }, [userId, known, supabase, session]);
+  }, [userId, known, supabase, signedIn]);
 
   // Desarrollo, con la sesión falsa: ?onboarding=1 lo abre desde el principio
   // y ?onboarding=<paso> en cualquiera. No se guarda nada.
@@ -87,16 +94,24 @@ export default function Onboarding() {
 
   // Recorded in the background: waiting on a round trip to dismiss a panel you
   // already finished with is the wrong trade, and if the write fails the worst
-  // case is being asked once more.
-  const record = () => {
-    if (!session) return;
-    void supabase?.from("profiles").update({ onboarded_at: new Date().toISOString() }).eq("id", user.id).then();
+  // case is seeing the last step once more.
+  const record = async () => {
+    finished.current = true;
+    if (!session || !supabase) return;
+    for (const wait of [0, 2000, 6000]) {
+      if (wait) await new Promise((r) => setTimeout(r, wait));
+      const { error } = await supabase
+        .from("profiles")
+        .update({ onboarded_at: new Date().toISOString() })
+        .eq("id", user.id);
+      if (!error) return;
+    }
   };
 
   /* La estantería se prepara debajo mientras dura la despedida: cuando se abre,
      ya está puesta con lo que se acaba de elegir. */
   const arrive = () => {
-    record();
+    void record();
     resetRepository();
     if (!window.location.pathname.startsWith("/coleccion")) router.push("/coleccion");
   };

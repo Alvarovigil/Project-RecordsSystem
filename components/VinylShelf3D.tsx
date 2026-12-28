@@ -100,6 +100,23 @@ function loadTextureCached(url: string): Promise<LoadedCover> {
   return p;
 }
 
+/** Bajar las portadas antes de enseñar la estantería: aparece entera y no a huecos. */
+export const warmCovers = (vinilos: Vinyl[]) => Promise.allSettled(vinilos.map((v) => loadTextureCached(coverFor(v))));
+
+/** Un muelle sin rebote: sale despacio y llega despacio, aunque cambie el destino a medias. */
+type Spring = { at: number; v: number };
+function ease(s: Spring, to: number, w: number, delta: number) {
+  // a trozos pequeños: un fotograma tarde no da un salto
+  for (let left = Math.min(delta, 0.1); left > 0; left -= 0.008) {
+    const dt = Math.min(left, 0.008);
+    s.v += (w * w * (to - s.at) - 2 * w * s.v) * dt;
+    s.at += s.v * dt;
+  }
+  if (Math.abs(to - s.at) < 0.0004 && Math.abs(s.v) < 0.0004) Object.assign(s, { at: to, v: 0 });
+}
+/** al llenarse: cuánto hay entre fundas, cuánto se ladean y desde dónde suben */
+const GROW = { spacing: 0.62, turn: 0.62, below: 3.4, side: 0.7, stagger: 0.09 };
+
 // ---------------- easing helpers ----------------
 const EASINGS = {
   linear: (x: number) => x,
@@ -157,6 +174,16 @@ type Props = {
   rig?: Partial<LightRig>;
   /** records per second of drift in ambient mode */
   drift?: number;
+  /**
+   * Una estantería que se llena mientras se mira: cada disco sube desde abajo a
+   * su sitio, por la derecha, y los demás se corren para que quede centrada. No
+   * da la vuelta ni atiende al ratón. Los de `sinking` se van por donde entraron.
+   */
+  growing?: { sinking: ReadonlySet<string> };
+  /** el color de detrás, cuando no es el de la aplicación */
+  ground?: string;
+  /** en un hueco que no es la pantalla: de cerca, y a la altura que se diga; por abajo se sale */
+  inset?: number;
   /**
    * The handle, offered as a prop as well as through the ref.
    *
@@ -523,6 +550,9 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     vertical = false,
     rig,
     drift = 0.09,
+    growing,
+    ground = BACKGROUND,
+    inset,
     handleRef,
   },
   ref,
@@ -539,7 +569,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   const flipEasing: EasingName = "easeInOutCubic";
 
   // fixed visual params
-  const zoom = 8;
+  const zoom = inset !== undefined ? 6.5 : 8;
   const camX = 0;
   const camY = 0.3;
   /**
@@ -659,7 +689,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
   const CENITAL = 0.18;
   // horizontally the strip sits below the eye line so the covers read against
   // the empty top half; looking down at a pile there is no "below" to use
-  const stripY = vertical ? 0 : -1.1;
+  const stripY = vertical ? 0 : inset ?? -1.1;
   const spacing = 0.45;
   const visibleX = 6;
   const fanStrength = 0.08;
@@ -672,8 +702,8 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
    * stack came out black. The haze still has to be there (it is what makes the
    * far end of the pile recede) so it travels with the camera instead.
    */
-  const fogNear = vertical ? 9 : 6;
-  const fogFar = vertical ? 20 : 11;
+  const fogNear = vertical ? 9 : inset !== undefined ? 4.5 : 6;
+  const fogFar = vertical ? 20 : inset !== undefined ? 9.5 : 11;
   // glossier than the cardboard sides so light catches highlights on the cover
   // Flat to the camera, the clearcoat highlight lands square in the middle of
   // the artwork; angled away on the rack it never does. So the pile gets a
@@ -1140,11 +1170,11 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             of the screen at this lens and this aspect, so the shelf fills a
             phone the same way it fills a desktop. */}
         <PerspectiveCamera makeDefault position={[camX, camY, zoom]} fov={fov} />
-        <color attach="background" args={["#0a0a0a"]} />
+        <color attach="background" args={[ground]} />
         {/* the gl prop only lands when the context is created, so exposure has
             to be pushed in again whenever it changes */}
         <Exposure value={exposure} />
-        <FogRig openProgressRef={openProgress} near={fogNear} far={fogFar} />
+        <FogRig openProgressRef={openProgress} near={fogNear} far={fogFar} color={ground} />
         <ambientLight intensity={lights.ambient} />
         <AnimatedLight
           openProgressRef={openProgress}
@@ -1194,6 +1224,8 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             wheelStep={WHEEL_STEP}
             wheelLean={WHEEL_LEAN}
             drift={reduceMotion ? 0 : drift}
+            growing={growing}
+            ground={ground}
             vinilos={vinilos}
             targetRef={target}
             currentRef={current}
@@ -1380,6 +1412,8 @@ function Strip({
   wheelStep,
   wheelLean,
   drift,
+  growing,
+  ground,
   vinilos,
   targetRef,
   currentRef,
@@ -1418,6 +1452,8 @@ function Strip({
   wheelStep: number;
   wheelLean: number;
   drift: number;
+  growing?: { sinking: ReadonlySet<string> };
+  ground: string;
   vinilos: Vinyl[];
   targetRef: React.MutableRefObject<number>;
   currentRef: React.MutableRefObject<number>;
@@ -1457,7 +1493,7 @@ function Strip({
   // loop only if the collection is big enough — otherwise users would see
   // the same 5 vinyls repeated again right next to themselves
   const LOOP_THRESHOLD = 8;
-  const enableLoop = N > LOOP_THRESHOLD;
+  const enableLoop = N > LOOP_THRESHOLD && !growing;
   const copies = enableLoop ? Math.max(1, Math.ceil((2 * visibleX) / (N * spacing))) : 1;
   const modulus = enableLoop ? N * copies : Number.POSITIVE_INFINITY;
 
@@ -1525,7 +1561,22 @@ function Strip({
     lastTarget: 0,
   });
 
+  const slide = useRef<Spring | null>(null);
+  const firstRef = useRef(true);
+  useEffect(() => {
+    const t = setTimeout(() => (firstRef.current = false), 400);
+    return () => clearTimeout(t);
+  }, []);
   useFrame((_, delta) => {
+    if (growing) {
+      // centradas mientras caben; después, siempre con la última entera a la vista
+      const goal = Math.max((N - 1) / 2, N - 1 - GROW.side, 0);
+      slide.current ??= { at: goal, v: 0 };
+      if (reduceMotion || N <= 1) slide.current = { at: goal, v: 0 };
+      else ease(slide.current, goal, 4, delta);
+      currentRef.current = targetRef.current = slide.current.at;
+      return;
+    }
     // Wallpaper: one continuous slide, never settling on a record. Driving
     // `current` straight off the clock keeps the speed even — the spring the
     // interactive shelf uses would ease towards a target that never arrives.
@@ -1722,6 +1773,10 @@ function Strip({
           <Sleeve
             key={`${v.id}-${c}`}
             vinyl={v}
+            growing={Boolean(growing)}
+            firstRef={firstRef}
+            sinking={growing?.sinking.has(v.id) ?? false}
+            ground={ground}
             vertical={vertical}
             wheelR={wheelR}
             wheelStep={wheelStep}
@@ -1765,6 +1820,10 @@ function Strip({
 
 function Sleeve({
   vinyl,
+  growing,
+  sinking,
+  firstRef,
+  ground,
   vertical,
   wheelR,
   wheelStep,
@@ -1796,6 +1855,11 @@ function Sleeve({
   onClick,
 }: {
   vinyl: Vinyl;
+  growing: boolean;
+  sinking: boolean;
+  /** estaba ya al montar la estantería */
+  firstRef: React.RefObject<boolean>;
+  ground: string;
   vertical: boolean;
   wheelR: number;
   wheelStep: number;
@@ -1864,7 +1928,7 @@ function Sleeve({
   // (best blend with the printed art), fall back to palette while loading
   // While the cover is still decoding the sleeve is fully transparent, so the
   // placeholder colour must read as "background", never as a light grey box.
-  const edgeColor = sampledEdge ?? BACKGROUND;
+  const edgeColor = sampledEdge ?? ground;
   const edgeMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
@@ -1938,9 +2002,34 @@ function Sleeve({
   const revealRef = useRef(0);
   const revealStartRef = useRef<number | null>(null);
   const transparentRef = useRef(false);
-
-  useFrame(() => {
+  /** al llenarse: su sitio en la fila y lo que ha subido, cada uno con su muelle */
+  const place = useRef<{ x: Spring; up: Spring; wait: number } | null>(null);
+  useFrame((_, dt) => {
     if (!meshGroupRef.current) return;
+    if (growing) {
+      const m = meshGroupRef.current;
+      const g = (place.current ??= {
+        x: { at: baseIndex, v: 0 },
+        up: { at: 0, v: 0 },
+        // las que ya estaban al abrir suben una detrás de otra
+        wait: Math.min(baseIndex, 12) * GROW.stagger * Number(firstRef.current),
+      });
+      if (texture) g.wait -= dt;
+      const up = sinking || !texture || g.wait > 0 ? 0 : 1;
+      if (reduceMotion) {
+        g.x = { at: baseIndex, v: 0 };
+        g.up = { at: up, v: 0 };
+      } else {
+        ease(g.x, baseIndex, 4, dt);
+        ease(g.up, up, up ? 4.2 : 6, dt);
+      }
+      const x = (g.x.at - currentRef.current) * GROW.spacing;
+      m.position.set(x, (g.up.at - 1) * GROW.below, 0);
+      // todas del mismo lado: se ve la portada, y ninguna atraviesa a otra
+      m.rotation.y = Math.PI / 2 - GROW.turn + x * 0.03;
+      m.visible = g.up.at > 0.003 && Math.abs(x) < visibleX;
+      return;
+    }
     // wrap the position to [-modulus/2, modulus/2) so the vinyl quietly loops
     let delta = (baseIndex - currentRef.current) % modulus;
     if (delta > modulus / 2) delta -= modulus;
@@ -2222,10 +2311,12 @@ function FogRig({
   openProgressRef,
   near,
   far,
+  color,
 }: {
   openProgressRef: React.MutableRefObject<number>;
   near: number;
   far: number;
+  color: string;
 }) {
   const fogRef = useRef<THREE.Fog>(null);
   useFrame(() => {
@@ -2234,7 +2325,7 @@ function FogRig({
     fogRef.current.near = near + t * 10;
     fogRef.current.far = far + t * 15;
   });
-  return <fog ref={fogRef} attach="fog" args={["#0a0a0a", near, far]} />;
+  return <fog ref={fogRef} attach="fog" args={[color, near, far]} />;
 }
 
 /**

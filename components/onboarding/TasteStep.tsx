@@ -2,9 +2,10 @@
 
 import { haptic } from "@/lib/platform";
 import { FIELD } from "./Entry";
-import { TASTES } from "@/lib/starter/tastes";
+import { fetchCover } from "./Stage";
+import { recordsFor, TASTES } from "@/lib/starter/tastes";
 
-/** Qué escuchas: se encienden los que se tocan, y cada uno pone su disco en el dibujo. */
+/** Qué escuchas: se encienden los que se tocan, y cada uno trae sus discos al dibujo. */
 export default function TasteStep({ chosen, onChange }: { chosen: string[]; onChange: (keys: string[]) => void }) {
   return (
     <ul className="flex max-w-lg flex-wrap justify-center gap-2">
@@ -15,6 +16,10 @@ export default function TasteStep({ chosen, onChange }: { chosen: string[]; onCh
             <button
               type="button"
               aria-pressed={on}
+              // al acercarse ya se van bajando los suyos
+              onPointerEnter={() => {
+                if (!on) for (const r of recordsFor([t.key]).slice(0, 7)) fetchCover(r.cover);
+              }}
               onClick={() => {
                 haptic("tick");
                 onChange(on ? chosen.filter((k) => k !== t.key) : [...chosen, t.key]);

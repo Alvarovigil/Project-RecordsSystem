@@ -1008,6 +1008,18 @@ html {
 [data-more] .veil[data-edge="bottom"] {
   opacity: 1;
 }
+/* La lista de discos, con su propio alto: el título y el botón no se mueven, y
+   lo que sigue se apaga antes de llegar al botón. */
+@media (min-width: 768px) {
+  .record-list {
+    height: min(40dvh, 26rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding-bottom: 40px;
+    mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 72px), transparent);
+  }
+}
 /* en una tablet de pie todo baja un poco: pegado arriba dejaba media pantalla vacía */
 .onboarding-frame {
   --head-top: 6px;
@@ -2150,4 +2162,15 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
   aspect-ratio: 984 / 249;
   -webkit-mask: url("/logo.svg") center / contain no-repeat;
   mask: url("/logo.svg") center / contain no-repeat;
+}
+/* el brillo de la marca en la estantería vacía */
+.mark-glint {
+  background: linear-gradient(100deg, transparent 38%, rgb(var(--paper-rgb) / 0.55) 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
+  animation: mark-glint 5.5s cubic-bezier(0.45, 0, 0.25, 1) infinite;
+}
+@keyframes mark-glint {
+  55%, 100% { background-position: -40% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark-glint { animation: none; background: none; }
 }
