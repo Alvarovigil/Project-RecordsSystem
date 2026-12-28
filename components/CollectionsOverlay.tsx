@@ -6,7 +6,6 @@ import Link from "next/link";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import ListHoverCard from "@/components/community/ListHoverCard";
-import SharedMark from "@/components/ui/SharedMark";
 import Select from "@/components/ui/Select";
 import { useRepository } from "@/hooks/useRepository";
 import type { Collaborator } from "@/lib/data/types";
@@ -142,14 +141,16 @@ export default function CollectionsOverlay({
    * would otherwise open twenty requests to answer a question about one.
    */
   const repo = useRepository();
-  const [sharedWith, setSharedWith] = useState<Collaborator[]>([]);
+  /** con el rack del que son: al pasar a otro, no se le quedan los del anterior */
+  const [shared, setShared] = useState<{ listId: string; people: Collaborator[] } | null>(null);
+  const sharedWith = shared?.listId === activeId ? shared.people : [];
   useEffect(() => {
-    if (!open || !activeId) return setSharedWith([]);
+    if (!open || !activeId) return setShared(null);
     let alive = true;
     repo
       .collaboratorsOf(activeId)
-      .then((all) => alive && setSharedWith(all.filter((c) => c.role !== "owner")))
-      .catch(() => alive && setSharedWith([]));
+      .then((all) => alive && setShared({ listId: activeId, people: all.filter((c) => c.role !== "owner") }))
+      .catch(() => alive && setShared(null));
     return () => {
       alive = false;
     };
@@ -209,6 +210,13 @@ export default function CollectionsOverlay({
 
   const editing = editId ? collections.find((c) => c.id === editId) : null;
   const active = collections.find((c) => c.id === activeId);
+  /** quien lo comparte contigo, o con quien lo compartes tú */
+  const people: Person[] = [
+    ...(active?.sharedBy ? [active.sharedBy] : []),
+    ...sharedWith
+      .filter((c) => !active?.sharedBy || c.profile.id !== myId)
+      .map((c) => ({ ...c.profile, pending: c.pending })),
+  ];
   const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const matching = listFilter.trim()
     ? collections.filter((c) => norm(c.name).includes(norm(listFilter.trim())))
@@ -299,11 +307,13 @@ export default function CollectionsOverlay({
                         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                         if (e.key === "Escape") setRenaming(false);
                       }}
-                      className="w-full bg-transparent border-b border-paper/20 py-1 text-[22px] font-medium text-paper outline-none focus:border-paper/60"
+                      className="h-[41px] w-full bg-transparent border-b border-paper/20 py-1 text-[22px] font-medium text-paper outline-none focus:border-paper/60"
                     />
                   ) : (
-                    <h2 className="text-[22px] font-medium leading-tight tracking-tight flex items-center gap-2">
-                      {active.name}
+                    <h2 className="flex h-[41px] items-center gap-2 text-[22px] font-medium leading-tight tracking-tight">
+                      <span className="truncate" title={active.name}>
+                        {active.name}
+                      </span>
                       {isPrimaryIn(collections, active.id) && (
                         <span className="text-content-faint mt-1" title="Rack predefinido">
                           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
@@ -315,71 +325,30 @@ export default function CollectionsOverlay({
                     </h2>
                   )}
 
-                  {activeStats && activeStats.count > 0 && (
-                    <p className="mt-2 text-[12px] text-paper/50">
-                      {activeStats.count} {activeStats.count === 1 ? "disco" : "discos"} · {activeStats.artists}{" "}
-                      {activeStats.artists === 1 ? "artista" : "artistas"}
-                    </p>
-                  )}
+                  {activeStats && (
+                    <>
+                      <p className="mt-2 text-[12px] text-paper/50">
+                        {activeStats.count} {activeStats.count === 1 ? "disco" : "discos"} · {activeStats.artists}{" "}
+                        {activeStats.artists === 1 ? "artista" : "artistas"}
+                      </p>
 
-                  {/* metadata table (Are.na style) */}
-                  {activeStats && activeStats.count > 0 && (
-                    <dl className="mt-5 text-[13px]">
-                      <Row label="Discos" value={String(activeStats.count)} />
-                      {activeStats.last && (
-                        <Row label="Última inc." value={activeStats.last.title} />
-                      )}
-                      {activeStats.topGenre && (
+                      {/* Las mismas filas en todos los racks, con una raya
+                          donde no hay dato: si la ficha cambiara de alto,
+                          saltaría la lista que tiene debajo. */}
+                      <dl className="mt-5 text-[13px]">
+                        <Row label="Discos" value={String(activeStats.count)} />
+                        <Row label="Última inc." value={activeStats.last?.title} />
                         <Row
                           label="Top género"
-                          value={`${activeStats.topGenre[0]} · ${activeStats.topGenre[1]}`}
+                          value={activeStats.topGenre && `${activeStats.topGenre[0]} · ${activeStats.topGenre[1]}`}
                         />
-                      )}
-                      {activeStats.decades && (
                         <Row label="Décadas" value={activeStats.decades} />
-                      )}
-                      {/* Who else is in it, in the same table as everything
-                          else true about this list — and as faces, because
-                          "2 colaboradores" is a number you then have to go and
-                          look up. */}
-                      {sharedWith.length > 0 && (
-                        <div className="flex items-baseline justify-between gap-4 border-b border-paper/[0.06] py-2">
-                          <dt className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-                            Compartido con
-                          </dt>
-                          <dd className="flex flex-wrap items-center justify-end gap-1.5">
-                            {sharedWith.map((c) => (
-                              <span
-                                key={c.profile.id}
-                                className={`flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[12px] ${
-                                  c.pending
-                                    ? "bg-paper/[0.04] text-paper/50"
-                                    : "bg-paper/[0.08] text-paper/80"
-                                }`}
-                                title={c.pending ? "Invitación pendiente" : undefined}
-                              >
-                                <Avatar
-                                  name={c.profile.displayName}
-                                  handle={c.profile.username}
-                                  src={c.profile.avatarUrl}
-                                  size="xs"
-                                />
-                                {c.profile.displayName}
-                                {c.pending && " ·"}
-                              </span>
-                            ))}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-
-                  {/* Who is in it, when there is more than one of you. */}
-                  {active.sharedBy && (
-                    <p className="mt-4 flex items-center gap-2 text-[12px] text-paper/50">
-                      <SharedMark title={`Compartido por ${active.sharedBy.displayName}`} />
-                      Compartido por {active.sharedBy.displayName}
-                    </p>
+                        <Row
+                          label={active.sharedBy ? "Compartido por" : "Compartido con"}
+                          value={people.length > 0 && <People people={people} />}
+                        />
+                      </dl>
+                    </>
                   )}
 
                   {/* action row */}
@@ -769,11 +738,33 @@ function RowAction({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+type Person = { id: string; username: string; displayName: string; avatarUrl?: string | null; pending?: boolean };
+
+/** El primero con su nombre y los demás en su cara: siempre una sola línea. */
+function People({ people: [first, ...rest] }: { people: Person[] }) {
+  const title = (p: Person) => p.displayName + (p.pending ? " · Invitación pendiente" : "");
+  const face = (p: Person) => (
+    <span key={p.id} title={title(p)} className={`shrink-0 ${p.pending ? "opacity-50" : ""}`}>
+      <Avatar name={p.displayName} handle={p.username} src={p.avatarUrl} size="xxs" />
+    </span>
+  );
   return (
-    <div className="flex items-baseline gap-3 py-1.5 border-b border-paper/[0.04] last:border-b-0">
+    <span className="flex h-full items-center justify-end gap-1.5">
+      {face(first)}
+      <span className="truncate" title={title(first)}>
+        {first.displayName}
+      </span>
+      {rest.slice(0, 3).map(face)}
+      {rest.length > 3 && <span title={rest.slice(3).map(title).join(", ")}>+{rest.length - 3}</span>}
+    </span>
+  );
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex h-8 items-center gap-3 border-b border-paper/[0.04] last:border-b-0">
       <dt className="text-paper/50 w-[32%]">{label}</dt>
-      <dd className="flex-1 text-right text-paper/85 truncate">{value}</dd>
+      <dd className="flex-1 text-right text-paper/85 truncate">{value || "—"}</dd>
     </div>
   );
 }

@@ -2091,7 +2091,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onUndoAdd={handleUndoAdd}
         onDeleteVinyl={handleDeleteVinylPermanently}
       />
+      </div>
 
+      {/* Fuera de lo que se funde: al cambiar de rack cambia la estantería de
+          detrás, y la columna desde la que se cambia se queda quieta. */}
       <CollectionsOverlay
         preview={!authenticated}
         open={collectionsOpen}
@@ -2121,7 +2124,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onUnfollowList={(id) => void handleForgetList(id)}
         allVinilos={allVinilos}
       />
-      </div>
     </main>
   );
 }
