@@ -33,6 +33,13 @@ test("un enlace que no abre nada es null; una lista vacía, no", () => {
   assert.match(wishWords({ ...empty, records: [{ ...disc, slug: null, discogsId: null, genre: null, previewUrl: null }] }).description, /^1 vinilo /);
 });
 
+test("solo se promete escucharlos si alguno suena", () => {
+  const said = (records: object[]) => wishWords(readSharedWishes({ name: "Ana", avatar: null, records })!).description;
+  assert.equal(said([{ ...disc, ...rest }]), "1 vinilo que le haría ilusión tener. Ábrela y escúchalo.");
+  assert.equal(said([{ ...disc, ...rest }, disc]), "2 vinilos que le haría ilusión tener. Ábrela y escúchalos.");
+  assert.equal(said([disc, disc]), "2 vinilos que le haría ilusión tener.");
+});
+
 test("una dirección que no es una imagen no llega a la pantalla", () => {
   for (const bad of ["javascript:alert(1)", "http://sitio.test/a", "//sitio.test/a", 7])
     assert.deepEqual(

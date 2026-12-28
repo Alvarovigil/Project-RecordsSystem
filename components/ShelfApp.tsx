@@ -8,18 +8,18 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
-import Dots from "@/components/ui/Dots";
 import type { MenuAt } from "@/components/VinylEditOverlay";
+import DiscBar from "@/components/shelf/DiscBar";
+import NowPlaying from "@/components/shelf/NowPlaying";
+import Transport from "@/components/shelf/Transport";
 import { ViewSwitch } from "@/components/shelf/ViewSwitch";
 import type { Exit, VinylShelfHandle } from "@/components/VinylShelf3D";
-import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
 import CoverPicker from "@/components/record/CoverPicker";
 import EditionsSheet from "@/components/record/EditionsSheet";
 import { ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
-import MarqueeText from "@/components/MarqueeText";
 import DemoNotice from "@/components/DemoNotice";
 import { setAuthenticated, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
@@ -124,10 +124,6 @@ const ShareWishes = dynamic(() => import("@/components/ShareWishes"), { ssr: fal
 const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
-/** los botones redondos de la barra del disco abierto */
-const ROUND =
-  "pressable hit flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-xl transition";
-const GLASS = "bg-paper/[0.12] text-paper/80 hover:bg-paper/25 hover:text-paper";
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
 const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
@@ -1562,90 +1558,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
            *
            */}
           {fullyOpen && (
-            <div className="shelf-pair-centre pointer-events-none absolute inset-0 z-30">
-            <motion.div
-              initial={{ opacity: 0, x: "-50%", y: -4 }}
-              animate={{ opacity: 1, x: "-50%", y: 0 }}
-              transition={{ duration: 0.4 }}
-              /**
-               * Above the edit overlay, not level with it.
-               *
-               * That overlay is an invisible full-cover sensor at z-20, and it
-               * comes later in the DOM — so at the same z it painted on top of
-               * this column and swallowed every press. The button looked
-               * perfectly normal and did nothing, which is the worst way for a
-               * control to fail.
-               */
-              /* justo debajo de la funda, mida lo que mida: al 78 % de la
-                 ventana caía encima de ella en las pantallas altas */
-              style={{ top: "calc(50% + var(--cover-half, 21vw) + var(--sleeve-gap, 16px))" }}
-              className="pointer-events-auto absolute left-1/2 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2"
-            >
-              {/* In a capsule, so it reads as a control rather than as one
-                  more caption under the sleeve — the record already has three
-                  lines of type stacked over it and a fourth in the same voice
-                  was scenery. Filled while the sheet is out: the button is
-                  also the tell for which of the two states you are in. */}
-              {hasPanel && (
-                <button
-                  onClick={() => setSpecsOpen((v) => !v)}
-                  aria-expanded={specsOpen}
-                  /* Glass, not an outline. The sleeve reaches almost to the
-                     foot of the window, so these two sit ON the artwork
-                     whatever we do — and a hairline capsule over a photograph
-                     is a wireframe, legible on a dark cover and gone on a
-                     bright one. The app's rule for anything floating over a
-                     cover applies here like everywhere else. */
-                  className={`pressable hit flex h-9 items-center whitespace-nowrap rounded-full px-4 label backdrop-blur-xl transition ${
-                    specsOpen
-                      ? "bg-paper text-ink"
-                      : "bg-paper/[0.14] text-paper/90 hover:bg-paper/25"
-                  }`}
-                >
-                  Ficha
-                </button>
-              )}
-              <button
-                onClick={() => setSharing(true)}
-                aria-label="Compartir"
-                className={`${ROUND} ${GLASS}`}
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
-                  <path
-                    d="M8 10V2.4 M5 5.2 L8 2.2 L11 5.2 M3.4 8.6v3.8a1.2 1.2 0 0 0 1.2 1.2h6.8a1.2 1.2 0 0 0 1.2-1.2V8.6"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-              <button
-                ref={barMenu}
-                onClick={() => setMenuAt((at) => (at === "bar" ? null : "bar"))}
-                aria-label={`Opciones de ${open.title}`}
-                aria-haspopup
-                aria-expanded={menuAt === "bar"}
-                className={`${ROUND} ${menuAt === "bar" ? "bg-paper text-ink" : GLASS}`}
-              >
-                <Dots />
-              </button>
-              <button
-                onClick={handleClose}
-                aria-label="Cerrar el disco"
-                className={`${ROUND} ${GLASS}`}
-              >
-                <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
-                  <path
-                    d="M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5"
-                    stroke="currentColor"
-                    strokeWidth="1.3"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            </motion.div>
-            </div>
+            <DiscBar
+              specs={hasPanel ? { open: specsOpen, onToggle: () => setSpecsOpen((v) => !v) } : null}
+              onShare={() => setSharing(true)}
+              menu={{
+                button: barMenu,
+                open: menuAt === "bar",
+                onToggle: () => setMenuAt((at) => (at === "bar" ? null : "bar")),
+                label: `Opciones de ${open.title}`,
+              }}
+              onClose={handleClose}
+            />
           )}
 
           {fullyOpen && (
@@ -1973,140 +1896,33 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           owns the main thread, and JS-driven tweens stuttered against it. */}
       {/* con la ficha técnica fuera se va con el disco a la mitad libre: en el
           centro, el panel le cortaba el botón por la mitad */}
-      <div
-        style={{ left: shifted ? `calc(50% - ${PANEL} / 2)` : "50%" }}
-        className="pointer-events-none absolute bottom-0 z-20 -translate-x-1/2 py-7 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
-      >
-        <div
-          // sin discos no hay nada que pasar ni que poner
-          inert={onShelf.length === 0 && !nowPlaying}
-          className={`pointer-events-auto relative flex items-center gap-10 transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            onShelf.length === 0 && !nowPlaying ? "opacity-0" : ""
-          } ${
-            showSounding ? "-translate-x-[29px]" : "translate-x-0"
-          }`}
-        >
-          <button
-            onClick={goPrev}
-            className="hit -m-3 p-3 text-paper/70 hover:text-paper transition"
-            aria-label="Anterior"
-          >
-            <Skip dir="prev" />
-          </button>
-
-          {/* play / pause of what sounds */}
-          <button
-            onClick={toggleTransport}
-            disabled={!nowPlaying && !transportTarget?.previewUrl}
-            title={playing ? "Pausar" : "Reproducir"}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-paper/30 text-paper hover:border-paper/80 transition disabled:opacity-30 disabled:cursor-not-allowed"
-            aria-label={playing ? "Pausar" : "Reproducir"}
-          >
-            {playing ? (
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="3" y="2" width="3" height="10" fill="currentColor" />
-                <rect x="8" y="2" width="3" height="10" fill="currentColor" />
-              </svg>
-            ) : (
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M3 2 L12 7 L3 12 Z" fill="currentColor" />
-              </svg>
-            )}
-          </button>
-
-          {/* play THIS record. Always mounted so its cover is decoded long
-              before it shows — mounting it on demand made the artwork pop in. */}
-          {/* the wrapper must never take clicks: it overlaps the Next arrow,
-              and while the button was hidden it silently ate them */}
-          <div
-            className="pointer-events-none absolute left-1/2 top-1/2 ml-[34px] -translate-y-1/2"
-            aria-hidden={!showSounding}
-          >
-            <button
-              onClick={() => active && playPreview(active)}
-              disabled={!active?.previewUrl || !showSounding}
-              tabIndex={showSounding ? 0 : -1}
-              title="Reproducir este disco"
-              aria-label="Reproducir este disco"
-              className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-paper/25 bg-ink text-paper transition-[opacity,transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-paper/70 ${
-                showSounding
-                  ? "pointer-events-auto scale-100 opacity-100"
-                  : "pointer-events-none scale-75 opacity-0"
-              }`}
-            >
-              {active && (
-                <>
-                  <RetryImg
-                    src={coverFor(active)}
-                    alt=""
-                    className="absolute inset-0 h-full w-full rounded-full object-cover"
-                  />
-                  <span className="absolute inset-0 rounded-full bg-ink/40" />
-                  <svg
-                    className="relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 14 14"
-                    fill="none"
-                  >
-                    <path
-                      d="M3 2 L12 7 L3 12 Z"
-                      fill="#fff"
-                      stroke="#fff"
-                      strokeWidth="1.4"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* the next arrow steps aside to make room for the satellite */}
-          <button
-            onClick={goNext}
-            className={`hit -m-3 p-3 text-paper/70 hover:text-paper transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-              showSounding ? "translate-x-[36px]" : "translate-x-0"
-            }`}
-            aria-label="Siguiente"
-          >
-            <Skip dir="next" />
-          </button>
-        </div>
-      </div>
+      <Transport
+        left={shifted ? `calc(50% - ${PANEL} / 2)` : "50%"}
+        // sin discos no hay nada que pasar ni que poner
+        idle={onShelf.length === 0 && !nowPlaying}
+        playing={playing}
+        disabled={!nowPlaying && !transportTarget?.previewUrl}
+        onToggle={toggleTransport}
+        onPrev={goPrev}
+        onNext={goNext}
+        elsewhere={showSounding}
+        front={active}
+        onPlayFront={() => active && playPreview(active)}
+      />
 
       {/* bottom-right: now viewing */}
       {/* now playing — tied to the audio, not to what you're browsing */}
-      {nowPlaying && (
-        <motion.button
-          key={nowPlaying.id}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-          onClick={() => {
-            if (view === "grid") {
-              setReveal({ id: recordIdOf(nowPlaying.id) });
-              return;
-            }
-            const idx = vinilos.findIndex((v) => v.id === soundingId);
-            if (idx >= 0) shelfRef.current?.goTo(idx);
-          }}
-          aria-label="Ir al disco que suena"
-          className="absolute bottom-0 right-0 z-20 px-8 py-6 text-right"
-        >
-          <div className="flex items-center gap-3">
-            <div className="max-w-[320px]">
-              <div className="label text-paper/50">
-                {loadingPreview ? "Cargando" : playing ? "Ahora escuchando" : "En pausa"}
-              </div>
-              <MarqueeText className="mt-1 font-medium text-[15px]">
-                {nowPlaying.title}
-              </MarqueeText>
-            </div>
-            <MiniVinyl coverUrl={coverFor(nowPlaying)} spinning={playing} />
-          </div>
-        </motion.button>
-      )}
+      <NowPlaying
+        onClick={() => {
+          if (!nowPlaying) return;
+          if (view === "grid") {
+            setReveal({ id: recordIdOf(nowPlaying.id) });
+            return;
+          }
+          const idx = vinilos.findIndex((v) => v.id === soundingId);
+          if (idx >= 0) shelfRef.current?.goTo(idx);
+        }}
+      />
 
       {/* vacío: solo cuando no queda nada abierto ni yéndose */}
       {onShelf.length === 0 && !open && lib.ready && !foreign?.loading && (
@@ -2279,15 +2095,5 @@ function Field({ label, value, href }: { label: string; value: string; href?: st
         <div className="mt-0.5 text-[13px] tracking-tight">{value || "—"}</div>
       )}
     </div>
-  );
-}
-
-function Skip({ dir }: { dir: "prev" | "next" }) {
-  const flip = dir === "prev" ? "scale(-1, 1)" : undefined;
-  return (
-    <svg width="22" height="14" viewBox="0 0 22 14" fill="none" style={{ transform: flip }}>
-      <path d="M2 2 L11 7 L2 12 Z" fill="currentColor" />
-      <rect x="13" y="2" width="2" height="10" fill="currentColor" />
-    </svg>
   );
 }

@@ -25,7 +25,8 @@ type Props = {
   onCreateList?: (name: string) => Promise<string> | string;
   onDelete: () => void;
   onCover: () => void;
-  onEdition: () => void;
+  /** sin esto, el menú no ofrece cambiarla */
+  onEdition?: () => void;
   /** desde dónde se ha abierto el menú; null, cerrado */
   menuAt: MenuAt | null;
   onMenu: (at: MenuAt | null) => void;
@@ -277,7 +278,7 @@ function RecordMenu({
     <>
       {(owned || wished || holding > 0) && (
         <div className="shrink-0 border-b border-line py-2">
-          <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={leaveFor(onEdition)} />
+          <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={onEdition && leaveFor(onEdition)} />
         </div>
       )}
       <div className="flex shrink-0 items-baseline justify-between gap-3 px-5 pb-3 pt-4">

@@ -81,7 +81,7 @@ function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }
 const SAYS = { idle: "Copiar para buscarlo", done: "Copiado", failed: "No se ha podido copiar" };
 
 /** «artista – título», que es lo que se pega en el buscador de una tienda */
-export function CopyName({ record }: { record: SharedRecord }) {
+export function useCopyName(record: Pick<SharedRecord, "artist" | "title">) {
   const text = `${artistText(record.artist)} – ${record.title}`;
   const [state, setState] = useState<keyof typeof SAYS>("idle");
   useEffect(() => {
@@ -89,9 +89,20 @@ export function CopyName({ record }: { record: SharedRecord }) {
     const t = setTimeout(() => setState("idle"), 2200);
     return () => clearTimeout(t);
   }, [state]);
+  return { says: SAYS[state], run: async () => setState((await copy(text)) ? "done" : "failed") };
+}
+
+export function CopyName({
+  record,
+  variant,
+}: {
+  record: Pick<SharedRecord, "artist" | "title">;
+  variant?: "secondary" | "ghost";
+}) {
+  const { says, run } = useCopyName(record);
   return (
-    <Button size="sm" onClick={async () => setState((await copy(text)) ? "done" : "failed")}>
-      <span aria-live="polite">{SAYS[state]}</span>
+    <Button size="sm" variant={variant} onClick={run}>
+      <span aria-live="polite">{says}</span>
     </Button>
   );
 }

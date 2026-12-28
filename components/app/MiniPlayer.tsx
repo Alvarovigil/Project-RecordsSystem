@@ -28,7 +28,12 @@ import type { Vinyl } from "@/lib/types";
  * sitio por encima del fondo oscuro; en el teléfono la ficha ocupa la pantalla
  * y lleva la suya al pie (RecordScreen).
  */
-export default function MiniPlayer() {
+export default function MiniPlayer({
+  shelf,
+}: {
+  /** la estantería de una pantalla que no es la colección: lleva sus propios mandos */
+  shelf?: boolean;
+} = {}) {
   const { nowPlaying, silent } = usePlaybackContext();
   const toast = useToast();
   useEffect(() => {
@@ -40,7 +45,7 @@ export default function MiniPlayer() {
   const { over, asked, pick } = useRecordLayers();
 
   const onShelf =
-    !isPhone && !over && (pathname.startsWith("/coleccion") || pathname.startsWith("/demo"));
+    !isPhone && !over && (shelf || pathname.startsWith("/coleccion") || pathname.startsWith("/demo"));
   const visible = Boolean(nowPlaying) && !onShelf;
 
   useEffect(() => {

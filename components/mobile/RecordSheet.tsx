@@ -81,7 +81,16 @@ export default function RecordSheet({
   back: rootBack = null,
   steps: rootSteps,
   page = false,
+  save,
+  extra,
 }: {
+  /**
+   * Lo que dice y hace «Guardar» cuando no es lo de siempre: en una lista de
+   * deseos compartida, sin cuenta. `null`, sin botón: es de quien la mira.
+   */
+  save?: { label: string; onClick: () => void } | null;
+  /** una línea más debajo de los botones, propia de donde se ha abierto */
+  extra?: React.ReactNode;
   /** es la página de su enlace (/disco/…), no algo abierto encima de otra */
   page?: boolean;
   /** anterior y siguiente en la lista desde la que se abrió */
@@ -425,7 +434,7 @@ export default function RecordSheet({
              * The label survives for anyone not looking at it, and it says
              * what will happen rather than what the button is.
              */}
-            <div className="mt-6 flex items-center gap-3">
+            <div className={`mt-6 flex items-center gap-3 ${save === null ? "justify-center" : ""}`}>
               <button
                 onClick={() => onTogglePlay(vinyl)}
                 disabled={!vinyl.previewUrl}
@@ -470,16 +479,19 @@ export default function RecordSheet({
                * It takes the width left over, so the row reads as one action
                * with two shortcuts beside it rather than as four equal icons.
                */}
+              {save !== null && (
               <button
-                onClick={() => (gate() ? undefined : setPicking(true))}
+                onClick={save ? save.onClick : () => (gate() ? undefined : setPicking(true))}
                 aria-label={
-                  visitor
+                  save
+                    ? save.label
+                    : visitor
                     ? "Entra para guardarlo"
                     : savedLabel
                       ? `Guardado: ${savedLabel}. Cambiar.`
                       : "Guardar en un rack"
                 }
-                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors ${
+                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors ${save ? "max-[359px]:px-2" : ""} ${
                   savedLabel
                     ? "bg-fill text-paper hover:bg-fill-strong"
                     : "border border-line-strong text-content hover:border-line-focus"
@@ -489,13 +501,14 @@ export default function RecordSheet({
                     resto de la aplicación para decir «guardado». */}
                 {/* la llave cambia al guardarse aquí: el icono vuelve a
                     montarse y da su golpe (globals.css, saved-settle) */}
-                <span key={settle} className={`flex ${settle > 0 ? "animate-saved" : ""}`}>
+                <span key={settle} className={`flex ${save ? "max-[359px]:hidden" : ""} ${settle > 0 ? "animate-saved" : ""}`}>
                   <CrateIcon />
                 </span>
                 <span className="truncate">
-                  {visitor ? "Entra para guardarlo" : (savedLabel ?? "Guardar")}
+                  {save ? save.label : visitor ? "Entra para guardarlo" : (savedLabel ?? "Guardar")}
                 </span>
               </button>
+              )}
 
               <IconButton label="Compartir" onClick={() => setSharing(true)}>
                 <path
@@ -514,6 +527,8 @@ export default function RecordSheet({
               </IconButton>
 
             </div>
+
+            {extra && <div className="mt-3 flex justify-center">{extra}</div>}
 
             {/* --------------------------------------------------- lo tengo */}
             {/**

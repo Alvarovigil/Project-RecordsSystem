@@ -1,5 +1,5 @@
 import { ogCard, OG_SIZE, OG_TYPE } from "@/lib/og/card";
-import { wishWords } from "@/lib/wish-link";
+import { ASK, wishWords } from "@/lib/wish-link";
 import { loadSharedWishes } from "@/lib/wish-link-server";
 
 export const alt = "Una lista de deseos en Rackr Club";
@@ -12,7 +12,7 @@ export default async function Image(props: { params: Promise<{ code: string }> }
   const wishes = await loadSharedWishes(code).catch(() => null);
   if (!wishes) return ogCard({ title: "Lista de deseos", missing: true });
   const { title, description } = wishWords(wishes);
-  const card = await ogCard({ title, subtitle: description, covers: wishes.records.map((r) => r.cover) });
+  const card = await ogCard({ title, subtitle: description, foot: ASK, covers: wishes.records.map((r) => r.cover) });
   // cinco minutos y no una hora: al dejar de compartirla, también se va
   if (card.headers.get("Cache-Control")?.includes("3600")) card.headers.set("Cache-Control", "public, max-age=300");
   return card;

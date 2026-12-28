@@ -69,11 +69,16 @@ export function readSharedWishes(reply: unknown): SharedWishes | null {
   };
 }
 
-/** lo que se lee al pegarlo en un chat */
+/** lo que se pregunta a quien la mira sin cuenta, al llegar al final */
+export const ASK = "¿Y tú, qué discos quieres?";
+
+/** lo que se lee al pegarlo en un chat; de escucharlos solo se habla si alguno suena */
 export function wishWords({ name, records }: SharedWishes): { title: string; description: string } {
   const n = records.length;
+  const one = n === 1;
+  const heard = records.some((r) => r.previewUrl) ? ` Ábrela y ${one ? "escúchalo" : "escúchalos"}.` : "";
   return {
-    title: `Lista de deseos de ${name}`,
-    description: n === 0 ? "Todavía no tiene discos." : `${n} ${n === 1 ? "vinilo" : "vinilos"} que le haría ilusión tener.`,
+    title: `Los deseos de ${name}`,
+    description: n === 0 ? "Todavía no tiene discos." : `${n} ${one ? "vinilo" : "vinilos"} que le haría ilusión tener.${heard}`,
   };
 }

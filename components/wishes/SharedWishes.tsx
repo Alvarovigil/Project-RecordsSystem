@@ -1,18 +1,27 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import MiniPlayer from "@/components/app/MiniPlayer";
+import TopNav from "@/components/app/TopNav";
+import RecordSheet from "@/components/mobile/RecordSheet";
 import RecordGrid, { RecordTile } from "@/components/record/RecordGrid";
 import { type ShelfViewMode, ViewButton, ViewSwitch } from "@/components/shelf/ViewSwitch";
 import Avatar from "@/components/ui/Avatar";
 import ErrorBoundary from "@/components/ui/ErrorBoundary";
 import { useDevice } from "@/hooks/useDevice";
+import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
+import { usePlaybackContext } from "@/lib/playback-context";
 import { artistText, labelText } from "@/lib/record-text";
+import { recordIdOf } from "@/lib/track-sound";
+import { stepsIn } from "@/lib/steps";
 import { hasWebGL } from "@/lib/webgl";
-import { type SharedRecord, type SharedWishes as Wishes, wishWords } from "@/lib/wish-link";
-import { MakeYours } from "./MakeYours";
-import WishSheet from "./WishSheet";
-import WishShelf, { ShelfWait } from "./WishShelf";
-import { sleeveOf } from "./sleeve";
+import { ASK, type SharedRecord, type SharedWishes as Wishes, wishWords } from "@/lib/wish-link";
+import { JoinPill, Logo, MakeYours } from "./MakeYours";
+import WishSheet, { CopyName } from "./WishSheet";
+import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
+import { WISHES_HREF } from "./hrefs";
+import { useWishDeeds } from "./useWishDeeds";
 
 /**
  * Con pocos discos la cuadrícula se estrecha y se centra en vez de dejar
@@ -29,76 +38,130 @@ const FEW: Record<number, { width: string; grid: string }> = {
 /** hasta aquí la estantería tiene principio y final; con más, da la vuelta (VinylShelf3D) */
 const SHORT = 8;
 
+type Props = {
+  code: string;
+  wishes: Wishes;
+  /** trae sesión: el layout ya ha puesto la navegación de la app */
+  member: boolean;
+};
+
+export default function SharedWishes(props: Props) {
+  return props.wishes.records.length === 0 ? <NoWishes wishes={props.wishes} /> : <Wishlist {...props} />;
+}
+
 /**
- * La lista de deseos de alguien, para quien la abre sin cuenta.
+ * La lista de deseos de alguien, para quien abre su enlace.
  *
  * Se entra por la estantería de la app, y el interruptor de la app lleva a la
- * cuadrícula. La cabecera es la misma en las dos y sale ya del servidor: el 3D
- * se baja después y aparece debajo sin moverla. Sin 3D no hay nada que elegir:
- * cuadrícula y sin interruptor.
+ * cuadrícula. La cabecera sale ya del servidor: el 3D se baja después y aparece
+ * debajo sin moverla. Sin 3D no hay nada que elegir: cuadrícula y sin
+ * interruptor.
+ *
+ * Sin cuenta, la única llamada es «Crea la tuya», siempre en el mismo sitio:
+ * arriba en el escritorio, bajo el pulgar en el teléfono. Con cuenta no sale, y
+ * los discos hacen lo que en el rack de cualquiera.
  */
-export default function SharedWishes({ wishes }: { wishes: Wishes }) {
+function Wishlist({ code, wishes, member }: Props) {
   const { records } = wishes;
   const { measured, isPhone } = useDevice();
+  const deeds = useWishDeeds(code, wishes, member);
+  const { vinyls, open, setOpen, guest, mine } = deeds;
+  const audio = usePlaybackContext();
+  const sound = useTileSound();
+  const corner = useTileSave(deeds.lib);
+
   const [view, setView] = useState<ShelfViewMode>("shelf");
   const [failed, setFailed] = useState(false);
   /** en qué disco va la estantería: al volver de la cuadrícula sigue ahí. Una
    *  lista corta no da la vuelta, así que se empieza por el de en medio y queda
    *  centrada */
   const [at, setAt] = useState(() => (records.length <= SHORT ? Math.floor((records.length - 1) / 2) : 0));
-  const [open, setOpen] = useState(false);
-  // se queda puesto al cerrar: la hoja lo sigue enseñando mientras se va
-  const [record, setRecord] = useState<SharedRecord | null>(null);
-
-  if (records.length === 0) return <NoWishes wishes={wishes} />;
-
   const no3d = failed || (measured && !hasWebGL());
   const shelf = view === "shelf" && !no3d;
-  const show = (r: SharedRecord) => {
-    setRecord(r);
-    setOpen(true);
+  const desk = shelf && measured && !isPhone;
+
+  const [bottom, setBottom] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (shelf || !end.current) return setBottom(false);
+    const seen = new IntersectionObserver(([e]) => setBottom(e.isIntersecting));
+    seen.observe(end.current);
+    return () => seen.disconnect();
+  }, [shelf]);
+  const atEnd = shelf ? at === records.length - 1 : bottom;
+
+  const change = (v: ShelfViewMode) => {
+    setOpen(null);
+    setView(v);
   };
+  const switcher = no3d || !measured ? null : <ViewSwitch view={view} onChange={change} />;
+  const real = Boolean(open && deeds.known?.slug);
+  const width = FEW[records.length]?.width ?? "max-w-[calc(var(--measure-content)+2*var(--gutter))]";
+  // en el escritorio, la estantería abre el disco en su sitio
+  const sheet = desk ? null : open;
 
   return (
     <div className={`relative flex flex-col bg-ink text-paper ${shelf ? "h-screen-d overflow-hidden" : "min-h-screen-d"}`}>
+      {member && (
+        <div className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
+          <TopNav transparent={shelf} right={switcher} typeToSearch={!open} />
+        </div>
+      )}
       <header
-        className={`page-measure pointer-events-none sticky top-0 z-30 flex w-full items-center justify-between gap-4 pb-6 ${
-          shelf ? "" : "bg-gradient-to-b from-ink from-70% to-transparent"
-        }`}
+        className={`page-measure pointer-events-none z-30 flex w-full items-center justify-between gap-4 pb-6 ${
+          member ? `max-md:sticky max-md:top-0 ${desk ? "hidden" : shelf ? "md:hidden" : `mx-auto ${width}`}` : "sticky top-0"
+        } ${shelf ? "" : "bg-gradient-to-b from-ink from-70% to-transparent"}`}
         style={{ paddingTop: "calc(var(--safe-top) + clamp(1rem, 2.5vw, 2rem))" }}
       >
-        <Whose wishes={wishes} />
-        {no3d || !measured ? null : isPhone ? (
-          <div className="pointer-events-auto">
-            <ViewButton view={view} onChange={setView} />
-          </div>
-        ) : (
-          <div className="pointer-events-auto">
-            <ViewSwitch view={view} onChange={setView} />
-          </div>
-        )}
+        <Whose wishes={wishes} member={member} />
+        <div className="pointer-events-auto flex shrink-0 items-center gap-5">
+          {isPhone && measured ? (
+            !no3d && <ViewButton view={view} onChange={change} />
+          ) : (
+            <>
+              {!member && switcher}
+              {!member && (
+                <div className="max-md:hidden">
+                  <JoinPill {...deeds.join} />
+                </div>
+              )}
+            </>
+          )}
+        </div>
       </header>
 
       {shelf ? (
         <main className="absolute inset-0">
           {measured ? (
             <ErrorBoundary onError={() => setFailed(true)}>
-              <WishShelf
-                records={records}
-                phone={isPhone}
-                start={at}
-                onAt={setAt}
-                onShow={show}
-                onUnavailable={() => setFailed(true)}
-              />
+              {isPhone ? (
+                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} />
+              ) : (
+                <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} />
+              )}
             </ErrorBoundary>
           ) : (
             <ShelfWait />
           )}
+          {/* abajo a la izquierda, donde la estantería dice de quién es */}
+          {desk && (
+            <div className="absolute bottom-0 left-0 z-20 px-8 py-6">
+              {member ? (
+                <Whose wishes={wishes} member />
+              ) : (
+                <div
+                  inert={!atEnd}
+                  className={`flex h-12 items-center transition-opacity duration-300 ${atEnd ? "" : "opacity-0"}`}
+                >
+                  <Ask {...deeds.join} />
+                </div>
+              )}
+            </div>
+          )}
         </main>
       ) : (
         <main
-          className={`page-measure mx-auto w-full flex-1 pb-10 pt-1 md:pt-3 ${FEW[records.length]?.width ?? "max-w-[calc(var(--measure-content)+2*var(--gutter))]"}`}
+          className={`page-measure mx-auto w-full flex-1 pt-1 md:pt-3 ${width}`}
         >
           {/* La tarjeta de siempre, con el artista en caja baja: aquí la lee
               quien no sabe cuál de las dos líneas es cuál, y luego la busca. */}
@@ -106,39 +169,129 @@ export default function SharedWishes({ wishes }: { wishes: Wishes }) {
             width="content"
             className={`[&_.uppercase]:text-caption [&_.uppercase]:normal-case [&_.uppercase]:tracking-normal [&_.uppercase]:text-content-secondary [&_li>p]:text-content-muted ${FEW[records.length]?.grid ?? ""}`}
           >
-            {records.map((r, i) => (
+            {vinyls.map((v, i) => (
               <RecordTile
                 key={i}
-                src={sleeveOf(r)}
-                title={r.title}
-                subtitle={artistText(r.artist)}
-                note={factsLine(r)}
+                src={v.cover ?? ""}
+                title={v.title}
+                subtitle={artistText(v.artist)}
+                note={factsLine(records[i])}
                 eager={i < 6}
-                onOpen={() => show(r)}
+                onOpen={() => setOpen(v)}
+                {...sound.of(v)}
+                corner={guest || mine || !records[i].slug ? null : corner(v)}
               />
             ))}
           </RecordGrid>
+          <div
+            ref={end}
+            className="flex justify-center pt-10 max-md:pt-4"
+            style={{ paddingBottom: "calc(var(--player-h) + 2.5rem)" }}
+          >
+            {!member && (
+              <div className="max-md:hidden">
+                <Ask {...deeds.join} />
+              </div>
+            )}
+          </div>
+          {/* sitio para la barra de abajo del teléfono */}
+          <div className="md:hidden" style={{ height: "var(--tabbar-h)" }} aria-hidden />
         </main>
       )}
 
-      {!shelf && <MakeYours />}
-      <WishSheet record={record} open={open} onClose={() => setOpen(false)} />
+      {!member && (
+        <footer
+          className={`fixed inset-x-0 bottom-0 z-30 bg-ink/92 backdrop-blur-xl ${measured ? (isPhone ? "" : "hidden") : "md:hidden"}`}
+          style={{ height: "var(--tabbar-h)", paddingBottom: "var(--safe-bottom)" }}
+        >
+          <div className="page-measure flex h-full items-center justify-between gap-4">
+            {/* al llegar al final, la marca deja paso a la pregunta */}
+            <div className="relative flex h-full min-w-0 flex-1 items-center">
+              <Logo className={`transition-opacity duration-300 ${atEnd ? "opacity-0" : "opacity-70"}`} />
+              <p
+                aria-hidden={!atEnd}
+                className={`absolute inset-x-0 text-sub leading-tight text-content-secondary transition-opacity duration-300 ${atEnd ? "" : "opacity-0"}`}
+              >
+                {ASK}
+              </p>
+            </div>
+            <JoinPill {...deeds.join} />
+          </div>
+        </footer>
+      )}
+
+      <MiniPlayer shelf={desk} />
+      <RecordSheet
+        {...deeds.record}
+        {...(mine && { canEdit: false, onChangeCover: undefined })}
+        vinyl={real && sheet ? deeds.record.vinyl : null}
+        steps={stepsIn(vinyls, open?.id, setOpen)}
+        onClose={() => setOpen(null)}
+        playing={audio.playing && Boolean(open) && audio.nowPlaying?.id === open?.id}
+        onTogglePlay={(v) =>
+          audio.nowPlaying && recordIdOf(audio.nowPlaying.id) === v.id ? audio.toggleCurrent() : audio.play(v)
+        }
+        save={mine ? null : guest && open ? { label: WANT, onClick: () => deeds.want(open) } : undefined}
+        extra={open && <CopyName key={open.id} record={open} variant="ghost" />}
+      />
+      <PlainSheet record={sheet && !real ? deeds.known : null} onClose={() => setOpen(null)} />
     </div>
   );
 }
 
-/** de quién es y cuántos hay */
-function Whose({ wishes }: { wishes: Wishes }) {
-  const { name, avatar, records } = wishes;
+/** el disco del que el enlace no dice cuál es: solo sus datos, para buscarlo */
+function PlainSheet({ record, onClose }: { record: SharedRecord | null; onClose: () => void }) {
+  // se queda puesto al cerrar: la hoja lo sigue enseñando mientras se va
+  const [shown, setShown] = useState(record);
+  if (record && record !== shown) setShown(record);
+  return <WishSheet record={shown} open={Boolean(record)} onClose={onClose} />;
+}
+
+/** el cierre, para quien ha llegado hasta el final. La píldora sigue arriba: esto solo es un enlace. */
+function Ask({ href, onClick }: { href: string; onClick: () => void }) {
+  return (
+    <p className="text-sub text-content-secondary">
+      {ASK}{" "}
+      <Link
+        href={href}
+        onClick={onClick}
+        className="hit text-paper underline decoration-paper/30 underline-offset-4 transition-colors hover:decoration-paper"
+      >
+        Haz tu lista
+      </Link>
+    </p>
+  );
+}
+
+/** de quién es y cuántos hay; con cuenta, el nombre lleva a su perfil */
+function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean }) {
+  const { name, avatar, records, username, mine } = wishes;
+  const title = `Los deseos de ${name}`;
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar name={name} src={avatar} size="md" />
       <div className="min-w-0">
         <h1 className="text-body font-medium md:text-title leading-tight [overflow-wrap:anywhere] [text-wrap:balance]">
-          Los deseos de {name}
+          {member && username && !mine ? (
+            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:underline">
+              {title}
+            </Link>
+          ) : (
+            title
+          )}
         </h1>
         <p className="mt-0.5 text-sub text-content-secondary">
-          {records.length === 0 ? (
+          {mine ? (
+            <>
+              Así la ve quien abre tu enlace.{" "}
+              <Link
+                href={WISHES_HREF}
+                className="hit pointer-events-auto whitespace-nowrap text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
+              >
+                Ir a tus deseos
+              </Link>
+            </>
+          ) : records.length === 0 ? (
             wishWords(wishes).description
           ) : (
             <>
