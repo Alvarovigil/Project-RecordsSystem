@@ -2,6 +2,7 @@
 
 import LayerLink from "@/components/ui/LayerLink";
 import CloseButton from "@/components/ui/CloseButton";
+import { MENU_ROW, useInMenu } from "@/components/ui/Popover";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, PresenceContext, motion, useMotionValue, useTransform, type PanInfo } from "framer-motion";
@@ -493,6 +494,7 @@ export function SheetRow({
   detail,
   danger = false,
   disabled = false,
+  checked,
   onClick,
   href,
 }: {
@@ -502,6 +504,8 @@ export function SheetRow({
   danger?: boolean;
   /** se lee, pero no hay nada que abrir */
   disabled?: boolean;
+  /** en una lista de la que se elige una: si es esta */
+  checked?: boolean;
   onClick?: () => void;
   href?: string;
 }) {
@@ -517,14 +521,21 @@ export function SheetRow({
   /* py-3.5 rather than py-3, and a wider gap: a menu row is a target for a
      thumb before it is a line of a list, and 48px is where one stops being a
      coin toss. */
-  const cls = `pressable nest-gap-2 mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-in px-3.5 py-3.5 text-left text-body transition-colors ${
+  // dentro de un menú con ratón, la misma fila en su talla compacta
+  const compact = useInMenu();
+  const cls = `pressable ${
+    compact
+      ? `nest-gap-1 mx-1 !w-[calc(100%-0.5rem)] ${MENU_ROW} focus-visible:bg-fill`
+      : "nest-gap-2 mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-in px-3.5 py-3.5 text-left text-body transition-colors"
+  } ${
     disabled ? "text-content-muted" : danger ? "text-danger hover:bg-danger/10" : "text-content/90 hover:bg-fill"
   }`;
   const inner = (
     <>
       {icon && <span className="flex h-5 w-5 shrink-0 items-center justify-center text-content-muted">{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
-      {detail && <span className="max-w-[45%] shrink-0 truncate text-sub text-content-muted">{detail}</span>}
+      {detail && <span className={`max-w-[45%] shrink-0 truncate ${compact ? "text-caption" : "text-sub"} text-content-muted`}>{detail}</span>}
+      {checked !== undefined && <Tick on={checked} />}
     </>
   );
   if (href) {
@@ -536,8 +547,15 @@ export function SheetRow({
     );
   }
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={cls}>
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={checked} className={cls}>
       {inner}
     </button>
   );
 }
+
+/** La marca de lo elegido, fina y siempre en la misma columna, esté o no. */
+export const Tick = ({ on }: { on: boolean }) => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden className={`shrink-0 ${on ? "" : "invisible"}`}>
+    <path d="M2 6.4 L4.6 9 L10 3.2" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);

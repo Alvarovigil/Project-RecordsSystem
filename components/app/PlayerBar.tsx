@@ -280,7 +280,8 @@ function SoundMenu({
       onClose={onClose}
       anchor={anchor}
       label={`Opciones de ${title}`}
-      className="bottom-[calc(var(--player-bar)+0.5rem)] right-gutter w-72 origin-bottom-right py-2"
+      place="end"
+      className="w-64 py-1"
     >
       {rows}
     </Popover>

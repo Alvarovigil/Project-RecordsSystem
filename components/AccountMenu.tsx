@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "@/hooks/useSession";
-import Popover from "@/components/ui/Popover";
+import Popover, { MENU_ROW } from "@/components/ui/Popover";
 import RetryImg from "@/components/ui/RetryImg";
 import SettingsIcon, { type IconName } from "@/components/settings/icons";
 import { useInstall } from "@/hooks/useInstall";
@@ -27,7 +27,6 @@ export default function AccountMenu() {
   const { available, loading, user, profile, signInWithGoogle } = useSession();
   const { ready, standalone } = useInstall();
   const [open, setOpen] = useState(false);
-  const [at, setAt] = useState({ top: 0, right: 0 });
   /** lo que se ha abierto desde el menú; `seen`, para no bajarlo hasta entonces */
   const [layer, setLayer] = useState<"settings" | "leave" | null>(null);
   const [seen, setSeen] = useState(false);
@@ -55,11 +54,6 @@ export default function AccountMenu() {
     .toUpperCase();
 
   const close = () => setOpen(false);
-  const toggle = () => {
-    const box = button.current!.getBoundingClientRect();
-    setAt({ top: box.bottom + 12, right: Math.max(16, window.innerWidth - box.right) });
-    setOpen(!open);
-  };
   const show = (what: "settings" | "leave") => {
     close();
     setSeen(true);
@@ -78,7 +72,7 @@ export default function AccountMenu() {
           control without turning the picture into a button. */}
       <button
         ref={button}
-        onClick={toggle}
+        onClick={() => setOpen(!open)}
         aria-label="Tu cuenta"
         aria-expanded={open}
         className={`hit relative flex h-8 w-8 items-center justify-center rounded-full border mono text-[12px] text-paper/80 transition-[border-color,box-shadow,transform] duration-fast hover:scale-105 hover:border-paper ${
@@ -93,11 +87,11 @@ export default function AccountMenu() {
         onClose={close}
         anchor={button}
         label="Tu cuenta"
-        style={{ ...at, transformOrigin: "top right" }}
-        className="w-[260px]"
+        place="end"
+        className="w-[240px]"
       >
         {/* `data-picker`: con él abierto, escribir no abre el buscador */}
-        <div data-picker className="nest-p-1.5">
+        <div data-picker className="nest-p-1">
           {/* Tú arriba, y es la puerta a tu perfil: el nombre y «Mi perfil»
               eran dos filas para lo mismo. */}
           <Link
@@ -151,7 +145,7 @@ export default function AccountMenu() {
             <Link
               href="/instalar"
               onClick={close}
-              className="pressable mt-1.5 flex h-10 items-center justify-center rounded-in bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
+              className="pressable mt-1 flex h-9 items-center justify-center rounded-in bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
             >
               Instalar la app
             </Link>
@@ -169,7 +163,7 @@ export default function AccountMenu() {
   );
 }
 
-const Rule = () => <div aria-hidden className="mx-2.5 my-1.5 border-t border-line" />;
+const Rule = () => <div aria-hidden className="mx-2.5 my-1 border-t border-line" />;
 
 /** el nombre a la izquierda y el icono a la derecha: la columna de palabras se lee de un tirón */
 function Item({
@@ -183,10 +177,7 @@ function Item({
   onPress: () => void;
   children: React.ReactNode;
 }) {
-  /* con el dedo (tableta), filas de 44: cada una es su propia zona, sin capas
-     que se pisen entre filas */
-  const cls =
-    "group pressable flex h-10 w-full items-center justify-between gap-3 rounded-in px-2.5 text-left text-sub font-medium text-content transition-colors hover:bg-fill hover:text-paper [@media(pointer:coarse)]:h-11";
+  const cls = `${MENU_ROW} group justify-between text-content hover:bg-fill hover:text-paper focus-visible:bg-fill`;
   const inner = (
     <>
       {children}

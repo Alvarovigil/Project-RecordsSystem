@@ -1,28 +1,28 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useDevice } from "@/hooks/useDevice";
+import Popover, { MENU_ROW } from "./Popover";
+import Sheet, { SheetRow, Tick } from "./Sheet";
+
+export type Option<T extends string> = {
+  value: T;
+  label: string;
+  /** un dato de la fila: cuántos hay */
+  hint?: string;
+  /** en qué sentido va («A–Z») */
+  way?: string;
+  /** el sentido contrario: se llega volviendo a pulsar la fila elegida */
+  turned?: { value: T; way: string };
+};
 
 /**
- * A menu that belongs to this product rather than to the operating system.
+ * Elegir una cosa de una lista corta, con la forma de los demás menús.
  *
- * A native `<select>` is the one control a designer cannot touch: it opens
- * macOS's own popup, in macOS's blue, with macOS's radius and its own idea of
- * type. On a dark, square, hairline-ruled interface it arrives like a window
- * from another program — and it is the only place in the app where that
- * happens, which makes it worse, not better.
- *
- * So: a button that says what is chosen, and a panel that lists the rest in
- * the same language as every other panel here. Square, a 5% edge, frosted so
- * that what it covers stays visible as colour.
- *
- * What it keeps from the native one, because these are the parts people
- * actually rely on:
- *
- * - **Escape closes it, and the trigger keeps focus.** A menu you can only
- *   leave with the mouse is a trap for anyone who opened it with a keyboard.
- * - **Clicking anywhere else closes it**, including on another one of these.
- * - **The current value is marked, not just highlighted.** Highlight follows
- *   the pointer; the mark stays where the truth is.
+ * Un botón que dice lo elegido y, al pulsarlo, el resto: un menú con ratón y
+ * una hoja en el teléfono. Lo elegido lleva una marca fina a la derecha, así
+ * que las palabras no se mueven de su columna. Donde hay dos sentidos, volver
+ * a pulsar lo elegido le da la vuelta, sin cerrar: se ve cambiar.
  */
 export default function Select<T extends string>({
   value,
@@ -32,100 +32,122 @@ export default function Select<T extends string>({
   align = "right",
 }: {
   value: T;
-  options: { value: T; label: string; hint?: string }[];
+  options: Option<T>[];
   onChange: (value: T) => void;
-  /** what this select is for, for anyone not looking at the label beside it */
+  /** para qué sirve, para quien no ve la palabra de al lado */
   label: string;
   align?: "left" | "right";
 }) {
+  const { isPhone } = useDevice();
   const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const current = options.find((o) => o.value === value);
+  const button = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: PointerEvent) => {
-      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        setOpen(false);
-        wrap.current?.querySelector("button")?.focus();
-      }
-    };
-    // pointerdown rather than click: a menu that survives until mouseup can be
-    // dismissed and re-triggered by the same press
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey, true);
-    };
-  }, [open]);
+  const chosen = (o: Option<T>) => o.value === value || o.turned?.value === value;
+  const way = (o: Option<T>) => (o.turned?.value === value ? o.turned.way : o.way);
+  const current = options.find(chosen);
+
+  const pick = (o: Option<T>) => {
+    if (chosen(o) && o.turned) return onChange(o.value === value ? o.turned.value : o.value);
+    if (!chosen(o)) onChange(o.value);
+    setOpen(false);
+    button.current?.focus({ preventScroll: true });
+  };
+
+  const turn = (o: Option<T>) =>
+    chosen(o) && o.turned ? (
+      <span className="flex items-center gap-1">
+        {way(o)}
+        <svg
+          width="10"
+          height="10"
+          viewBox="0 0 10 10"
+          fill="none"
+          aria-hidden
+          className={`transition-transform duration-fast motion-reduce:transition-none ${o.turned.value === value ? "rotate-180" : ""}`}
+        >
+          <path d="M5 1.8v6.4M2.4 5.8 5 8.4l2.6-2.6" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+    ) : (
+      o.hint
+    );
 
   return (
-    <div ref={wrap} className="relative">
+    <>
       <button
+        ref={button}
         type="button"
-        aria-haspopup="listbox"
+        aria-haspopup={isPhone ? "dialog" : "listbox"}
         aria-expanded={open}
-        aria-label={label}
+        aria-label={`${label}: ${[current?.label, current && way(current)].filter(Boolean).join(" ")}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 text-caption text-paper/80 transition-colors hover:text-paper"
+        onKeyDown={(e) => {
+          if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
+          e.preventDefault();
+          setOpen(true);
+        }}
+        className={`hit flex min-w-0 items-center gap-1.5 rounded-[4px] text-caption transition-colors duration-fast hover:text-paper ${
+          open ? "text-paper" : "text-content-secondary"
+        }`}
       >
-        {current?.label ?? ""}
+        <span className="max-w-[12rem] truncate">
+          {current?.label}
+          {current && way(current) && ` ${way(current)}`}
+        </span>
         <svg
           width="8"
           height="8"
           viewBox="0 0 8 8"
           fill="none"
           aria-hidden
-          className={`shrink-0 text-paper/50 transition-transform duration-fast ${
-            open ? "rotate-180" : ""
-          }`}
+          className={`shrink-0 opacity-60 transition-transform duration-fast motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
         >
-          <path d="M1 2.5 L4 5.5 L7 2.5" stroke="currentColor" strokeWidth="1.1" />
+          <path d="M1.2 2.7 4 5.4l2.8-2.7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 
-      {open && (
-        <div
+      {isPhone ? (
+        <Sheet open={open} onClose={() => setOpen(false)} title={label} size="auto">
+          <div className="py-2">
+            {options.map((o) => (
+              <SheetRow key={o.value} label={o.label} detail={turn(o)} checked={chosen(o)} onClick={() => pick(o)} />
+            ))}
+          </div>
+        </Sheet>
+      ) : (
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchor={button}
+          label={label}
           role="listbox"
-          aria-labelledby={id}
-          className={`absolute z-50 mt-1.5 min-w-[180px] bg-surface-overlay/85 py-1 shadow-popover ring-1 ring-inset ring-paper/[0.05] backdrop-blur-2xl ${
-            align === "right" ? "right-0" : "left-0"
-          }`}
+          place={align === "right" ? "end" : "start"}
+          // el relleno del panel y el de la fila: lo de dentro cae en línea con el botón
+          inset={14}
+          className="min-w-[11.5rem] max-w-[17rem]"
         >
-          {options.map((o) => {
-            const active = o.value === value;
-            return (
-              <button
-                key={o.value}
-                role="option"
-                aria-selected={active}
-                onClick={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-caption transition-colors ${
-                  active ? "text-paper" : "text-paper/60 hover:bg-paper/[0.06] hover:text-paper"
-                }`}
-              >
-                {/* a dot, not a tick: at 12px a check mark is a smudge, and
-                    this only ever has to answer "which one is it" */}
-                <span
-                  aria-hidden
-                  className={`h-1 w-1 shrink-0 rounded-full ${active ? "bg-accent" : "bg-transparent"}`}
-                />
-                <span className="flex-1 truncate">{o.label}</span>
-                {o.hint && <span className="mono shrink-0 text-caption text-content-muted">{o.hint}</span>}
-              </button>
-            );
-          })}
-        </div>
+          <div className="nest-p-1">
+            {options.map((o) => {
+              const on = chosen(o);
+              return (
+                <button
+                  key={o.value}
+                  type="button"
+                  role="option"
+                  aria-selected={on}
+                  onClick={() => pick(o)}
+                  onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
+                  className={`${MENU_ROW} focus:bg-fill focus:outline-none ${on ? "text-paper" : "text-content-secondary focus:text-paper"}`}
+                >
+                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  {turn(o) && <span className="shrink-0 text-caption tabular-nums text-content-muted">{turn(o)}</span>}
+                  <Tick on={on} />
+                </button>
+              );
+            })}
+          </div>
+        </Popover>
       )}
-    </div>
+    </>
   );
 }

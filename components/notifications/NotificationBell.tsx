@@ -26,14 +26,11 @@ export default function NotificationBell({ className = "" }: { className?: strin
   const back = useRef<HTMLButtonElement>(null);
   const [settings, setSettings] = useState(false);
   const [onlyUnread, setOnlyUnread] = useState(false);
-  const [at, setAt] = useState({ top: 0, right: 0 });
 
   if (!hydrated || !user) return null;
 
   const close = () => setOpen(false);
   const toggle = () => {
-    const box = button.current!.getBoundingClientRect();
-    setAt({ top: box.bottom + 12, right: Math.max(16, window.innerWidth - box.right - 52) });
     setSettings(false);
     setOnlyUnread(false);
     setOpen(!open);
@@ -136,7 +133,9 @@ export default function NotificationBell({ className = "" }: { className?: strin
           onClose={close}
           anchor={button}
           label={title}
-          style={{ ...at, transformOrigin: "top right" }}
+          place="end"
+          // hasta el filo de la foto, que está a su derecha
+          inset={52}
           className="w-[368px] max-w-[calc(100vw-2rem)]"
         >
           {/* `data-picker`: con él abierto, escribir no abre el buscador */}

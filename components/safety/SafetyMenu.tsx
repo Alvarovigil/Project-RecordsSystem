@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import Sheet from "@/components/ui/Sheet";
+import { useRef, useState } from "react";
+import Popover from "@/components/ui/Popover";
+import Sheet, { SheetRow } from "@/components/ui/Sheet";
+import { useDevice } from "@/hooks/useDevice";
 import Confirm from "@/components/ui/Confirm";
 import { SPLIT_TAIL } from "@/components/ui/SplitButton";
 import ReportSheet from "./ReportSheet";
@@ -40,6 +42,8 @@ export default function SafetyMenu({
   const { repo, features } = useSocial();
   const toast = useToast();
   const gate = useEntryGate();
+  const { isPhone } = useDevice();
+  const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -73,15 +77,38 @@ export default function SafetyMenu({
 
   if (!features?.safety) return null;
 
+  const rows = (
+    <>
+      <SheetRow
+        label={`Denunciar ${what}`}
+        onClick={() => {
+          setOpen(false);
+          setReporting(true);
+        }}
+      />
+      <SheetRow
+        danger={!blocked}
+        label={blocked ? `Desbloquear a ${person.displayName}` : `Bloquear a ${person.displayName}`}
+        onClick={() => {
+          setOpen(false);
+          if (blocked) void unblock();
+          else setAsking(true);
+        }}
+      />
+    </>
+  );
+
   return (
     <>
       <button
         type="button"
+        ref={button}
         onClick={() => {
-          if (!gate()) setOpen(true);
+          if (open || !gate()) setOpen(!open);
         }}
+        aria-expanded={open}
         aria-label={`Más opciones de ${person.displayName}`}
-        aria-haspopup="dialog"
+        aria-haspopup
         className={
           look === "tail"
             ? SPLIT_TAIL
@@ -101,30 +128,23 @@ export default function SafetyMenu({
         </svg>
       </button>
 
-      <Sheet open={open} onClose={() => setOpen(false)} title={person.displayName} subtitle={`@${person.username}`} size="auto" width={380}>
-        <ul className="px-2 py-2">
-          <li>
-            <Row
-              label={`Denunciar ${what}`}
-              onClick={() => {
-                setOpen(false);
-                setReporting(true);
-              }}
-            />
-          </li>
-          <li>
-            <Row
-              danger={!blocked}
-              label={blocked ? `Desbloquear a ${person.displayName}` : `Bloquear a ${person.displayName}`}
-              onClick={() => {
-                setOpen(false);
-                if (blocked) void unblock();
-                else setAsking(true);
-              }}
-            />
-          </li>
-        </ul>
-      </Sheet>
+      {/* en el teléfono, la hoja; con ratón, junto a los tres puntos */}
+      {isPhone ? (
+        <Sheet open={open} onClose={() => setOpen(false)} title={person.displayName} subtitle={`@${person.username}`} size="auto">
+          <div className="py-2">{rows}</div>
+        </Sheet>
+      ) : (
+        <Popover
+          open={open}
+          onClose={() => setOpen(false)}
+          anchor={button}
+          label={`Más opciones de ${person.displayName}`}
+          place="end"
+          className="w-60 py-1"
+        >
+          {rows}
+        </Popover>
+      )}
 
       <Confirm
         open={asking}
@@ -142,18 +162,5 @@ export default function SafetyMenu({
         onSend={(reason, details) => repo.report(target, id, reason, details)}
       />
     </>
-  );
-}
-
-function Row({ label, danger = false, onClick }: { label: string; danger?: boolean; onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`pressable flex min-h-[48px] w-full items-center rounded-md px-3 py-3 text-left text-body transition-colors hover:bg-fill ${
-        danger ? "text-danger" : "text-paper"
-      }`}
-    >
-      {label}
-    </button>
   );
 }

@@ -15,7 +15,7 @@ import Confirm from "@/components/ui/Confirm";
 import { useToast } from "@/components/ui/Toast";
 import { publicUrl, share as shareNative } from "@/lib/platform";
 import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
-import { type Collection, type SortMode, SORT_LABELS, sortedVinylIds, RACK_NAME_MAX } from "@/lib/collections";
+import { type Collection, type SortMode, SORT_OPTIONS, sortedVinylIds, RACK_NAME_MAX } from "@/lib/collections";
 import { coverFor } from "@/lib/cover";
 import Avatar from "@/components/ui/Avatar";
 import type { ListVisibility, ListWithRecord } from "@/lib/data/types";
@@ -1101,10 +1101,7 @@ function EditPanel({
             label="Orden de los discos"
             value={sortBy}
             onChange={(m) => onSetSort(editing.id, m)}
-            options={(Object.keys(SORT_LABELS) as SortMode[]).map((m) => ({
-              value: m,
-              label: SORT_LABELS[m],
-            }))}
+            options={SORT_OPTIONS}
           />
         </div>
       </div>

@@ -277,17 +277,17 @@ function RecordMenu({
   return (
     <>
       {(owned || wished || holding > 0) && (
-        <div className="shrink-0 border-b border-line py-2">
+        <div className="shrink-0 border-b border-line py-1">
           <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={onEdition && leaveFor(onEdition)} />
         </div>
       )}
-      <div className="flex shrink-0 items-baseline justify-between gap-3 px-5 pb-3 pt-4">
-        <h3 className="text-body text-paper">Tus racks</h3>
+      <div className="flex shrink-0 items-baseline justify-between gap-3 px-3.5 pb-2.5 pt-3">
+        <h3 className="text-sub text-paper">Tus racks</h3>
         <span className="text-caption text-content-muted" aria-live="polite">
           {wished ? "En tus deseos" : holding ? `Está en ${holding}` : "En ninguno"}
         </span>
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain nest-p-2 pt-0">
+      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain nest-p-1 pt-0">
         {shown.map((c) => (
           <li key={c.id}>
             <RackChoice
@@ -313,7 +313,7 @@ function RecordMenu({
         )}
       </ul>
       {(owned || wished) && (
-        <div className="shrink-0 border-t border-line py-2">
+        <div className="shrink-0 border-t border-line py-1">
           {owned && wishlist && <SheetRow label="Pasar a deseos" onClick={() => setAsking("wish")} />}
           {owned && <SheetRow label="Eliminar de mi colección" danger onClick={() => setAsking("delete")} />}
           {!owned && wished && wishlist && (

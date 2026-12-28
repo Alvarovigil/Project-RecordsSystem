@@ -11,13 +11,31 @@ export type SortMode =
 
 export const SORT_LABELS: Record<SortMode, string> = {
   custom: "Personalizado",
-  added: "Fecha de incorporación",
-  year: "Año del álbum",
+  added: "Añadido",
+  year: "Año",
   artistAZ: "Artista A–Z",
   artistZA: "Artista Z–A",
   titleAZ: "Álbum A–Z",
   titleZA: "Álbum Z–A",
 };
+
+/**
+ * Lo mismo, para elegir: cinco criterios en vez de siete. Artista y Álbum
+ * tienen dos sentidos y el segundo se alcanza volviendo a pulsar el primero;
+ * lo que se guarda siguen siendo los siete de siempre.
+ */
+export const SORT_OPTIONS: {
+  value: SortMode;
+  label: string;
+  way?: string;
+  turned?: { value: SortMode; way: string };
+}[] = [
+  { value: "custom", label: "Personalizado" },
+  { value: "added", label: "Añadido" },
+  { value: "year", label: "Año" },
+  { value: "artistAZ", label: "Artista", way: "A–Z", turned: { value: "artistZA", way: "Z–A" } },
+  { value: "titleAZ", label: "Álbum", way: "A–Z", turned: { value: "titleZA", way: "Z–A" } },
+];
 
 export type Collection = {
   id: string;
