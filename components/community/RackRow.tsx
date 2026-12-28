@@ -165,8 +165,8 @@ export function Chevron() {
  * directamente no estaba, así que para hacer un rack nuevo había que salir,
  * crearlo y volver a buscar el disco.
  *
- * Es la misma fila que las demás, con la caja vacía y de trazo discontinuo:
- * un rack que todavía no existe. Al pulsarla el nombre se escribe en el mismo
+ * Es la misma fila que las demás, con un + donde las otras llevan su marca: un
+ * rack que todavía no existe. Al pulsarla el nombre se escribe en el mismo
  * sitio donde estaría el título, y no en un cuadro de diálogo aparte — lo que
  * se está haciendo es rellenar esta fila.
  */
@@ -228,14 +228,6 @@ export function NewRackRow({
           <span className="mt-0.5 block truncate text-caption text-content-muted">
             {hint ?? "Agrupa discos a tu manera"}
           </span>
-        </span>
-        <span
-          aria-hidden
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-strong text-content-secondary"
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-            <path d="M7 2.5v9M2.5 7h9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
         </span>
       </button>
     );

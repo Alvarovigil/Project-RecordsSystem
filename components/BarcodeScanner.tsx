@@ -1062,11 +1062,11 @@ export default function BarcodeScanner({
           ) : (
             <button
               onClick={() => setNaming(true)}
-              className="pressable flex w-full items-center gap-3 px-4 py-3 text-left text-body text-content-muted transition hover:bg-paper/[0.05] hover:text-content"
+              className="pressable flex w-full items-center gap-3 px-4 py-2 text-left text-body text-content-secondary transition hover:bg-paper/[0.05] hover:text-content"
             >
-              <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-content-faint">
-                +
-              </span>
+              {/* el hueco del círculo de elegir: la marca cae debajo de las demás */}
+              <span className="w-[18px] shrink-0" />
+              <RackMark fresh size={36} />
               Rack nuevo
             </button>
           )}

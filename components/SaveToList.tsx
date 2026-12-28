@@ -4,6 +4,7 @@ import type { ListVisibility } from "@/lib/data/types";
 import { RackAudienceLine } from "@/components/community/RackAudience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import RackMark from "@/components/ui/RackMark";
+import SplitButton, { SPLIT_TAIL_SM } from "@/components/ui/SplitButton";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { rackOfCollection } from "@/lib/rack";
 
@@ -15,6 +16,8 @@ type PickerProps = {
   collections: Collection[];
   targetId: string;
   anchor: HTMLElement | null;
+  /** por qué lado se alinea con lo que lo abre */
+  align?: "start" | "end";
   disabledIds?: string[];
   onPick: (listId: string) => void;
   coverOf?: CoverOf;
@@ -30,6 +33,7 @@ export function ListPicker({
   collections,
   targetId,
   anchor,
+  align = "end",
   disabledIds = [],
   onPick,
   coverOf,
@@ -43,17 +47,22 @@ export function ListPicker({
   const formRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const [visibility, setVisibility] = useState<ListVisibility>("public");
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
 
   useLayoutEffect(() => {
     const r = anchor?.getBoundingClientRect();
     if (!r) return;
-    const W = 264;
-    setPos({
-      top: Math.min(r.bottom + 8, window.innerHeight - 340),
-      left: Math.max(12, Math.min(r.right - W, window.innerWidth - W - 12)),
-    });
-  }, [anchor]);
+    const W = 272;
+    const x = align === "end" ? r.right - W : r.left;
+    const left = Math.max(12, Math.min(x, window.innerWidth - W - 12));
+    // sin sitio debajo, hacia arriba: nunca encima del botón que lo abre. Con
+    // hueco de más para cuando se está poniendo nombre a uno nuevo
+    const need = (panelRef.current?.offsetHeight ?? 320) + 56;
+    const below = window.innerHeight - r.bottom - 6;
+    if (below >= need) setPos({ top: r.bottom + 6, left });
+    else if (r.top - 6 >= need) setPos({ bottom: window.innerHeight - r.top + 6, left });
+    else setPos({ top: Math.max(12, window.innerHeight - need), left });
+  }, [anchor, align]);
 
   // con autoFocus no entraba: hasta tener sitio el panel está oculto, y lo
   // escrito caía en el buscador de detrás
@@ -73,6 +82,17 @@ export function ListPicker({
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
+        // el teclado vuelve a donde estaba
+        const back = anchor?.matches("button") ? anchor : anchor?.querySelector<HTMLElement>("[aria-expanded]");
+        back?.focus({ preventScroll: true });
+      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        const stops = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-stop]:not(:disabled)") ?? [])];
+        const at = stops.indexOf(document.activeElement as HTMLElement);
+        // escribiendo el nombre, las flechas son del texto
+        if (at < 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        stops[Math.max(0, Math.min(stops.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))].focus();
       }
     };
     window.addEventListener("mousedown", onDown);
@@ -95,20 +115,21 @@ export function ListPicker({
       <button
         onClick={() => !off && onPick(c.id)}
         disabled={off}
-        className={`flex w-full items-center gap-2.5 px-3 py-1.5 text-left text-[13px] transition ${
-          off ? "cursor-default text-paper/25" : "text-paper/85 hover:bg-paper/[0.06] hover:text-paper"
-        }`}
+        data-stop
+        aria-current={c.id === targetId || undefined}
+        className={`${ROW} ${off ? "cursor-default text-content-faint" : "text-paper hover:bg-fill focus-visible:bg-fill"}`}
       >
         <span className={off ? "opacity-40" : ""}>
           <RackMark cover={cover} plain={plain} size={28} />
         </span>
-        <span className="flex-1 truncate">{c.name}</span>
+        <span className="min-w-0 flex-1 truncate">{c.name}</span>
+        {/* el punto, antes del número: así los números caen en columna */}
+        {c.id === targetId && !off && <span className="h-1 w-1 shrink-0 rounded-full bg-paper" />}
         {off ? (
-          <Check className="text-paper/30" />
+          <Check className="shrink-0" />
         ) : (
-          <span className="text-[12px] text-content-muted">{c.vinylIds.length}</span>
+          <span className="shrink-0 text-caption tabular-nums text-content-muted">{c.vinylIds.length}</span>
         )}
-        {c.id === targetId && !off && <span className="h-1.5 w-1.5 rounded-full bg-paper/70" />}
       </button>
     );
   };
@@ -117,11 +138,13 @@ export function ListPicker({
     <div
       ref={panelRef}
       data-picker
-      style={pos ? { top: pos.top, left: pos.left } : { visibility: "hidden" }}
-      className="fixed z-[60] w-[264px] border border-line-overlay bg-surface-overlay shadow-popover"
+      style={pos ?? { visibility: "hidden" }}
+      className="fixed z-[60] w-[272px] overflow-hidden rounded-lg bg-surface-overlay shadow-popover ring-1 ring-inset ring-paper/[0.08]"
     >
-      <div className="border-b border-paper/10 px-3 py-2">
+      <div className="border-b border-line px-3 py-2.5">
         <input
+          data-stop
+          aria-label="Buscar rack"
           ref={searchRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -133,22 +156,23 @@ export function ListPicker({
             else if (listed.length === 0) formRef.current?.requestSubmit();
           }}
           placeholder="Buscar rack…"
-          className="w-full bg-transparent text-[13px] text-paper outline-none placeholder:text-content-muted"
+          className="block w-full bg-transparent text-sub text-paper outline-none placeholder:text-content-muted"
         />
       </div>
-      <div data-scrollable className="max-h-[220px] overflow-y-auto py-1">
+      {/* corta por media fila: se ve que hay más debajo */}
+      <div data-scrollable className="max-h-[212px] overflow-y-auto p-1">
         {primaries.map((c) => (
           <Row key={c.id} c={c} />
         ))}
-        {primaries.length > 0 && customs.length > 0 && <div className="my-1 h-px bg-paper/[0.07]" />}
+        {primaries.length > 0 && customs.length > 0 && <div className="mx-2 my-1 h-px bg-line" />}
         {customs.map((c) => (
           <Row key={c.id} c={c} />
         ))}
         {listed.length === 0 && (
-          <div className="px-3 py-3 text-[12px] text-paper/50">Ningún rack con ese nombre</div>
+          <div className="px-2 py-2 text-caption text-content-muted">Ningún rack con ese nombre</div>
         )}
       </div>
-      <div className="border-t border-paper/10">
+      <div className="border-t border-line p-1">
         {creating || (q.trim() && listed.length === 0) ? (
           <form
             ref={formRef}
@@ -166,7 +190,8 @@ export function ListPicker({
               }
             }}
           >
-          <div className="flex items-center gap-2 pr-3">
+          <div className="flex items-center gap-2.5 px-2 py-1">
+          <RackMark fresh size={28} />
           <input
             autoFocus={creating}
             key={creating ? "nuevo" : q}
@@ -175,24 +200,25 @@ export function ListPicker({
             aria-label="Nombre del rack nuevo"
             placeholder="Nombre del rack"
             maxLength={RACK_NAME_MAX}
-            className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[13px] text-paper outline-none placeholder:text-content-muted"
+            className="min-w-0 flex-1 bg-transparent text-sub text-paper outline-none placeholder:text-content-muted"
           />
           <button
             type="submit"
             disabled={busy}
-            className="hit-y shrink-0 text-[13px] text-paper/70 transition hover:text-paper disabled:opacity-40"
+            className="pressable hit-y h-7 shrink-0 rounded-full bg-paper px-3 text-caption font-medium text-ink disabled:opacity-40"
           >
             Crear
           </button>
           </div>
-          <div className="px-3 pb-3">
+          <div className="px-2 pb-2 pt-1.5">
             <RackAudienceLine value={visibility} onChange={setVisibility} />
           </div>
           </form>
         ) : (
           <button
             onClick={() => setCreating(true)}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-[13px] text-paper/70 transition hover:bg-paper/[0.06] hover:text-paper"
+            data-stop
+            className={`${ROW} text-content-secondary hover:bg-fill hover:text-paper focus-visible:bg-fill`}
           >
             <RackMark fresh size={28} />
             Rack nuevo
@@ -202,6 +228,10 @@ export function ListPicker({
     </div>
   );
 }
+
+/** una fila del desplegable; el foco del teclado se ve como el del ratón */
+const ROW =
+  "flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sub transition-colors duration-fast focus-visible:outline-none";
 
 /**
  * The destination, stated ONCE above the results instead of repeated on every
@@ -226,24 +256,22 @@ export function DestinationBar({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="label text-paper/50">
-        Guardar en
-      </span>
+      <span className="label text-content-muted">Guardar en</span>
       <button
         ref={btnRef}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 border-b border-paper/25 pb-0.5 text-[13px] text-paper transition hover:border-paper/70"
+        aria-expanded={open}
+        className={`pressable hit-y flex h-7 items-center gap-1.5 rounded-full pl-3 pr-2.5 text-caption font-medium text-paper transition-colors duration-fast hover:bg-fill-strong ${open ? "bg-fill-strong" : "bg-fill"}`}
       >
-        <span className="max-w-[170px] truncate">{target?.name ?? "Rack"}</span>
-        <svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden>
-          <path d="M1 2.5 L4 5.5 L7 2.5" stroke="currentColor" strokeWidth="1.1" />
-        </svg>
+        <span className="max-w-[200px] truncate">{target?.name ?? "Rack"}</span>
+        <Down />
       </button>
       {open && (
         <ListPicker
           collections={collections}
           targetId={targetId}
           anchor={btnRef.current}
+          align="start"
           coverOf={coverOf}
           onCreate={onCreateList}
           onPick={(id) => {
@@ -257,6 +285,14 @@ export function DestinationBar({
   );
 }
 
+function Down() {
+  return (
+    <svg width="9" height="9" viewBox="0 0 8 8" fill="none" aria-hidden className="shrink-0">
+      <path d="M1.2 2.7 4 5.4l2.8-2.7" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function Check({ className = "" }: { className?: string }) {
   return (
     <svg width="11" height="11" viewBox="0 0 12 12" fill="none" className={className} aria-hidden>
@@ -266,8 +302,8 @@ function Check({ className = "" }: { className?: string }) {
 }
 
 /**
- * Per-row action. Quiet until you reach the row, so a list of results doesn't
- * read as a wall of buttons.
+ * Lo que se hace con una fila: guardarla donde dice arriba o, con la flecha,
+ * en otro sitio. Una sola pastilla de contorno, que no compite con el disco.
  */
 export function RowSave({
   collections,
@@ -299,15 +335,15 @@ export function RowSave({
 
   if (justSaved) {
     return (
-      <div className="flex shrink-0 items-center gap-3 pr-2 text-[12px]">
-        <span className="flex items-center gap-1.5 text-paper/55">
-          <Check className="text-paper/70" />
+      <div className="flex shrink-0 items-center gap-3 pr-1 text-caption">
+        <span className="flex items-center gap-1.5 text-content-secondary">
+          <Check />
           <span className="max-w-[120px] truncate">{justSaved.name}</span>
         </span>
         {onUndo && (
           <button
             onClick={() => onUndo(justSaved.id)}
-            className="label text-paper/50 transition hover:text-paper"
+            className="hit-y text-content-muted transition-colors hover:text-paper"
           >
             Deshacer
           </button>
@@ -318,7 +354,7 @@ export function RowSave({
 
   if (already) {
     return (
-      <span className="flex shrink-0 items-center gap-1.5 pr-3 text-[12px] text-paper/50">
+      <span className="flex shrink-0 items-center gap-1.5 pr-1 text-caption text-content-muted">
         <Check />
         Guardado
       </span>
@@ -326,24 +362,28 @@ export function RowSave({
   }
 
   return (
-    <div ref={wrapRef} className="flex shrink-0 items-stretch pr-2">
-      <button
+    <div ref={wrapRef} className="shrink-0">
+      <SplitButton
+        variant="secondary"
+        size="sm"
         onClick={() => onSave(targetId)}
         disabled={busy}
-        className="rounded-control border border-paper/20 px-3 py-1.5 text-[12px] text-paper/70 transition hover:border-transparent hover:bg-paper hover:text-ink disabled:opacity-40 group-hover:border-paper/40"
+        tail={
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            disabled={busy}
+            aria-expanded={open}
+            aria-label="Guardar en otro rack"
+            title="Guardar en otro rack"
+            className={SPLIT_TAIL_SM}
+          >
+            <Down />
+          </button>
+        }
       >
         {busy ? "Guardando…" : "Guardar"}
-      </button>
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-label="Guardar en otro rack"
-        title="Guardar en otro rack"
-        className="reveal-on-hover ml-1 flex w-6 items-center justify-center rounded-sm text-content-faint transition hover:text-paper"
-      >
-        <svg width="9" height="9" viewBox="0 0 8 8" fill="none">
-          <path d="M1 2.5 L4 5.5 L7 2.5" stroke="currentColor" strokeWidth="1.2" />
-        </svg>
-      </button>
+      </SplitButton>
       {open && (
         <ListPicker
           collections={collections}

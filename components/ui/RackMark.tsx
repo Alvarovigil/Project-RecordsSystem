@@ -9,8 +9,9 @@ import RetryImg from "@/components/ui/RetryImg";
  * `backdrop-filter` se vería igual, pero hay muchas a la vez en listas que se
  * mueven, y falla dentro de lo que lleva opacidad o transformaciones.
  *
- * La colección y la lista de deseos no son racks (`plain`): la portada sola,
- * del mismo tamaño para que las filas sigan alineadas.
+ * La colección y la lista de deseos no son racks (`plain`): sin caja, la última
+ * portada con el canto de otras dos detrás. Sola se confundía con un disco.
+ * Todo ocupa el mismo cuadrado, para que las filas sigan alineadas.
  */
 
 /**
@@ -38,31 +39,34 @@ export default function RackMark({
   cover?: string | null;
   size?: number;
   plain?: boolean;
-  /** el que se está creando: la caja, de trazo discontinuo */
+  /** el que se va a crear: el mismo cuadrado, con un + */
   fresh?: boolean;
   loading?: "lazy" | "eager";
   box?: Box;
 }) {
-  if (plain)
+  const square = { width: size, height: size };
+  if (fresh)
     return (
       <span
         aria-hidden
-        className="block shrink-0 overflow-hidden rounded-sm bg-fill"
-        style={{ width: size, height: size }}
+        className="flex shrink-0 items-center justify-center rounded-sm bg-fill text-content-secondary"
+        style={square}
       >
-        {cover && (
-          <RetryImg src={cover} alt="" loading={loading} draggable={false} className="h-full w-full object-cover" />
-        )}
+        <svg width={size * 0.4} height={size * 0.4} viewBox="0 0 12 12" fill="none">
+          <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+        </svg>
       </span>
     );
+
+  if (plain) return <PlainMark cover={cover} size={size} loading={loading} />;
 
   const { sleeve, top: from, side: margin } = SHAPE[box];
   const top = Math.round(size * from);
   const side = Math.round(size * margin);
-  // sin disco que asome, la caja se centra con su texto
-  const lift = fresh || !cover ? { transform: `translateY(${-top / 2}px)` } : null;
   return (
-    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size, ...lift }}>
+    <span aria-hidden className="relative block shrink-0" style={square}>
+      {/* vacío, asoma el hueco de una funda: la caja sola parecía algo sin cargar */}
+      {!cover && <span className="absolute rounded-[1px] border border-b-0 border-line-strong" style={{ ...sleeve, height: top }} />}
       {cover && (
         <>
           <RetryImg
@@ -90,10 +94,42 @@ export default function RackMark({
           sigue separando de la funda y del fondo */}
       <span
         className={`absolute bottom-0 ${
-          fresh ? "border border-dashed border-line-strong" : cover ? "bg-[#8a8782]/20" : "bg-fill-strong"
-        } ${box === "B" && !fresh ? "border border-paper/20" : ""}`}
+          cover ? "bg-[#8a8782]/20" : "bg-fill-strong"
+        } ${box === "B" ? "border border-paper/20" : ""}`}
         style={{ top, left: side, right: side }}
       />
+    </span>
+  );
+}
+
+/** la colección y los deseos: un montón de discos, o el hueco de uno */
+function PlainMark({ cover, size, loading }: { cover?: string | null; size: number; loading: "lazy" | "eager" }) {
+  if (!cover)
+    return (
+      <span
+        aria-hidden
+        className="flex shrink-0 items-center justify-center rounded-sm bg-fill text-content-faint"
+        style={{ width: size, height: size }}
+      >
+        <svg width={size * 0.58} height={size * 0.58} viewBox="0 0 20 20" fill="none">
+          <circle cx="10" cy="10" r="8.5" stroke="currentColor" />
+          <circle cx="10" cy="10" r="2.5" stroke="currentColor" />
+        </svg>
+      </span>
+    );
+  // lo que asoma cada canto, en píxeles enteros para que no salga borroso
+  const step = Math.max(2, Math.round(size * 0.07));
+  const front = size - step * 2;
+  return (
+    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
+      <span className="absolute top-0 rounded-t-[1px] bg-paper/20" style={{ left: step * 2, right: step * 2, height: step - 1 }} />
+      <span className="absolute rounded-t-[1px] bg-paper/40" style={{ top: step, left: step * 1.5, right: step * 1.5, height: step - 1 }} />
+      <span
+        className="absolute bottom-0 overflow-hidden rounded-[2px] bg-fill"
+        style={{ left: step, width: front, height: front }}
+      >
+        <RetryImg src={cover} alt="" loading={loading} draggable={false} className="h-full w-full object-cover" />
+      </span>
     </span>
   );
 }

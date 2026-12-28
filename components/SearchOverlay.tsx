@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Vinyl } from "@/lib/types";
 import type { Collection } from "@/lib/collections";
 import { DestinationBar, RowSave } from "./SaveToList";
+import RackMark from "./ui/RackMark";
 import BarcodeScanner, { BarcodeIcon, useCanScan } from "./BarcodeScanner";
 import CatalogueSheet from "./CatalogueSheet";
 import CatalogueNotice from "./ui/CatalogueNotice";
@@ -59,6 +60,9 @@ type Props = {
   initialMode?: SearchMode;
 };
 
+/** lo que se lee de una fila; el fondo y el foco los pone la fila entera */
+const ROW_MAIN = "flex min-w-0 flex-1 items-center gap-3 p-2 text-left focus-visible:outline-none";
+
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="label px-2 pb-2 pt-5 text-content-muted">
@@ -82,14 +86,14 @@ function WayIn({
   return (
     <button
       onClick={onClick}
-      className="mt-1 flex w-full items-center gap-3 border border-dashed border-paper/15 px-3 py-3 text-left transition hover:border-paper/35 hover:bg-paper/[0.03]"
+      className="mt-1.5 flex w-full items-center gap-3 rounded-md bg-fill-subtle p-2 text-left transition-colors duration-fast hover:bg-fill"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-paper/20 text-paper/70">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-fill text-content-secondary">
         {children}
       </span>
       <span className="min-w-0">
-        <span className="block text-[14px] text-paper/90">{title}</span>
-        <span className="mt-0.5 block label text-paper/50">{note}</span>
+        <span className="block text-sub text-paper">{title}</span>
+        <span className="mt-0.5 block text-caption text-content-muted">{note}</span>
       </span>
     </button>
   );
@@ -255,6 +259,18 @@ export default function SearchOverlay({
     ...addable.map((r) => ({ kind: "add" as const, r })),
   ];
   const rowCount = rows.length;
+  /**
+   * La fila marcada, entera: una sola superficie para el ratón, las flechas y
+   * el tabulador. Con el desplegable de racks abierto se queda en la suya
+   * aunque el ratón cruce otra para llegar a él.
+   */
+  const lit = (i: number) => ({
+    onMouseEnter: () => !document.querySelector("[data-picker]") && setCursor(i),
+    onFocus: () => setCursor(i),
+    className: `flex items-center gap-3 rounded-md pr-2 transition-colors duration-fast has-[[data-main]:focus-visible]:outline has-[[data-main]:focus-visible]:outline-2 has-[[data-main]:focus-visible]:-outline-offset-2 has-[[data-main]:focus-visible]:outline-line-focus ${
+      cursor === i ? "bg-fill" : ""
+    }`,
+  });
   useEffect(() => {
     if (!open || scanning) return;
     const onKey = (e: KeyboardEvent) => {
@@ -495,7 +511,7 @@ export default function SearchOverlay({
                 searchNow();
                 inputRef.current?.focus();
               }}
-              className="flex w-full items-center justify-between gap-3 px-2 py-3 text-left text-body text-paper transition hover:bg-paper/5"
+              className="flex w-full items-center justify-between gap-3 rounded-md px-2 py-3 text-left text-body text-paper transition-colors duration-fast hover:bg-fill-subtle"
             >
               Buscar «{q.trim()}» en el catálogo
               {!touch && <span className="text-caption text-content-muted">Intro</span>}
@@ -541,22 +557,22 @@ export default function SearchOverlay({
           {mode === "vinyls" && artists.length > 0 && (
             <>
               <SectionLabel>Artistas</SectionLabel>
-              <ul className="divide-y divide-paper/10">
+              <ul>
                 {artists.map((a) => (
                   <li key={a.slug}>
                     <LayerLink
                       href={`/artista/${a.slug}`}
                       onNavigate={onClose}
-                      className="flex items-center gap-3 px-2 py-3 transition hover:bg-paper/5"
+                      className="flex items-center gap-3 rounded-md p-2 transition-colors duration-fast hover:bg-fill-subtle focus-visible:!outline-offset-[-2px]"
                     >
                       {artistPhotos[a.slug] ? (
                         <RetryImg
                           src={artistPhotos[a.slug]}
                           alt=""
-                          className="h-12 w-12 shrink-0 rounded-full object-cover"
+                          className="h-11 w-11 shrink-0 rounded-full object-cover"
                         />
                       ) : (
-                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-paper/[0.06] text-paper/50">
+                        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-paper/[0.06] text-paper/50">
                           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden>
                             <circle cx="10" cy="10" r="7.6" stroke="currentColor" strokeWidth="1.3" />
                             <circle cx="10" cy="10" r="1.6" fill="currentColor" />
@@ -564,7 +580,7 @@ export default function SearchOverlay({
                         </span>
                       )}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body text-paper">{a.name}</span>
+                        <span className="block truncate text-sub text-paper">{a.name}</span>
                         <span className="block truncate text-caption text-content-muted">
                           {a.records.length > 0
                             ? `${a.records.length} ${a.records.length === 1 ? "disco tuyo" : "discos tuyos"}`
@@ -584,31 +600,29 @@ export default function SearchOverlay({
           {mode === "vinyls" && localResults.length > 0 && (
             <>
             <SectionLabel>En tu colección</SectionLabel>
-            <ul className="divide-y divide-paper/10">
+            <ul>
               {localResults.map((v, i) => (
                 <li
                   key={v.id}
                   data-row={i}
-                  onMouseEnter={() => setCursor(i)}
-                  className={`group flex items-center gap-2 pr-2 transition ${
-                    cursor === i ? "bg-paper/[0.06]" : ""
-                  }`}
+                  {...lit(i)}
                 >
                   <button
                     onClick={() => {
                       onJumpTo(v);
                       onClose();
                     }}
-                    className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left hover:bg-paper/5 transition px-2"
+                    data-main
+                    className={ROW_MAIN}
                   >
                     {v.cover ? (
-                      <RetryImg src={v.cover} alt="" className="w-12 h-12 object-cover rounded-sm" />
+                      <RetryImg src={v.cover} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
                     ) : (
-                      <div className="w-12 h-12 bg-paper/10 rounded-sm" />
+                      <RackMark plain size={44} />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] text-paper/90">{v.title}</div>
-                      <div className="mt-0.5 text-[12px] text-paper/50 truncate">
+                      <div className="truncate text-sub text-paper">{v.title}</div>
+                      <div className="mt-0.5 truncate text-caption text-content-muted">
                         {[v.artist, v.year, genreLabel(v.genre)].filter(Boolean).join(" · ")}
                       </div>
                     </div>
@@ -643,7 +657,7 @@ export default function SearchOverlay({
           {mode === "vinyls" && localResults.length > 0 && loading && addable.length === 0 && (
             <div className="px-2 py-3 text-sm text-paper/50">Buscando más…</div>
           )}
-          <ul className={mode === "vinyls" ? "divide-y divide-paper/10" : "hidden"}>
+          <ul className={mode === "vinyls" ? "" : "hidden"}>
             {addable.map((r, i) => {
               // a record already in the library keeps its identity, so the
               // control can tell you which lists already hold it
@@ -655,32 +669,30 @@ export default function SearchOverlay({
                 <li
                   key={r.id}
                   data-row={localResults.length + i}
-                  onMouseEnter={() => setCursor(localResults.length + i)}
-                  className={`group flex items-center gap-2 pr-2 transition ${
-                    cursor === localResults.length + i ? "bg-paper/[0.06]" : ""
-                  }`}
+                  {...lit(localResults.length + i)}
                 >
                   {/* The row reads, the control on the right keeps. Saving
                       was the only thing this line could do, so the only way to
                       find out which pressing you had found was to own it. */}
                   <button
                     onClick={() => setLooking(r)}
-                    className="flex min-w-0 flex-1 items-center gap-3 px-2 py-3 text-left transition hover:bg-paper/5"
+                    data-main
+                    className={ROW_MAIN}
                   >
                     {r.thumb ? (
-                      <RetryImg src={r.thumb} alt="" className="w-12 h-12 object-cover rounded-sm" />
+                      <RetryImg src={r.thumb} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
                     ) : (
-                      <div className="w-12 h-12 bg-paper/10 rounded-sm" />
+                      <RackMark plain size={44} />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-[14px] text-paper/90">{r.title}</div>
-                      <div className="mt-0.5 text-[12px] text-paper/50 truncate">
+                      <div className="truncate text-sub text-paper">{r.title}</div>
+                      <div className="mt-0.5 truncate text-caption text-content-muted">
                         {[r.year, countryLabel(r.country), r.label, r.format?.join(", ")]
                           .filter(Boolean)
                           .join(" · ")}
                       </div>
                       {mine && (
-                        <div className="mt-0.5 truncate text-[12px] font-medium text-paper">
+                        <div className="mt-0.5 truncate text-caption font-medium text-paper">
                           {ownedLine(mine, r.isMaster)}
                         </div>
                       )}
