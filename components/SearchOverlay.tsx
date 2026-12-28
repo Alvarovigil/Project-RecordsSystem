@@ -34,6 +34,8 @@ import { useSaveGuard, type ReadLibrary } from "@/hooks/useSaveGuard";
 
 import { takeTyping } from "@/lib/type-ahead";
 import RetryImg from "@/components/ui/RetryImg";
+import Tooltip from "@/components/ui/Tooltip";
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -418,24 +420,26 @@ export default function SearchOverlay({
             className="flex-1 bg-transparent py-4 text-[18px] text-paper outline-none placeholder:text-content-muted"
           />
           {canScan && mode !== "people" && (
-            <button
-              onClick={openScanner}
-              title="Escanear el código de barras"
-              aria-label="Escanear el código de barras"
-              className="flex h-9 w-9 items-center justify-center text-paper/50 transition hover:text-paper"
-            >
-              <BarcodeIcon />
-            </button>
+            <Tooltip label="Escanear el código de barras">
+              <button
+                onClick={openScanner}
+                aria-label="Escanear el código de barras"
+                className="flex h-9 w-9 items-center justify-center text-paper/50 transition hover:text-paper"
+              >
+                <BarcodeIcon />
+              </button>
+            </Tooltip>
           )}
           {song.available && mode !== "people" && (
-            <button
-              onClick={() => void song.start()}
-              title={`Buscar por sonido. ${LISTEN_HINT}`}
-              aria-label="Buscar por sonido"
-              className="flex h-9 w-9 items-center justify-center text-paper/50 transition hover:text-paper"
-            >
-              <MicIcon />
-            </button>
+            <Tooltip label="Buscar por sonido">
+              <button
+                onClick={() => void song.start()}
+                aria-label="Buscar por sonido"
+                className="flex h-9 w-9 items-center justify-center text-paper/50 transition hover:text-paper"
+              >
+                <MicIcon />
+              </button>
+            </Tooltip>
           )}
           {/* también es un botón: en una tableta no hay tecla Esc */}
           {touch ? (

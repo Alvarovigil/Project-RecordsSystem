@@ -69,7 +69,6 @@ export default function Transport({
             <button
               onClick={onToggle}
               disabled={disabled}
-              title={playing ? "Pausar" : "Reproducir"}
               className="flex h-12 w-12 items-center justify-center rounded-full border border-paper/30 text-paper hover:border-paper/80 transition disabled:opacity-30 disabled:cursor-not-allowed"
               aria-label={playing ? "Pausar" : "Reproducir"}
             >
@@ -93,44 +92,45 @@ export default function Transport({
               className="pointer-events-none absolute left-1/2 top-1/2 ml-[34px] -translate-y-1/2"
               aria-hidden={!elsewhere}
             >
-              <button
-                onClick={onPlayFront}
-                disabled={!front?.previewUrl || !elsewhere}
-                tabIndex={elsewhere ? 0 : -1}
-                title="Reproducir este disco"
-                aria-label="Reproducir este disco"
-                className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-paper/25 bg-ink text-paper transition-[opacity,transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-paper/70 ${
-                  elsewhere
-                    ? "pointer-events-auto scale-100 opacity-100"
-                    : "pointer-events-none scale-75 opacity-0"
-                }`}
-              >
-                {front && (
-                  <>
-                    <RetryImg
-                      src={coverFor(front)}
-                      alt=""
-                      className="absolute inset-0 h-full w-full rounded-full object-cover"
-                    />
-                    <span className="absolute inset-0 rounded-full bg-ink/40" />
-                    <svg
-                      className="relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
-                      width="13"
-                      height="13"
-                      viewBox="0 0 14 14"
-                      fill="none"
-                    >
-                      <path
-                        d="M3 2 L12 7 L3 12 Z"
-                        fill="#fff"
-                        stroke="#fff"
-                        strokeWidth="1.4"
-                        strokeLinejoin="round"
+              <Tooltip label="Reproducir este disco" side="top">
+                <button
+                  onClick={onPlayFront}
+                  disabled={!front?.previewUrl || !elsewhere}
+                  tabIndex={elsewhere ? 0 : -1}
+                  aria-label="Reproducir este disco"
+                  className={`relative flex h-12 w-12 items-center justify-center overflow-hidden rounded-full border border-paper/25 bg-ink text-paper transition-[opacity,transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:border-paper/70 ${
+                    elsewhere
+                      ? "pointer-events-auto scale-100 opacity-100"
+                      : "pointer-events-none scale-75 opacity-0"
+                  }`}
+                >
+                  {front && (
+                    <>
+                      <RetryImg
+                        src={coverFor(front)}
+                        alt=""
+                        className="absolute inset-0 h-full w-full rounded-full object-cover"
                       />
-                    </svg>
-                  </>
-                )}
-              </button>
+                      <span className="absolute inset-0 rounded-full bg-ink/40" />
+                      <svg
+                        className="relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]"
+                        width="13"
+                        height="13"
+                        viewBox="0 0 14 14"
+                        fill="none"
+                      >
+                        <path
+                          d="M3 2 L12 7 L3 12 Z"
+                          fill="#fff"
+                          stroke="#fff"
+                          strokeWidth="1.4"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </>
+                  )}
+                </button>
+              </Tooltip>
             </div>
 
             {/* the next arrow steps aside to make room for the satellite */}

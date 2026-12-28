@@ -8,6 +8,7 @@ import { SkeletonRecordGrid } from "@/components/ui/Skeleton";
 import { CLOSE_GAP } from "@/lib/acquire-motion";
 import Acquired, { useAcquireMotion } from "./Acquired";
 import { recordCols, type GridWidth } from "./grid-cols";
+import Tooltip from "@/components/ui/Tooltip";
 
 /**
  * La cuadrícula de discos. La única.
@@ -199,31 +200,31 @@ export function RecordTile({
           <span
             role="img"
             aria-label="En tu colección"
-            title="En tu colección"
             className="pointer-events-none absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-ink/70 text-paper backdrop-blur-sm"
           >
             <Tick />
           </span>
         ) : corner ? (
-          <button
-            onClick={corner.onClick}
-            disabled={corner.kind === "save" && corner.busy}
-            aria-label={corner.label}
-            title={corner.label}
-            className={`${round} bottom-2 right-2 ${
-              corner.kind === "confirm" || corner.busy ? "opacity-100" : "reveal-on-hover"
-            }`}
-          >
-            {corner.kind === "confirm" ? (
-              <Tick />
-            ) : corner.busy ? (
-              <Spinner />
-            ) : (
-              <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
-                <path d="M7 2 V12 M2 7 H12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-              </svg>
-            )}
-          </button>
+          <Tooltip label={corner.label} side="top">
+            <button
+              onClick={corner.onClick}
+              disabled={corner.kind === "save" && corner.busy}
+              aria-label={corner.label}
+              className={`${round} bottom-2 right-2 ${
+                corner.kind === "confirm" || corner.busy ? "opacity-100" : "reveal-on-hover"
+              }`}
+            >
+              {corner.kind === "confirm" ? (
+                <Tick />
+              ) : corner.busy ? (
+                <Spinner />
+              ) : (
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden>
+                  <path d="M7 2 V12 M2 7 H12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+          </Tooltip>
         ) : null}
       </div>
 

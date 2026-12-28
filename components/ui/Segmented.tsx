@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { useId } from "react";
+import Tooltip from "./Tooltip";
 
 /**
  * Two or three views of the same thing.
@@ -60,29 +61,29 @@ export default function Segmented<T extends string>({
       {segments.map((s) => {
         const active = s.value === value;
         return (
-          <button
-            key={s.value}
-            role="tab"
-            aria-selected={active}
-            onClick={() => onChange(s.value)}
-            aria-label={s.icon ? s.label : undefined}
-            title={s.icon ? s.label : undefined}
-            className={`pressable hit relative z-10 flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-fast ${
-              s.icon ? (size === "sm" ? "w-11" : "w-12") : "px-4"
-            } ${pad} ${active ? "text-ink" : "text-content-secondary hover:text-paper"}`}
-          >
-            {active && (
-              <motion.span
-                layoutId={`seg-${id}`}
-                transition={{ type: "spring", damping: 30, stiffness: 420 }}
-                className="absolute inset-0 -z-10 rounded-full bg-paper"
-              />
-            )}
-            {s.icon ?? <span>{s.label}</span>}
-            {s.count !== undefined && (
-              <span className={active ? "text-ink/50" : "text-content-faint"}>{s.count}</span>
-            )}
-          </button>
+          <Tooltip key={s.value} label={s.icon ? s.label : ""}>
+            <button
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(s.value)}
+              aria-label={s.icon ? s.label : undefined}
+              className={`pressable hit relative z-10 flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-fast ${
+                s.icon ? (size === "sm" ? "w-11" : "w-12") : "px-4"
+              } ${pad} ${active ? "text-ink" : "text-content-secondary hover:text-paper"}`}
+            >
+              {active && (
+                <motion.span
+                  layoutId={`seg-${id}`}
+                  transition={{ type: "spring", damping: 30, stiffness: 420 }}
+                  className="absolute inset-0 -z-10 rounded-full bg-paper"
+                />
+              )}
+              {s.icon ?? <span>{s.label}</span>}
+              {s.count !== undefined && (
+                <span className={active ? "text-ink/50" : "text-content-faint"}>{s.count}</span>
+              )}
+            </button>
+          </Tooltip>
         );
       })}
     </div>

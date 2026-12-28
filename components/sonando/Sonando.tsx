@@ -25,6 +25,7 @@ import { isStranger, placeIn } from "@/lib/sonando-stranger";
 import type { Vinyl } from "@/lib/types";
 import { VISUALS, type VisualId } from "@/lib/visuals";
 import { cornerVeil } from "@/lib/visuals/color";
+import Tooltip from "@/components/ui/Tooltip";
 
 /**
  * «Sonando»: la pantalla que se deja puesta mientras suena música.
@@ -480,32 +481,34 @@ export default function Sonando({ vinyl: first, vinilos, onClose, onLeave }: Son
 
         <div className={`absolute right-[max(var(--gutter),3.4cqw)] top-[max(var(--safe-top),4.6cqh)] flex gap-2 ${chrome}`}>
           {mic === "on" && (
-            <button onClick={analyse} aria-disabled={busy} aria-label={busy ? "Analizando la canción" : "Analizar canción"} title="Analizar canción" className={round}>
-              <span className={busy ? "opacity-60 motion-safe:animate-pulse" : ""}>
-                <Icon d="M2.5 6.6v2.8M5.25 4.6v6.8M8 2.4v11.2M10.75 4.6v6.8M13.5 6.6v2.8" />
-              </span>
-            </button>
+            <Tooltip label="Analizar canción">
+              <button onClick={analyse} aria-disabled={busy} aria-label={busy ? "Analizando la canción" : "Analizar canción"} className={round}>
+                <span className={busy ? "opacity-60 motion-safe:animate-pulse" : ""}>
+                  <Icon d="M2.5 6.6v2.8M5.25 4.6v6.8M8 2.4v11.2M10.75 4.6v6.8M13.5 6.6v2.8" />
+                </span>
+              </button>
+            </Tooltip>
           )}
-          <button
-            onClick={() => setOpen(open === null || open === "song" ? "history" : null)}
-            aria-expanded={shown !== null && shown !== "song"}
-            aria-label="Historial"
-            title="Historial"
-            className={round}
-          >
-            <Icon d="M8 4.6V8l2.3 1.4M8 2.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2Z" />
-          </button>
+          <Tooltip label="Historial">
+            <button
+              onClick={() => setOpen(open === null || open === "song" ? "history" : null)}
+              aria-expanded={shown !== null && shown !== "song"}
+              aria-label="Historial"
+              className={round}
+            >
+              <Icon d="M8 4.6V8l2.3 1.4M8 2.2a5.8 5.8 0 1 1 0 11.6A5.8 5.8 0 0 1 8 2.2Z" />
+            </button>
+          </Tooltip>
           {canFullscreen() && (
             <button
               onClick={() => void setFullscreen(!wide)}
               aria-label={wide ? "Salir de pantalla completa" : "Pantalla completa"}
-              title={wide ? "Salir de pantalla completa" : "Pantalla completa"}
               className={round}
             >
               <Icon d={wide ? "M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4" : "M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"} />
             </button>
           )}
-          <button onClick={close} aria-label="Cerrar" title="Cerrar" className={round}>
+          <button onClick={close} aria-label="Cerrar" className={round}>
             <Icon d="m3.5 3.5 9 9M12.5 3.5l-9 9" />
           </button>
         </div>

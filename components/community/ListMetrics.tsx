@@ -3,6 +3,7 @@
 import { useLikes, useSaves } from "@/hooks/useListFlags";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useToast } from "@/components/ui/Toast";
+import Tooltip from "@/components/ui/Tooltip";
 
 /**
  * Las dos cifras de una lista: cuánta gente la guarda y cuánta le dio al
@@ -126,29 +127,32 @@ export function SaveCount({
   const visitor = useIsVisitor();
   const shown = Math.max(0, n + (visitor ? 0 : delta(listId)));
   if (shown === 0) return null;
+  const said = `${shown} ${shown === 1 ? "persona lo ha guardado" : "personas lo han guardado"}`;
   return (
-    <span
-      className={`flex items-center gap-1.5 text-content-muted ${
-        size === "md" ? "text-sub" : "text-caption"
-      }`}
-      title={`${shown} ${shown === 1 ? "persona la tiene guardada" : "personas la tienen guardada"}`}
-    >
-      <svg
-        width={size === "md" ? 15 : 12}
-        height={size === "md" ? 15 : 12}
-        viewBox="0 0 16 16"
-        aria-hidden
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.5}
-        className="shrink-0"
+    <Tooltip label={said}>
+      <span
+        className={`flex items-center gap-1.5 text-content-muted ${
+          size === "md" ? "text-sub" : "text-caption"
+        }`}
       >
-        {/* un marcador, no una estantería: es la forma que todo el mundo lee
-            como "me lo quedo" sin leyenda debajo */}
-        <path d="M4 2.6h8v11l-4-2.9-4 2.9v-11Z" strokeLinejoin="round" />
-      </svg>
-      <span className="tabular-nums">{fmt(shown)}</span>
-    </span>
+        <svg
+          width={size === "md" ? 15 : 12}
+          height={size === "md" ? 15 : 12}
+          viewBox="0 0 16 16"
+          aria-hidden
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.5}
+          className="shrink-0"
+        >
+          {/* un marcador, no una estantería: es la forma que todo el mundo lee
+              como "me lo quedo" sin leyenda debajo */}
+          <path d="M4 2.6h8v11l-4-2.9-4 2.9v-11Z" strokeLinejoin="round" />
+        </svg>
+        <span aria-hidden className="tabular-nums">{fmt(shown)}</span>
+        <span className="sr-only">{said}</span>
+      </span>
+    </Tooltip>
   );
 }
 

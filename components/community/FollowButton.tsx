@@ -9,6 +9,7 @@ import { useDevice } from "@/hooks/useDevice";
 import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
+import Tooltip from "@/components/ui/Tooltip";
 
 /**
  * Seguir / Siguiendo, and the small decisions inside it.
@@ -118,35 +119,36 @@ export default function FollowButton({
   if (icon) {
     return (
       <>
-        <button
-          onMouseEnter={() => setHovering(true)}
-          onMouseLeave={() => setHovering(false)}
-          onClick={onPress}
-          aria-label={following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`}
-          title={label}
-          className={`pressable hit flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
-            following
-              ? "border-line-strong text-content-secondary hover:border-danger/40 hover:text-danger"
-              : "border-transparent bg-paper text-ink hover:bg-paper/90"
-          }`}
-        >
-          {following ? (
-            hover && hovering ? (
-              // la misma forma que el estado de hover dice con palabras en otros sitios: irse
-              <PersonGlyph>
-                <path d="M10.4 10.4 L13.6 13.6 M13.6 10.4 L10.4 13.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-              </PersonGlyph>
+        <Tooltip label={following ? "Dejar de seguir" : "Seguir"}>
+          <button
+            onMouseEnter={() => setHovering(true)}
+            onMouseLeave={() => setHovering(false)}
+            onClick={onPress}
+            aria-label={following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`}
+            className={`pressable hit flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+              following
+                ? "border-line-strong text-content-secondary hover:border-danger/40 hover:text-danger"
+                : "border-transparent bg-paper text-ink hover:bg-paper/90"
+            }`}
+          >
+            {following ? (
+              hover && hovering ? (
+                // la misma forma que el estado de hover dice con palabras en otros sitios: irse
+                <PersonGlyph>
+                  <path d="M10.4 10.4 L13.6 13.6 M13.6 10.4 L10.4 13.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </PersonGlyph>
+              ) : (
+                <PersonGlyph>
+                  <path d="M10.1 12.1 L11.4 13.4 L14 10.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </PersonGlyph>
+              )
             ) : (
               <PersonGlyph>
-                <path d="M10.1 12.1 L11.4 13.4 L14 10.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M12 10.1 V13.9 M10.1 12 H13.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
               </PersonGlyph>
-            )
-          ) : (
-            <PersonGlyph>
-              <path d="M12 10.1 V13.9 M10.1 12 H13.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </PersonGlyph>
-          )}
-        </button>
+            )}
+          </button>
+        </Tooltip>
 
         <Confirm
           open={confirming}

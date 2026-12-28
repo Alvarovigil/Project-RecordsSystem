@@ -1,46 +1,44 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 /** when the last one closed: the next door neighbour does not make you wait again */
 let lastSeen = 0;
-const WAIT = 300;
+const WAIT = 450;
 const WARM = 400;
+const GAP = 6;
+const EDGE = 8;
 
 /**
- * The one tooltip in the product, instead of the operating system's.
+ * El único aviso del producto, en vez del gris del sistema (un `title` no pasa
+ * eslint).
  *
- * A `title` attribute is the last place a piece of interface design gets made
- * by somebody else: the system picks the typeface, the delay, the corner
- * radius and the colour, and on a dark interface it arrives as a pale box from
- * another program. It is also unusable on touch, where nothing hovers.
- *
- * Three decisions worth keeping:
- *
- * - **It waits.** 300ms, because a tooltip that appears the instant the
- *   pointer crosses something turns a screen into a minefield of popping
- *   labels. Long enough to mean "you stopped here on purpose".
- * - **It is positioned in fixed coordinates**, measured from the anchor. The
- *   panels this lives in scroll and clip, and a label cut in half by its own
- *   container is worse than no label. It is drawn on the body for the same
- *   reason: inside something that moves, "fixed" stops meaning the window.
- * - **It never carries anything but a hint.** If the words are needed to
- *   operate the control, they belong in the control. This says what a shape
- *   already implies, for the person who is not sure.
+ * - **Solo si añade algo**: un icono que no se explica solo, un nombre que no
+ *   cabe (`cut`: sale únicamente si de verdad está cortado). Si hace falta para
+ *   usar el mando, va escrito en el mando.
+ * - **Espera**, y el de al lado ya no: pasar el ratón no llena la pantalla.
+ * - **No estorba**: fuera de lo que señala, dentro de la ventana, y se va al
+ *   pulsar, al desplazar o con Escape. En táctil no existe.
+ * - Es una pista para quien mira; el nombre para el lector va en `aria-label`.
  */
 export default function Tooltip({
   label,
   children,
   side = "bottom",
+  cut = false,
 }: {
+  /** vacío: no hay aviso */
   label: string;
   children: React.ReactNode;
   side?: "top" | "bottom";
+  /** solo si el texto no cabe entero */
+  cut?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -48,12 +46,8 @@ export default function Tooltip({
     clearTimeout(timer.current);
     timer.current = setTimeout(
       () => {
-        const r = ref.current?.firstElementChild?.getBoundingClientRect();
-        if (!r) return;
-        setAt({
-          top: side === "bottom" ? r.bottom + 8 : r.top - 8,
-          left: r.left + r.width / 2,
-        });
+        const el = ref.current?.firstElementChild;
+        if (el && (!cut || el.scrollWidth > el.clientWidth)) setOpen(true);
       },
       Date.now() - lastSeen < WARM ? 0 : WAIT,
     );
@@ -61,9 +55,35 @@ export default function Tooltip({
 
   const hide = () => {
     clearTimeout(timer.current);
-    if (at) lastSeen = Date.now();
-    setAt(null);
+    if (open) lastSeen = Date.now();
+    setOpen(false);
   };
+
+  useLayoutEffect(() => {
+    const box = tip.current;
+    const r = ref.current?.firstElementChild?.getBoundingClientRect();
+    if (!open || !box || !r) return;
+    const { offsetWidth: w, offsetHeight: h } = box;
+    const above = r.top - h - GAP;
+    const below = r.bottom + GAP;
+    const down = side === "bottom" ? below + h <= innerHeight - EDGE : above < EDGE;
+    box.style.top = `${down ? below : above}px`;
+    box.style.left = `${Math.max(EDGE, Math.min(r.left + r.width / 2 - w / 2, innerWidth - EDGE - w))}px`;
+  }, [open, side, label]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && close();
+    addEventListener("scroll", close, true);
+    addEventListener("resize", close);
+    addEventListener("keydown", esc);
+    return () => {
+      removeEventListener("scroll", close, true);
+      removeEventListener("resize", close);
+      removeEventListener("keydown", esc);
+    };
+  }, [open]);
 
   return (
     <>
@@ -79,16 +99,13 @@ export default function Tooltip({
         {children}
       </span>
 
-      {at &&
+      {open &&
+        label &&
         createPortal(
           <span
+            ref={tip}
             role="tooltip"
-            style={{
-              top: at.top,
-              left: at.left,
-              transform: side === "bottom" ? "translateX(-50%)" : "translate(-50%, -100%)",
-            }}
-            className="pointer-events-none fixed z-[95] whitespace-nowrap rounded-[6px] bg-surface-pill px-2.5 py-1.5 text-caption text-content shadow-popover ring-1 ring-inset ring-paper/[0.06]"
+            className="tooltip pointer-events-none fixed left-0 top-0 z-[95] w-max max-w-[220px] rounded-[6px] bg-surface-pill px-2 py-1 text-caption leading-snug text-content shadow-popover"
           >
             {label}
           </span>,

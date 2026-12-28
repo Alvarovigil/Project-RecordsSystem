@@ -37,7 +37,7 @@ export default defineConfig([
   },
   {
     /**
-     * `drag` de framer-motion, fijo.
+     * Ningún `title` del navegador, y `drag` de framer-motion, fijo.
      *
      * Dentro de un AnimatePresence, ponerlo y quitarlo deja la salida a medias
      * para siempre: la capa cerrada sigue ahí, invisible, y no se puede tocar
@@ -54,6 +54,15 @@ export default defineConfig([
           message:
             "`drag` no puede cambiar con el elemento montado: AnimatePresence no termina la salida. Usa dragListener.",
         },
+        // el aviso gris del navegador; un <iframe> sí lo necesita, para quien no lo ve
+        ...[
+          "JSXOpeningElement[name.name=/^([a-z]|Link$|Image$)/][name.name!='iframe'] > JSXAttribute[name.name='title']",
+          "JSXOpeningElement[name.object.name='motion'] > JSXAttribute[name.name='title']",
+        ].map((selector) => ({
+          selector,
+          message:
+            "Nada de `title` del navegador. Casi siempre sobra; si aporta algo que no se ve, components/ui/Tooltip. El nombre accesible va en aria-label.",
+        })),
       ],
     },
   },

@@ -52,7 +52,6 @@ export default function BackButton({
     <Link
       href={href}
       aria-label={label}
-      title={label}
       className={cls}
       style={style}
       onClick={(e) => {

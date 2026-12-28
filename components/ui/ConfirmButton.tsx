@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Tooltip from "./Tooltip";
 
 /**
  * Press once to ask, press again to do it.
@@ -46,32 +47,33 @@ export default function ConfirmButton({
   useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={armed ? confirmLabel : label}
-      onMouseLeave={() => setArmed(false)}
-      onBlur={() => setArmed(false)}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (armed) {
-          setArmed(false);
-          onConfirm();
-        } else {
-          setArmed(true);
-        }
-      }}
-      className={`pressable flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-caption font-medium transition-colors duration-fast ${
-        armed
-          ? "bg-danger/15 text-danger"
-          : "text-content-faint hover:bg-fill hover:text-paper"
-      } ${className}`}
-    >
-      <span className="flex h-4 w-4 items-center justify-center">{icon}</span>
-      {/* the word only exists while it matters */}
-      {armed && <span className="whitespace-nowrap">{confirmLabel}</span>}
-    </button>
+    <Tooltip label={armed ? "" : label}>
+      <button
+        type="button"
+        aria-label={armed ? confirmLabel : label}
+        onMouseLeave={() => setArmed(false)}
+        onBlur={() => setArmed(false)}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (armed) {
+            setArmed(false);
+            onConfirm();
+          } else {
+            setArmed(true);
+          }
+        }}
+        className={`pressable flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1.5 text-caption font-medium transition-colors duration-fast ${
+          armed
+            ? "bg-danger/15 text-danger"
+            : "text-content-faint hover:bg-fill hover:text-paper"
+        } ${className}`}
+      >
+        <span className="flex h-4 w-4 items-center justify-center">{icon}</span>
+        {/* the word only exists while it matters */}
+        {armed && <span className="whitespace-nowrap">{confirmLabel}</span>}
+      </button>
+    </Tooltip>
   );
 }
 

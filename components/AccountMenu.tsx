@@ -81,7 +81,6 @@ export default function AccountMenu() {
         onClick={toggle}
         aria-label="Tu cuenta"
         aria-expanded={open}
-        title={profile ? `${profile.displayName} · tu cuenta` : "Tu cuenta"}
         className={`hit relative flex h-8 w-8 items-center justify-center rounded-full border mono text-[12px] text-paper/80 transition-[border-color,box-shadow,transform] duration-fast hover:scale-105 hover:border-paper ${
           open ? "border-paper shadow-[0_0_0_3px_rgba(245,243,238,0.10)]" : "border-paper/25"
         }`}

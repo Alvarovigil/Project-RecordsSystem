@@ -7,6 +7,7 @@ import RackMark from "@/components/ui/RackMark";
 import SplitButton, { SPLIT_TAIL_SM } from "@/components/ui/SplitButton";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { rackOfCollection } from "@/lib/rack";
+import Tooltip from "@/components/ui/Tooltip";
 
 type CoverOf = (vinylId: string) => string | null;
 
@@ -370,17 +371,18 @@ export function RowSave({
         onClick={() => onSave(targetId)}
         disabled={busy}
         tail={
-          <button
-            type="button"
-            onClick={() => setOpen((v) => !v)}
-            disabled={busy}
-            aria-expanded={open}
-            aria-label="Guardar en otro rack"
-            title="Guardar en otro rack"
-            className={SPLIT_TAIL_SM}
-          >
-            <Down />
-          </button>
+          <Tooltip label="Guardar en otro rack">
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              disabled={busy}
+              aria-expanded={open}
+              aria-label="Guardar en otro rack"
+              className={SPLIT_TAIL_SM}
+            >
+              <Down />
+            </button>
+          </Tooltip>
         }
       >
         {busy ? "Guardando…" : "Guardar"}

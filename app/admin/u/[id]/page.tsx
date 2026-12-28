@@ -4,6 +4,7 @@ import { isAdmin } from "@/lib/admin/auth";
 import { getAccount, getUserDetail } from "@/lib/admin/queries";
 
 import RetryImg from "@/components/ui/RetryImg";
+import Tooltip from "@/components/ui/Tooltip";
 export const dynamic = "force-dynamic";
 
 export default async function AdminUser(
@@ -188,7 +189,7 @@ export default async function AdminUser(
                   </div>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {itemsOf(l.id).slice(0, 14).map((i) => (
-                      <li key={i.releases.slug} title={`${i.releases.artist} — ${i.releases.title}`}>
+                      <li key={i.releases.slug}>
                         <span className="block h-10 w-10 overflow-hidden bg-paper/[0.06]">
                           {i.releases.cover_url && (
                             <RetryImg src={i.releases.cover_url} alt="" className="h-full w-full object-cover" />
@@ -244,12 +245,13 @@ function Fact({
   return (
     <div className="bg-ink px-4 py-4">
       <div className="label text-paper/50">{label}</div>
-      <div
-        className={`mt-1.5 truncate text-sub ${tone === "warn" ? "text-danger" : "text-paper/85"}`}
-        title={value}
-      >
-        {value}
-      </div>
+      <Tooltip label={value} cut>
+        <div
+          className={`mt-1.5 truncate text-sub ${tone === "warn" ? "text-danger" : "text-paper/85"}`}
+        >
+          {value}
+        </div>
+      </Tooltip>
     </div>
   );
 }

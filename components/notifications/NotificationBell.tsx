@@ -112,7 +112,6 @@ export default function NotificationBell({ className = "" }: { className?: strin
         aria-label={
           unread === 0 ? "Notificaciones" : `Notificaciones, ${unread} sin leer`
         }
-        title="Notificaciones"
         className={`pressable hit relative flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-150 ${
           open ? "bg-fill text-paper" : "text-paper/60 hover:text-paper"
         } ${className}`}

@@ -8,6 +8,7 @@ import { useEnter, useIsVisitor } from "@/hooks/useSession";
 import { canUseMicrophone, haptic, openMicrophone } from "@/lib/platform";
 import { CLIP_SECONDS, RecogniseError, recognise, recogniseAvailable, type Song } from "@/lib/recognise";
 import { cleanName, mainArtist, songQuery } from "@/lib/song-query";
+import Tooltip from "@/components/ui/Tooltip";
 
 /**
  * Buscar un disco por cómo suena: la mitad que comparten el móvil y el
@@ -330,15 +331,16 @@ export function HeardSong({ song, onAgain }: { song: Song; onAgain?: () => void 
         </p>
       </div>
       {onAgain && (
-        <button
-          type="button"
-          onClick={onAgain}
-          aria-label="Escuchar otra canción"
-          title="Escuchar otra canción"
-          className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-content-secondary transition-colors hover:text-paper"
-        >
-          <MicIcon />
-        </button>
+        <Tooltip label="Escuchar otra canción" side="top">
+          <button
+            type="button"
+            onClick={onAgain}
+            aria-label="Escuchar otra canción"
+            className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-content-secondary transition-colors hover:text-paper"
+          >
+            <MicIcon />
+          </button>
+        </Tooltip>
       )}
     </div>
   );

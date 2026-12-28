@@ -73,6 +73,8 @@ import BootScreen, { ShelfLoading } from "@/components/mobile/BootScreen";
 import { isColdStartOn } from "@/lib/launch";
 
 import RetryImg from "@/components/ui/RetryImg";
+import Tooltip from "@/components/ui/Tooltip";
+
 /**
  * The 3D shelf, fetched only if it is going to be shown.
  *
@@ -1722,22 +1724,23 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             }}
           >
             {vinilos.length > 0 && (
-              <button
-                onClick={() => {
-                  const pick =
-                    vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
-                  audio.stop();
-                  handleClose();
-                  setOnStage(pick);
-                }}
-                aria-label="Sonando"
-                title="Sonando"
-                className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
-              >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
-                  <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
-                </svg>
-              </button>
+              <Tooltip label="Sonando">
+                <button
+                  onClick={() => {
+                    const pick =
+                      vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
+                    audio.stop();
+                    handleClose();
+                    setOnStage(pick);
+                  }}
+                  aria-label="Sonando"
+                  className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                    <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
+                  </svg>
+                </button>
+              </Tooltip>
             )}
           </ViewSwitch>
           </div>

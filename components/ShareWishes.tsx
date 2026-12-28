@@ -134,7 +134,6 @@ export default function ShareWishes({
           ) : link ? (
             <span
               ref={shown}
-              title={url}
               // se ve sin https://, pero al copiarlo a mano va entero
               onCopy={(e) => {
                 e.clipboardData.setData("text/plain", url);

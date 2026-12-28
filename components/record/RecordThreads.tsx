@@ -259,7 +259,6 @@ function Cover({
     <button
       onClick={onOpen}
       aria-label={`${v.title}, de ${cleanArtist(v.artist)}`}
-      title={`${v.title} — ${cleanArtist(v.artist)}`}
       className="pressable block w-full"
     >
       <RetryImg

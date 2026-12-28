@@ -81,7 +81,6 @@ export default function NameStep({
             fileRef.current?.click();
           }}
           aria-label={avatarUrl ? "Cambiar la foto" : "Añadir una foto"}
-          title={avatarUrl ? "Cambiar la foto" : "Añadir una foto"}
           className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-content-muted transition-colors hover:text-paper"
         >
           {avatarUrl ? (

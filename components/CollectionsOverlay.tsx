@@ -31,6 +31,8 @@ import type { Vinyl } from "@/lib/types";
 
 import RackMark from "@/components/ui/RackMark";
 import RetryImg from "@/components/ui/RetryImg";
+import Tooltip from "@/components/ui/Tooltip";
+
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -407,16 +409,11 @@ export default function CollectionsOverlay({
                     />
                   ) : (
                     <h2 className="flex h-[41px] items-center gap-2 text-[22px] font-medium leading-tight tracking-tight">
-                      <span className="truncate" title={active.name}>
-                        {active.name}
-                      </span>
+                      <Tooltip label={active.name} cut>
+                        <span className="truncate">{active.name}</span>
+                      </Tooltip>
                       {isPrimaryIn(collections, active.id) && (
-                        <span className="text-content-faint mt-1" title="Siempre está: no se borra ni se renombra">
-                          <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                            <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
-                            <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
-                          </svg>
-                        </span>
+                        <Lock className="mt-1" size={12} />
                       )}
                     </h2>
                   )}
@@ -562,7 +559,6 @@ export default function CollectionsOverlay({
                         <button
                           onClick={() => onActivate(c.id)}
                           onDoubleClick={() => !c.sharedBy && !isPrimaryIn(collections, c.id) && setRenameId(c.id)}
-                          title={c.sharedBy || isPrimaryIn(collections, c.id) ? undefined : "Doble clic para renombrar"}
                           className={`flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition ${
                             isActive
                               ? "bg-paper/[0.10]"
@@ -579,12 +575,7 @@ export default function CollectionsOverlay({
                             <span className="flex items-center gap-1.5">
                               <span className="truncate text-[14px] text-paper">{c.name}</span>
                               {isPrimaryIn(collections, c.id) && (
-                                <span className="text-content-faint" title="Siempre está: no se borra ni se renombra">
-                                  <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
-                                    <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
-                                    <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
-                                  </svg>
-                                </span>
+                                <Lock size={10} />
                               )}
                             </span>
                             <span className="mt-0.5 block text-[12px] text-paper/50">
@@ -693,7 +684,6 @@ export default function CollectionsOverlay({
                                   nothing and separates the badge from the
                                   artwork under it on any background. */}
                               <span
-                                title={`Rack de ${l.owner.displayName}`}
                                 className="absolute -bottom-1 -right-1 rounded-full shadow-[0_0_0_2px_rgba(10,10,10,0.85)]"
                               >
                                 <Avatar
@@ -829,21 +819,37 @@ function RowAction({
   danger?: boolean;
 }) {
   return (
-    <button
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      aria-label={label}
-      title={label}
-      className={`hit-y flex h-7 w-7 items-center justify-center rounded-sm bg-ink/70 text-paper/50 backdrop-blur-sm transition hover:bg-ink ${
-        danger ? "hover:text-red-400" : "hover:text-paper"
-      }`}
-    >
-      <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
-        {children}
-      </svg>
-    </button>
+    <Tooltip label={label}>
+      <button
+        onClick={(e) => {
+          e.stopPropagation();
+          onClick();
+        }}
+        aria-label={label}
+        className={`hit-y flex h-7 w-7 items-center justify-center rounded-sm bg-ink/70 text-paper/50 backdrop-blur-sm transition hover:bg-ink ${
+          danger ? "hover:text-red-400" : "hover:text-paper"
+        }`}
+      >
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+          {children}
+        </svg>
+      </button>
+    </Tooltip>
+  );
+}
+
+/** El candado del rack que siempre está. */
+function Lock({ size, className = "" }: { size: number; className?: string }) {
+  const why = "No se borra ni se renombra";
+  return (
+    <Tooltip label={why}>
+      <span role="img" aria-label={why} className={`shrink-0 text-content-faint ${className}`}>
+        <svg width={size} height={size} viewBox="0 0 12 12" fill="none" aria-hidden>
+          <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
+          <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
+        </svg>
+      </span>
+    </Tooltip>
   );
 }
 
@@ -853,18 +859,24 @@ type Person = { id: string; username: string; displayName: string; avatarUrl?: s
 function People({ people: [first, ...rest] }: { people: Person[] }) {
   const title = (p: Person) => p.displayName + (p.pending ? " · Invitación pendiente" : "");
   const face = (p: Person) => (
-    <span key={p.id} title={title(p)} className={`shrink-0 ${p.pending ? "opacity-50" : ""}`}>
-      <Avatar name={p.displayName} handle={p.username} src={p.avatarUrl} size="xxs" />
-    </span>
+    <Tooltip key={p.id} label={title(p)}>
+      <span className={`shrink-0 ${p.pending ? "opacity-50" : ""}`}>
+        <Avatar name={p.displayName} handle={p.username} src={p.avatarUrl} size="xxs" />
+      </span>
+    </Tooltip>
   );
   return (
     <span className="flex h-full items-center justify-end gap-1.5">
       {face(first)}
-      <span className="truncate" title={title(first)}>
-        {first.displayName}
-      </span>
+      <Tooltip label={title(first)} cut>
+        <span className="truncate">{first.displayName}</span>
+      </Tooltip>
       {rest.slice(0, 3).map(face)}
-      {rest.length > 3 && <span title={rest.slice(3).map(title).join(", ")}>+{rest.length - 3}</span>}
+      {rest.length > 3 && (
+        <Tooltip label={rest.slice(3).map(title).join(", ")}>
+          <span>+{rest.length - 3}</span>
+        </Tooltip>
+      )}
     </span>
   );
 }

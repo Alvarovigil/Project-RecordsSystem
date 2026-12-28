@@ -75,7 +75,6 @@ export default function TodayRack({
             <button
               onClick={() => onOpen(v, records)}
               aria-label={`${v.title}, de ${v.artist}`}
-              title={`${v.title} · ${v.artist}`}
               className="today-sleeve block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
             >
               <RetryImg src={coverFor(v)} alt="" className="aspect-square w-full rounded-[3px] object-cover" />

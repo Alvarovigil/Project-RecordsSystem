@@ -7,6 +7,7 @@ import { decades, distribution, topArtists } from "@/lib/collection-portrait";
 import { labelText } from "@/lib/record-text";
 import type { Vinyl } from "@/lib/types";
 import Ruled, { RuledRow } from "./Ruled";
+import Tooltip from "@/components/ui/Tooltip";
 
 /** las mismas filas en las tres listas, para que los cuatro bloques acaben a la vez */
 const ROWS = 5;
@@ -62,14 +63,19 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
               de los setenta. */}
           <ul className="mt-4 flex min-h-[8.5rem] flex-1 gap-1">
             {dec.map((d) => (
-              <li key={d.decade} className="flex flex-1 flex-col gap-1.5" title={`${d.decade}: ${d.count}`}>
-                <span className="relative flex-1">
-                  <span
-                    className={`absolute inset-x-0 bottom-0 ${d.count === peak ? "bg-paper" : "bg-paper/25"}`}
-                    style={{ height: `${Math.max((d.count / peak) * 100, 1)}%` }}
-                  />
-                </span>
-                <span className="text-center text-micro tabular-nums leading-none text-content-muted">
+              <li key={d.decade} className="flex flex-1 flex-col gap-1.5">
+                <Tooltip label={`${d.count} ${d.count === 1 ? "disco" : "discos"}`} side="top">
+                  <span className="relative flex-1">
+                    <span
+                      className={`absolute inset-x-0 bottom-0 ${d.count === peak ? "bg-paper" : "bg-paper/25"}`}
+                      style={{ height: `${Math.max((d.count / peak) * 100, 1)}%` }}
+                    />
+                    <span className="sr-only">
+                      {d.decade}: {d.count}
+                    </span>
+                  </span>
+                </Tooltip>
+                <span aria-hidden className="text-center text-micro tabular-nums leading-none text-content-muted">
                   {String(d.decade).slice(2)}
                 </span>
               </li>

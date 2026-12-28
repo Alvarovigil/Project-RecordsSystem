@@ -249,7 +249,6 @@ export function RecordTopBar({
         <button
           onClick={arrow.onBack}
           aria-label={back ? `Volver a ${back.title}` : "Cerrar"}
-          title={back ? `Volver a ${back.title}` : undefined}
           className="pressable hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink/38 text-paper backdrop-blur-xl transition-colors hover:bg-ink/60"
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -342,7 +341,6 @@ function StepButton({ label, d, go }: { label: string; d: string; go: (() => voi
       onClick={() => go?.()}
       aria-disabled={!go}
       aria-label={label}
-      title={label}
       className={`hit flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-paper transition-[background-color,opacity] ${
         go ? "pressable hover:bg-fill" : "cursor-default opacity-30"
       }`}
