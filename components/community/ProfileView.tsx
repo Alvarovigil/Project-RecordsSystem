@@ -446,7 +446,7 @@ export default function ProfileView({
             <SkeletonRecordGrid />
           ) : owned.length === 0 ? (
             <EmptyState
-              art="collection"
+              art="records"
               title={isYou ? "Tu colección está vacía" : "Todavía no hay discos públicos"}
               body={
                 isYou
@@ -488,14 +488,14 @@ export default function ProfileView({
             empty={
               isYou ? (
                 <EmptyState
-                  art="rack"
+                  art="records"
                   title="Todavía no has publicado ningún rack"
                   body="Crea un rack con tus discos y hazlo público para que salga aquí."
                   action={{ label: "Ir a mi colección", href: "/coleccion" }}
                 />
               ) : (
                 <EmptyState
-                  art="rack"
+                  art="records"
                   title={`${profile?.displayName ?? "Esta persona"} no tiene racks públicos`}
                   body="Cuando publique alguno, saldrá aquí."
                   action={{ label: "Explorar otras colecciones", href: "/explorar" }}

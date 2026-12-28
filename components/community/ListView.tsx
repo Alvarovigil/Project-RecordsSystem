@@ -322,14 +322,12 @@ export default function ListView({
         ) : items.length === 0 && !isOwner && !helping && (list?.itemCount ?? 0) > 0 ? (
           /* te han invitado y no has contestado: se sabe que hay discos, pero no cuáles */
           <EmptyState
-            art="rack"
             title="Todavía no puedes ver este rack"
             body="Si te han invitado a editarlo, acepta la invitación en Actividad."
             action={{ label: "Ir a Actividad", href: "/actividad" }}
           />
         ) : items.length === 0 ? (
           <EmptyState
-            art="rack"
             title="Este rack está vacío"
             body={
               isOwner || helping

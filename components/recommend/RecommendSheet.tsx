@@ -207,7 +207,7 @@ export default function RecommendSheet({
             <EmptyState
               compact
               title="Aún no puedes enviárselo a nadie"
-              body="Solo a quien te sigue y acepta recomendaciones. Puedes mandarle el enlace."
+              body="Solo a quien te sigue y acepta recomendaciones. También puedes copiar el enlace."
               action={{ label: "Copiar enlace", onClick: () => void copyLink() }}
             />
           </div>
