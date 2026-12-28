@@ -147,7 +147,7 @@ export default function SafetyMenu({
           anchor={button}
           label={`Más opciones de ${person.displayName}`}
           place="end"
-          className="w-60 py-1"
+          className="w-60 py-1.5"
         >
           {rows}
         </Popover>

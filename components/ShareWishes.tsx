@@ -167,7 +167,7 @@ export default function ShareWishes({
         <SendTo repo={repo} open={open} ready={Boolean(link)} again={tries} />
 
         {stopping ? (
-          <div className="mt-5 rounded-md bg-fill-subtle p-4">
+          <div className="mt-5 rounded-well bg-fill-subtle p-4">
             <p className="text-sub text-content-secondary">
               El enlace dejará de abrirse. Si vuelves a compartirla, será otro distinto.
             </p>

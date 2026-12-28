@@ -92,7 +92,7 @@ export default function ReportSheet({
             maxLength={MAX}
             rows={3}
             onChange={(e) => setDetails(e.target.value)}
-            className="mt-2 w-full resize-none rounded-control border border-line-strong bg-transparent px-3 py-2.5 text-body text-paper outline-none focus:border-line-focus"
+            className="mt-2 w-full resize-none rounded-field border border-line-strong bg-transparent px-3 py-2.5 text-body text-paper outline-none focus:border-line-focus"
           />
         </div>
         <div className="sticky bottom-0 mt-auto border-t border-line bg-surface-raised/95 px-5 pb-3 pt-3 backdrop-blur-md">

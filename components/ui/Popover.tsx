@@ -5,6 +5,9 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "r
 import { createPortal } from "react-dom";
 import { useHydrated } from "@/hooks/useHydrated";
 
+/** la raya entre dos grupos de un menú: de lado a lado, como las de una ficha */
+export const MenuRule = () => <div aria-hidden className="-mx-1.5 my-1.5 border-t border-line" />;
+
 /**
  * La fila de todos los menús con ratón: baja, con su resaltado dentro del
  * panel. `SheetRow` la usa sola cuando está dentro de uno. Con el dedo
@@ -24,7 +27,9 @@ const EDGE = 12;
 /**
  * Un menú que sale de su botón, para cuando hay ratón.
  *
- * La base de todos: superficie, radio, sombra, entrada, sitio y teclado. En el
+ * La base de todos: superficie, sombra, entrada, sitio y teclado. Recto y sin
+ * aro, con rayas de lado a lado entre grupos; lo que se pulsa, redondeado y con
+ * 6 px alrededor, así que las palabras caen a 16 px del borde. En el
  * teléfono las opciones van en una hoja; aquí, al lado de lo que se ha pulsado.
  *
  * Con `place` se coloca solo: debajo del botón, encima si no cabe, y sin
@@ -185,7 +190,7 @@ export default function Popover({
           exit={{ opacity: 0, transform: "scale(0.98)", transition: { duration: 0.1 } }}
           transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
           style={style}
-          className={`fixed z-[76] nest-lg bg-surface-overlay shadow-popover outline-none ring-1 ring-inset ring-paper/[0.06] ${
+          className={`fixed z-[76] nest-lg bg-surface-overlay shadow-popover outline-none ${
             place ? "scroll-y overflow-y-auto overscroll-contain" : ""
           } ${className}`}
         >

@@ -145,7 +145,7 @@ function Rack({
       </Peek>
     );
   return (
-    <div className="overflow-hidden rounded-md bg-fill-subtle">
+    <div className="overflow-hidden rounded-well bg-fill-subtle">
       <RackRow
         rack={view}
         density="compact"

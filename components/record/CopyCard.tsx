@@ -192,7 +192,7 @@ function CopyForm({
           placeholder="0"
           enterKeyHint="done"
           aria-invalid={priceBad}
-          className={`h-11 w-full rounded-control border bg-transparent pl-3 pr-9 text-body text-paper outline-none transition-colors ${
+          className={`h-11 w-full rounded-field border bg-transparent pl-3 pr-9 text-body text-paper outline-none transition-colors ${
             priceBad ? "border-danger" : "border-line-strong focus:border-line-focus"
           }`}
         />
@@ -213,7 +213,7 @@ function CopyForm({
         maxLength={500}
         rows={3}
         placeholder="Firmado, comprado en Madrid, la cara B salta…"
-        className="mt-2 w-full resize-none rounded-control border border-line-strong bg-transparent px-3 py-2.5 text-body leading-relaxed text-paper outline-none transition-colors placeholder:text-content-muted focus:border-line-focus"
+        className="mt-2 w-full resize-none rounded-field border border-line-strong bg-transparent px-3 py-2.5 text-body leading-relaxed text-paper outline-none transition-colors placeholder:text-content-muted focus:border-line-focus"
       />
 
       <Button variant="primary" block className="mt-6" loading={saving} disabled={priceBad} onClick={save}>

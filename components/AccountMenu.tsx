@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "@/hooks/useSession";
-import Popover, { MENU_ROW } from "@/components/ui/Popover";
+import Popover, { MENU_ROW, MenuRule } from "@/components/ui/Popover";
 import RetryImg from "@/components/ui/RetryImg";
 import SettingsIcon, { type IconName } from "@/components/settings/icons";
 import { useInstall } from "@/hooks/useInstall";
@@ -91,7 +91,7 @@ export default function AccountMenu() {
         className="w-[240px]"
       >
         {/* `data-picker`: con él abierto, escribir no abre el buscador */}
-        <div data-picker className="nest-p-1">
+        <div data-picker className="nest-p-1.5">
           {/* Tú arriba, y es la puerta a tu perfil: el nombre y «Mi perfil»
               eran dos filas para lo mismo. */}
           <Link
@@ -107,7 +107,7 @@ export default function AccountMenu() {
               <span className="block truncate text-caption text-content-muted">Ver mi perfil</span>
             </span>
           </Link>
-          <Rule />
+          <MenuRule />
           {/* Only what is not already in the bar two centimetres to the left:
               repeating Actividad or Explorar here made this a second
               navigation that could disagree with the first. */}
@@ -125,7 +125,7 @@ export default function AccountMenu() {
               Panel de administración
             </Item>
           )}
-          <Rule />
+          <MenuRule />
           <Item
             icon="ayuda"
             onPress={() => {
@@ -142,13 +142,18 @@ export default function AccountMenu() {
             Cerrar sesión
           </Item>
           {ready && !standalone && (
-            <Link
-              href="/instalar"
-              onClick={close}
-              className="pressable mt-1 flex h-9 items-center justify-center rounded-in bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
-            >
-              Instalar la app
-            </Link>
+            <>
+              <MenuRule />
+              <div className="px-2.5 py-2.5">
+                <Link
+                  href="/instalar"
+                  onClick={close}
+                  className="pressable flex h-9 items-center justify-center rounded-control bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
+                >
+                  Instalar la app
+                </Link>
+              </div>
+            </>
           )}
         </div>
       </Popover>
@@ -162,8 +167,6 @@ export default function AccountMenu() {
     </>
   );
 }
-
-const Rule = () => <div aria-hidden className="mx-2.5 my-1 border-t border-line" />;
 
 /** el nombre a la izquierda y el icono a la derecha: la columna de palabras se lee de un tirón */
 function Item({

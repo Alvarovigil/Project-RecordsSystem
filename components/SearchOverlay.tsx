@@ -89,9 +89,9 @@ function WayIn({
   return (
     <button
       onClick={onClick}
-      className="mt-1.5 flex w-full items-center gap-3 nest-lg bg-fill-subtle nest-p-2 text-left transition-colors duration-fast hover:bg-fill"
+      className="group flex w-full items-center gap-3 rounded-control p-2 text-left transition-colors duration-fast hover:bg-fill focus-visible:bg-fill"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-in bg-fill text-content-secondary">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center border border-line text-content-secondary transition-colors group-hover:text-paper">
         {children}
       </span>
       <span className="min-w-0">

@@ -92,7 +92,7 @@ export default function Coachmark({
         className="absolute -top-[5px] h-2.5 w-2.5 rotate-45 rounded-[2px] bg-paper"
         style={{ left: tip }}
       />
-      <p className="relative rounded-lg bg-paper px-3.5 py-2.5 text-sub leading-snug text-ink shadow-[0_10px_30px_rgba(0,0,0,0.45)]">
+      <p className="relative rounded-[14px] bg-paper px-3.5 py-2.5 text-sub leading-snug text-ink shadow-[0_10px_30px_rgba(0,0,0,0.45)]">
         {text}
       </p>
     </div>,

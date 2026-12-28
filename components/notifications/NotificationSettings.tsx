@@ -41,7 +41,7 @@ export default function NotificationSettings({
   const { features } = useSocial();
   /* en el panel, lo mismo sin cajas y del tamaño de los avisos; en Ajustes, como lo demás de allí */
   const dense = !bare;
-  const box = dense ? "overflow-hidden rounded-in-md" : BOX;
+  const box = dense ? "overflow-hidden rounded-in-well" : BOX;
   const pad = dense ? "px-3 py-2" : "px-4 py-3.5";
   const main = `block text-content ${dense ? "text-sub md:text-caption" : "text-body"}`;
   const head = dense ? "px-3 pb-1 text-caption text-content-faint" : "label mb-3 text-content-faint";
@@ -72,7 +72,7 @@ export default function NotificationSettings({
   };
 
   return (
-    <div className={dense ? "nest-gap-1 space-y-3 px-1 pb-3 max-md:px-2 max-md:pt-2" : "space-y-6"}>
+    <div className={dense ? "nest-gap-1.5 space-y-3 px-1.5 pb-3 max-md:px-2 max-md:pt-2" : "space-y-6"}>
       {push.state !== "unavailable" && (
         <section>
           <h3 className={head}>Con Rackr cerrado</h3>

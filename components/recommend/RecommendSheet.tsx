@@ -235,7 +235,7 @@ export default function RecommendSheet({
                   remember({ note: e.target.value });
                 }}
                 placeholder="Por qué se lo recomiendas"
-                className="mt-2 w-full resize-none rounded-control border border-line-strong bg-transparent px-3 py-2.5 text-body text-paper outline-none placeholder:text-content-faint focus:border-line-focus"
+                className="mt-2 w-full resize-none rounded-field border border-line-strong bg-transparent px-3 py-2.5 text-body text-paper outline-none placeholder:text-content-faint focus:border-line-focus"
               />
             </div>
 

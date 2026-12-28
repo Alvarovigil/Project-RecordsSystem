@@ -79,7 +79,7 @@ function Body({ handle, onDeleted }: { handle: string; onDeleted: () => void }) 
         autoCorrect="off"
         spellCheck={false}
         placeholder={`@${handle}`}
-        className="mt-2 h-11 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-paper outline-none transition-colors placeholder:text-content-faint focus:border-line-focus"
+        className="mt-2 h-11 w-full rounded-field border border-line-strong bg-transparent px-3 text-body text-paper outline-none transition-colors placeholder:text-content-faint focus:border-line-focus"
       />
 
       <Button variant="danger" block className="mt-5" disabled={!ok} loading={busy} onClick={remove}>

@@ -176,7 +176,7 @@ export default function HoverCard({
               visibility: at ? "visible" : "hidden",
               transitionDuration: `${FADE}ms`,
             }}
-            className={`fixed z-[76] rounded-[3px] bg-ink p-4 shadow-popover ring-1 ring-inset ring-line-strong transition-opacity ease-out ${
+            className={`fixed z-[76] rounded-lg bg-surface-overlay p-4 shadow-popover transition-opacity ease-out ${
               open ? "" : "pointer-events-none opacity-0"
             } ${swapped ? "" : "peek-in"}`}
           >

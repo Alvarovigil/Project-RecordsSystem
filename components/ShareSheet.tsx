@@ -158,7 +158,7 @@ export default function ShareSheet({
             </Button>
           </div>
         ) : (
-        <div className="mx-auto mt-2 w-full max-w-[260px] overflow-hidden sm:max-w-[170px] rounded-[10px] bg-fill-subtle">
+        <div className="mx-auto mt-2 w-full max-w-[260px] overflow-hidden sm:max-w-[170px] rounded-field bg-fill-subtle">
           <div className="relative aspect-[9/16] w-full">
             {previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element

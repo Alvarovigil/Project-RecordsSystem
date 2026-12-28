@@ -28,5 +28,9 @@ export default async function Home(
 
   // Google sent you back without a session (see app/auth/callback): say so,
   // instead of showing the landing again as if nothing had been tried.
-  return <Landing authFailed={searchParams.auth === "error"} />;
+  return (
+    <div className="shape-touch contents">
+      <Landing authFailed={searchParams.auth === "error"} />
+    </div>
+  );
 }

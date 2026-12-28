@@ -108,7 +108,7 @@ export default function PhonePreview() {
   return (
     <div
       aria-hidden
-      className="relative mx-auto select-none"
+      className="shape-touch relative mx-auto select-none"
       style={{ width: SCREEN_W + BEZEL * 2 }}
     >
       <span className="absolute inset-x-6 bottom-1 h-16 rounded-full bg-black/70 blur-2xl" />

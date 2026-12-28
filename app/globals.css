@@ -111,7 +111,21 @@
    */
   --r-control: 10px;
   --r-md: 8px;
+  /**
+   * Archivo, pero moderno. Dos familias, y ninguna más:
+   *
+   *   lo que CONTIENE   menús, ventanas, tarjetas, cajas y campos: recto en
+   *                     ordenador, y se estructura con líneas finas
+   *                     → rounded-lg / nest-lg, rounded-well, rounded-field
+   *   lo que se PULSA   botones, filas marcadas, pastillas, caras: redondeado
+   *                     → rounded-control, rounded-in, rounded-full
+   *
+   * En el teléfono los contenedores siguen a la pantalla, que es redonda: los
+   * valores de aquí son los suyos, y los de ordenador están más abajo («Archivo»).
+   */
   --r-lg: 14px;
+  --r-well: 8px; /* una caja dentro de otra */
+  --r-field: 10px; /* donde se escribe */
   /**
    * The radius of the phone itself.
    *
@@ -217,6 +231,33 @@
      covers the magnifier. */
   --badge: 16px;
   --badge-inset: 6px;
+}
+
+/**
+ * Archivo: en ordenador, lo que contiene es recto.
+ *
+ * El mismo corte que `useDevice`: un teléfono tumbado sigue siendo un teléfono.
+ * `.shape-touch` devuelve las formas del teléfono a lo que lo dibuja (la web
+ * pública, las maquetas de una pantalla).
+ */
+@media (min-width: 768px) and (pointer: fine), (min-width: 768px) and (min-height: 768px) {
+  :root {
+    --r-sm: 2px;
+    --r-lg: 0px;
+    --r-well: 0px;
+    --r-field: 0px;
+    /* se separa por superficie y sombra, sin un aro alrededor */
+    --surface-overlay-rgb: 24 24 24;
+    --shadow-popover: 0 24px 64px rgb(0 0 0 / 0.7), 0 4px 12px rgb(0 0 0 / 0.4);
+  }
+  .shape-touch {
+    --r-sm: 4px;
+    --r-lg: 14px;
+    --r-well: 8px;
+    --r-field: 10px;
+    --surface-overlay: rgb(20 20 20);
+    --shadow-popover: 0 18px 50px rgb(var(--ink-rgb) / 0.55);
+  }
 }
 
 /**

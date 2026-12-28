@@ -281,7 +281,7 @@ function SoundMenu({
       anchor={anchor}
       label={`Opciones de ${title}`}
       place="end"
-      className="w-64 py-1"
+      className="w-64 py-1.5"
     >
       {rows}
     </Popover>

@@ -537,7 +537,7 @@ export function SheetRow({
   const compact = useInMenu();
   const cls = `pressable ${
     compact
-      ? `nest-gap-1 mx-1 !w-[calc(100%-0.5rem)] ${MENU_ROW} focus-visible:bg-fill`
+      ? `nest-gap-1.5 mx-1.5 !w-[calc(100%-0.75rem)] ${MENU_ROW} focus-visible:bg-fill`
       : "nest-gap-2 mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-in px-3.5 py-3.5 text-left text-body transition-colors"
   } ${
     disabled ? "text-content-muted" : danger ? "text-danger hover:bg-danger/10" : "text-content/90 hover:bg-fill"

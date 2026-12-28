@@ -200,7 +200,7 @@ export default function CollaboratorsSheet({
                 spellCheck={false}
                 enterKeyHint="search"
                 placeholder="Nombre o @usuario"
-                className="mt-2 h-11 w-full rounded-control border border-line-strong bg-transparent px-3 text-body text-paper outline-none placeholder:text-content-faint focus:border-line-focus"
+                className="mt-2 h-11 w-full rounded-field border border-line-strong bg-transparent px-3 text-body text-paper outline-none placeholder:text-content-faint focus:border-line-focus"
               />
               <p className="mt-2 text-caption leading-relaxed text-content-muted">
                 Le llegará a su Actividad. Cuando acepte, podrá añadir discos a este rack.

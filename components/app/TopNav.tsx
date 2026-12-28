@@ -213,7 +213,7 @@ export default function TopNav({
              */}
             Buscar
             {!touch && (
-              <kbd className="mono inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[4px] border border-line px-1 text-[12px] font-normal normal-case leading-none tracking-normal text-content-faint transition-colors duration-150 group-hover:border-line-strong group-hover:text-content-secondary">
+              <kbd className="mono inline-flex h-[19px] min-w-[19px] items-center justify-center rounded-[3px] border border-line px-1 text-[12px] font-normal normal-case leading-none tracking-normal text-content-faint transition-colors duration-150 group-hover:border-line-strong group-hover:text-content-secondary">
                 /
               </kbd>
             )}

@@ -75,6 +75,8 @@ export default {
         control: "var(--r-control)",
         md: "var(--r-md)",
         lg: "var(--r-lg)",
+        well: "var(--r-well)",
+        field: "var(--r-field)",
         sheet: "var(--r-sheet)",
         capsule: "var(--r-capsule)",
         full: "var(--r-full)",

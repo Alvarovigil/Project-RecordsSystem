@@ -4,6 +4,7 @@ import type { ListVisibility } from "@/lib/data/types";
 import { RackAudienceLine } from "@/components/community/RackAudience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import RackRow, { SLIM } from "@/components/community/RackRow";
+import { MenuRule } from "@/components/ui/Popover";
 import RackMark from "@/components/ui/RackMark";
 import SplitButton, { SPLIT_TAIL_SM } from "@/components/ui/SplitButton";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
@@ -131,9 +132,9 @@ export function ListPicker({
       ref={panelRef}
       data-picker
       style={pos ?? { visibility: "hidden" }}
-      className="fixed z-[60] w-[272px] overflow-hidden nest-lg bg-surface-overlay shadow-popover ring-1 ring-inset ring-paper/[0.08]"
+      className="fixed z-[60] w-[272px] overflow-hidden nest-lg bg-surface-overlay shadow-popover"
     >
-      <div className="border-b border-line px-3.5 py-2.5">
+      <div className="border-b border-line px-4 py-3">
         <input
           data-stop
           aria-label="Buscar rack"
@@ -151,11 +152,11 @@ export function ListPicker({
           className="block w-full bg-transparent text-sub text-paper outline-none placeholder:text-content-muted"
         />
       </div>
-      <div data-scrollable className="fade-end max-h-[224px] overflow-y-auto nest-p-1">
+      <div data-scrollable className="fade-end max-h-[224px] overflow-y-auto nest-p-1.5">
         {primaries.map((c) => (
           <Row key={c.id} c={c} />
         ))}
-        {primaries.length > 0 && customs.length > 0 && <div className="mx-2 my-1 h-px bg-line" />}
+        {primaries.length > 0 && customs.length > 0 && <MenuRule />}
         {customs.map((c) => (
           <Row key={c.id} c={c} />
         ))}
@@ -163,7 +164,7 @@ export function ListPicker({
           <div className="px-2 py-2 text-caption text-content-muted">Ningún rack con ese nombre</div>
         )}
       </div>
-      <div className="border-t border-line nest-p-1">
+      <div className="border-t border-line nest-p-1.5">
         {creating || (q.trim() && listed.length === 0) ? (
           <form
             ref={formRef}
