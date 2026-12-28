@@ -24,6 +24,7 @@ import { useSocial } from "@/hooks/useSocial";
 import { clearLocalCopies } from "@/lib/copy";
 import { collectionCsv } from "@/lib/export-csv";
 import { progressText } from "@/lib/import-text";
+import { LISTENING } from "@/lib/listening";
 import { canUseMicrophone, microphonePermission, publicUrl, saveFile } from "@/lib/platform";
 import { readRecents, writeRecents } from "@/lib/recent-searches";
 import { SITE_NAME, SITE_URL, TOUR_EVENT } from "@/lib/site";
@@ -217,7 +218,7 @@ function AppPane({ onLeave }: { onLeave?: () => void }) {
         ) : (
           <Row href="/instalar" onNavigate={onLeave} label="Instalar la app" note="Pantalla completa y arranque directo" />
         )}
-        <Microphone />
+        {LISTENING && <Microphone />}
         <SearchHistory />
       </Group>
       <Group title="Ayuda">

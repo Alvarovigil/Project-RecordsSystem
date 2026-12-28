@@ -43,6 +43,7 @@ import {
   type SortMode,
 } from "@/lib/collections";
 import type { SonandoProps } from "@/components/sonando/Sonando";
+import { LISTENING } from "@/lib/listening";
 import ArtistCard from "@/components/record/ArtistCard";
 import RecordThreads from "@/components/record/RecordThreads";
 import Card from "@/components/ui/Card";
@@ -1726,7 +1727,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               setView(v);
             }}
           >
-            {vinilos.length > 0 && (
+            {LISTENING && vinilos.length > 0 && (
               <Tooltip label="Sonando">
                 <button
                   onClick={() => {
