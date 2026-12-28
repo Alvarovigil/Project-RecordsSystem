@@ -32,6 +32,7 @@ import dynamic from "next/dynamic";
  * IS the product, and a flat imitation of it in CSS was a different, worse
  * thing wearing its name.
  */
+const ShareWishes = dynamic(() => import("@/components/ShareWishes"), { ssr: false });
 const VinylShelf3D = dynamic(() => import("@/components/VinylShelf3D"), {
   ssr: false,
   // the engine is the heaviest download in the app; while it travels, the
@@ -330,6 +331,9 @@ export default function MobileShelf({
 
   /** lo que se enseña: el que se acaba de conseguir aguanta lo que dura su celebración */
   const out = useAcquiring(vinilos, activeListId, async (v) => (onAcquire ? onAcquire(v) : false));
+  /** la hoja de compartir los deseos */
+  const [givingWishes, setGivingWishes] = useState(false);
+  const canGiveWishes = Boolean(features?.wishSharing);
   /** se ha conseguido desde aquí: no hay ficha que esperar a que se cierre */
   const celebrated = useRef(false);
 
@@ -548,7 +552,16 @@ export default function MobileShelf({
               porque se usa cada vez que se pone uno; la ficha del rack, que se
               mira de vez en cuando, está en «Tus racks». Un tocadiscos y no
               las barras del escritorio: en el teléfono son de Actividad. */}
-          {vinilos.length > 0 && (
+          {isWishlist && canGiveWishes ? (
+            /* en los deseos no hay nada que poner a sonar: ese sitio es para
+               mandar la lista a quien quiera regalarte algo */
+            <RoundButton label="Compartir tus deseos" onClick={() => setGivingWishes(true)}>
+              <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden>
+                <path d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+            </RoundButton>
+          ) : vinilos.length > 0 && (
             <RoundButton label="Sonando" coach="sonando" onClick={() => onSonando(view === "shelf" ? front.current : null)}>
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
                 <rect x="1.4" y="2.4" width="15.2" height="13.2" rx="2.6" stroke="currentColor" strokeWidth="1.4" />
@@ -698,7 +711,7 @@ export default function MobileShelf({
       <Coachmark
         id="sonando"
         text="Pon un disco tuyo y toca aquí: te dice qué canción suena."
-        enabled={rackHintSeen === true && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
+        enabled={rackHintSeen === true && !(isWishlist && canGiveWishes) && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
         delay={1800}
       />
 
@@ -978,13 +991,27 @@ export default function MobileShelf({
           onActivate(id);
           openSearch({ query });
         }}
-        // la colección y los deseos no se comparten como un rack; sin cuenta no hay enlace
+        ownLink={editing?.kind === "wishlist" && canGiveWishes}
+        // la colección no se comparte; los deseos, con su propia hoja; sin cuenta no hay enlace
         onShare={
-          editing && !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
+          editing?.kind === "wishlist"
+            ? canGiveWishes
+              ? () => setGivingWishes(true)
+              : undefined
+            : editing && !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
             ? (id) => void shareMine(id)
             : undefined
         }
       />
+
+      {/* puesta desde ya y cerrada: si se bajara al pulsar, sin conexión no se abriría */}
+      {canGiveWishes && (
+        <ShareWishes
+          open={givingWishes}
+          onClose={() => setGivingWishes(false)}
+          count={findWishlist(collections)?.vinylIds.length ?? 0}
+        />
+      )}
     </main>
   );
 }

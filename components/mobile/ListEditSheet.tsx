@@ -52,6 +52,7 @@ export default function ListEditSheet({
   taken,
   onFind,
   onShare,
+  ownLink = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -83,6 +84,8 @@ export default function ListEditSheet({
   onFind: (listId: string, query: string) => void;
   /** sin él no hay enlace que dar: la fila no sale */
   onShare?: (listId: string) => void;
+  /** tiene su propio enlace (los deseos): «Con enlace» sería otro distinto */
+  ownLink?: boolean;
 }) {
   const toast = useToast();
   const [name, setName] = useState("");
@@ -237,7 +240,7 @@ export default function ListEditSheet({
               {onShare && (
                 <SheetRow
                   label="Compartir"
-                  detail={visibility === "public" ? "Imagen para historias" : undefined}
+                  detail={visibility === "public" && !isPrimary ? "Imagen para historias" : undefined}
                   onClick={() => onShare(list.id)}
                 />
               )}
@@ -404,7 +407,9 @@ export default function ListEditSheet({
 
         {pane === "visibility" && (
           <div className="py-1">
-            {(Object.keys(VISIBILITY) as ListVisibility[]).map((v) => (
+            {(Object.keys(VISIBILITY) as ListVisibility[])
+              .filter((v) => !(ownLink && v === "unlisted" && visibility !== "unlisted"))
+              .map((v) => (
               <SheetRow
                 key={v}
                 label={VISIBILITY[v].label}
