@@ -32,6 +32,7 @@ export default {
           DEFAULT: "rgb(var(--danger-rgb) / <alpha-value>)",
           surface: "rgb(var(--danger-surface-rgb) / <alpha-value>)",
         },
+        success: "rgb(var(--success-rgb) / <alpha-value>)",
         surface: {
           // en canales: con un color entero, `bg-surface-raised/95` no pintaba nada
           DEFAULT: "rgb(var(--ink-rgb) / <alpha-value>)",

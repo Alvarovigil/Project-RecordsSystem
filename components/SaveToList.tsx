@@ -126,7 +126,7 @@ export function ListPicker({
         {/* el punto, antes del número: así los números caen en columna */}
         {c.id === targetId && !off && <span className="h-1 w-1 shrink-0 rounded-full bg-paper" />}
         {off ? (
-          <Check className="shrink-0" />
+          <Check />
         ) : (
           <span className="shrink-0 text-caption tabular-nums text-content-muted">{c.vinylIds.length}</span>
         )}
@@ -293,9 +293,10 @@ function Down() {
   );
 }
 
-function Check({ className = "" }: { className?: string }) {
+/** ya está guardado ahí; el verde es suyo aunque la fila vaya apagada */
+function Check() {
   return (
-    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" className={className} aria-hidden>
+    <svg width="11" height="11" viewBox="0 0 12 12" fill="none" className="shrink-0 text-success" aria-hidden>
       <path d="M2 6.4 L4.6 9 L10 3.2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

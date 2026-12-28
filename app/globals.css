@@ -38,6 +38,10 @@
   --danger: rgb(var(--danger-rgb));
   --danger-surface-rgb: 42 21 18; /* #2a1512 */
   --danger-surface: rgb(var(--danger-surface-rgb));
+  /* Ya está: el disco está guardado ahí. Apagado a propósito, para que el rojo
+     de la casa siga siendo el único color que llama. */
+  --success-rgb: 126 184 140; /* #7eb88c */
+  --success: rgb(var(--success-rgb));
 
   /* --- surfaces ------------------------------------------------------- */
   /* Elevation by value, not by shadow: on a near-black ground a shadow says

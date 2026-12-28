@@ -9,7 +9,7 @@ import { rackOfCollection } from "@/lib/rack";
  * Un rack como sitio donde un disco está o no está.
  *
  * La misma {@link RackRow} de siempre con el control de la derecha diciendo el
- * estado: lleno y con su marca si el disco está dentro, vacío y con un más si
+ * estado: en verde y con su marca si el disco está dentro, vacío y con un más si
  * no. Con ratón, el de dentro enseña lo que hará al pulsarlo: quitarlo.
  *
  * La colección no se desmarca: es todo lo que tienes, y salir de ella es
@@ -50,11 +50,9 @@ export default function RackChoice({
       trailing={
         <span
           className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 ${
-            locked
-              ? "bg-fill text-content-muted"
-              : held
-                ? "bg-paper text-ink"
-                : "border border-line-strong text-content-secondary [@media(hover:hover)]:group-hover/rack:border-paper [@media(hover:hover)]:group-hover/rack:text-paper"
+            held
+              ? `bg-success/15 text-success ${offer ? "[@media(hover:hover)]:group-hover/rack:bg-paper [@media(hover:hover)]:group-hover/rack:text-ink" : ""}`
+              : "border border-line-strong text-content-secondary [@media(hover:hover)]:group-hover/rack:border-paper [@media(hover:hover)]:group-hover/rack:text-paper"
           }`}
         >
           <span className="sr-only">{locked ? "Guardado" : held ? "Guardado. Quitar" : "Añadir"}</span>

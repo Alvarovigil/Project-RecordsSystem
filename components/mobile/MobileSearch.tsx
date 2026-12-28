@@ -574,7 +574,9 @@ export default function MobileSearch({
                         aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
                         disabled={search.adding === r.id || savingNow(r.id) || done}
                         aria-label={`Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
-                        className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-paper disabled:opacity-40"
+                        className={`pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
+                          done ? "border-line text-success" : "border-line-strong text-paper disabled:opacity-40"
+                        }`}
                       >
                         {done ? (
                           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
