@@ -1,8 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRepository } from "@/hooks/useRepository";
-import { SkeletonFindRail } from "@/components/ui/Skeleton";
 import { coverFor } from "@/lib/cover";
 import type { ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
@@ -11,7 +8,7 @@ import Rail from "@/components/ui/Rail";
 import RetryImg from "@/components/ui/RetryImg";
 export type Find = {
   vinyl: Vinyl;
-  /** de qué rack ha salido, y de quién: es la mitad del hallazgo */
+  /** de qué rack o colección ha salido, y de quién: es la mitad del hallazgo */
   from: ListWithRecord;
 };
 
@@ -30,106 +27,16 @@ export type Find = {
  * alguien, que es exactamente el recorrido que esta aplicación existe para
  * provocar.
  *
- * **El coste está acotado.** Se miran los seis primeros racks destacados, que
- * ya están en pantalla, y se piden sus discos una vez. Nada de recorrer la
- * comunidad entera para llenar un carril.
+ * Cuáles salen cada día lo decide `lib/explore-day`; aquí solo se pintan.
  */
 export default function FromOthersRail({
-  lists,
-  ownedIds,
+  finds,
   onOpen,
-  onSettle,
-  onFail,
 }: {
-  /** los racks que ya se están enseñando arriba; de ahí sale todo esto */
-  lists: ListWithRecord[];
-  /** lo que ya tienes, para no ofrecértelo */
-  ownedIds: Set<string>;
+  finds: Find[];
   /** y el carril entero, para poder seguir por él */
   onOpen: (find: Find, all: Vinyl[]) => void;
-  /**
-   * Cuántos hallazgos ha habido, en el mismo commit en que se pintan.
-   *
-   * Si son cero el carril no pinta nada, y quien lo envuelve (el título de la
-   * sección) tiene que saberlo a la vez — no un fotograma después, que es
-   * justo el fotograma en que se vería el salto.
-   */
-  onSettle?: (count: number) => void;
-  /**
-   * No se ha podido leer ninguno de los racks. No es lo mismo que cero
-   * discos: quien lo envuelve dice que no se ha podido cargar, no que no hay.
-   */
-  onFail?: () => void;
 }) {
-  const repo = useRepository();
-  const [finds, setFinds] = useState<Find[] | null>(null);
-
-  const key = lists.slice(0, 6).map((l) => l.id).join(",");
-
-  useEffect(() => {
-    if (!key) return;
-    let alive = true;
-    const chosen = lists.slice(0, 6);
-
-    Promise.all(
-      chosen.map((l) =>
-        repo
-          .releasesOfList(l.id)
-          .then((rs) => rs.map((vinyl) => ({ vinyl, from: l })))
-          .catch(() => null),
-      ),
-    )
-      .then((read) => {
-        if (!alive) return;
-        // todos fallaron: no se sabe qué hay en ellos
-        if (read.every((r) => r === null)) {
-          setFinds([]);
-          return onFail?.();
-        }
-        const all = read.map((r) => r ?? []);
-        /**
-         * Uno por disco, y repartidos entre racks.
-         *
-         * Intercalando en vez de concatenando: seis discos seguidos del mismo
-         * rack son un rack, no un descubrimiento, y quien pase por delante
-         * verá a una sola persona. Se toma el primero de cada uno, luego el
-         * segundo, y así — el carril acaba siendo un corte transversal de la
-         * comunidad en vez de la lista de alguien.
-         */
-        const seen = new Set<string>();
-        const out: Find[] = [];
-        const depth = Math.max(...all.map((a) => a.length), 0);
-        for (let i = 0; i < depth && out.length < 24; i++) {
-          for (const bucket of all) {
-            const f = bucket[i];
-            if (!f || seen.has(f.vinyl.id) || ownedIds.has(f.vinyl.id)) continue;
-            seen.add(f.vinyl.id);
-            out.push(f);
-            if (out.length >= 24) break;
-          }
-        }
-        setFinds(out);
-        onSettle?.(out.length);
-      })
-      .catch(() => {
-        if (!alive) return;
-        setFinds([]);
-        onFail?.();
-      });
-
-    return () => {
-      alive = false;
-    };
-    // `lists` cambia de identidad en cada render del padre; lo que importa es
-    // qué racks son, y eso es la clave
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, repo, ownedIds]);
-
-  if (finds !== null && finds.length === 0) return null;
-
-  if (finds === null)
-    return <SkeletonFindRail />;
-
   return (
     <Rail label="Discos" arrowTop="calc(var(--rail-cover) / 2)" className="mt-4 flex gap-3.5 pb-2">
       {finds.map((f) => (

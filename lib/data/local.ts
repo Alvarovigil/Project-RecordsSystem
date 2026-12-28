@@ -604,6 +604,17 @@ export function createLocalRepository(): LibraryRepository {
         .slice(0, 12);
     },
 
+    async exploreLists() {
+      const all = new Map(readReleases().map((v) => [v.id, v]));
+      const racks = communityUsers().flatMap((u) =>
+        listsOfUser(u.id, [...all.keys()]).map((l) => ({
+          ...toCommunityList(l, u.id),
+          records: l.vinylIds.map((id) => all.get(id)).filter((v): v is Vinyl => !!v),
+        })),
+      );
+      return { racks, collections: [] };
+    },
+
     async suggestedProfiles() {
       /**
        * The placeholder version of the ranking in 0014_people_for_me.sql.

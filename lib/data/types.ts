@@ -5,7 +5,7 @@
  * localStorage; when Supabase is connected the implementation swaps and no
  * component changes. That is the whole point of writing it down.
  */
-import type { RecordThreads, ThreadSource } from "@/lib/threads";
+import type { HeldRack, RecordThreads, ThreadSource } from "@/lib/threads";
 import type { Copy } from "@/lib/copy";
 import type { Vinyl } from "@/lib/types";
 import type { SortMode } from "@/lib/collections";
@@ -359,8 +359,16 @@ export interface LibraryRepository {
   // ---- discovery ----------------------------------------------------------
   searchProfiles(query: string): Promise<Profile[]>;
   searchLists(query: string): Promise<ListWithRecord[]>;
-  /** what to show someone who hasn't searched for anything yet */
+  /** what to show someone who hasn't searched for anything yet: racks de otros */
   popularLists(): Promise<ListWithRecord[]>;
+  /**
+   * De donde elige Explorar: racks y colecciones de otros, con lo
+   * último que ha entrado en cada uno y sin las canciones.
+   *
+   * Aparte unos de otras: una colección dice qué tiene alguien, pero no es un
+   * rack y no se enseña como si lo fuera. Los deseos no salen nunca.
+   */
+  exploreLists(): Promise<{ racks: HeldRack[]; collections: HeldRack[] }>;
   suggestedProfiles(): Promise<SuggestedProfile[]>;
   /** everything moving around you: additions, new lists, saves, follows */
   activity(): Promise<ActivityEvent[]>;

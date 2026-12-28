@@ -28,6 +28,7 @@ export default function CataloguePick({
   note,
   caption,
   framed = false,
+  choose,
   ownedIds,
   targetName,
   onSave,
@@ -43,6 +44,8 @@ export default function CataloguePick({
   /** la tercera línea de cada disco, si tiene algo que contar */
   caption?: (row: WantedRow) => string;
   framed?: boolean;
+  /** cuáles de los que contesta el catálogo; sin esto, los primeros */
+  choose?: (rows: WantedRow[]) => WantedRow[];
 }) {
   const [rows, setRows] = useState<WantedRow[] | null>(null);
   const [looking, setLooking] = useState<WantedRow | null>(null);
@@ -51,11 +54,13 @@ export default function CataloguePick({
     let alive = true;
     fetch(`/api/discogs/trending?${query}`)
       .then((r) => r.json())
-      .then((d) => alive && setRows((d.results ?? []).slice(0, SHOWN)))
+      .then((d) => alive && setRows((choose?.(d.results ?? []) ?? d.results ?? []).slice(0, SHOWN)))
       .catch(() => alive && setRows([]));
     return () => {
       alive = false;
     };
+    // `choose` nace en cada render del padre, y guardar un disco no cambia la fila
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
   const has = (r: WantedRow) => ownedIds.has(r.id) || savedIds.has(r.id);

@@ -328,6 +328,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     throw error;
   };
 
+  /** Quién mira, sin preguntarlo fuera: basta para no enseñarte lo tuyo. */
+  const sessionUser = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
+
   /* Con nombre, para que los métodos puedan llamarse entre ellos: superponer
      las portadas elegidas hace falta en tres sitios y escribir la consulta tres
      veces es tener tres sitios donde se olvide. */
@@ -1013,11 +1016,17 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       /* Un fallo no es una lista vacía: si se devolvía [], Explorar decía
          «todavía no hay racks» con mala cobertura en vez de «no hemos podido
          cargar Explorar · Reintentar». Vacío y bien es []; mal, se lanza. */
-      const { data, error } = await sb
+      const me = await sessionUser();
+      let racks = sb
         .from("lists")
         .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
         .eq("visibility", "public")
-        .gt("item_count", 0)
+        // una colección entera o unos deseos no son un rack
+        .eq("kind", "custom")
+        .gt("item_count", 0);
+      // los tuyos ya los conoces
+      if (me) racks = racks.neq("owner_id", me);
+      const { data, error } = await racks
         // guardadas primero, me gusta para desempatar, y sólo entonces el
         // tamaño. Ordenar por item_count enseñaba la lista más larga, que es
         // casi siempre la de alguien que volcó su colección entera.
@@ -1027,6 +1036,47 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .limit(24);
       if (error) throw error;
       return ((data ?? []) as any[]).map(withOwner);
+    },
+
+    async exploreLists() {
+      const me = await sessionUser();
+      /* Un viaje para todo: elegir pide saber qué hay dentro de cada rack, y
+         preguntarlo rack a rack eran seis idas y vueltas para doce discos. Sin
+         canciones, que se leen al abrir el disco. Con la portada que haya
+         corregido cada dueño, como en `releasesOfList`. */
+      const read = async (kind: "custom" | "collection", lists: number, records: number) => {
+        let q = sb
+          .from("lists")
+          .select(
+            "*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)," +
+              " list_items(added_at, releases(slug, discogs_id, title, artist, year, genre, label, country," +
+              " cover_url, preview_url, release_covers(user_id, cover_url)))",
+          )
+          .eq("visibility", "public")
+          .eq("kind", kind)
+          .gt("item_count", 0);
+        if (me) q = q.neq("owner_id", me);
+        const { data, error } = await q
+          .order("save_count", { ascending: false })
+          .order("like_count", { ascending: false })
+          .order("updated_at", { ascending: false })
+          .limit(lists)
+          .order("added_at", { referencedTable: "list_items", ascending: false })
+          .limit(records, { referencedTable: "list_items" });
+        if (error) throw error;
+        return ((data ?? []) as any[]).map((row) => ({
+          ...withOwner(row),
+          records: ((row.list_items ?? []) as any[])
+            .filter((i) => i.releases)
+            .map(({ releases: r }) => ({
+              ...toVinyl(r),
+              cover:
+                (r.release_covers ?? []).find((c: any) => c.user_id === row.owner_id)?.cover_url ?? r.cover_url,
+            })),
+        }));
+      };
+      const [racks, collections] = await Promise.all([read("custom", 48, 12), read("collection", 16, 40)]);
+      return { racks, collections };
     },
 
     async suggestedProfiles() {

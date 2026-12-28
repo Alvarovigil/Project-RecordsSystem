@@ -1,6 +1,7 @@
 import { turnOffPush } from "@/lib/push";
 import { setIconBadge } from "@/lib/platform";
 import { clearSnapshots } from "@/lib/data/snapshot";
+import { forgetExplore } from "@/lib/explore-memory";
 import { NAV_KEY } from "@/lib/nav-history";
 import { RECENTS_KEY, START_KEY } from "@/lib/site";
 
@@ -13,6 +14,7 @@ import { RECENTS_KEY, START_KEY } from "@/lib/site";
  */
 export async function forgetDevice(): Promise<void> {
   clearSnapshots();
+  forgetExplore();
   setIconBadge(0);
   // sin red no se hace esperar a quien se va
   await Promise.race([turnOffPush(), new Promise((r) => setTimeout(r, 2000))]);

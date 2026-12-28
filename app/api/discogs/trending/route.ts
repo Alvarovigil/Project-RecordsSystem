@@ -2,7 +2,8 @@ import { rowsThroughOurCover } from "@/lib/cover";
 import { NextRequest } from "next/server";
 import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
 import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
-import { anniversaryYear, isRare, isSound, onePerArtist, tidyTitle } from "@/lib/catalogue-picks";
+import { ANNIVERSARIES, anniversaryYear, isRare, isSound, onePerArtist, tidyTitle } from "@/lib/catalogue-picks";
+import { COUNTRIES, DECADES, LABELS } from "@/lib/catalogue-sections";
 import { isCatalogueGenre } from "@/lib/doors";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -30,9 +31,9 @@ import { getSupabaseAdminClient } from "@/lib/supabase/server";
  *   might like" rail. Personal because the genre comes from the shelf of
  *   whoever is asking, not from a guess about them.
  *
- * - **`style`**, **`year`** and **`rare`** — what Explorar shows besides the
- *   chart (lib/catalogue-picks): the sound of the day, the records turning
- *   fifty, and the ones far more people want than have.
+ * - **`style`**, **`genre` + `decade`**, **`label`**, **`country`**, **`year`**
+ *   and **`rare`** — the sections Explorar rotates (lib/catalogue-sections). A
+ *   closed list, a week each: about eighty rows in all, shared by everybody.
  *
  * Cached for six hours in the table the search already uses. Discogs allows
  * sixty requests a minute for this whole application; a rail that refetched
@@ -50,7 +51,9 @@ type Row = {
   thumb?: string;
   cover_image?: string;
   format?: string[];
+  genre?: string[];
   style?: string[];
+  label?: string[];
   community?: { want?: number; have?: number };
 };
 
@@ -62,7 +65,37 @@ function planFor(params: URLSearchParams): Plan | null {
   const genre = params.get("genre")?.trim();
   const style = params.get("style")?.trim();
   const year = params.get("year")?.trim();
+  const decade = params.get("decade")?.trim();
+  const label = params.get("label")?.trim();
+  const country = params.get("country")?.trim();
   const now = new Date();
+
+  if (decade)
+    return DECADES.some(([g, d]) => g === genre && String(d) === decade)
+      ? {
+          key: `wanted:decade:${genre!.toLowerCase()}:${decade}`,
+          fresh: 7 * DAY_MS,
+          asks: [{ genre: genre!, year: `${decade}-${Number(decade) + 9}` }],
+          // con tres géneros o más, el que se pide es solo uno de tantos
+          keep: (r) => (r.genre ?? []).length <= 2,
+          single: true,
+        }
+      : null;
+  if (label)
+    return LABELS.some((l) => l.key === label)
+      ? {
+          key: `wanted:label:${label.toLowerCase()}`,
+          fresh: 7 * DAY_MS,
+          asks: [{ label }],
+          // el catálogo busca el nombre en todas las empresas del disco
+          keep: (r) => r.label?.[0] === label,
+          single: true,
+        }
+      : null;
+  if (country)
+    return COUNTRIES.includes(country)
+      ? { key: `wanted:country:${country.toLowerCase()}`, fresh: 7 * DAY_MS, asks: [{ country }], single: true }
+      : null;
 
   // los géneros del catálogo son quince y los sonidos, los de la lista: con
   // cualquier otro texto cada uno gastaría una consulta y una fila de memoria
@@ -82,7 +115,7 @@ function planFor(params: URLSearchParams): Plan | null {
         }
       : null;
   if (year)
-    return year === String(anniversaryYear(now))
+    return ANNIVERSARIES.some((turns) => year === String(anniversaryYear(now, turns)))
       ? { key: `wanted:pressed:${year}`, fresh: 7 * DAY_MS, asks: [{ year }], single: true }
       : null;
   if (params.has("rare"))
@@ -145,12 +178,14 @@ export async function GET(req: NextRequest) {
       return true;
     });
   const results = (plan.single ? onePerArtist(distinct) : distinct)
-    .slice(0, 18)
+    // las que rotan traen de más: Explorar no enseña siempre los mismos doce
+    .slice(0, plan.single ? 40 : 18)
     .map((r) => ({
       id: r.id,
       title: r.title,
       year: r.year,
       country: r.country,
+      genre: r.genre?.[0],
       thumb: r.thumb,
       cover_image: r.cover_image,
       format: r.format,

@@ -10,10 +10,8 @@ import EmptyState from "@/components/ui/EmptyState";
 import { Hold, SkeletonFindRail, SkeletonPersonRail, SkeletonRackRail } from "@/components/ui/Skeleton";
 
 import { isCatalogueGenre } from "@/lib/doors";
-import { anniversaryYear, todaySound } from "@/lib/catalogue-picks";
-import { dayNumber, todayRack } from "@/lib/today-rack";
 
-import CataloguePick from "@/components/explore/CataloguePick";
+import CataloguePick, { PickFrameShape } from "@/components/explore/CataloguePick";
 import MostWanted, { type Saving, type WantedRow } from "@/components/explore/MostWanted";
 import TodayRack from "@/components/explore/TodayRack";
 import FromOthersRail from "@/components/explore/FromOthersRail";
@@ -22,6 +20,7 @@ import PulseRail from "@/components/explore/PulseRail";
 import PersonCard from "@/components/community/PersonCard";
 import ListCard from "@/components/community/ListCard";
 import { useRepository } from "@/hooks/useRepository";
+import { useExploreDay, type ExploreRead } from "@/hooks/useExploreDay";
 import { blockedPeople } from "@/hooks/useSocial";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { usePlaybackContext } from "@/lib/playback-context";
@@ -32,7 +31,7 @@ import { useEntryGate, useSession } from "@/hooks/useSession";
 import { useCatalogueSearch } from "@/hooks/useCatalogueSearch";
 import { useToast } from "@/components/ui/Toast";
 
-import type { ActivityEvent, ListWithRecord, SuggestedProfile } from "@/lib/data/types";
+import type { ActivityEvent } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 
 import { OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
@@ -40,8 +39,6 @@ import { openSearch } from "@/lib/search-door";
 import Rail from "@/components/ui/Rail";
 
 import { isColdStartOn } from "@/lib/launch";
-/** the sample shelf is nobody's, so for a visitor nothing counts as owned */
-const NOTHING: Set<string> = new Set();
 const NONE: Vinyl[] = [];
 
 const es = (n: number) => n.toLocaleString("es-ES", { useGrouping: true });
@@ -102,7 +99,7 @@ export default function ExploreView() {
    */
   const waitingSince = useRef<number | null>(null);
   /** los racks (y la gente) ya han contestado, con algo o con nada */
-  const [listsSettled, setListsSettled] = useState(false);
+  const [answered, setAnswered] = useState(false);
   /**
    * Leer otra vez. Lo que había contestado deja de contar: mientras vuelve la
    * respuesta, los huecos esperan con su esqueleto en vez de afirmar que no
@@ -111,9 +108,8 @@ export default function ExploreView() {
   const reread = useCallback(() => {
     waitingSince.current = null;
     setFailed(false);
-    setListsSettled(false);
+    setAnswered(false);
     setPeopleFailed(false);
-    setFindsFailed(false);
     setTodayGone(false);
     setRetry((n) => n + 1);
   }, []);
@@ -133,8 +129,8 @@ export default function ExploreView() {
     };
   }, [reread]);
 
-  const [lists, setLists] = useState<ListWithRecord[]>([]);
-  const [people, setPeople] = useState<SuggestedProfile[]>([]);
+  /** lo último que ha contestado la base; qué se enseña de ello, en `useExploreDay` */
+  const [read, setRead] = useState<ExploreRead | null>(null);
   const [loading, setLoading] = useState(false);
   /** the record whose sheet is open, opened from a result */
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
@@ -143,18 +139,6 @@ export default function ExploreView() {
   const [among, setAmong] = useState<Vinyl[]>([]);
   /* recién guardado desde el catálogo: llega con la hoja de racks puesta */
   const [justSaved, setJustSaved] = useState(false);
-
-  /** lo que saca el catálogo hoy (lib/catalogue-picks) */
-  const [{ genre: soundToday, fifty }] = useState(() => {
-    const now = new Date();
-    return { genre: todaySound(dayNumber(now)), fifty: anniversaryYear(now) };
-  });
-  const today = useMemo(() => todayRack(lists, dayNumber(new Date())), [lists]);
-  /** el de hoy ya sale arriba, en grande */
-  const otherRacks = useMemo(
-    () => (todayGone ? lists : lists.filter((l) => l.id !== today?.id)),
-    [lists, today, todayGone],
-  );
 
   // solo para guardar: traer la edición del catálogo y meterla en tu rack
   const catalogue = useCatalogueSearch({ query: "", mode: "vinyls", localVinilos: NONE, allVinilos: lib.releases });
@@ -178,8 +162,6 @@ export default function ExploreView() {
     return best && best[1] >= 2 ? best[0] : null;
   }, [lib.owned]);
 
-  /** lo que ya está en tu estantería, por id de disco */
-  const ownedIds = useMemo(() => new Set(lib.owned.map((v) => v.id)), [lib.owned]);
   /* Sin sesión o con ella. Mientras se lee, lo que dijo el armazón del
      servidor (que lo miró antes del primer pintado); sin armazón, como
      `useIsVisitor`: «con sesión» hasta saberlo. */
@@ -188,6 +170,24 @@ export default function ExploreView() {
     ? Boolean(shell?.visitor)
     : session.available && !session.user;
   const gate = useEntryGate();
+
+  const me = session.user?.id ?? null;
+  const { community, sections, rowsOf } = useExploreDay({ lib, me, known: !session.loading, read });
+  const { today = null, racks: lists = [], finds = [], people = [] } = community ?? {};
+  /** contestado y elegido: antes de lo segundo, el esqueleto sigue */
+  const listsSettled = answered && (read === null || community?.of === read);
+  /** el de hoy ya sale arriba, en grande */
+  const otherRacks = todayGone ? lists : lists.filter((l) => l.id !== today?.id);
+
+  /** Los discos de otros llegan sin canciones: se leen al abrirlos. */
+  const openFind = (v: Vinyl) => {
+    setOpenRecord(v);
+    if (v.tracklist.length) return;
+    repo
+      .recordBySlug(v.id)
+      .then((full) => full && setOpenRecord((now) => (now?.id === v.id ? { ...full, cover: now.cover } : now)))
+      .catch(() => {});
+  };
 
   // sin sesión la estantería de ejemplo no es de nadie: no se quita nada de
   // las listas del catálogo por estar en ella
@@ -263,10 +263,6 @@ export default function ExploreView() {
     }, 300);
     return () => clearTimeout(t);
   }, []);
-  /** cuántos discos de otros han salido; null mientras se buscan */
-  const [findsCount, setFindsCount] = useState<number | null>(null);
-  /** no se pudo leer ninguno de esos racks: no es que estén vacíos */
-  const [findsFailed, setFindsFailed] = useState(false);
   /** discos que ha enseñado «Lo que todo el mundo busca» (del catálogo) */
   const [wantedRows, setWantedRows] = useState(0);
 
@@ -297,7 +293,7 @@ export default function ExploreView() {
        luego se volvió a leer, el hueco se quedaba con «ya ha contestado»
        sin error y decía «Todavía no hay racks» mientras la nueva lectura
        seguía en el aire (F8). Con racks ya en pantalla no cambia nada. */
-    setListsSettled(false);
+    setAnswered(false);
     // lo de quien has bloqueado no sale en tu Explorar
     const blocked = blockedPeople(repo);
     const placePulse = (e: ActivityEvent[]) => {
@@ -317,19 +313,30 @@ export default function ExploreView() {
       .catch(() => placePulse([]));
     /* Cada mitad por su lado: si fallan los racks, se dice; si solo
        fallan las personas, los racks se enseñan igual. */
-    Promise.all([Promise.allSettled([repo.popularLists(), repo.suggestedProfiles()]), blocked])
-      .then(([[l, p], b]) => {
+    /* A quién sigues y qué has guardado solo afina la elección: si no llega,
+       se elige sin ello. */
+    const mine = me
+      ? Promise.all([repo.savedLists().catch(() => []), repo.followingOf(me).catch(() => [])])
+      : Promise.resolve([[], []] as const);
+    Promise.all([Promise.allSettled([repo.exploreLists(), repo.suggestedProfiles()]), blocked, mine])
+      .then(([[l, p], b, [saved, following]]) => {
         if (!alive) return;
         if (l.status === "rejected") {
-          setListsSettled(true);
+          setAnswered(true);
           return fail();
         }
         done();
         setFailed(false);
-        setLists(l.value.filter((x) => !b.some((who) => who.id === x.ownerId)));
-        setPeople(p.status === "fulfilled" ? p.value.filter((x) => !b.some((who) => who.id === x.id)) : []);
+        const kept = (owner: string) => !b.some((who) => who.id === owner);
+        setRead({
+          racks: l.value.racks.filter((x) => kept(x.ownerId)),
+          collections: l.value.collections.filter((x) => kept(x.ownerId)),
+          people: p.status === "fulfilled" ? p.value.filter((x) => kept(x.id)) : [],
+          saved: saved.map((x) => x.id),
+          following: following.map((x) => x.id),
+        });
         setPeopleFailed(p.status === "rejected");
-        setListsSettled(true);
+        setAnswered(true);
         setLoading(false);
       })
       // without this a failed read leaves the skeleton pulsing for ever,
@@ -339,33 +346,7 @@ export default function ExploreView() {
       alive = false;
       clearTimeout(slow);
     };
-  }, [repo, retry, round]);
-
-  /**
-   * Covers come from the backend, not from your own shelf.
-   *
-   * This used to cross-reference each list's record ids against `library` —
-   * which is *your* collection, and which on Supabase never carries those ids
-   * for somebody else's list anyway. Every crate on this page came out empty.
-   */
-  const [covers, setCovers] = useState<Record<string, string[]>>({});
-  const coversOf = useCallback(
-    (l: ListWithRecord) => covers[l.id] ?? [],
-    [covers],
-  );
-
-  useEffect(() => {
-    if (lists.length === 0) return;
-    let alive = true;
-    // one request for every crate on the page, not one per crate
-    repo
-      .coversOfLists(lists.map((l) => l.id))
-      .then((c) => alive && setCovers((prev) => ({ ...prev, ...c })))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [repo, lists]);
+  }, [repo, retry, round, me]);
 
   /** sin red o con la lectura caída tampoco va a llegar nada más */
   const listsDone = listsSettled || offline || failed;
@@ -381,7 +362,7 @@ export default function ExploreView() {
    */
   const listsFailed = (offline || failed) && lists.length === 0;
   /** algo de la portada no ha llegado: el aviso único lo dice */
-  const homeDown = listsFailed || peopleFailed || findsFailed;
+  const homeDown = listsFailed || peopleFailed;
   /** …y algo sí: entonces es «parte de Explorar», no Explorar entero */
   const somethingLoaded =
     lists.length > 0 || people.length > 0 || wantedRows > 0 || (pulse?.length ?? 0) > 0;
@@ -477,9 +458,9 @@ export default function ExploreView() {
            * lo que se está mirando.
            */}
           {/* si su lectura falló, fuera entera: el aviso de arriba ya lo dice */}
-          <Closing open={!listsFailed && !findsFailed}>
+          <Closing open={!listsFailed}>
           <Hold
-            empty={listsDone && (lists.length === 0 || findsCount === 0)}
+            empty={listsDone && finds.length === 0}
             fallback={
               <EmptySlot
                 title={othersTitle}
@@ -509,20 +490,13 @@ export default function ExploreView() {
               // sin sesión el título ya dice de dónde salen: la nota no lo repite
               note={others.note}
             >
-              {lists.length > 0 ? (
+              {finds.length > 0 ? (
                 <FromOthersRail
-                  /* si no se pudo leer ninguno, «Reintentar» lo monta de nuevo
-                     para que los vuelva a pedir, aunque los racks sean los
-                     mismos; si salió bien, no se toca */
-                  key={findsFailed ? `fallo-${retry}` : "bien"}
-                  lists={lists}
-                  ownedIds={visitor ? NOTHING : ownedIds}
+                  finds={finds}
                   onOpen={(f, all) => {
                     setAmong(all);
-                    setOpenRecord(f.vinyl);
+                    openFind(f.vinyl);
                   }}
-                  onSettle={setFindsCount}
-                  onFail={() => setFindsFailed(true)}
                 />
               ) : (
                 <SkeletonFindRail />
@@ -531,20 +505,11 @@ export default function ExploreView() {
           </Hold>
           </Closing>
 
-          <CataloguePick
-            key={`sonido-${retry}`}
-            framed
-            query={`style=${encodeURIComponent(soundToday.key)}`}
-            eyebrow="El sonido de hoy"
-            title={soundToday.label}
-            note={soundToday.note}
-            {...saving}
-          />
-
           {/* Sin red el esqueleto latía para siempre. Ahora, si la lectura
               cae, la sección se va y lo dice el aviso de arriba; al volver
               la conexión se vuelve a pedir sola. */}
-          <Closing open={!listsFailed}>
+          {/* si el único es el de hoy, ya está arriba: un título sin nada, no */}
+          <Closing open={!listsFailed && !(lists.length > 0 && otherRacks.length === 0)}>
           <Section id="racks" title={RACKS.title} note={RACKS.note}>
             {(loading || !listsSettled) && lists.length === 0 ? (
               <SkeletonRackRail n={5} />
@@ -575,26 +540,18 @@ export default function ExploreView() {
               // above it. scroll-pl teaches the snap where the content
               // actually begins.
               <Rail label="Racks" arrowTop="5.5rem" className="flex gap-9 pb-2">
-                {otherRacks.slice(0, 12).map((l) => (
+                {otherRacks.map((l) => (
                   <li
                     key={l.id}
                     className="w-[44vw] shrink-0 snap-start sm:w-[200px]"
                   >
-                    <ListCard list={l} covers={coversOf(l)} />
+                    <ListCard list={l} covers={l.records.slice(0, 6).flatMap((r) => r.cover ?? [])} />
                   </li>
                 ))}
               </Rail>
             )}
           </Section>
           </Closing>
-
-          <CataloguePick
-            key={`cincuenta-${retry}`}
-            query={`year=${fifty}`}
-            title={`Vinilos de ${fifty}`}
-            note={`Cumplen 50 años en ${fifty + 50}. Los más buscados de aquel año.`}
-            {...saving}
-          />
 
           {/* Si su lectura cayó, fuera entera, sin título. Mientras carga, su
               esqueleto; si se queda vacía de verdad, Hold la cierra sin
@@ -630,7 +587,7 @@ export default function ExploreView() {
               <SkeletonPersonRail />
             ) : (
               <Rail label="Gente" className="flex gap-4 pb-2 sm:gap-5">
-                {people.slice(0, 12).map((p) => (
+                {people.map((p) => (
                   <li
                     key={p.id}
                     className="w-[46vw] shrink-0 snap-start sm:w-[196px] lg:w-[212px]"
@@ -645,34 +602,44 @@ export default function ExploreView() {
           </Closing>
 
           {/**
-           * Las dos listas del catálogo, debajo del club y no encima.
+           * El catálogo, debajo del club y no encima.
            *
-           * Explorar es primero la gente que hay aquí: lo que acaban de colocar,
-           * lo que tienen y tú no, sus cajones y quiénes son. Una lista de lo
-           * más deseado del mundo es correcta y no es de nadie — si abriera la
-           * pantalla, la aplicación diría que va de discos cuando va de
-           * colecciones. Al final, en cambio, responde a «¿y qué más hay?»,
-           * que en una semana tranquila es justo por lo que alguien ha
-           * llegado hasta aquí abajo.
+           * Explorar es primero la gente que hay aquí: lo que tienen y tú no,
+           * sus cajones y quiénes son. Eso no se mueve de sitio. Debajo, cuatro
+           * secciones que van cambiando (lib/explore-day): el sonido, cada día;
+           * las otras tres, cada tres días y nunca a la vez.
            */}
-          <CataloguePick
-            key={`raros-${retry}`}
-            query="rare=1"
-            title="Casi imposibles de encontrar"
-            note="Los tienen 500 personas o menos en todo el mundo, y los buscan miles."
-            caption={(r) => `Lo tienen ${es(r.have)}\nLo buscan ${es(r.want)}`}
-            {...saving}
-          />
-
-          <MostWanted
-            // se vuelve a pedir si vuelve la conexión
-            key={retry}
-            onRows={setWantedRows}
-            // sin sesión el género saldría de la estantería de ejemplo, y en el
-            // servidor no hay estantería: se sabe al montar
-            yours={mounted && !visitor && topGenre && isCatalogueGenre(topGenre) ? topGenre : null}
-            {...saving}
-          />
+          {sections === null ? (
+            <div className="mt-12">
+              <PickFrameShape />
+            </div>
+          ) : (
+            sections.map((s) =>
+              s.kind === "wanted" ? (
+                <MostWanted
+                  // se vuelve a pedir si vuelve la conexión
+                  key={`${s.id}-${retry}`}
+                  onRows={setWantedRows}
+                  // sin sesión el género saldría de la estantería de ejemplo, y en el
+                  // servidor no hay estantería: se sabe al montar
+                  yours={mounted && !visitor && topGenre && isCatalogueGenre(topGenre) ? topGenre : null}
+                  {...saving}
+                />
+              ) : (
+                <CataloguePick
+                  key={`${s.id}-${retry}`}
+                  framed={s.kind === "sound"}
+                  eyebrow={s.kind === "sound" ? "El sonido de hoy" : undefined}
+                  query={s.query}
+                  title={s.title}
+                  note={s.note}
+                  caption={s.kind === "rare" ? (r) => `Lo tienen ${es(r.have)}\nLo buscan ${es(r.want)}` : undefined}
+                  choose={rowsOf(s)}
+                  {...saving}
+                />
+              ),
+            )
+          )}
 
           {/* llegó tarde: al final, donde no empuja nada de lo que se ve */}
           {pulseAt === "end" && pulseSection}
@@ -684,7 +651,7 @@ export default function ExploreView() {
           take something out of. */}
       <RecordSheet
         {...record}
-        steps={justSaved ? undefined : stepsIn(among, openRecord?.id, setOpenRecord)}
+        steps={justSaved ? undefined : stepsIn(among, openRecord?.id, openFind)}
         onClose={() => {
           setOpenRecord(null);
           setJustSaved(false);

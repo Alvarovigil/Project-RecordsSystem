@@ -123,6 +123,7 @@ function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBr
     searchProfiles: (q) => remote.searchProfiles(q),
     searchLists: (q) => remote.searchLists(q),
     popularLists: () => remote.popularLists(),
+    exploreLists: () => remote.exploreLists(),
     suggestedProfiles: () => remote.suggestedProfiles(),
     activity: () => remote.activity(),
   };
