@@ -29,7 +29,7 @@ export default function VinylStack({ vinilos, onOpen }: Props) {
     <div className="relative w-full">
       {/* meta columns */}
       <div className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 hidden md:block">
-        <div className="text-xs uppercase tracking-[0.18em] text-paper/50">
+        <div className="label text-paper/50">
           {focused ? genreLabel(focused.genre) : "Géneros"}
         </div>
         <div className="mt-2 font-serif text-3xl italic text-paper/90">
@@ -37,7 +37,7 @@ export default function VinylStack({ vinilos, onOpen }: Props) {
         </div>
       </div>
       <div className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 hidden md:block text-right">
-        <div className="text-xs uppercase tracking-[0.18em] text-paper/50">
+        <div className="label text-paper/50">
           {focused ? focused.year : "Catálogo"}
         </div>
         <div className="mt-2 font-serif text-3xl italic text-paper/90">
@@ -140,7 +140,7 @@ function Sleeve({ vinyl, active }: { vinyl: Vinyl; active: boolean }) {
         }}
       >
         <div className="text-paper">
-          <div className="text-[12px] uppercase tracking-[0.16em] opacity-70">
+          <div className="label opacity-70">
             {vinyl.artist}
           </div>
           <div className="font-serif text-2xl italic leading-tight">

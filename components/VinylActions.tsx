@@ -29,7 +29,7 @@ export default function VinylActions({
   );
 
   return (
-    <div className="pointer-events-auto flex flex-col gap-2 text-[12px] uppercase tracking-[0.18em] text-paper/50">
+    <div className="pointer-events-auto flex flex-col gap-2 label text-paper/50">
       <div className="relative">
         <button
           onClick={() => setShowAddMenu(!showAddMenu)}

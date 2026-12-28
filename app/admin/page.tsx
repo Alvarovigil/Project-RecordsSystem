@@ -39,7 +39,7 @@ export default async function AdminHome(
           <div className="flex items-center gap-5">
             <Link
               href="/coleccion"
-              className="mono text-[12px] uppercase tracking-[0.18em] text-paper/50 transition hover:text-paper"
+              className="label text-paper/50 transition hover:text-paper"
             >
               Ir a la app
             </Link>
@@ -47,7 +47,7 @@ export default async function AdminHome(
               <input type="hidden" name="logout" value="1" />
               <button
                 type="submit"
-                className="mono text-[12px] uppercase tracking-[0.18em] text-paper/50 transition hover:text-paper"
+                className="label text-paper/50 transition hover:text-paper"
               >
                 Salir
               </button>
@@ -68,12 +68,12 @@ export default async function AdminHome(
                   : null;
             return (
               <div key={key} className="bg-ink px-4 py-5">
-                <div className="mono text-[12px] uppercase tracking-[0.18em] text-paper/50">
+                <div className="label text-paper/50">
                   {label}
                 </div>
                 <div className="mt-2 text-[26px] leading-none">{overview.counts[key] ?? 0}</div>
                 {delta !== null && (
-                  <div className="mono mt-2 text-[12px] uppercase tracking-[0.16em] text-paper/30">
+                  <div className="mt-2 label text-paper/30">
                     {delta > 0 ? `+${delta} en 7 días` : "sin novedad en 7 días"}
                   </div>
                 )}
@@ -102,7 +102,7 @@ export default async function AdminHome(
             una respuesta. */}
         {reports && (
           <section id="denuncias" className="mt-12">
-            <h2 className="mono border-b border-paper/[0.07] pb-3 text-[12px] uppercase tracking-[0.2em] text-paper/50">
+            <h2 className="border-b border-paper/[0.07] pb-3 label text-paper/50">
               Denuncias sin resolver · {reports.total}
             </h2>
             {searchParams.error === "denuncia" && (
@@ -124,7 +124,7 @@ export default async function AdminHome(
 
         <section className="mt-12">
           <div className="flex items-baseline justify-between border-b border-paper/[0.07] pb-3">
-            <h2 className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Usuarios</h2>
+            <h2 className="label text-paper/50">Usuarios</h2>
             <form className="flex items-center gap-2">
               <input
                 name="q"
@@ -137,7 +137,7 @@ export default async function AdminHome(
 
           <table className="mt-2 w-full text-left">
             <thead>
-              <tr className="mono text-[12px] uppercase tracking-[0.16em] text-paper/30">
+              <tr className="label text-paper/30">
                 <th className="py-3 font-normal">Usuario</th>
                 <th className="py-3 text-right font-normal">Listas</th>
                 <th className="py-3 text-right font-normal">Discos</th>
@@ -252,12 +252,12 @@ function Window({ label, week, month }: { label: string; week: number; month: nu
   const share = month > 0 ? Math.round((week / month) * 100) : 0;
   return (
     <div className="bg-ink px-4 py-5">
-      <div className="mono text-[12px] uppercase tracking-[0.18em] text-paper/50">{label}</div>
+      <div className="label text-paper/50">{label}</div>
       <div className="mt-2 flex items-baseline gap-3">
         <span className="text-[26px] leading-none">{week}</span>
         <span className="text-[13px] text-paper/50">esta semana</span>
       </div>
-      <div className="mono mt-2 text-[12px] uppercase tracking-[0.16em] text-paper/30">
+      <div className="mt-2 label text-paper/30">
         {month} en 30 días{month > 0 ? ` · la semana es el ${share}%` : ""}
       </div>
     </div>

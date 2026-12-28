@@ -89,7 +89,7 @@ function WayIn({
       </span>
       <span className="min-w-0">
         <span className="block text-[14px] text-paper/90">{title}</span>
-        <span className="mono mt-0.5 block text-[12px] uppercase tracking-[0.16em] text-paper/50">{note}</span>
+        <span className="mt-0.5 block label text-paper/50">{note}</span>
       </span>
     </button>
   );
@@ -376,7 +376,7 @@ export default function SearchOverlay({
                 setMode(m);
                 inputRef.current?.focus();
               }}
-              className={`text-[12px] uppercase tracking-[0.22em] py-2 transition relative ${
+              className={`label py-2 transition relative ${
                 mode === m ? "text-paper" : "text-paper/50 hover:text-paper/70"
               }`}
             >

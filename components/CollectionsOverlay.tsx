@@ -331,12 +331,12 @@ export default function CollectionsOverlay({
       >
         <div className="h-full flex flex-col">
           <header className="flex items-center justify-between px-6 pt-6 pb-3">
-            <span className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
+            <span className="label text-paper/50">
               {editing ? `Editar ${whatIs(editing.kind)}` : "Racks"}
             </span>
             <button
               onClick={editing ? () => setEditId(null) : onClose}
-              className="hit text-[12px] uppercase tracking-[0.2em] text-paper/50 hover:text-paper transition"
+              className="hit label text-paper/50 hover:text-paper transition"
             >
               {editing ? "← Atrás" : "Cerrar"}
             </button>
@@ -475,7 +475,7 @@ export default function CollectionsOverlay({
               {/* every list in one place: the active one is marked, the rest
                   are one click away. No "current vs others" split to parse. */}
               <div className="mt-7 px-6 pb-3 border-b border-paper/[0.04] flex items-baseline justify-between">
-                <span className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
+                <span className="label text-paper/50">
                   Tus racks · {collections.filter((c) => !isPrimaryIn(collections, c.id)).length}
                 </span>
                 {collections.length > 6 && (
@@ -634,10 +634,10 @@ export default function CollectionsOverlay({
               {followed.length > 0 && (
                 <>
                   <div className="mt-8 flex items-baseline justify-between border-y border-paper/[0.07] px-6 py-3">
-                    <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
+                    <span className="label text-paper/50">
                       Guardados de otra gente
                     </span>
-                    <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
+                    <span className="text-micro tabular-nums text-content-muted">
                       {followed.length}
                     </span>
                   </div>
@@ -726,7 +726,7 @@ export default function CollectionsOverlay({
                   <button
                     onClick={() => void create()}
                     disabled={!newName.trim() || creating}
-                    className="hit text-[12px] uppercase tracking-[0.18em] text-paper/60 hover:text-paper transition disabled:opacity-25"
+                    className="hit label text-paper/60 hover:text-paper transition disabled:opacity-25"
                   >
                     Crear
                   </button>
@@ -1000,7 +1000,7 @@ function EditPanel({
 
         {link && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
-            <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Enlace</span>
+            <span className="label text-paper/50">Enlace</span>
             <button onClick={() => void share()} className="text-[13px] text-paper/70 transition hover:text-paper">
               Compartir →
             </button>
@@ -1013,7 +1013,7 @@ function EditPanel({
             which is why nobody found it. */}
         {!preview && !isPrimary && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
-            <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
+            <span className="label text-paper/50">
               Compartido con
             </span>
             <button
@@ -1026,7 +1026,7 @@ function EditPanel({
         )}
 
         <div className={`flex items-center justify-between gap-4 py-3 ${editing.sharedBy ? "hidden" : ""}`}>
-          <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Orden</span>
+          <span className="label text-paper/50">Orden</span>
           <Select
             label="Orden de los discos"
             value={sortBy}
@@ -1042,10 +1042,10 @@ function EditPanel({
       <div data-scrollable className="flex-1 overflow-y-auto pb-6">
         {/* section header — stays put while the list scrolls under it */}
         <div className="sticky top-0 z-10 flex items-baseline justify-between bg-[#0a0a0a] px-6 pb-2 pt-5">
-          <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
+          <span className="label text-paper/50">
             Discos
           </span>
-          <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
+          <span className="text-micro tabular-nums text-content-muted">
             {orderedVinilos.length}
           </span>
         </div>
@@ -1121,7 +1121,7 @@ function EditPanel({
                       onToggleVinyl(editing.id, v.id);
                     }
                   }}
-                  className="reveal-on-hover text-micro uppercase tracking-[0.16em] text-content-faint hover:text-danger transition px-2"
+                  className="reveal-on-hover label text-content-faint hover:text-danger transition px-2"
                   aria-label={isLibrary ? "Eliminar permanentemente" : "Quitar"}
                 >
                   {isLibrary ? "Eliminar" : "Quitar"}
@@ -1141,10 +1141,10 @@ function EditPanel({
           <>
             {/* same rhythm as the section above: label left, count right */}
             <div className="mt-6 flex items-baseline justify-between border-t border-paper/[0.07] px-6 pb-2 pt-5">
-              <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
+              <span className="label text-paper/50">
                 Añadir discos
               </span>
-              <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
+              <span className="text-micro tabular-nums text-content-muted">
                 {notInCol.length}
                 {notInCol.length !== outside.length && (
                   <span className="text-content-muted"> / {outside.length}</span>

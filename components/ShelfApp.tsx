@@ -1557,7 +1557,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                      is a wireframe, legible on a dark cover and gone on a
                      bright one. The app's rule for anything floating over a
                      cover applies here like everywhere else. */
-                  className={`pressable hit flex h-9 items-center whitespace-nowrap rounded-full px-4 text-[12px] uppercase tracking-[0.22em] backdrop-blur-xl transition ${
+                  className={`pressable hit flex h-9 items-center whitespace-nowrap rounded-full px-4 label backdrop-blur-xl transition ${
                     specsOpen
                       ? "bg-paper text-ink"
                       : "bg-paper/[0.14] text-paper/90 hover:bg-paper/25"
@@ -1843,7 +1843,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             exit={{ opacity: 0, transition: { duration: 0.18, ease: "easeOut" } }}
             className="pointer-events-none absolute inset-x-0 top-[18%] z-10 px-6 text-center"
           >
-            <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">
+            <div className="label text-paper/50">
               {genreLabel(active.genre)} · {active.year}
             </div>
             <h1 className="mt-2 text-4xl font-medium leading-none text-paper md:text-5xl md:leading-none">
@@ -1874,7 +1874,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               {/* en una línea: en dos subiría hasta la barra */}
               <div className="px-6" style={{ maxWidth: shifted ? `calc(100vw - ${PANEL})` : "60vw" }}>
                 {/* en una ventana baja no cabe entre la barra y la funda, y ya está al lado */}
-                <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50 [@media(max-height:800px)]:hidden">
+                <div className="label text-paper/50 [@media(max-height:800px)]:hidden">
                   {genreLabel(open.genre)} · {open.year}
                 </div>
                 <h1 className="mt-2 truncate text-2xl font-medium leading-tight text-paper md:text-3xl md:leading-tight">
@@ -1947,7 +1947,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             <span className="block text-[20px] font-medium leading-none text-paper">
               {foreign ? foreign.list.title : activeCollection?.name ?? "Mi Colección"}
             </span>
-            <span className="mt-1.5 block text-[12px] uppercase tracking-[0.18em] text-paper/50 transition group-hover:text-paper/75">
+            <span className="mt-1.5 block label text-paper/50 transition group-hover:text-paper/75">
               {foreign ? `de ${foreign.list.owner.displayName} · ` : ""}
               {vinilos.length} {vinilos.length === 1 ? "disco" : "discos"}
             </span>
@@ -2084,7 +2084,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         >
           <div className="flex items-center gap-3">
             <div className="max-w-[320px]">
-              <div className="text-[12px] uppercase tracking-[0.18em] text-paper/50">
+              <div className="label text-paper/50">
                 {loadingPreview ? "Cargando" : playing ? "Ahora escuchando" : "En pausa"}
               </div>
               <MarqueeText className="mt-1 font-medium text-[15px]">
@@ -2240,8 +2240,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
 function Field({ label, value, href }: { label: string; value: string; href?: string | null }) {
   return (
-    <div className="mb-4 last:mb-0">
-      <div className="text-[12px] uppercase tracking-[0.22em] text-paper/50">{label}</div>
+    <div className="mb-3.5 last:mb-0">
+      <div className="label text-paper/50">{label}</div>
       {/* The artist is the one field here that leads somewhere, so it is the
           one field that is a link. The column is `pointer-events-none` as a
           whole — it must never take clicks meant for the sleeve — so the link
@@ -2249,12 +2249,12 @@ function Field({ label, value, href }: { label: string; value: string; href?: st
       {href && value ? (
         <Link
           href={href}
-          className="pointer-events-auto mt-1 inline-block text-[13px] tracking-tight underline-offset-4 transition hover:text-paper hover:underline"
+          className="pointer-events-auto mt-0.5 inline-block text-[13px] tracking-tight underline-offset-4 transition hover:text-paper hover:underline"
         >
           {cleanArtist(value)}
         </Link>
       ) : (
-        <div className="mt-1 text-[13px] tracking-tight">{value || "—"}</div>
+        <div className="mt-0.5 text-[13px] tracking-tight">{value || "—"}</div>
       )}
     </div>
   );

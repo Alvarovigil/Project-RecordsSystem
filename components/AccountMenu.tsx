@@ -39,7 +39,7 @@ export default function AccountMenu() {
     return (
       <button
         onClick={signInWithGoogle}
-        className="hit flex h-8 items-center gap-2 border border-paper/25 px-3 text-[12px] uppercase tracking-[0.18em] text-paper/70 transition hover:border-paper/60 hover:text-paper"
+        className="hit flex h-8 items-center gap-2 border border-paper/25 px-3 label text-paper/70 transition hover:border-paper/60 hover:text-paper"
       >
         <GoogleMark />
         Entrar

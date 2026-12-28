@@ -193,7 +193,7 @@ export function RecordTile({
         >
           {title}
         </span>
-        <span className="mt-1 block truncate text-micro uppercase tracking-[0.14em] text-paper/50">
+        <span className="mt-1 block truncate label uppercase text-paper/50">
           {subtitle || "\u00a0"}
         </span>
       </button>

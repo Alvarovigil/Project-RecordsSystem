@@ -226,7 +226,7 @@ export function DestinationBar({
 
   return (
     <div className="flex items-center gap-2">
-      <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
+      <span className="label text-paper/50">
         Guardar en
       </span>
       <button
@@ -307,7 +307,7 @@ export function RowSave({
         {onUndo && (
           <button
             onClick={() => onUndo(justSaved.id)}
-            className="mono text-[12px] uppercase tracking-[0.16em] text-paper/50 transition hover:text-paper"
+            className="label text-paper/50 transition hover:text-paper"
           >
             Deshacer
           </button>

@@ -35,7 +35,7 @@ export default function VinylDetail({ vinyl, onClose }: Props) {
         >
           <button
             onClick={onClose}
-            className="absolute right-6 top-6 text-xs uppercase tracking-[0.18em] text-paper/70 hover:text-paper"
+            className="absolute right-6 top-6 label text-paper/70 hover:text-paper"
           >
             Cerrar [esc]
           </button>
@@ -66,19 +66,19 @@ export default function VinylDetail({ vinyl, onClose }: Props) {
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.15, duration: 0.45 }}
             >
-              <div className="text-xs uppercase tracking-[0.18em] text-paper/50">
+              <div className="label text-paper/50">
                 {genreLabel(vinyl.genre)} · {vinyl.year} · {countryLabel(vinyl.country)}
               </div>
               <h2 className="mt-3 font-serif text-5xl italic leading-[1.05] md:text-6xl">
                 {vinyl.title}
               </h2>
               <div className="mt-2 text-paper/70">{vinyl.artist}</div>
-              <div className="mt-1 text-xs uppercase tracking-[0.16em] text-paper/50">
+              <div className="mt-1 label text-paper/50">
                 {vinyl.label}
               </div>
 
               <div className="mt-10 max-h-[40vh] overflow-y-auto pr-4">
-                <div className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
+                <div className="label text-paper/50">
                   Tracklist
                 </div>
                 <ul className="mt-3 divide-y divide-paper/10">

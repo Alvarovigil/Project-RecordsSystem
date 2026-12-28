@@ -213,7 +213,7 @@ export function FollowsYouBadge({ profileId }: { profileId: string }) {
      * badge stays whole, because half a username is still a username and half
      * a badge is a bug.
      */
-    <span className="shrink-0 whitespace-nowrap rounded-sm bg-fill px-1.5 py-0.5 text-micro font-medium uppercase tracking-label text-content-muted">
+    <span className="shrink-0 whitespace-nowrap rounded-sm bg-fill px-1.5 py-0.5 font-medium label text-content-muted">
       Te sigue
     </span>
   );

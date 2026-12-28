@@ -103,7 +103,7 @@ export async function GET(req: NextRequest) {
           fontFamily: "sans-serif",
         }}
       >
-        <span style={{ fontSize: 26, letterSpacing: 10, textTransform: "uppercase", opacity: 0.4 }}>
+        <span style={{ fontSize: 24, letterSpacing: 1.5, textTransform: "uppercase", opacity: 0.4 }}>
           Rackr Club
         </span>
 
