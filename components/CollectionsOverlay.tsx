@@ -3,14 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import CollaboratorsSheet from "@/components/community/CollaboratorsSheet";
 import ListHoverCard from "@/components/community/ListHoverCard";
-import { RackAudienceLine } from "@/components/community/RackAudience";
+import { AUDIENCE, RackAudienceLine } from "@/components/community/RackAudience";
 import RackEditor from "@/components/community/RackEditor";
 import RackMenu from "@/components/community/RackMenu";
 import RackRow, { SLIM } from "@/components/community/RackRow";
 import Avatar from "@/components/ui/Avatar";
 import CloseButton from "@/components/ui/CloseButton";
 import Confirm from "@/components/ui/Confirm";
-import PanelHead from "@/components/ui/PanelHead";
+import LayerLink from "@/components/ui/LayerLink";
+import PanelHead, { PANEL_END, PanelFact } from "@/components/ui/PanelHead";
 import RackMark from "@/components/ui/RackMark";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
@@ -18,9 +19,9 @@ import { useBackToClose } from "@/hooks/useBackToClose";
 import { useRepository } from "@/hooks/useRepository";
 import { RACK_NAME_MAX, type Collection, type SortMode } from "@/lib/collections";
 import type { Collaborator, ListVisibility, ListWithRecord } from "@/lib/data/types";
-import { genreLabel } from "@/lib/doors";
 import { publicUrl, share as shareNative } from "@/lib/platform";
-import { rackOfCollection, rackOfList, records } from "@/lib/rack";
+import { rackFacts, rackOfCollection, rackOfList } from "@/lib/rack";
+import { listTitleFor } from "@/lib/list-title";
 import type { Vinyl } from "@/lib/types";
 
 /** Predefined lists are told apart by what they are, not by their id. */
@@ -60,6 +61,8 @@ type Props = {
   onUnfollowList: (listId: string) => void;
   /** open a kept list on this shelf instead of navigating away from it */
   onOpenFollowed: (list: ListWithRecord) => void;
+  /** el guardado que se está viendo, con sus discos; null si es uno tuyo */
+  guest: { list: ListWithRecord; items: Vinyl[]; loading?: boolean } | null;
   visibilityOf: (collectionId: string) => ListVisibility;
   /** who you are, so an invitation knows who is sending it */
   myId: string;
@@ -71,20 +74,6 @@ type Props = {
   /** se ha pedido editar este rack desde otra pantalla */
   editAsk?: string | null;
 };
-
-/** «43 discos · 28 artistas · Rock»: cuánto hay, de cuánta gente y de qué va */
-function describe(c: Collection, all: Vinyl[]) {
-  const ids = new Set(c.vinylIds);
-  const inside = all.filter((v) => ids.has(v.id));
-  if (inside.length === 0) return "Vacío";
-  const artists = new Set(inside.map((v) => v.artist)).size;
-  const genres = new Map<string, number>();
-  for (const v of inside) if (v.genre) genres.set(v.genre, (genres.get(v.genre) ?? 0) + 1);
-  const [top] = [...genres.entries()].sort((a, b) => b[1] - a[1])[0] ?? [];
-  return [records(inside.length), `${artists} ${artists === 1 ? "artista" : "artistas"}`, top && (genreLabel(top) ?? top)]
-    .filter(Boolean)
-    .join(" · ");
-}
 
 export default function CollectionsOverlay({
   open,
@@ -108,6 +97,7 @@ export default function CollectionsOverlay({
   followedCovers,
   onUnfollowList,
   onOpenFollowed,
+  guest,
   visibilityOf,
   myId,
   allVinilos,
@@ -146,9 +136,10 @@ export default function CollectionsOverlay({
   const toast = useToast();
   /** con el rack del que son: al pasar a otro, no se le quedan los del anterior */
   const [shared, setShared] = useState<{ listId: string; people: Collaborator[] } | null>(null);
+  const guestId = guest?.list.id;
   const sharedWith = shared?.listId === activeId ? shared.people : [];
   useEffect(() => {
-    if (!open || !activeId) return setShared(null);
+    if (!open || !activeId || guestId) return setShared(null);
     let alive = true;
     repo
       .collaboratorsOf(activeId)
@@ -157,7 +148,7 @@ export default function CollectionsOverlay({
     return () => {
       alive = false;
     };
-  }, [repo, open, activeId, sharingId]);
+  }, [repo, open, activeId, guestId, sharingId]);
   const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const closeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -264,7 +255,7 @@ export default function CollectionsOverlay({
   };
 
   const editing = editId ? collections.find((c) => c.id === editId) : null;
-  const active = collections.find((c) => c.id === activeId);
+  const active = guest ? undefined : collections.find((c) => c.id === activeId);
   /** quien lo comparte contigo, o con quien lo compartes tú */
   const people: Person[] = [
     ...(active?.sharedBy ? [active.sharedBy] : []),
@@ -279,14 +270,18 @@ export default function CollectionsOverlay({
     .sort((a) => (kindOf(collections, a.id) === "collection" ? -1 : 1));
   const custom = collections.filter((c) => !isPrimaryIn(collections, c.id));
   const matching = custom.filter((c) => norm(c.name).includes(norm(listFilter.trim())));
-  const summary = useMemo(() => (active ? describe(active, allVinilos) : ""), [active, allVinilos]);
+  const facts = useMemo(() => {
+    if (guest) return rackFacts(guest.items);
+    const byId = new Map(allVinilos.map((v) => [v.id, v]));
+    return rackFacts((active?.vinylIds ?? []).flatMap((id) => byId.get(id) ?? []));
+  }, [active, guest, allVinilos]);
   const coverOf = useMemo(() => {
     const covers = new Map(allVinilos.map((v) => [v.id, v.cover]));
     return (id: string) => covers.get(id) ?? null;
   }, [allVinilos]);
 
-  const share = async (c: Collection) => {
-    const result = await shareNative({ title: c.name, url: publicUrl(linkOf(c.id) ?? "") });
+  const share = async (title: string, path: string | null) => {
+    const result = await shareNative({ title, url: publicUrl(path ?? "") });
     if (result === "copied") toast.show("Enlace copiado");
     if (result === "failed") toast.show("No se ha podido copiar el enlace.", { tone: "error" });
   };
@@ -303,7 +298,7 @@ export default function CollectionsOverlay({
       id: c.id,
       name: c.name,
       what: whatIs(c.kind),
-      onShare: wishes ? (c.vinylIds.length > 0 ? onShareWishes : undefined) : link ? () => void share(c) : undefined,
+      onShare: wishes ? (c.vinylIds.length > 0 ? onShareWishes : undefined) : link ? () => void share(c.name, linkOf(c.id)) : undefined,
       onOpenUp: link && own && seen === "private" ? () => onSetVisibility(c.id, "unlisted") : undefined,
       onStopSharing: wishes && onStopWishes ? () => setStopping(true) : undefined,
       onRename: own && custom ? (name: string) => onRename(c.id, name) : undefined,
@@ -318,6 +313,14 @@ export default function CollectionsOverlay({
           : undefined,
       canLeave: !preview && !own,
     };
+  };
+
+  const guestLink = guest ? `/u/${guest.list.owner.username}/${guest.list.slug}` : "";
+  const guestTitle = guest ? listTitleFor(guest.list, false) : "";
+  const forget = (id: string) => {
+    onUnfollowList(id);
+    // si era el que se veía, detrás vuelve a estar lo tuyo
+    if (id === guestId) onActivate(activeId);
   };
 
   const row = (c: Collection) => (
@@ -351,7 +354,7 @@ export default function CollectionsOverlay({
         <RackRow
           rack={rackOfCollection(c, coverOf)}
           density="slim"
-          active={c.id === activeId}
+          active={!guest && c.id === activeId}
           onClick={() => onActivate(c.id)}
           onDoubleClick={() => !c.sharedBy && !isPrimaryIn(collections, c.id) && setRenameId(c.id)}
           actions={
@@ -384,7 +387,7 @@ export default function CollectionsOverlay({
         tabIndex={-1}
         aria-label="Racks"
         inert={!open}
-        className={`fixed top-0 left-0 bottom-0 z-50 w-full outline-none max-w-[320px] bg-surface text-paper border-r border-line-overlay transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        className={`fixed top-0 left-0 bottom-0 z-50 w-full outline-none md:max-w-[320px] bg-surface text-paper border-r border-line-overlay transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -435,38 +438,62 @@ export default function CollectionsOverlay({
             />
           ) : (
             <>
-              {active && (
-                <div className="shrink-0 border-b border-line px-5 pb-4">
-                  <h2 className="flex h-9 items-center text-title font-medium text-paper">
-                    <Tooltip label={active.name} cut>
-                      <span className="truncate">{active.name}</span>
-                    </Tooltip>
-                  </h2>
-                  {/* una línea y siempre del mismo alto: la lista de debajo no se mueve */}
-                  <div className="flex h-5 items-center justify-between gap-3">
-                    <p className="min-w-0 truncate text-caption text-content-muted">{summary}</p>
-                    {people.length > 0 && <Faces people={people} />}
-                  </div>
-                  <div className="mt-3 flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setEditId(active.id)}
-                      className="pressable h-9 flex-1 rounded-control bg-fill text-sub text-paper transition-colors hover:bg-fill-strong"
+              {/* El que se está viendo, tuyo o guardado: siempre las mismas filas
+                  y del mismo alto, para que la lista de debajo no se mueva. */}
+              {guest ? (
+                <Selected
+                  name={guestTitle}
+                  summary={guest.loading ? "" : facts.summary}
+                  facts={guest.loading ? null : facts}
+                  who="De"
+                  value={
+                    <LayerLink
+                      href={`/u/${guest.list.owner.username}`}
+                      className="hit-y flex min-w-0 items-center gap-1.5 transition-opacity hover:opacity-70"
                     >
-                      Editar {whatIs(active.kind)}
-                    </button>
-                    <RackMenu {...menuOf(active)} className="h-9 w-9 rounded-control bg-fill hover:bg-fill-strong" />
-                  </div>
-                </div>
-              )}
+                      <Avatar
+                        name={guest.list.owner.displayName}
+                        handle={guest.list.owner.username}
+                        src={guest.list.owner.avatarUrl}
+                        size="xxs"
+                      />
+                      <span className="truncate">{guest.list.owner.displayName}</span>
+                    </LayerLink>
+                  }
+                >
+                  <LayerLink href={guestLink} className={MAIN}>
+                    Abrir su página
+                  </LayerLink>
+                  <RackMenu
+                    id={guest.list.id}
+                    name={guestTitle}
+                    onShare={() => void share(guestTitle, guestLink)}
+                    onForget={followed.some((l) => l.id === guestId) ? () => forget(guest.list.id) : undefined}
+                    className={MORE}
+                  />
+                </Selected>
+              ) : active ? (
+                <Selected
+                  name={active.name}
+                  summary={facts.summary}
+                  facts={facts}
+                  who={active.sharedBy ? "Compartido por" : people.length ? "Compartido con" : "Quién lo ve"}
+                  value={people.length ? <Faces people={people} /> : AUDIENCE[visibilityOf(active.id)]}
+                >
+                  <button type="button" onClick={() => setEditId(active.id)} className={MAIN}>
+                    Editar {whatIs(active.kind)}
+                  </button>
+                  <RackMenu {...menuOf(active)} className={MORE} />
+                </Selected>
+              ) : null}
 
-              <div data-scrollable className="fade-end min-h-0 flex-1 overflow-y-auto px-2.5 pb-4 pt-2.5">
+              <div data-scrollable className="fade-end min-h-0 flex-1 overflow-y-auto">
                 {/* lo que siempre está no son racks tuyos: va antes y sin título */}
-                <ul>{primary.map(row)}</ul>
+                <ul className={`px-2.5 pt-3 ${PANEL_END}`}>{primary.map(row)}</ul>
 
                 {custom.length > 0 && (
                   <>
-                    <PanelHead title="Tus racks" count={custom.length} className="mt-3 px-2.5">
+                    <PanelHead title="Tus racks" count={custom.length} className="px-5">
                       {custom.length > 6 && (
                         <input
                           value={listFilter}
@@ -482,29 +509,33 @@ export default function CollectionsOverlay({
                         />
                       )}
                     </PanelHead>
-                    <ul>{matching.map(row)}</ul>
-                    {matching.length === 0 && (
-                      <p className="px-2.5 py-2 text-caption text-content-muted">Ningún rack con ese nombre</p>
-                    )}
+                    <ul className={`px-2.5 ${PANEL_END}`}>
+                      {matching.map(row)}
+                      {matching.length === 0 && (
+                        <li className="px-2.5 py-2 text-caption text-content-muted">Ningún rack con ese nombre</li>
+                      )}
+                    </ul>
                   </>
                 )}
 
                 {/* aparte: no son tuyos ni se editan */}
                 {followed.length > 0 && (
                   <>
-                    <PanelHead title="Guardados" count={followed.length} className="mt-3 px-2.5" />
-                    <ul>
+                    <PanelHead title="Guardados" count={followed.length} className="px-5" />
+                    <ul className={`px-2.5 ${PANEL_END}`}>
                       {followed.map((l) => (
                         <li key={l.id}>
                           <RackRow
                             rack={rackOfList(l, followedCovers[l.id]?.[0] ?? null)}
                             density="slim"
                             showOwner
+                            active={l.id === guestId}
                             onClick={() => {
-                              onOpenFollowed(l);
-                              onClose();
+                              // su información pasa a estar arriba: la ficha sobra
+                              closeNow();
+                              if (l.id !== guestId) onOpenFollowed(l);
                             }}
-                            onMouseEnter={(e) => arm(l, e.currentTarget)}
+                            onMouseEnter={(e) => l.id !== guestId && arm(l, e.currentTarget)}
                             onMouseLeave={disarm}
                           />
                         </li>
@@ -592,12 +623,62 @@ export default function CollectionsOverlay({
           list={hovered.list}
           anchor={hovered.el}
           count={hovered.list.itemCount}
-          onUnfollow={() => onUnfollowList(hovered.list.id)}
+          onUnfollow={() => forget(hovered.list.id)}
           onEnter={keepOpen}
           onClose={closeNow}
         />
       )}
     </>
+  );
+}
+
+/** lo principal que se hace con el que se está viendo, y sus tres puntos */
+const MAIN =
+  "pressable flex h-9 flex-1 items-center justify-center rounded-control bg-fill text-sub text-paper transition-colors hover:bg-fill-strong";
+const MORE = "h-9 w-9 rounded-control bg-fill hover:bg-fill-strong";
+
+/** La ficha del rack que se está viendo, arriba de la columna. */
+function Selected({
+  name,
+  summary,
+  facts,
+  who,
+  value,
+  children,
+}: {
+  name: string;
+  summary: string;
+  /** null mientras se leen: las filas están, sin decir que no hay nada */
+  facts: Omit<ReturnType<typeof rackFacts>, "summary"> | null;
+  /** la última fila: de quién es, con quién se comparte o quién lo ve */
+  who: string;
+  value: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const waiting = facts ? null : " ";
+  return (
+    <section aria-label={name} className="shrink-0 border-b border-line px-5 pb-5">
+      <h2 className="flex h-9 items-center text-title font-medium text-paper">
+        <Tooltip label={name} cut>
+          <span className="truncate">{name}</span>
+        </Tooltip>
+      </h2>
+      <p className="h-5 truncate text-caption text-content-muted">{summary}</p>
+      <dl className="mt-3">
+        <PanelFact label="Último en entrar">
+          {waiting ??
+            (facts?.last && (
+              <Tooltip label={facts.last} cut>
+                <span className="truncate">{facts.last}</span>
+              </Tooltip>
+            ))}
+        </PanelFact>
+        <PanelFact label="Género principal">{waiting ?? facts?.genre}</PanelFact>
+        <PanelFact label="Décadas">{waiting ?? facts?.decades}</PanelFact>
+        <PanelFact label={who}>{value}</PanelFact>
+      </dl>
+      <div className="mt-4 flex gap-1.5">{children}</div>
+    </section>
   );
 }
 
@@ -607,7 +688,7 @@ type Person = { id: string; username: string; displayName: string; avatarUrl?: s
 function Faces({ people }: { people: Person[] }) {
   const title = (p: Person) => p.displayName + (p.pending ? " · Invitación pendiente" : "");
   return (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex min-w-0 items-center gap-1">
       {people.slice(0, 3).map((p) => (
         <Tooltip key={p.id} label={title(p)}>
           <span className={p.pending ? "opacity-50" : ""}>
@@ -615,6 +696,8 @@ function Faces({ people }: { people: Person[] }) {
           </span>
         </Tooltip>
       ))}
+      {/* uno solo: su nombre cabe */}
+      {people.length === 1 && <span className="ml-0.5 truncate">{people[0].displayName}</span>}
       {people.length > 3 && (
         <Tooltip label={people.slice(3).map(title).join(", ")}>
           <span className="text-caption text-content-muted">+{people.length - 3}</span>

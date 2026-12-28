@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import Dots from "@/components/ui/Dots";
 import Link from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
 import FollowButton from "./FollowButton";
@@ -122,9 +123,9 @@ export default function ListHoverCard({
       onMouseEnter={onEnter}
       onMouseLeave={onClose}
       style={{ top: pos.top, left: pos.left, width: W }}
-      className="fixed z-[80] overflow-hidden rounded-lg border border-line-overlay bg-surface-overlay/95 shadow-popover backdrop-blur-xl"
+      className="fixed z-[80] bg-surface-overlay shadow-popover"
     >
-      <div className="relative px-4 pb-3.5 pt-4">
+      <div className="relative px-4 pb-4 pt-4">
         <div className="flex items-start gap-2">
           <Link href={listHref} className="block min-w-0 flex-1">
             <p className="truncate text-body font-medium text-paper hover:underline">{title}</p>
@@ -140,21 +141,17 @@ export default function ListHoverCard({
             aria-expanded={menu}
             className="pressable -mr-1 -mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-content-muted transition-colors hover:bg-fill hover:text-paper"
           >
-            <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden>
-              <circle cx="8" cy="3.2" r="1.35" fill="currentColor" />
-              <circle cx="8" cy="8" r="1.35" fill="currentColor" />
-              <circle cx="8" cy="12.8" r="1.35" fill="currentColor" />
-            </svg>
+            <Dots />
           </button>
         </div>
 
         {menu && (
-          <div className="absolute right-3 top-11 z-10 w-[196px] nest-lg bg-surface-overlay nest-p-1 shadow-popover ring-1 ring-inset ring-paper/[0.08]">
+          <div className="absolute right-3 top-11 z-10 w-[208px] nest-lg bg-surface-raised nest-p-1.5 shadow-popover">
             <MenuRow label="Compartir enlace" onClick={() => { void share(); setMenu(false); }} />
             <MenuRow label={`Ver el perfil de ${list.owner.displayName}`} href={`/u/${list.owner.username}`} />
             <MenuRow
               danger
-              label={armed ? "¿Seguro? Toca otra vez" : "Quitar de mi colección"}
+              label={armed ? "¿Seguro? Toca otra vez" : "Quitar de guardados"}
               onClick={() => {
                 // still two presses: it is the one thing here you cannot undo
                 // from inside this card
@@ -175,7 +172,7 @@ export default function ListHoverCard({
           {/* las dos medidas también aquí: la tarjeta flotante es donde se
               decide si merece la pena abrir la lista, y ese es exactamente el
               momento en que saber cuánta gente se la quedó sirve de algo */}
-          {list.saves > 0 && ` · ${list.saves} ${list.saves === 1 ? "guardada" : "guardadas"}`}
+          {list.saves > 0 && ` · ${list.saves} ${list.saves === 1 ? "guardado" : "guardados"}`}
           {list.likes > 0 && ` · ${list.likes} me gusta`}
         </p>
       </div>
@@ -185,14 +182,14 @@ export default function ListHoverCard({
           height while you are reaching for something in it is a panel that
           moves the thing you were reaching for. */}
       <ul
-        className={`grid grid-cols-3 gap-1.5 px-4 pb-4 transition-opacity duration-base ease-out ${
+        className={`grid grid-cols-3 gap-px px-4 pb-4 transition-opacity duration-base ease-out ${
           covers && gridReady ? "opacity-100" : "opacity-0"
         }`}
       >
         {Array.from({ length: SLOTS }, (_, i) => {
           const src = covers?.[i];
           return (
-            <li key={i} className="aspect-square overflow-hidden rounded-[3px] bg-fill-subtle">
+            <li key={i} className="aspect-square overflow-hidden bg-fill-subtle">
               {src && (
                 <RetryImg src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
               )}
@@ -201,7 +198,7 @@ export default function ListHoverCard({
         })}
       </ul>
 
-      <div className="flex items-center gap-2.5 border-t border-line px-4 py-3.5">
+      <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
         <Link
           href={`/u/${list.owner.username}`}
           className="group pressable flex min-w-0 flex-1 items-center gap-2"
@@ -215,7 +212,7 @@ export default function ListHoverCard({
           />
           <span className="min-w-0">
             <span className="block truncate text-sub text-paper">{list.owner.displayName}</span>
-            <span className="mono block truncate text-caption text-content-faint">
+            <span className="block truncate text-caption text-content-muted">
               @{list.owner.username}
             </span>
           </span>

@@ -1,4 +1,6 @@
 import type { Collection } from "@/lib/collections";
+import { genreLabel } from "@/lib/doors";
+import type { Vinyl } from "@/lib/types";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
 
@@ -92,5 +94,31 @@ export function rackOfList(
     count: l.itemCount,
     href: `/u/${l.owner.username}/${l.slug}`,
     ...extra,
+  };
+}
+
+/**
+ * Lo que se dice de un rack al seleccionarlo: cuánto hay y, en filas, lo último
+ * que entró, el género que más se repite y las décadas que abarca. Lo que no se
+ * sabe va a null, y su fila se queda en su sitio con una raya.
+ *
+ * `inside`, en el orden en que entraron.
+ */
+export function rackFacts(inside: Pick<Vinyl, "title" | "artist" | "genre" | "year">[]) {
+  const artists = new Set(inside.map((v) => v.artist)).size;
+  const genres = new Map<string, number>();
+  for (const v of inside) {
+    if (!v.genre) continue;
+    const name = genreLabel(v.genre) ?? v.genre;
+    genres.set(name, (genres.get(name) ?? 0) + 1);
+  }
+  const [top] = [...genres.entries()].sort((a, b) => b[1] - a[1]);
+  const decades = inside.map((v) => Math.floor(Number(v.year) / 10) * 10).filter((d) => d >= 1900);
+  const [from, to] = [Math.min(...decades), Math.max(...decades)];
+  return {
+    summary: inside.length ? `${records(inside.length)} · ${artists} ${artists === 1 ? "artista" : "artistas"}` : "Vacío",
+    last: inside.at(-1)?.title ?? null,
+    genre: top ? `${top[0]} · ${top[1]}` : null,
+    decades: decades.length ? (from === to ? `${from}s` : `${from}s – ${to}s`) : null,
   };
 }

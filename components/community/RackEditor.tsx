@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { AUDIENCE_HELP, audiences } from "@/components/community/RackAudience";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { audiences } from "@/components/community/RackAudience";
 import { SLIM } from "@/components/community/RackRow";
 import Confirm from "@/components/ui/Confirm";
-import PanelHead from "@/components/ui/PanelHead";
+import PanelHead, { PANEL_END, PANEL_PILL, PanelFact } from "@/components/ui/PanelHead";
 import RetryImg from "@/components/ui/RetryImg";
 import Select from "@/components/ui/Select";
 import { RACK_NAME_MAX, SORT_OPTIONS, sortedVinylIds, type Collection, type SortMode } from "@/lib/collections";
@@ -22,10 +22,11 @@ const plain = (t: string) =>
 /**
  * Editar un rack, en la columna.
  *
- * De arriba abajo: cómo se llama y sus tres puntos, quién lo ve y con quién, lo
- * que hay dentro con su orden, y lo tuyo que se puede añadir. Todo cae en los
- * mismos dos ejes: a la izquierda las palabras, a la derecha lo que se cambia.
- * Buscar uno que no tienes va al pie, siempre a la vista.
+ * Tres bloques, con el corte de PanelHead entre ellos: los ajustes, los discos
+ * que tiene y los que se le pueden añadir. Los de dentro van numerados y a todo
+ * color; los de fuera, apagados y con su «+», para saber cuál es cuál sin leer.
+ * El título de «Añadir discos» no se va nunca: mientras su sección queda más
+ * abajo espera al pie, y pulsarlo lleva a ella. Buscar uno que no tienes, debajo.
  */
 export default function RackEditor({
   rack,
@@ -100,6 +101,36 @@ export default function RackEditor({
     return [...count.entries()].sort((a, b) => b[1] - a[1]);
   }, [outside]);
 
+  /** la sección de añadir queda más abajo de lo que se ve */
+  const [below, setBelow] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const start = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const canAdd = !primary && mine.length > 0;
+  useEffect(() => {
+    const root = scroller.current;
+    const mark = start.current;
+    if (!root || !mark) return setBelow(false);
+    // la marca está justo encima del título, que mide 52 y se queda pegado al pie
+    const seen = new IntersectionObserver(
+      ([e]) => setBelow(!e.isIntersecting && e.boundingClientRect.top > (e.rootBounds?.top ?? 0)),
+      { root, rootMargin: "0px 0px -52px 0px" },
+    );
+    seen.observe(mark);
+    return () => seen.disconnect();
+  }, [canAdd]);
+  const goAdd = () => {
+    const root = scroller.current;
+    const mark = start.current;
+    if (!root || !mark) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.scrollTo({
+      top: root.scrollTop + mark.getBoundingClientRect().top - root.getBoundingClientRect().top,
+      behavior: calm ? "auto" : "smooth",
+    });
+    field.current?.focus({ preventScroll: true });
+  };
+
   const q = query.trim();
   const offered = useMemo(
     () => outside.filter((v) => (!genre || v.genre === genre) && (!q || plain(`${v.title} ${v.artist}`).includes(plain(q)))),
@@ -108,7 +139,7 @@ export default function RackEditor({
 
   return (
     <>
-      <div className="shrink-0 border-b border-line px-5 pb-3">
+      <div className={`shrink-0 border-b border-line px-5 ${PANEL_END}`}>
         <div className="flex h-9 items-center gap-2">
           {primary || rack.sharedBy ? (
             <h2 className="min-w-0 flex-1 truncate text-title font-medium text-paper">{rack.name}</h2>
@@ -137,45 +168,41 @@ export default function RackEditor({
           {menu}
         </div>
 
-        {!preview && !rack.sharedBy && (
-          <>
-            <Fact label="Quién lo ve">
-              <Select
-                label="Quién lo ve"
-                value={visibility}
-                onChange={onSetVisibility}
-                options={audiences(visibility, ownLink)}
-              />
-            </Fact>
-            <p aria-live="polite" className="-mt-1 pb-1 text-caption text-content-muted">
-              {AUDIENCE_HELP[visibility]}
-            </p>
-          </>
-        )}
-        {!preview && !primary && (
-          <Fact label="Quién lo edita">
-            <button
-              type="button"
-              onClick={onPeople}
-              className="hit flex min-w-0 items-center gap-2 text-caption text-content-secondary transition-colors hover:text-paper"
-            >
-              {people}
-              {people ? (rack.sharedBy ? "Ver" : "Gestionar") : "Invitar"}
-            </button>
-          </Fact>
+        {!preview && (!primary || !rack.sharedBy) && (
+          <dl className="mt-2">
+            {!rack.sharedBy && (
+              <PanelFact label="Quién lo ve" tall>
+                <Select
+                  look="pill"
+                  label="Quién lo ve"
+                  value={visibility}
+                  onChange={onSetVisibility}
+                  options={audiences(visibility, ownLink)}
+                />
+              </PanelFact>
+            )}
+            {!primary && (
+              <PanelFact label="Quién lo edita" tall>
+                <button type="button" onClick={onPeople} aria-haspopup="dialog" className={PANEL_PILL}>
+                  {people}
+                  {people ? (rack.sharedBy ? "Ver" : "Gestionar") : "Invitar"}
+                </button>
+              </PanelFact>
+            )}
+          </dl>
         )}
       </div>
 
-      <div data-scrollable className="fade-end min-h-0 flex-1 overflow-y-auto pb-4">
+      <div ref={scroller} data-scrollable className={`min-h-0 flex-1 overflow-y-auto ${canAdd ? "" : "fade-end"}`}>
         {inside.length > 0 && (
           <>
-            <PanelHead title="Discos" count={inside.length} className="sticky top-0 z-10 bg-surface px-5 pt-2 !h-11">
+            <PanelHead title="Discos" count={inside.length} className="sticky top-0 z-10 bg-surface px-5">
               {inside.length > 1 && !rack.sharedBy && (
                 <Select label="Orden de los discos" value={sortBy} onChange={onSetSort} options={SORT_OPTIONS} />
               )}
             </PanelHead>
-            <ul className="px-2.5">
-              {inside.map((v) => {
+            <ul className={`px-2.5 ${PANEL_END}`}>
+              {inside.map((v, i) => {
                 const at = rack.vinylIds.indexOf(v.id);
                 const draggable = sortBy === "custom" && inside.length > 1;
                 const over = overIdx === at && dragIdx !== null && dragIdx !== at;
@@ -209,19 +236,25 @@ export default function RackEditor({
                       draggable ? "cursor-grab active:cursor-grabbing" : ""
                     }`}
                   >
-                    {/* se coge de cualquier sitio; el asa lo dice, en el margen */}
-                    {draggable && (
-                      <svg
-                        aria-hidden
-                        width="4"
-                        height="10"
-                        viewBox="0 0 4 10"
-                        fill="currentColor"
-                        className="reveal-on-hover absolute left-[3px] text-content-faint"
-                      >
-                        <path d="M0 0h1.4v1.4H0zM2.6 0H4v1.4H2.6zM0 4.3h1.4v1.4H0zM2.6 4.3H4v1.4H2.6zM0 8.6h1.4V10H0zM2.6 8.6H4V10H2.6z" />
-                      </svg>
-                    )}
+                    {/* su puesto en el rack; con el ratón encima, el asa: se
+                        coge de cualquier sitio y se cambia de puesto */}
+                    <span
+                      aria-hidden
+                      className={`relative shrink-0 text-caption tabular-nums text-content-faint ${inside.length > 99 ? "w-6" : "w-4"}`}
+                    >
+                      <span className={draggable ? "transition-opacity duration-fast group-hover:opacity-0" : ""}>{i + 1}</span>
+                      {draggable && (
+                        <svg
+                          width="6"
+                          height="10"
+                          viewBox="0 0 6 10"
+                          fill="currentColor"
+                          className="absolute left-0 top-1/2 -translate-y-1/2 text-content-muted opacity-0 transition-opacity duration-fast group-hover:opacity-100"
+                        >
+                          <path d="M0 0h1.6v1.6H0zM3.4 0H5v1.6H3.4zM0 4.2h1.6v1.6H0zM3.4 4.2H5v1.6H3.4zM0 8.4h1.6V10H0zM3.4 8.4H5V10H3.4z" />
+                        </svg>
+                      )}
+                    </span>
                     <Record vinyl={v} year={sortBy === "year"} />
                     <button
                       type="button"
@@ -240,11 +273,43 @@ export default function RackEditor({
           </>
         )}
 
-        {outside.length > 0 && (
+        {canAdd && (
           <>
-            <PanelHead title="Añadir discos" count={offered.length} className={`px-5 ${inside.length ? "mt-4" : "mt-2"}`} />
-            <div className="flex h-9 items-center gap-3 px-5">
+            <div ref={start} aria-hidden />
+            <PanelHead
+              title="Añadir discos"
+              count={outside.length || undefined}
+              // pegado arriba al llegar y al pie mientras no se llega
+              className={`bg-surface px-5 ${outside.length ? "sticky -top-px bottom-0 z-20" : ""} ${inside.length ? "" : "border-t-0"}`}
+            >
+              {below && outside.length > 0 && (
+                <button
+                  type="button"
+                  onClick={goAdd}
+                  aria-label="Ir a añadir discos"
+                  className="absolute inset-0 flex items-center justify-end px-5 text-content-secondary transition-colors hover:text-paper"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                    <path d="M6 1.8v8.2M2.6 6.8 6 10.2l3.4-3.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              )}
+            </PanelHead>
+            {outside.length === 0 && (
+              <p className="px-5 pb-5 text-sub text-content-muted">Ya están todos los de tu colección.</p>
+            )}
+          </>
+        )}
+        {outside.length > 0 && (
+          <div className={PANEL_END}>
+            {/* un campo de los del buscador: la raya, y dentro de ella el género */}
+            <div className="mx-5 mb-2 flex h-10 items-center gap-2.5 border-b border-line-strong transition-colors focus-within:border-line-focus">
+              <svg width="13" height="13" viewBox="0 0 12 12" fill="none" aria-hidden className="shrink-0 text-content-muted">
+                <circle cx="5" cy="5" r="3.6" stroke="currentColor" />
+                <path d="M7.7 7.7 10.6 10.6" stroke="currentColor" strokeLinecap="round" />
+              </svg>
               <input
+                ref={field}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 autoFocus={born}
@@ -253,7 +318,7 @@ export default function RackEditor({
                   e.preventDefault();
                   setQuery("");
                 }}
-                placeholder="Buscar en tu colección"
+                placeholder="Buscar en lo tuyo"
                 aria-label="Buscar un disco para añadir"
                 className="h-9 min-w-0 flex-1 bg-transparent text-sub text-paper outline-none placeholder:text-content-muted"
               />
@@ -263,7 +328,7 @@ export default function RackEditor({
                   value={genre}
                   onChange={setGenre}
                   options={[
-                    { value: "", label: "Todos los géneros" },
+                    { value: "", label: "Género" },
                     ...genres.map(([g, n]) => ({ value: g, label: genreLabel(g) ?? g, hint: String(n) })),
                   ]}
                 />
@@ -283,25 +348,23 @@ export default function RackEditor({
                     aria-label={`Añadir ${v.title}, de ${v.artist}`}
                     className={`group/add ${SLIM} hover:bg-fill-subtle focus-visible:bg-fill`}
                   >
-                    <Record vinyl={v} />
-                    <svg
-                      width="11"
-                      height="11"
-                      viewBox="0 0 14 14"
-                      fill="none"
+                    <Record vinyl={v} out />
+                    <span
                       aria-hidden
-                      className="shrink-0 text-content-muted transition-colors group-hover/add:text-paper"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line-strong text-content-secondary transition-colors group-hover/add:border-paper group-hover/add:bg-paper group-hover/add:text-ink"
                     >
-                      <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                    </svg>
+                      <svg width="9" height="9" viewBox="0 0 14 14" fill="none">
+                        <path d="M7 2v10M2 7h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                      </svg>
+                    </span>
                   </button>
                 </li>
               ))}
             </ul>
-          </>
+          </div>
         )}
 
-        {inside.length === 0 && outside.length === 0 && (
+        {inside.length === 0 && outside.length === 0 && !canAdd && (
           <p className="px-5 pt-5 text-sub text-content-muted">
             {rack.kind === "wishlist" ? "Todavía no hay ningún deseo." : "Todavía no hay ningún disco."}
           </p>
@@ -314,7 +377,7 @@ export default function RackEditor({
           onClick={() => onSearch(q)}
           className={`${SLIM} text-content-secondary hover:bg-fill-subtle hover:text-paper focus-visible:bg-fill`}
         >
-          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm bg-fill">
+          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center border border-line">
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <circle cx="5" cy="5" r="3.6" stroke="currentColor" />
               <path d="M7.7 7.7 10.6 10.6" stroke="currentColor" strokeLinecap="round" />
@@ -341,21 +404,22 @@ export default function RackEditor({
   );
 }
 
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex h-8 items-center justify-between gap-4">
-      <span className="shrink-0 text-sub text-content-muted">{label}</span>
-      {children}
-    </div>
-  );
-}
-
-function Record({ vinyl, year = false }: { vinyl: Vinyl; year?: boolean }) {
+function Record({
+  vinyl,
+  year = false,
+  out = false,
+}: {
+  vinyl: Vinyl;
+  year?: boolean;
+  /** todavía no está en el rack: apagado hasta que se le pasa el ratón */
+  out?: boolean;
+}) {
   return (
     <>
-      <RetryImg src={coverFor(vinyl)} alt="" loading="lazy" className="h-7 w-7 shrink-0 rounded-[2px] object-cover" />
+      <RetryImg src={coverFor(vinyl)} alt="" loading="lazy" className={`h-7 w-7 shrink-0 rounded-[2px] object-cover ${out ? "opacity-45 transition-opacity duration-fast group-hover/add:opacity-100 group-focus-visible/add:opacity-100" : ""}`}
+      />
       <span className="min-w-0 flex-1 truncate">
-        <span className="text-paper">{vinyl.title}</span>
+        <span className={out ? "text-content-secondary transition-colors group-hover/add:text-paper" : "text-paper"}>{vinyl.title}</span>
         <span className="ml-2 text-caption text-content-muted">
           {vinyl.artist}
           {year && vinyl.year ? ` · ${vinyl.year}` : ""}

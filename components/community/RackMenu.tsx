@@ -23,6 +23,8 @@ export type RackActions = {
   onPeople?: () => void;
   peopleLabel?: string;
   onDelete?: () => void;
+  /** es de otra persona y lo tienes guardado: dejar de tenerlo */
+  onForget?: () => void;
   /** es de otra persona y colaboras en él */
   canLeave?: boolean;
 };
@@ -49,6 +51,7 @@ export default function RackMenu({
   onPeople,
   peopleLabel = "Invitar a editar",
   onDelete,
+  onForget,
   canLeave = false,
 }: RackActions & {
   id: string;
@@ -66,7 +69,7 @@ export default function RackMenu({
   const [renaming, setRenaming] = useState(false);
   const [asking, setAsking] = useState<"delete" | "leave" | "open" | null>(null);
 
-  if (!onEdit && !onShare && !onStopSharing && !onRename && !onPeople && !onDelete && !canLeave) return null;
+  if (!onEdit && !onShare && !onStopSharing && !onRename && !onPeople && !onDelete && !canLeave && !onForget) return null;
 
   const close = () => {
     setOpen(false);
@@ -97,7 +100,7 @@ export default function RackMenu({
         aria-label="Nombre del rack"
         enterKeyHint="done"
         autoComplete="off"
-        className="h-9 w-full rounded-control bg-fill px-3 text-sub text-paper outline-none ring-1 ring-inset ring-transparent transition-shadow placeholder:text-content-muted focus:ring-line-strong [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-body"
+        className="h-9 w-full rounded-field bg-fill px-3 text-sub text-paper outline-none ring-1 ring-inset ring-transparent transition-shadow placeholder:text-content-muted focus:ring-line-strong [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:text-body"
       />
       <div className="mt-2.5 flex gap-2">
         <Button type="button" size="sm" variant="ghost" block onClick={() => setRenaming(false)}>
@@ -109,14 +112,15 @@ export default function RackMenu({
       </div>
     </form>
   ) : (
-    <div className="py-1">
+    <div className={isPhone ? "py-1" : "py-1.5"}>
       {onEdit && <SheetRow label={`Editar ${what}`} onClick={go(onEdit)} />}
       {onShare && <SheetRow label="Compartir" onClick={go(() => (onOpenUp ? setAsking("open") : onShare()))} />}
       {onStopSharing && <SheetRow label="Dejar de compartir" onClick={go(onStopSharing)} />}
       {onRename && <SheetRow label="Renombrar" onClick={() => setRenaming(true)} />}
       {onPeople && <SheetRow label={peopleLabel} onClick={go(onPeople)} />}
-      {(onDelete || canLeave) && (
-        <div className="mt-1 border-t border-line pt-1 first:mt-0 first:border-0 first:pt-0">
+      {(onDelete || canLeave || onForget) && (
+        <div className={`border-t border-line first:mt-0 first:border-0 first:pt-0 ${isPhone ? "mt-1 pt-1" : "mt-1.5 pt-1.5"}`}>
+          {onForget && <SheetRow label="Quitar de guardados" danger onClick={go(onForget)} />}
           {canLeave && <SheetRow label="Salir del rack" danger onClick={go(() => setAsking("leave"))} />}
           {onDelete && <SheetRow label="Eliminar" danger onClick={go(() => setAsking("delete"))} />}
         </div>

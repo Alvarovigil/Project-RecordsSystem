@@ -523,14 +523,19 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wishes]);
 
+  /** el rack ajeno que se quiere ver ahora: saltando de uno a otro, los demás llegan tarde */
+  const wantedGuest = useRef<string | null>(null);
   const openForeign = useCallback(
     async (list: SavedList) => {
+      wantedGuest.current = list.id;
       setForeign({ list, items: [], loading: true });
       try {
         const items = await repo.releasesOfList(list.id);
         setForeign((cur) => (cur?.list.id === list.id ? { list, items } : cur));
       } catch {
         // no poder leerlo no es que esté vacío: se vuelve a lo tuyo y se dice
+        // de uno que ya se ha dejado atrás no se dice nada
+        if (wantedGuest.current !== list.id) return;
         setForeign((cur) => (cur?.list.id === list.id ? null : cur));
         toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
       }
@@ -741,6 +746,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   const handleActivateCollection = (id: string) => {
     // choosing one of yours is how you come back from somebody else's
+    wantedGuest.current = null;
     setForeign(null);
     // close any open vinyl when switching list so the detail view doesn't
     // linger over a vinyl that no longer exists in the new collection
@@ -2051,7 +2057,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         myId={myProfileId}
         followed={followed}
         followedCovers={followedCovers}
-        onOpenFollowed={(l: ListWithRecord) => void openForeign(l as SavedList)}
+        guest={foreign}
+        onOpenFollowed={(l: ListWithRecord) => {
+          // como al pasar a uno tuyo: el disco abierto era del rack de antes
+          if (open) handleClose();
+          void openForeign(l as SavedList);
+        }}
         onUnfollowList={(id) => void handleForgetList(id)}
         allVinilos={allVinilos}
       />

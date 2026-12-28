@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useDevice } from "@/hooks/useDevice";
+import { PANEL_PILL } from "./PanelHead";
 import Popover, { MENU_ROW } from "./Popover";
 import Sheet, { SheetRow, Tick } from "./Sheet";
 
@@ -10,6 +11,8 @@ export type Option<T extends string> = {
   label: string;
   /** un dato de la fila: cuántos hay */
   hint?: string;
+  /** qué quiere decir elegirla, debajo de su nombre (solo con ratón) */
+  note?: string;
   /** en qué sentido va («A–Z») */
   way?: string;
   /** el sentido contrario: se llega volviendo a pulsar la fila elegida */
@@ -30,6 +33,7 @@ export default function Select<T extends string>({
   onChange,
   label,
   align = "right",
+  look = "plain",
 }: {
   value: T;
   options: Option<T>[];
@@ -37,6 +41,8 @@ export default function Select<T extends string>({
   /** para qué sirve, para quien no ve la palabra de al lado */
   label: string;
   align?: "left" | "right";
+  /** `pill`: un ajuste con su propia fila; `plain`: al lado de un título */
+  look?: "plain" | "pill";
 }) {
   const { isPhone } = useDevice();
   const [open, setOpen] = useState(false);
@@ -86,9 +92,13 @@ export default function Select<T extends string>({
           e.preventDefault();
           setOpen(true);
         }}
-        className={`hit flex min-w-0 items-center gap-1.5 rounded-[4px] text-caption transition-colors duration-fast hover:text-paper ${
-          open ? "text-paper" : "text-content-secondary"
-        }`}
+        className={
+          look === "pill"
+            ? `${PANEL_PILL} !pr-2.5`
+            : `hit flex min-w-0 items-center gap-1.5 rounded-[4px] text-caption transition-colors duration-fast hover:text-paper ${
+                open ? "text-paper" : "text-content-secondary"
+              }`
+        }
       >
         <span className="max-w-[12rem] truncate">
           {current?.label}
@@ -123,10 +133,10 @@ export default function Select<T extends string>({
           role="listbox"
           place={align === "right" ? "end" : "start"}
           // el relleno del panel y el de la fila: lo de dentro cae en línea con el botón
-          inset={14}
-          className="min-w-[11.5rem] max-w-[17rem]"
+          inset={16}
+          className={options.some((o) => o.note) ? "w-[17rem]" : "min-w-[11.5rem] max-w-[17rem]"}
         >
-          <div className="nest-p-1">
+          <div className="nest-p-1.5">
             {options.map((o) => {
               const on = chosen(o);
               return (
@@ -137,9 +147,14 @@ export default function Select<T extends string>({
                   aria-selected={on}
                   onClick={() => pick(o)}
                   onPointerMove={(e) => e.currentTarget.focus({ preventScroll: true })}
-                  className={`${MENU_ROW} focus:bg-fill focus:outline-none ${on ? "text-paper" : "text-content-secondary focus:text-paper"}`}
+                  className={`${MENU_ROW} ${o.note ? "!h-auto py-2" : ""} focus:bg-fill focus:outline-none ${on ? "text-paper" : "text-content-secondary focus:text-paper"}`}
                 >
-                  <span className="min-w-0 flex-1 truncate">{o.label}</span>
+                  <span className="min-w-0 flex-1 truncate">
+                    {o.label}
+                    {o.note && (
+                      <span className="mt-0.5 block whitespace-normal text-caption text-content-muted">{o.note}</span>
+                    )}
+                  </span>
                   {turn(o) && <span className="shrink-0 text-caption tabular-nums text-content-muted">{turn(o)}</span>}
                   <Tick on={on} />
                 </button>

@@ -9,12 +9,20 @@ export const AUDIENCE_HELP: Record<ListVisibility, string> = {
   private: "Nadie más lo ve, ni con el enlace.",
 };
 
+export const AUDIENCE: Record<ListVisibility, string> = {
+  public: "Cualquiera",
+  unlisted: "Con enlace",
+  private: "Solo tú",
+};
+
 /** las opciones, según lo que ya tenga: los deseos llevan su propio enlace */
-export const audiences = (value: ListVisibility, ownLink = false): { value: ListVisibility; label: string }[] => [
-  { value: "public", label: "Cualquiera" },
-  ...(ownLink && value !== "unlisted" ? [] : [{ value: "unlisted" as const, label: "Con enlace" }]),
-  { value: "private", label: "Solo tú" },
-];
+export const audiences = (
+  value: ListVisibility,
+  ownLink = false,
+): { value: ListVisibility; label: string; note: string }[] =>
+  (["public", "unlisted", "private"] as const)
+    .filter((v) => v !== "unlisted" || !ownLink || value === "unlisted")
+    .map((v) => ({ value: v, label: AUDIENCE[v], note: AUDIENCE_HELP[v] }));
 
 /**
  * Quién verá un rack que se está creando.

@@ -3,6 +3,7 @@
 import { RackAudienceLine } from "@/components/community/RackAudience";
 import type { ListVisibility } from "@/lib/data/types";
 import { useState } from "react";
+import Avatar from "@/components/ui/Avatar";
 import LayerLink from "@/components/ui/LayerLink";
 import { useInMenu } from "@/components/ui/Popover";
 import SharedMark from "@/components/ui/SharedMark";
@@ -86,14 +87,14 @@ export default function RackRow({
         className={`${SLIM} ${active ? "bg-fill" : "hover:bg-fill-subtle"} focus-visible:bg-fill disabled:cursor-default ${className}`}
       >
         <RackMark cover={rack.cover} count={rack.count} size={28} loading="eager" />
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
-          <span className="truncate text-paper">{rack.title}</span>
-          {showOwner && rack.owner && (
-            <span className="min-w-0 max-w-[45%] shrink-0 truncate text-caption text-content-muted">
-              {rack.owner.displayName}
-            </span>
-          )}
-        </span>
+        <span className="min-w-0 flex-1 truncate text-paper">{rack.title}</span>
+        {/* de quién es, con su cara: el nombre le quitaba media línea al del rack */}
+        {showOwner && rack.owner && (
+          <span className="flex shrink-0 items-center">
+            <Avatar name={rack.owner.displayName} handle={rack.owner.username} src={rack.owner.avatarUrl} size="xxs" />
+            <span className="sr-only">de {rack.owner.displayName}</span>
+          </span>
+        )}
         {rack.sharedWith && (
           <span className="shrink-0 text-content-faint">
             <SharedMark title={`Compartido con ${rack.sharedWith}`} />
@@ -174,7 +175,7 @@ export default function RackRow({
   const shell = [
     `pressable flex w-full items-center text-left ${line ? "gap-2" : "gap-3"}`,
     line
-      ? "h-11 rounded-[3px] bg-fill-subtle px-3 ring-1 ring-inset ring-transparent hover:ring-paper group-data-[open]/peek:ring-paper"
+      ? "h-11 rounded-[3px] md:rounded-control bg-fill-subtle px-3 ring-1 ring-inset ring-transparent hover:ring-paper group-data-[open]/peek:ring-paper"
       : tile
       ? `rounded-in-md py-2.5 pl-3 pr-3 transition ${active ? "bg-fill-strong" : "bg-fill-subtle hover:bg-fill"}`
       : "py-3 transition hover:bg-fill-subtle",
