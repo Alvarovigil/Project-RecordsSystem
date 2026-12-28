@@ -86,22 +86,19 @@ test("ritmo: el mismo día es lo mismo, venga como venga ordenado", () => {
   assert.deepEqual(flat(exploreDay(w)), flat(exploreDay({ ...w, racks: [...w.racks].reverse(), collections: [...w.collections].reverse(), people: [...w.people].reverse() })));
 });
 
-test("ritmo: de un día a otro cambia algo, y nunca todo", () => {
-  let still = 0;
+test("ritmo: de un día a otro cambian los discos y el rack; los racks y la gente, por turnos", () => {
+  let racks = 0, people = 0, both = 0;
   for (let d = 0; d < 30; d++) {
     const a = flat(exploreDay(world({ day: 20_815 + d })));
     const b = flat(exploreDay(world({ day: 20_816 + d })));
     assert.notDeepEqual(a.finds, b.finds);
     assert.notDeepEqual(a.today, b.today);
-    const same = [
-      a.racks.join() === b.racks.join(),
-      a.people.join() === b.people.join(),
-      ...[1, 2, 3].map((i) => a.sections[i] === b.sections[i]),
-    ];
-    assert.ok(same.filter(Boolean).length >= 2, `el día ${d} cambia demasiado`);
-    if (same.every(Boolean)) still++;
+    const r = a.racks.join() !== b.racks.join(), p = a.people.join() !== b.people.join();
+    racks += Number(r);
+    people += Number(p);
+    both += Number(r && p);
   }
-  assert.ok(still <= 2);
+  assert.deepEqual([racks, people, both], [10, 10, 0]);
 });
 
 test("ritmo: dos personas no ven lo mismo", () => {
@@ -183,9 +180,28 @@ test("secciones: cuatro distintas, y «porque tienes» solo si es verdad", () =>
     assert.ok(exploreDay(world({ day: d, taste: wants })).sections.every((s) => !/^Porque/.test(s.note)));
 });
 
-test("secciones: con bastantes discos, casi todos los días hay una de lo tuyo", () => {
-  const days = Array.from({ length: 60 }, (_, d) => sectionsToday(world({ day: 20_815 + d })));
-  assert.ok(days.filter((s) => !s.some((x) => isYours(jazz, x))).length <= 6);
+test("secciones: con bastantes discos, todos los días hay una de lo tuyo", () => {
+  for (let d = 0; d < 60; d++) assert.ok(sectionsToday(world({ day: 20_815 + d })).some((x) => isYours(jazz, x)));
+});
+
+test("secciones: cambian todas cada día, y ninguna repite la de ayer", () => {
+  for (const person of ["ana", "luis", "visitante"])
+    for (const taste of [jazz, NO_TASTE]) {
+      let before: string[] = [];
+      for (let d = 20_815; d < 20_815 + 120; d++) {
+        const ids = sectionsToday(world({ person, taste, day: d })).map((s) => s.id);
+        assert.ok(ids.every((id) => !before.includes(id)), `${person} ${d}`);
+        before = ids;
+      }
+    }
+});
+
+test("ritmo: con mucha comunidad, los racks y la gente cambian a diario", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => list(`r${i}`, `p${i}`, some(6, GENRES[i % 4], i * 6)));
+  const at = (n: number, day: number) => communityToday(world({ racks: many(n), day })).racks.ids.join();
+  const changes = (n: number) => Array.from({ length: 12 }, (_, d) => at(n, 20_815 + d) !== at(n, 20_816 + d)).filter(Boolean).length;
+  assert.equal(changes(48), 12);
+  assert.equal(changes(16), 4);
 });
 
 test("secciones: cada una tiene su nombre y su consulta", () => {

@@ -64,6 +64,12 @@ export type PickOptions = {
   mix?: Mix;
   /** falso: no mirar lo que salió en los turnos de antes */
   memory?: boolean;
+  /** cada cuántos turnos se olvida lo enseñado; por defecto, `CYCLE` */
+  cycle?: number;
+  /** lo del turno anterior no repite mientras haya otra cosa */
+  fresh?: boolean;
+  /** a qué clase le toca el primer sitio en cada turno, de 0 a 1 */
+  phase?: (turn: number) => number;
 };
 
 /**
@@ -82,7 +88,8 @@ export function pick<T>(candidates: Candidate<T>[], o: PickOptions): T[] {
   // cuantos más haya para elegir, más tardan en volver
   const rest = Math.max(1, Math.min(LONGEST, Math.floor(all.length / o.count)));
   const shown = new Map<string, number>();
-  const start = Math.floor(o.turn / CYCLE) * CYCLE - LONGEST;
+  const cycle = o.cycle ?? CYCLE;
+  const start = Math.floor(o.turn / cycle) * cycle - LONGEST;
   let out: Candidate<T>[] = [];
   for (let t = start; t <= o.turn; t++) {
     out = once(all, o, t, shown, rest);
@@ -104,7 +111,8 @@ function once<T>(
     const last = shown?.get(id);
     return last === undefined || turn - last > rest ? 0 : 0.7 * (1 - (turn - last - 1) / rest);
   };
-  const ranked = all
+  const others = o.fresh ? all.filter((x) => shown?.get(x.id) !== turn - 1) : all;
+  const ranked = (others.length >= o.count ? others : all)
     .map((x) => {
       const luck = chance(`${key}|${x.id}`) * 0.35 - tired(x.id);
       return { x, band: bandOf(x.affinity), own: c * x.affinity + (1 - c) * x.general + luck, any: x.general + luck };
@@ -128,7 +136,7 @@ function once<T>(
       : byOwn.find((r) => r.band === band && fits(r.x, strict))?.x;
 
   const mix = o.mix ?? MIX;
-  const phase = chance(`${key}|reparto`);
+  const phase = o.phase?.(turn) ?? chance(`${key}|reparto`);
   const out: Candidate<T>[] = [];
   for (let i = 0; i < o.count; i++) {
     /* A qué clase le toca este sitio. Los pasos de la razón áurea reparten las

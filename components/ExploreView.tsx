@@ -38,7 +38,6 @@ import { OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
 import { openSearch } from "@/lib/search-door";
 import Rail from "@/components/ui/Rail";
 
-import { isColdStartOn } from "@/lib/launch";
 const NONE: Vinyl[] = [];
 
 const es = (n: number) => n.toLocaleString("es-ES", { useGrouping: true });
@@ -101,6 +100,20 @@ export default function ExploreView() {
   /** los racks (y la gente) ya han contestado, con algo o con nada */
   const [answered, setAnswered] = useState(false);
   /**
+   * El pulso de la comunidad: lo que alguien acaba de colocar en su estantería.
+   *
+   * Siempre en el mismo sitio: tras la gente y antes del catálogo. Casi nadie
+   * lo tiene siempre, y llega cuando llega, así que lo de debajo espera con su
+   * esqueleto a saber si hay (null) y nunca se mueve ya pintado. Si tarda
+   * demasiado, esta vez no sale.
+   */
+  const [pulse, setPulse] = useState<ActivityEvent[] | null>(null);
+  useEffect(() => {
+    if (pulse !== null) return;
+    const t = setTimeout(() => setPulse((p) => p ?? []), 4000);
+    return () => clearTimeout(t);
+  }, [pulse]);
+  /**
    * Leer otra vez. Lo que había contestado deja de contar: mientras vuelve la
    * respuesta, los huecos esperan con su esqueleto en vez de afirmar que no
    * hay nada (F8).
@@ -110,6 +123,7 @@ export default function ExploreView() {
     setFailed(false);
     setAnswered(false);
     setPeopleFailed(false);
+    setPulse((p) => (p?.length ? p : null));
     setTodayGone(false);
     setRetry((n) => n + 1);
   }, []);
@@ -236,33 +250,6 @@ export default function ExploreView() {
     savedIds: wantedSaved,
   };
 
-  /* el pulso de la comunidad: lo que alguien acaba de colocar en su estantería */
-  const [pulse, setPulse] = useState<ActivityEvent[] | null>(null);
-  /**
-   * Dónde va el pulso: arriba si llega a tiempo, al final si no.
-   *
-   * Es la única sección que va encima de todo y la que más a menudo sale
-   * vacía (quien no sigue a nadie no tiene pulso). Reservarle sitio dejaría
-   * un agujero arriba del todo; no reservarlo y meterlo cuando llega empuja
-   * la pantalla entera hacia abajo. Así que lo de debajo espera
-   * a saberlo, con un plazo muy corto (300 ms, lo que tarda en contestar
-   * casi siempre): si contesta antes, va arriba; si no, la pantalla se monta
-   * sin él con sus esqueletos y, si luego trae algo, se pone al final, donde
-   * no mueve nada de lo que ya se ve. Más plazo era una pantalla en blanco.
-   */
-  /* En frío no se espera: el servidor ya ha pintado los esqueletos (ver
-     `ExploreShell`) y el pulso, si llega, va al final, donde no mueve nada. */
-  const [pulseAt, setPulseAt] = useState<"top" | "end" | null>(() =>
-    isColdStartOn("/explorar") ? "end" : null,
-  );
-  const pulseLate = useRef(false);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      pulseLate.current = true;
-      setPulseAt((at) => at ?? "end");
-    }, 300);
-    return () => clearTimeout(t);
-  }, []);
   /** discos que ha enseñado «Lo que todo el mundo busca» (del catálogo) */
   const [wantedRows, setWantedRows] = useState(0);
 
@@ -297,8 +284,8 @@ export default function ExploreView() {
     // lo de quien has bloqueado no sale en tu Explorar
     const blocked = blockedPeople(repo);
     const placePulse = (e: ActivityEvent[]) => {
-      setPulse(e);
-      setPulseAt((at) => at ?? (pulseLate.current ? "end" : "top"));
+      // una lectura repetida lo pone al día, pero ni lo mete ni lo quita
+      setPulse((p) => (p === null || (p.length && e.length) ? e : p));
     };
     Promise.all([repo.activity(), blocked])
       .then(([e, b]) =>
@@ -430,9 +417,6 @@ export default function ExploreView() {
            * las estanterías de otros que no está en la tuya. Las tendencias
            * siguen ahí, abajo, que es donde responden a «¿y qué más hay?».
            */}
-          {/* hasta saber dónde va el pulso no se monta nada: ver `pulseAt` */}
-          {pulseAt !== null && (
-          <>
           <Closing open={!listsFailed && !todayGone && !(listsSettled && !today)} first>
             <TodayRack
               key={`${today?.id}-${retry}`}
@@ -444,8 +428,6 @@ export default function ExploreView() {
               onFail={() => setTodayGone(true)}
             />
           </Closing>
-
-          {pulseAt === "top" && pulseSection}
 
           {/**
            * Su sitio está guardado desde el primer fotograma.
@@ -606,10 +588,11 @@ export default function ExploreView() {
            *
            * Explorar es primero la gente que hay aquí: lo que tienen y tú no,
            * sus cajones y quiénes son. Eso no se mueve de sitio. Debajo, cuatro
-           * secciones que van cambiando (lib/explore-day): el sonido, cada día;
-           * las otras tres, cada tres días y nunca a la vez.
+           * secciones que cambian cada día (lib/explore-day).
            */}
-          {sections === null ? (
+          {pulseSection}
+
+          {sections === null || pulse === null ? (
             <div className="mt-12">
               <PickFrameShape />
             </div>
@@ -639,11 +622,6 @@ export default function ExploreView() {
                 />
               ),
             )
-          )}
-
-          {/* llegó tarde: al final, donde no empuja nada de lo que se ve */}
-          {pulseAt === "end" && pulseSection}
-          </>
           )}
 
       {/* The same sheet as everywhere else: listen, read, put it in a list.

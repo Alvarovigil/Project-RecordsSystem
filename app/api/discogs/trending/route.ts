@@ -153,8 +153,13 @@ export async function GET(req: NextRequest) {
       ...ask,
     });
     const found = await catalogue.get(`/database/search?${query}`);
-    if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter, { results: [] });
-    if (found.kind !== "ok") return Response.json({ results: [] });
+    if (found.kind !== "ok") {
+      // sin catálogo, mejor la lista de hace unos días que un hueco
+      const old = await readCatalogueCache<object[]>(sb, plan.key, 90 * DAY_MS);
+      if (old) return Response.json({ results: rowsThroughOurCover(old), cached: true });
+      if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter, { results: [] });
+      return Response.json({ results: [] });
+    }
     rows.push(...((found.data as { results?: Row[] }).results ?? []));
   }
   if (plan.asks.length > 1)

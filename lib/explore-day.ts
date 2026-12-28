@@ -8,7 +8,7 @@ import {
   openSections,
   type CatalogueSection,
 } from "@/lib/catalogue-sections";
-import { bandOf, pick, turnOf, type Candidate, type Mix } from "@/lib/explore-pick";
+import { bandOf, chance, pick, turnOf, type Candidate, type Mix } from "@/lib/explore-pick";
 import { affinity, affinityOfAll, type Taste } from "@/lib/taste";
 import { albumKey, type HeldRack } from "@/lib/threads";
 import { TODAY_MIN } from "@/lib/today-rack";
@@ -69,12 +69,14 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 /** Con pocos no se enseñan todos: los que quedan son lo que cambiará mañana. */
 const someOf = (pool: number, share: number, min: number, max: number) =>
   clamp(Math.ceil(pool * share), Math.min(min, pool), max);
-/* La sección de género y década es una sola y dura tres días: con el reparto
-   de siempre, a quien solo tiene jazz le tocaba rock media semana. */
+/* Cada sección es una sola al día: con el reparto de siempre, a quien solo
+   tiene jazz le tocaba rock demasiadas veces. */
 const CLOSER: Mix = { near: 0.75, next: 0.2, far: 0.05 };
-/* …y el sonido, que cambia a diario, compensa: si ninguna de las otras tres es
-   de lo tuyo, le toca a él. Así no pasan tres días sin nada cercano. */
-const YOURS: Mix = { near: 1, next: 0, far: 0 };
+/** un año: volver a empezar la cuenta más a menudo podía repetir la de ayer */
+const YEAR = 364;
+/* Con pocos entre los que elegir, cambiar a diario era enseñar los mismos en
+   otro orden; con más, se acelera solo. */
+const rhythm = (pool: number, count: number) => (pool >= count * 3 ? 1 : pool >= count * 2 ? 2 : 3);
 /** guardar pesa el triple que gustar, como en todo lo demás */
 const liked = (l: { saves: number; likes: number }) => {
   const v = l.saves * 3 + l.likes;
@@ -96,8 +98,9 @@ export function communityToday(input: CommunityInput): CommunityToday {
   const able = input.racks.filter((l) => l.itemCount >= TODAY_MIN && l.records.some((r) => r.cover)).map(rackOf);
   const today = pick(able, { ...options(todaySlot), count: 1 });
 
-  const racksSlot = slot("racks", 3);
-  const rackIds = pick(racks, { ...options(racksSlot), count: someOf(racks.length, 0.6, 6, 12), max: { owner: 4 } });
+  const rackCount = someOf(racks.length, 0.6, 6, 12);
+  const racksSlot = slot("racks", rhythm(racks.length, rackCount));
+  const rackIds = pick(racks, { ...options(racksSlot), count: rackCount, max: { owner: 4 } });
 
   const findsSlot = slot("discos", 1);
   const { candidates, from } = findCandidates(input, today[0]);
@@ -108,11 +111,13 @@ export function communityToday(input: CommunityInput): CommunityToday {
     max: { artist: 2, rack: 3, owner: Math.ceil(findCount / 3) },
   });
 
-  const peopleSlot = slot("gente", 3, 1);
   // la base deja los empates en cualquier orden, y entonces cada aparato tendría el suyo
   const ranked = [...input.people].sort(
     (a, b) => b.shared - a.shared || b.mutuals - a.mutuals || b.followers - a.followers || (a.id < b.id ? -1 : 1),
   );
+  const peopleCount = someOf(ranked.length, 0.6, 6, 12);
+  // descolocada de los racks: no cambian el mismo día
+  const peopleSlot = slot("gente", rhythm(ranked.length, peopleCount), 1);
   const most = Math.max(1, ...ranked.map((p) => p.shared));
   const people = pick(
     ranked.map((p, i) => ({
@@ -123,7 +128,7 @@ export function communityToday(input: CommunityInput): CommunityToday {
       // sin nada que enseñar, detrás de los demás
       general: p.covers.length ? 1 - i / (2 * ranked.length) : -1,
     })),
-    { ...options(peopleSlot), count: someOf(ranked.length, 0.6, 6, 12) },
+    { ...options(peopleSlot), count: peopleCount },
   );
 
   return {
@@ -134,30 +139,29 @@ export function communityToday(input: CommunityInput): CommunityToday {
   };
 }
 
-/** Las cuatro secciones del catálogo de hoy: el sonido, a diario; las otras, por turnos. */
+/** Las cuatro secciones del catálogo de hoy. Cambian todas a diario y ninguna repite la de ayer. */
 export function sectionsToday({ person, day, now, taste, stay }: SectionsInput): SectionToday[] {
-  const one = (name: string, every: number, shift: number, from: CatalogueSection[], mix?: Mix, sure = 1): SectionToday => {
-    const s = slotOf(day, name, every, shift);
+  const one = (name: string, from: CatalogueSection[], more: { mix?: Mix; phase?: (turn: number) => number } = {}): SectionToday => {
+    const s = slotOf(day, name, 1);
     const [chosen] = pick(
       from.map((x) => ({ id: x.id, item: x, affinity: sectionAffinity(taste, x), general: 0.5 })),
-      { ...optionsFor(person, s, taste), confidence: Math.min(1, taste.confidence * sure), count: 1, mix },
+      { ...optionsFor(person, s, taste), count: 1, fresh: true, cycle: YEAR, ...more },
     );
     const [id] = stay?.(s, [chosen.id], (x) => from.some((f) => f.id === x)) ?? [chosen.id];
     const section = from.find((x) => x.id === id) ?? chosen;
     return { ...section, note: reasonFor(taste, section) ?? section.note, slot: s };
   };
 
+  /* El sonido y la década van a contrapié: el día que a una le toca descubrir,
+     a la otra le toca lo tuyo. Con unos veinte discos, siempre hay una. */
+  const luck = (turn: number) => chance(`${person}|cercania|${turn}`);
   // bolsas que no se pisan: nunca salen dos secciones iguales a la vez
-  const slower = [
-    one("decada", 3, 2, DECADE_SECTIONS, CLOSER),
-    one("origen", 3, 0, [...LABEL_SECTIONS, ...COUNTRY_SECTIONS]),
-    one("abierta", 3, 1, openSections(now)),
+  return [
+    one("sonido", SOUND_SECTIONS, { mix: CLOSER, phase: (t) => (luck(t) + 0.5) % 1 }),
+    one("decada", DECADE_SECTIONS, { mix: CLOSER, phase: luck }),
+    one("origen", [...LABEL_SECTIONS, ...COUNTRY_SECTIONS]),
+    one("abierta", openSections(now)),
   ];
-  const sound = slower.some((s) => isYours(taste, s))
-    ? one("sonido", 1, 0, SOUND_SECTIONS)
-    : // con unos treinta discos ya es seguro; con tres, uno de cada tres días
-      one("sonido", 1, 0, SOUND_SECTIONS, YOURS, 1.5);
-  return [sound, ...slower];
 }
 
 /** Los discos de otros que esta persona no tiene, cada uno una sola vez. */
@@ -201,7 +205,8 @@ function findCandidates({ racks, collections, taste, known, knownNames }: Commun
 
 export function sectionAffinity(taste: Taste, s: CatalogueSection): number {
   if (s.country) return taste.country.get(s.country) ?? 0;
-  if (s.genres.length === 0 && s.decade === undefined) return 0.3;
+  // de todo un poco: ni de tu gusto ni de fuera
+  if (s.kind === "rare" || s.kind === "wanted") return 0.3;
   const year = s.decade;
   const each = s.genres.length ? s.genres.map((genre) => affinity(taste, { genre, year })) : [affinity(taste, { year })];
   return Math.max(...each);
