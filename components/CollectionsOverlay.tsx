@@ -42,6 +42,8 @@ type Props = {
   onSearch: (query?: string) => void;
   /** la dirección de un rack, si alguien más puede abrirla */
   linkOf: (id: string) => string | null;
+  /** compartir la lista de deseos, si aquí se puede */
+  onShareWishes?: () => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onToggleVinyl: (collectionId: string, vinylId: string) => void;
@@ -107,6 +109,7 @@ export default function CollectionsOverlay({
   onCreate,
   onSearch,
   linkOf,
+  onShareWishes,
   onRename,
   onDelete,
   onToggleVinyl,
@@ -348,6 +351,7 @@ export default function CollectionsOverlay({
               editing={editing}
               born={editing.id === bornId}
               link={linkOf(editing.id)}
+              onShareWishes={editing.kind === "wishlist" ? onShareWishes : undefined}
               onSearch={onSearch}
               onDelete={() => setDeleting(editing)}
               allVinilos={allVinilos}
@@ -441,6 +445,14 @@ export default function CollectionsOverlay({
                     >
                       Editar {whatIs(active.kind)} →
                     </button>
+                    {active.kind === "wishlist" && onShareWishes && (
+                      <button
+                        onClick={onShareWishes}
+                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                      >
+                        Compartir
+                      </button>
+                    )}
                     {active.sharedBy && (
                       <button
                         onClick={() => setLeavingId(active.id)}
@@ -874,12 +886,14 @@ function EditPanel({
   preview = false,
   born,
   link,
+  onShareWishes,
   onSearch,
   onDelete,
 }: {
   /** se acaba de crear */
   born: boolean;
   link: string | null;
+  onShareWishes?: () => void;
   onSearch: (query?: string) => void;
   onDelete: () => void;
   editing: Collection;
@@ -994,14 +1008,18 @@ function EditPanel({
             to buy is nobody else's business unless you say so. */}
         {!preview && !editing.sharedBy && (
           <div className="border-b border-paper/[0.07] py-4">
-            <RackAudience value={visibility} onChange={(v) => onSetVisibility(editing.id, v)} />
+            <RackAudience
+              value={visibility}
+              onChange={(v) => onSetVisibility(editing.id, v)}
+              ownLink={Boolean(onShareWishes)}
+            />
           </div>
         )}
 
-        {link && (
+        {(link || onShareWishes) && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
             <span className="label text-paper/50">Enlace</span>
-            <button onClick={() => void share()} className="text-[13px] text-paper/70 transition hover:text-paper">
+            <button onClick={() => (onShareWishes ? onShareWishes() : void share())} className="text-[13px] text-paper/70 transition hover:text-paper">
               Compartir →
             </button>
           </div>

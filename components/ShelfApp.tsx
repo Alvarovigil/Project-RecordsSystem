@@ -27,6 +27,7 @@ import { useLibrary } from "@/hooks/useLibrary";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
+import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
@@ -118,6 +119,7 @@ let bootedThisLaunch = false;
  */
 const ImportSheet = dynamic(() => import("@/components/import/ImportSheet"), { ssr: false });
 const ShareSheet = dynamic(() => import("@/components/ShareSheet"), { ssr: false });
+const ShareWishes = dynamic(() => import("@/components/ShareWishes"), { ssr: false });
 const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
@@ -620,6 +622,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   }, [menuAt]);
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
+  /** la hoja de compartir los deseos; `null`, sin haberla abierto aún */
+  const [givingWishes, setGivingWishes] = useState<boolean | null>(null);
   /**
    * Un disco que se abre recién guardado desde el catálogo.
    *
@@ -1935,7 +1939,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           switcher cycled lists blindly and was too faint to read as a control. */}
       <div
         inert={shifted}
-        className={`absolute bottom-0 left-0 z-20 px-8 py-6 transition-opacity duration-300 ${shifted ? "opacity-0" : ""}`}
+        className={`absolute bottom-0 left-0 z-20 flex items-center gap-5 px-8 py-6 transition-opacity duration-300 ${shifted ? "opacity-0" : ""}`}
       >
         <button
           onClick={() => setCollectionsOpen(true)}
@@ -1984,6 +1988,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             </span>
           </span>
         </button>
+        {/* con un disco abierto, «Compartir» es el del disco */}
+        {onWishes && features?.wishSharing && !(open && view === "shelf") && (
+          <Button size="sm" onClick={() => setGivingWishes(true)}>
+            Compartir
+          </Button>
+        )}
       </div>
 
       {/* bottom-center: controls — the main button is the music's play/pause;
@@ -2250,6 +2260,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           const owner = l?.sharedBy?.username ?? myUsername;
           return authenticated && l && owner && l.visibility !== "private" ? `/u/${owner}/${l.slug}` : null;
         }}
+        onShareWishes={features?.wishSharing ? () => setGivingWishes(true) : undefined}
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
         onToggleVinyl={handleToggleVinyl}
@@ -2265,6 +2276,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onUnfollowList={(id) => void handleForgetList(id)}
         allVinilos={allVinilos}
       />
+
+      {givingWishes !== null && (
+        <ShareWishes
+          open={givingWishes}
+          onClose={() => setGivingWishes(false)}
+          count={resolvedCollections.find((c) => c.kind === "wishlist")?.vinylIds.length ?? 0}
+        />
+      )}
     </main>
   );
 }

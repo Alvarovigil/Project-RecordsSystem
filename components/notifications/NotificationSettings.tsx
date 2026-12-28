@@ -6,6 +6,7 @@ import SwitchRow from "@/components/ui/SwitchRow";
 import { useToast } from "@/components/ui/Toast";
 import { usePush } from "@/hooks/usePush";
 import { useRepository } from "@/hooks/useRepository";
+import { useSocial } from "@/hooks/useSocial";
 import type { MutableKind } from "@/lib/data/types";
 
 const KINDS: { kind: MutableKind; label: string }[] = [
@@ -14,6 +15,7 @@ const KINDS: { kind: MutableKind; label: string }[] = [
   { kind: "saved-list", label: "Guardan uno de tus racks" },
   { kind: "liked-list", label: "Les gusta uno de tus racks" },
   { kind: "recommendation", label: "Te recomiendan un disco o un rack" },
+  { kind: "shared-wishlist", label: "Te mandan una lista de deseos" },
 ];
 
 const BOX = "overflow-hidden rounded-lg bg-fill-subtle";
@@ -36,6 +38,7 @@ export default function NotificationSettings({
   const repo = useRepository();
   const toast = useToast();
   const push = usePush();
+  const { features } = useSocial();
   /** undefined, cargando; null, aquí no se puede elegir */
   const [muted, setMuted] = useState<MutableKind[] | null | undefined>(undefined);
 
@@ -103,7 +106,7 @@ export default function NotificationSettings({
         <section>
           <h3 className="label mb-3 text-content-faint">Avísame cuando</h3>
           <ul className={BOX}>
-            {KINDS.map(({ kind, label }) => (
+            {KINDS.filter((k) => k.kind !== "shared-wishlist" || features?.wishSharing).map(({ kind, label }) => (
               <SwitchRow
                 key={kind}
                 label={label}

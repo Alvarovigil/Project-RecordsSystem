@@ -18,9 +18,12 @@ const HELP: Record<ListVisibility, string> = {
 export default function RackAudience({
   value,
   onChange,
+  ownLink = false,
 }: {
   value: ListVisibility;
   onChange: (v: ListVisibility) => void;
+  /** tiene su propio enlace (los deseos): «Con enlace» sería otro distinto */
+  ownLink?: boolean;
 }) {
   return (
     <div>
@@ -32,7 +35,7 @@ export default function RackAudience({
         onChange={onChange}
         segments={[
           { value: "public", label: "Cualquiera" },
-          { value: "unlisted", label: "Con enlace" },
+          ...(ownLink && value !== "unlisted" ? [] : [{ value: "unlisted" as const, label: "Con enlace" }]),
           { value: "private", label: "Solo tú" },
         ]}
       />
