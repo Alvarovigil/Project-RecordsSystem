@@ -454,7 +454,7 @@ export default function ListEditSheet({
         onClose={() => setStopping(false)}
         title="El enlace dejará de abrirse"
         body="Si vuelves a compartir tus deseos, será otro distinto."
-        confirmLabel="Quitar enlace"
+        confirmLabel="Quitarlo"
         onConfirm={() => onStopSharing?.()}
       />
 
