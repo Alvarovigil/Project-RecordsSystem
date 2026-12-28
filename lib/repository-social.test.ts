@@ -85,3 +85,23 @@ test("una importación a medias se explica; un fallo desconocido no enseña sus 
   await assert.rejects(failing("RK010").startImport("collection", [1]), /a medias/);
   await assert.rejects(failing("23505").startImport("collection", [1]), (e: Error) => !/duplicate/.test(e.message));
 });
+
+test("compartir los deseos: sin 0035 no se ofrece; con ella, el enlace y el aviso", async () => {
+  const before = db({ notifications: rows([]) });
+  assert.equal(await before.repo.wishLink(), null);
+  await before.repo.notifications();
+  assert.ok(!before.asked.find((a) => a.startsWith("notifications"))!.includes("wish_code"));
+  await assert.rejects(before.repo.shareWishes(), /todavía no está disponible/);
+
+  const code = "aB3dE5fG7hI9jK1l";
+  const notice = { id: "n", kind: "shared-wishlist", wish_code: code, profiles: { id: "p", username: "ana" } };
+  const { repo } = db(
+    { wish_links: rows({ code }), notifications: rows([notice]) },
+    { share_wishlist: said(code), send_wishlist: said("not_found") },
+  );
+  assert.equal(await repo.wishLink(), `/deseos/${code}`);
+  assert.equal(await repo.shareWishes(), `/deseos/${code}`);
+  assert.equal((await repo.notifications())[0].wishCode, code);
+  const no = await repo.sendWishes("p");
+  assert.ok(!no.ok && /ya no está compartida/.test(no.error));
+});

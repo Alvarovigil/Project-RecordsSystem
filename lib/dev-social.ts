@@ -8,6 +8,7 @@ import type {
   ShallowProfile,
 } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
+import { SAMPLE_WISHES, wishPath } from "@/lib/wish-link";
 
 /**
  * Recomendar, bloquear e importar, con la sesión de mentira.
@@ -102,10 +103,12 @@ const river: ActivityEvent[] = [
 let blocked: ShallowProfile[] = PEOPLE.slice(7, 9);
 const reported = new Set<string>();
 let accepts = true;
+let wishLink: string | null = null;
+const sentTo = new Set<string>();
 let running: ImportStatus | null = null;
 
 export const devSocial: Partial<LibraryRepository> = {
-  features: async () => ({ safety: true, recommendations: true, imports: true }),
+  features: async () => ({ safety: true, recommendations: true, imports: true, wishSharing: true }),
   blockProfile: async (id) => {
     await wait(300);
     if (mode() === "fail") throw new Error("dev");
@@ -160,6 +163,29 @@ export const devSocial: Partial<LibraryRepository> = {
     await wait(200);
     if (mode() === "fail") throw new Error("dev");
     accepts = v;
+  },
+  wishLink: async () => wishLink,
+  shareWishes: async () => {
+    await wait(400);
+    if (mode() === "fail") throw new Error("No se ha podido hacer. Inténtalo otra vez.");
+    // la que se puede abrir en desarrollo (lib/wish-link-server)
+    return (wishLink = wishPath(SAMPLE_WISHES));
+  },
+  stopSharingWishes: async () => {
+    await wait(300);
+    if (mode() === "fail") throw new Error("dev");
+    wishLink = null;
+    sentTo.clear();
+  },
+  wishTargets: async () => {
+    await wait(400);
+    return mode() === "empty" ? [] : PEOPLE.map((p) => ({ ...p, already: sentTo.has(p.id) }));
+  },
+  sendWishes: async (id) => {
+    await wait(250);
+    if (mode() === "fail") throw new Error("dev");
+    sentTo.add(id);
+    return { ok: true };
   },
   previewImport: async (_t, ids) => {
     await wait(500);

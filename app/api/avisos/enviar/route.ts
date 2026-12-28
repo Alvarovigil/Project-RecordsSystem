@@ -50,6 +50,11 @@ export async function POST(req: Request) {
   ]);
   const n = notice.data as any;
   if (!n || !devices.data?.length) return done();
+  // aparte: hasta 0035 no hay ni columna ni avisos de estos
+  const wish =
+    n.kind === "shared-wishlist"
+      ? await admin.from("notifications").select("wish_code").eq("id", id).maybeSingle()
+      : null;
 
   try {
     const keys = await pushKeys(admin);
@@ -60,6 +65,7 @@ export async function POST(req: Request) {
       listSlug: n.lists?.slug,
       listOwner: n.lists?.profiles?.username,
       release: n.releases ?? undefined,
+      wishCode: wish?.data?.wish_code ?? undefined,
     };
     const message = {
       title: n.profiles?.display_name ?? "Rackr",

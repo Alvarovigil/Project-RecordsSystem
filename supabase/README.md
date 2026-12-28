@@ -46,6 +46,7 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0031_reconocer.sql` | Cuántas canciones se reconocen, por persona y día y entre todos: es gratis hasta tres horas de sonido al mes. Necesita `SUPABASE_SERVICE_ROLE_KEY`. |
 | `0032_reconocer_en_segundos.sql` | Ese tope, en segundos de sonido y no en consultas. Necesita 0031 y va antes de publicar. |
 | `0034_avisos_al_movil.sql` | Los avisos en el móvil: qué aparatos los quieren, y la llamada a Rackr cuando entra uno. Necesita `SUPABASE_SERVICE_ROLE_KEY`. |
+| `0035_compartir_deseos.sql` | La lista de deseos, con un enlace que se abre sin cuenta y sin dejar de ser privada, y mandársela a quien te sigue. Necesita 0034. |
 
 Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 

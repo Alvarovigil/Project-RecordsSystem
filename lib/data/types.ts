@@ -187,7 +187,9 @@ export type NotificationKind =
   | "saved-list"
   | "liked-list"
   /** alguien a quien sigues te recomienda un disco (`release`) o un rack (`listId`) */
-  | "recommendation";
+  | "recommendation"
+  /** alguien a quien sigues te manda su lista de deseos (`wishCode`) */
+  | "shared-wishlist";
 
 /** lo que se puede apagar: una invitación espera respuesta y llega siempre */
 export type MutableKind = Exclude<NotificationKind, "invite">;
@@ -209,6 +211,8 @@ export type Notification = {
   note?: string;
   /** de quién es el rack: con `listSlug` hace la dirección `/u/<listOwner>/<listSlug>` */
   listOwner?: string;
+  /** solo en `shared-wishlist`: el código de su enlace */
+  wishCode?: string;
 };
 
 /* ------------------------------------------------------------------------ */
@@ -227,6 +231,8 @@ export type Features = {
   recommendations: boolean;
   /** traer tu colección desde un archivo */
   imports: boolean;
+  /** compartir la lista de deseos con un enlace, y apagar sus avisos */
+  wishSharing: boolean;
   /**
    * Traerla dando tu nombre de usuario en otra web. Sin activar: falta
    * confirmar que las condiciones de allí lo permiten.
@@ -517,6 +523,21 @@ export interface LibraryRepository {
   dismissRecommendation(id: string): Promise<void>;
   acceptsRecommendations(): Promise<boolean>;
   setAcceptsRecommendations(value: boolean): Promise<void>;
+
+  // ---- compartir la lista de deseos ---------------------------------------
+  /**
+   * El enlace que la abre sin cuenta, como ruta (`/deseos/<código>`); `null`
+   * si no la compartes. La lista sigue privada: solo se ve con él.
+   */
+  wishLink(): Promise<string | null>;
+  /** empieza a compartirla y da el enlace; si ya lo estaba, el mismo */
+  shareWishes(): Promise<string>;
+  /** el enlace deja de abrir, y los avisos que lo llevaban se van. Volver a compartirla hace otro */
+  stopSharingWishes(): Promise<void>;
+  /** a quién se la puedes mandar dentro de Rackr: te sigue y lo admite */
+  wishTargets(query?: string): Promise<RecommendationTarget[]>;
+  /** le llega un aviso que abre el enlace; tiene que estar ya compartida */
+  sendWishes(profileId: string): Promise<Outcome>;
 
   // ---- traer tu colección -------------------------------------------------
   /**

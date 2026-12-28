@@ -14,6 +14,7 @@ import { cleanCopy, isEmptyCopy, readLocalCopies, writeLocalCopy, type Copy } fr
 import { CatalogueBusyError } from "@/lib/catalogue-busy";
 import { toReleaseRow } from "@/lib/catalogue-store";
 import type { Vinyl } from "@/lib/types";
+import { wishPath } from "@/lib/wish-link";
 import type { SortMode } from "@/lib/collections";
 import type {
   Collaborator,
@@ -1521,7 +1522,10 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async notifications(): Promise<Notification[]> {
       const userId = await requireUser();
       // si no se sabe, los avisos de siempre salen igual
-      const recommends = await hasTable("recommendations", "id").catch(() => false);
+      const [recommends, wishes] = await Promise.all([
+        hasTable("recommendations", "id").catch(() => false),
+        hasTable("wish_links", "code").catch(() => false),
+      ]);
       const { data, error } = await sb
         .from("notifications")
         .select(
@@ -1529,7 +1533,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
             "profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), " +
             "lists(title, slug, profiles!lists_owner_id_fkey(username)), " +
             "releases(slug, title, artist, cover_url)" +
-            (recommends ? ", recommendations(id, note)" : ""),
+            (recommends ? ", recommendations(id, note)" : "") +
+            (wishes ? ", wish_code" : ""),
         )
         .eq("user_id", userId)
         .order("created_at", { ascending: false })
@@ -1549,6 +1554,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         listOwner: r.lists?.profiles?.username,
         recommendationId: r.recommendations?.id,
         note: r.recommendations?.note || undefined,
+        wishCode: r.wish_code ?? undefined,
         release: r.releases
           ? {
               slug: r.releases.slug,
@@ -1646,13 +1652,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     // ---- lo que hay en este servidor --------------------------------------
     async features(): Promise<Features> {
-      if (!(await userOrNull())) return { safety: false, recommendations: false, imports: false };
-      const [safety, recommendations, imports] = await Promise.all([
+      if (!(await userOrNull())) 
+        return { safety: false, recommendations: false, imports: false, wishSharing: false };
+      const [safety, recommendations, imports, wishSharing] = await Promise.all([
         hasTable("blocks", "blocked_id"),
         hasTable("recommendations", "id"),
         hasTable("imports", "id"),
+        hasTable("wish_links", "code"),
       ]);
-      return { safety, recommendations, imports, importsByUsername: false };
+      return { safety, recommendations, imports, wishSharing, importsByUsername: false };
     },
 
     // ---- bloquear y denunciar ---------------------------------------------
@@ -1772,6 +1780,38 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async setAcceptsRecommendations(value) {
       const userId = await requireUser();
       check(await sb.from("recommendation_settings").upsert({ user_id: userId, accepts: value }));
+    },
+
+    // ---- compartir la lista de deseos -------------------------------------
+    async wishLink() {
+      if (!(await userOrNull()) || !(await hasTable("wish_links", "code"))) return null;
+      // la política solo deja ver el tuyo
+      const { data, error } = await sb.from("wish_links").select("code").maybeSingle();
+      check({ error });
+      return data ? wishPath(data.code) : null;
+    },
+
+    async shareWishes() {
+      return wishPath(await call<string>("share_wishlist"));
+    },
+
+    async stopSharingWishes() {
+      const userId = await requireUser();
+      check(await sb.from("wish_links").delete().eq("owner_id", userId));
+    },
+
+    async wishTargets(query = "") {
+      const rows = await call<any[]>("wishlist_targets", { query });
+      return (rows ?? []).map((r) => ({ ...toShallow(r), already: Boolean(r.already) }));
+    },
+
+    async sendWishes(profileId) {
+      return outcome(await call<string>("send_wishlist", { recipient: profileId }), {
+        already: "Ya se la habías mandado.",
+        limit: "Hoy ya la has mandado a mucha gente. Prueba mañana.",
+        unavailable: "A esta persona no se la puedes mandar ahora mismo.",
+        not_found: "Tu lista de deseos ya no está compartida. Compártela y prueba otra vez.",
+      });
     },
 
     // ---- traer tu colección -----------------------------------------------

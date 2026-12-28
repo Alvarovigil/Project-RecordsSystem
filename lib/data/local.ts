@@ -951,7 +951,7 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     // Entre personas de verdad: sin cuenta no hay nada de esto, y se esconde.
-    features: async () => ({ safety: false, recommendations: false, imports: false }),
+    features: async () => ({ safety: false, recommendations: false, imports: false, wishSharing: false }),
     blockProfile: needsAccount,
     unblockProfile: needsAccount,
     blockedProfiles: async () => [],
@@ -962,6 +962,11 @@ export function createLocalRepository(): LibraryRepository {
     dismissRecommendation: needsAccount,
     acceptsRecommendations: async () => false,
     setAcceptsRecommendations: needsAccount,
+    wishLink: async () => null,
+    shareWishes: needsAccount,
+    stopSharingWishes: needsAccount,
+    wishTargets: async () => [],
+    sendWishes: async () => ({ ok: false, error: NEEDS_ACCOUNT }),
     previewImport: needsAccount,
     startImport: needsAccount,
     stepImport: needsAccount,

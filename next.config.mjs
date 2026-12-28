@@ -39,6 +39,22 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
 
   /**
+   * El enlace de una lista de deseos es la llave para verla: ni a los
+   * buscadores, tampoco su imagen, ni a las webs a las que se salga desde ella.
+   */
+  async headers() {
+    return [
+      {
+        source: "/deseos/:path*",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ];
+  },
+
+  /**
    * One canonical origin, always.
    *
    * With www and the apex both serving the app, the same person can be on two
