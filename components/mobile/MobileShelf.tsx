@@ -3,6 +3,7 @@
 import { openSearch } from "@/lib/search-door";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import ShareSheet from "@/components/ShareSheet";
 import ImportSheet from "@/components/import/ImportSheet";
 import { useOnce } from "@/hooks/useOnce";
@@ -325,6 +326,20 @@ export default function MobileShelf({
     ...custom,
   ];
 
+  /** se ha vaciado delante de ti, o ya estaba así al llegar */
+  const [emptied, setEmptied] = useState<string | null>(null);
+  const filled = useRef<string | null>(null);
+  useEffect(() => {
+    if (vinilos.length > 0) {
+      filled.current = activeListId;
+      setEmptied(null);
+    } else if (filled.current === activeListId) setEmptied(activeListId);
+    else {
+      filled.current = null;
+      setEmptied(null);
+    }
+  }, [vinilos.length, activeListId]);
+
   /** un rack tuyo que se puede llenar con lo que ya tienes */
   const fromMine = !readOnly && !isCollection && !isWishlist && mine.length > 0;
 
@@ -565,13 +580,24 @@ export default function MobileShelf({
           room with a header over it. While the library has not answered
           yet it is not empty, it is loading, and says nothing false. */}
       {vinilos.length === 0 && !loading ? (
-        <div className="px-5 pb-chrome" style={{ paddingTop: "calc(var(--safe-top) + 130px)" }}>
+        <motion.div
+          key={`empty-${activeListId}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          // si se ha vaciado con una ficha delante, entra cuando ella ya se ha ido
+          transition={{ duration: 0.4, delay: emptied === activeListId ? 0.45 : 0.1, ease: "easeOut" }}
+          className="flex min-h-screen-d flex-col justify-center px-5 pb-chrome"
+          style={{ paddingTop: "calc(var(--safe-top) + 80px)" }}
+        >
           <EmptyState
+            plain
             title={
               isCollection
                 ? "Tu colección está vacía"
                 : isWishlist
-                  ? "Tu lista de deseos está vacía"
+                  ? emptied === activeListId
+                    ? "No te queda ningún deseo"
+                    : "Tu lista de deseos está vacía"
                   : "Este rack está vacío"
             }
             body={
@@ -580,7 +606,7 @@ export default function MobileShelf({
                 : isCollection
                   ? "Busca un disco por título o artista, o escanea el código de barras de la funda."
                   : isWishlist
-                    ? "Busca los discos que quieres tener y guárdalos aquí."
+                    ? "Busca un disco que quieras tener y guárdalo aquí."
                     : mine.length > 0
                       ? "Llénalo con discos de tu colección, o busca uno nuevo."
                       : "Busca un disco o escanea su código, y añádelo a este rack."
@@ -608,7 +634,7 @@ export default function MobileShelf({
                 : undefined
             }
           />
-        </div>
+        </motion.div>
       ) : view === "shelf" ? (
         <div className="fixed inset-0">
           {vinilos.length === 0 ? (
@@ -989,18 +1015,6 @@ function CoverGrid({
     return (
       <div data-scrollable className="scroll-y h-screen-d px-4" style={pad}>
         <SkeletonRecordGrid n={8} />
-      </div>
-    );
-  }
-
-  if (vinilos.length === 0) {
-    return (
-      <div className="px-5 pb-chrome" style={{ paddingTop: "calc(var(--safe-top) + 130px)" }}>
-        <EmptyState
-          title="Este rack está vacío"
-          body="Busca un disco por título, artista o código de barras y aparecerá aquí."
-          action={{ label: "Buscar discos", onClick: () => openSearch() }}
-        />
       </div>
     );
   }
