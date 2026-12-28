@@ -1,24 +1,25 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import PersonRow from "@/components/community/PersonRow";
 import Button from "@/components/ui/Button";
 import Sheet from "@/components/ui/Sheet";
-import { SkeletonRows } from "@/components/ui/Skeleton";
+import Skeleton, { SkeletonLine } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useDevice } from "@/hooks/useDevice";
 import { useSocial } from "@/hooks/useSocial";
-import type { RecommendationTarget } from "@/lib/data/types";
+import type { LibraryRepository, RecommendationTarget } from "@/lib/data/types";
 import { canShareNatively, copy as copyText, publicUrl, share as shareNative } from "@/lib/platform";
-
-/** `undefined`, sin saber; `null`, sin compartir */
-type Link = string | null | undefined;
 
 const why = (what: string) =>
   navigator.onLine ? `${what} Inténtalo otra vez.` : `${what} Parece que no hay conexión.`;
 
 /**
- * Compartir tu lista de deseos: crear el enlace, darlo y quitarlo.
+ * Compartir tu lista de deseos: dar el enlace y quitarlo.
+ *
+ * Pulsar «Compartir» ya es decidirlo: al abrirse pide el enlace, que se crea si
+ * no lo había, y la hoja tiene desde el principio su forma final. Montada y
+ * cerrada no pide nada.
  *
  * La lista sigue siendo privada; solo se ve con el enlace. Se enseña donde
  * `features().wishSharing` lo permita, y vale igual para el teléfono: es una
@@ -31,48 +32,67 @@ export default function ShareWishes({
 }: {
   open: boolean;
   onClose: () => void;
-  /** cuántos deseos hay: vacía se puede compartir, pero se avisa antes */
+  /** cuántos deseos hay: vacía también se comparte, y se dice */
   count: number;
 }) {
   const { repo } = useSocial();
   const toast = useToast();
   const { isPhone, isTablet } = useDevice();
-  const [link, setLink] = useState<Link>(undefined);
+  /** `null`, todavía no ha llegado */
+  const [link, setLink] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  /* una sola petición a la vez, aunque se cierre y se abra mientras llega */
+  const asking = useRef<Promise<string> | null>(null);
+  const ask = useCallback(() => {
+    asking.current ??= repo.shareWishes().finally(() => {
+      asking.current = null;
+    });
+    return asking.current;
+  }, [repo]);
+
+  // antes de pintar: el enlace que se quitó la última vez no llega a verse
+  const stopped = useRef(false);
+  useLayoutEffect(() => {
     if (!open) return;
-    let alive = true;
+    if (stopped.current) setLink(null);
+    stopped.current = false;
     setFailed(false);
     setStopping(false);
     setError(null);
-    repo.wishLink().then(
+  }, [open, tries]);
+
+  useEffect(() => {
+    if (!open) return;
+    let alive = true;
+    ask().then(
       (l) => alive && setLink(l),
-      // no saberlo no es «sin compartir»: se dice, y no se ofrece crear otro
       () => {
         if (!alive) return;
-        setLink(undefined);
+        setLink(null);
         setFailed(true);
       },
     );
     return () => {
       alive = false;
     };
-  }, [open, repo, tries]);
+  }, [open, ask, tries]);
 
-  const act = async (what: () => Promise<Link>, failure: string) => {
+  const stop = async () => {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      setLink(await what());
-      setStopping(false);
+      await repo.stopSharingWishes();
+      stopped.current = true;
+      onClose();
+      toast.show("Ya no se comparte: el enlace no se abre");
     } catch {
-      setError(why(failure));
+      setError(why("No se ha podido quitar el enlace."));
     } finally {
       setBusy(false);
     }
@@ -95,93 +115,79 @@ export default function ShareWishes({
   return (
     <Sheet open={open} onClose={onClose} title="Compartir tus deseos" size="auto" width={400}>
       <div className="scroll-y min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-4">
-        {failed ? (
-          <div className="flex items-center justify-between gap-4">
-            <p role="alert" className="text-sub text-content-secondary">
-              {navigator.onLine ? "No se ha podido cargar" : "Sin conexión, no se puede compartir"}
+        {/* el mismo hueco para el enlace, su espera y su fallo: nada se mueve */}
+        <div
+          aria-busy={!link && !failed}
+          className="flex items-center gap-2 rounded-full bg-fill-subtle py-1.5 pl-4 pr-1.5"
+        >
+          {failed ? (
+            <p role="alert" className="min-w-0 flex-1 truncate text-sub text-content-secondary">
+              {navigator.onLine ? "No se ha podido crear el enlace" : "Parece que no hay conexión"}
             </p>
+          ) : link ? (
+            <span className="min-w-0 flex-1 truncate text-sub text-content-secondary" title={url}>
+              {url.replace(/^https?:\/\//, "")}
+            </span>
+          ) : (
+            <SkeletonLine w="62%" className="min-w-0 flex-1 text-sub" />
+          )}
+          {failed ? (
             <Button size="sm" onClick={() => setTries((n) => n + 1)}>
               Reintentar
             </Button>
-          </div>
-        ) : link === undefined ? (
-          <div className="h-[104px] animate-pulse rounded-md bg-fill-subtle" aria-label="Cargando" />
-        ) : link === null ? (
-          <>
+          ) : (
+            <Button variant="primary" size="sm" disabled={!link} onClick={() => void give()}>
+              {native ? "Compartir" : "Copiar"}
+            </Button>
+          )}
+        </div>
+        <p className="mt-3 text-caption text-content-muted">
+          {count === 0
+            ? "Todavía no tienes deseos: lo que añadas irá saliendo ahí."
+            : "Lo ve quien tenga el enlace, sin necesidad de cuenta."}
+        </p>
+
+        <SendTo repo={repo} open={open} ready={Boolean(link)} again={tries} />
+
+        {stopping ? (
+          <div className="mt-5 rounded-md bg-fill-subtle p-4">
             <p className="text-sub text-content-secondary">
-              Quien tenga el enlace verá tus deseos, sin necesidad de cuenta.
-              {count === 0 && " Ahora no tienes ninguno: lo que añadas irá saliendo ahí."}
+              El enlace dejará de abrirse. Si vuelves a compartirla, será otro distinto.
             </p>
             {error && <Failure>{error}</Failure>}
-            <Button
-              variant="primary"
-              block
-              className="mt-5"
-              loading={busy}
-              onClick={() => void act(() => repo.shareWishes(), "No se ha podido crear el enlace.")}
-            >
-              Crear enlace
-            </Button>
-          </>
-        ) : (
-          <>
-            <div className="flex items-center gap-2 rounded-full bg-fill-subtle py-1.5 pl-4 pr-1.5">
-              <span className="min-w-0 flex-1 truncate text-sub text-content-secondary" title={url}>
-                {url.replace(/^https?:\/\//, "")}
-              </span>
-              <Button variant="primary" size="sm" onClick={() => void give()}>
-                {native ? "Compartir" : "Copiar"}
+            <div className="mt-3 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setStopping(false)}>
+                Cancelar
+              </Button>
+              <Button
+                size="sm"
+                variant="danger"
+                loading={busy}
+                onClick={() => void stop()}
+              >
+                Dejar de compartir
               </Button>
             </div>
-            <p className="mt-3 text-caption text-content-muted">
-              {count === 0
-                ? "Todavía no tienes deseos: lo que añadas irá saliendo ahí."
-                : "Lo ve quien tenga el enlace, sin necesidad de cuenta."}
-            </p>
-
-            <SendTo open={open} />
-
-            {stopping ? (
-              <div className="mt-5 rounded-md bg-fill-subtle p-4">
-                <p className="text-sub text-content-secondary">
-                  El enlace dejará de abrirse. Si vuelves a compartirla, será otro distinto.
-                </p>
-                {error && <Failure>{error}</Failure>}
-                <div className="mt-3 flex justify-end gap-2">
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setStopping(false)}>
-                    Cancelar
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="danger"
-                    loading={busy}
-                    onClick={() =>
-                      void act(() => repo.stopSharingWishes().then(() => null), "No se ha podido quitar el enlace.")
-                    }
-                  >
-                    Dejar de compartir
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-5 flex items-center justify-between">
-                <a
-                  href={link}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hit text-sub text-content-secondary transition-colors hover:text-paper"
-                >
-                  Ver cómo queda
-                </a>
-                <button
-                  onClick={() => setStopping(true)}
-                  className="hit text-sub text-content-muted transition-colors hover:text-paper"
-                >
-                  Dejar de compartir
-                </button>
-              </div>
-            )}
-          </>
+          </div>
+        ) : (
+          <div className="mt-5 flex items-center justify-between">
+            <a
+              href={link ?? undefined}
+              aria-disabled={!link}
+              target="_blank"
+              rel="noreferrer"
+              className="hit text-sub text-content-secondary transition hover:text-paper aria-disabled:pointer-events-none aria-disabled:opacity-40"
+            >
+              Ver cómo queda
+            </a>
+            <button
+              onClick={() => setStopping(true)}
+              disabled={!link}
+              className="hit text-sub text-content-muted transition hover:text-paper disabled:pointer-events-none disabled:opacity-40"
+            >
+              Dejar de compartir
+            </button>
+          </div>
         )}
       </div>
     </Sheet>
@@ -199,10 +205,38 @@ function Failure({ children }: { children: React.ReactNode }) {
 /** cuántas personas manda el servidor de una vez, y desde cuántas se filtra */
 const PAGE = 60;
 const MANY = 6;
+/** las filas que caben sin desplazar, y dónde se apunta cuántas hubo */
+const FIT = 4;
+const SEEN = "rackr.wishPeople";
+const seen = () => {
+  try {
+    return Number(localStorage.getItem(SEEN) ?? 2);
+  } catch {
+    return 2;
+  }
+};
+const keep = (n: number) => {
+  try {
+    localStorage.setItem(SEEN, String(n));
+  } catch {
+    /* sin sitio donde apuntarlo, el hueco de siempre */
+  }
+};
 
 /** A quien te sigue, un toque por persona: le llega un aviso que abre el enlace. */
-function SendTo({ open }: { open: boolean }) {
-  const { repo } = useSocial();
+function SendTo({
+  repo,
+  open,
+  ready,
+  again,
+}: {
+  repo: LibraryRepository;
+  open: boolean;
+  /** hay enlace: sin él no hay nada que mandar */
+  ready: boolean;
+  /** cambia al reintentar el enlace, y esto se pide otra vez con él */
+  again: number;
+}) {
   const [people, setPeople] = useState<RecommendationTarget[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -211,6 +245,8 @@ function SendTo({ open }: { open: boolean }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const asked = filter.trim();
   const full = useRef(false);
+  // el hueco, de lo que ocupó la última vez: al llegar la gente nada se mueve
+  const [rows] = useState(seen);
 
   useEffect(() => {
     if (!open) return;
@@ -221,13 +257,14 @@ function SendTo({ open }: { open: boolean }) {
         if (!alive) return;
         full.current = all.length >= PAGE;
         setPeople(all);
+        keep(Math.min(all.length, FIT));
       },
       () => alive && setFailed(true),
     );
     return () => {
       alive = false;
     };
-  }, [open, repo, tries]);
+  }, [open, repo, tries, again]);
 
   // con más gente de la que cabe en una respuesta, lo escrito se le pregunta al servidor
   useEffect(() => {
@@ -259,7 +296,7 @@ function SendTo({ open }: { open: boolean }) {
   };
 
   // sin nadie a quien mandársela, el enlace ya es la respuesta
-  if (people?.length === 0) return null;
+  if (people ? people.length === 0 : rows === 0) return null;
 
   const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const shown = (people ?? []).filter((p) => norm(`${p.displayName} ${p.username}`).includes(norm(asked)));
@@ -283,12 +320,26 @@ function SendTo({ open }: { open: boolean }) {
           <p role="alert" className="text-sub text-content-secondary">
             No se ha podido cargar a tu gente
           </p>
-          <Button size="sm" variant="ghost" onClick={() => setTries((n) => n + 1)}>
-            Reintentar
-          </Button>
+          {/* sin enlace, el «Reintentar» de arriba lo pide todo */}
+          {ready && (
+            <Button size="sm" variant="ghost" onClick={() => setTries((n) => n + 1)}>
+              Reintentar
+            </Button>
+          )}
         </div>
       ) : people === null ? (
-        <SkeletonRows n={2} />
+        <ul aria-hidden className="max-h-[248px] overflow-hidden">
+          {Array.from({ length: rows }, (_, i) => (
+            // lo que mide PersonRow `compact`
+            <li key={i} className="flex items-center gap-3 py-2.5">
+              <Skeleton className="h-[30px] w-[30px] shrink-0" radius={999} />
+              <span className="min-w-0 flex-1">
+                <SkeletonLine w={i % 2 ? "44%" : "56%"} className="text-body" />
+                <SkeletonLine w="30%" className="mt-0.5 text-sub" />
+              </span>
+            </li>
+          ))}
+        </ul>
       ) : (
         <ul className="scroll-y -mx-1 max-h-[248px] overflow-y-auto px-1">
           {shown.map((p) => (
@@ -304,6 +355,7 @@ function SendTo({ open }: { open: boolean }) {
                     <Button
                       size="sm"
                       loading={sending === p.id}
+                      disabled={!ready}
                       aria-label={`Enviar a ${p.displayName}`}
                       onClick={() => void send(p)}
                     >
