@@ -1,16 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { motion } from "framer-motion";
 import Avatar from "@/components/ui/Avatar";
 import { fileToAvatar } from "@/lib/avatar";
-import { normaliseHandle } from "@/lib/handle";
 import { FAKE_SESSION } from "@/lib/dev-session";
 import { haptic, publicUrl } from "@/lib/platform";
-import { Check } from "@/components/record/PickTile";
-import { Spinner } from "@/components/ui/Button";
-import { ENTRY, GLASS, Group, Row } from "./Entry";
+import { ENTRY, Group, Row } from "./Entry";
 import { YouDisc } from "./Stage";
-import type { useHandleCheck } from "@/hooks/useHandleCheck";
 
 export type Identity = { username: string; displayName: string; avatarUrl: string | null };
 
@@ -19,18 +16,16 @@ export const shownUrl = (handle: string) =>
   // en local la dirección sería localhost: en la prueba se enseña la de verdad
   FAKE_SESSION ? `rackr.club/u/${handle}` : publicUrl(`/u/${handle}`).replace(/^https?:\/\//, "");
 
-/** Tu cara, tu nombre y tu @, escritos donde van a salir: sin casillas. */
+/** Tu nombre y tu cara. La dirección sale del nombre. */
 export default function NameStep({
   value,
   onChange,
-  check,
   googleAvatar,
   error,
   onError,
 }: {
   value: Identity;
   onChange: (patch: Partial<Identity>) => void;
-  check: ReturnType<typeof useHandleCheck>;
   /** la que llegó con la cuenta: se puede volver a ella */
   googleAvatar: string | null;
   error: string | null;
@@ -39,7 +34,7 @@ export default function NameStep({
   const fileRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const { username, displayName, avatarUrl } = value;
-  const bad = check.state === "invalid" || check.state === "taken";
+  const short = displayName.trim().length < 3;
   // con teclado de verdad, ya puesto para escribir; en el teléfono taparía media pantalla
   useEffect(() => {
     if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
@@ -84,45 +79,8 @@ export default function NameStep({
             aria-label="Tu nombre"
             placeholder="Tu nombre"
             autoComplete="name"
-            enterKeyHint="next"
-            maxLength={60}
-            className={ENTRY}
-          />
-        </Row>
-        {/* la dirección se escribe donde va a quedar, y ahí mismo dice si está libre */}
-        <Row
-          end={
-            <span id="handle-status" aria-live="polite" className="flex shrink-0 items-center text-sub">
-              {check.state === "checking" && <Spinner />}
-              {check.state === "taken" && <span className="text-danger">Cogido</span>}
-              {(check.state === "free" || check.state === "mine") && (
-                <span className="animate-saved">
-                  <Check size={14} />
-                  <span className="sr-only">Libre</span>
-                </span>
-              )}
-            </span>
-          }
-        >
-          <span aria-hidden className="shrink-0 text-content-muted">
-            {shownUrl("")}
-          </span>
-          <input
-            value={username}
-            onChange={(e) => {
-              onChange({ username: normaliseHandle(e.target.value) });
-              onError(null);
-            }}
-            aria-label="Tu usuario"
-            aria-describedby="handle-status"
-            aria-invalid={bad}
-            placeholder="tu_nombre"
-            autoCapitalize="none"
-            autoCorrect="off"
-            autoComplete="username"
-            spellCheck={false}
             enterKeyHint="done"
-            maxLength={24}
+            maxLength={60}
             className={ENTRY}
           />
         </Row>
@@ -141,6 +99,20 @@ export default function NameStep({
           )}
         </button>
       </Group>
+      {/* la dirección es el nombre: se enseña y no se toca. El hueco está siempre, para que nada salte */}
+      <p className="mt-3 h-5 max-w-full truncate text-caption text-content-muted">
+        {displayName.trim() && username && (
+          // con una o dos letras aún se está escribiendo: se espera a ver si sigue
+          <motion.span
+            key={short ? "corto" : "largo"}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.3, delay: short ? 0.8 : 0 }}
+          >
+            {shownUrl(username)}
+          </motion.span>
+        )}
+      </p>
       {googleAvatar && avatarUrl !== googleAvatar && (
         <button
           type="button"
@@ -148,21 +120,6 @@ export default function NameStep({
           className="pressable hit mt-4 text-sub text-content-muted transition-colors hover:text-paper"
         >
           Volver a la foto de Google
-        </button>
-      )}
-      {check.state === "invalid" && <p className="mt-3 text-sub text-content-secondary">{check.hint}</p>}
-      {check.state === "taken" && check.suggestion && (
-        <button
-          type="button"
-          onClick={() => {
-            haptic("tick");
-            onChange({ username: check.suggestion! });
-            onError(null);
-          }}
-          className={`pressable mt-3 inline-flex h-10 max-w-full items-center gap-1.5 rounded-full px-4 text-sub text-paper transition-colors hover:bg-paper/[0.12] ${GLASS}`}
-        >
-          <span className="text-content-muted">Prueba</span>
-          <span className="truncate">@{check.suggestion}</span>
         </button>
       )}
       {error && (

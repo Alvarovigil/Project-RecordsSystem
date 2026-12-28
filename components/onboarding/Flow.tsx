@@ -12,7 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 import { blockedPeople } from "@/hooks/useSocial";
 import { coverFor } from "@/lib/cover";
 import { cleanArtist } from "@/lib/artist";
-import { handleFrom, handleHint, handleProblem, HANDLE_RULE, normaliseHandle } from "@/lib/handle";
+import { handleCandidates, handleFrom } from "@/lib/handle";
 import { haptic } from "@/lib/platform";
 import { localLibraryMigrated, localLibrarySize, migrateLocalLibrary } from "@/lib/migrate";
 import type { Profile, SuggestedProfile } from "@/lib/data/types";
@@ -139,21 +139,17 @@ export default function Flow({
       avatarUrl: profile.avatarUrl ?? googleAvatar,
     };
   });
-  /** la dirección va saliendo del nombre hasta que se escribe a mano */
-  const [ownHandle, setOwnHandle] = useState(step !== "hola" && step !== "nombre");
-  const tell = (p: Partial<Identity>) => {
-    if (p.username !== undefined) setOwnHandle(p.username !== "");
+  /** la dirección es el nombre: no se escribe aparte */
+  const tell = (p: Partial<Identity>) =>
     setWho((w) => ({
       ...w,
       ...p,
-      ...(p.displayName !== undefined && !ownHandle ? { username: handleFrom(p.displayName) } : null),
+      ...(p.displayName !== undefined ? { username: handleFrom(p.displayName) || profile.username } : null),
     }));
-  };
   const check = useHandleCheck(who.username, { current: profile.username, userId: profile.id, enabled: !dry });
-  // la que se propone sola está cogida: se pasa a la primera que esté libre
-  if (!ownHandle && check.suggestion && who.username !== check.suggestion) {
-    setWho({ ...who, username: check.suggestion });
-  }
+  // cogida: se pasa a la primera libre, y si no hay ninguna, a la que ya tiene la cuenta
+  if (check.state === "taken") setWho({ ...who, username: check.suggestion ?? profile.username });
+  const nameless = !who.displayName.trim() || check.blocked;
 
   /* La biblioteca tal como estaba al llegar a los discos: lo que se va
      guardando ahora entra en ella, y no por eso desaparece de la pantalla. */
@@ -251,20 +247,30 @@ export default function Flow({
   }, [skipPeople]);
 
   const saveName = async (to: Step) => {
-    const username = normaliseHandle(who.username);
-    if (!HANDLE_RULE.test(username)) return setError(handleHint(handleProblem(username)));
-    const displayName = who.displayName.trim() || username;
+    if (nameless) return;
+    const displayName = who.displayName.trim();
     setBusy(true);
     setError(null);
+    // si alguien coge la dirección justo ahora, se prueba la siguiente: no es asunto de quien llega
+    const tries = [who.username, ...handleCandidates(who.username), profile.username];
     try {
-      if (!dry) await repo.updateProfile({ username, displayName, avatarUrl: who.avatarUrl });
+      let username = who.username;
+      if (!dry)
+        for (const [i, candidate] of tries.entries()) {
+          try {
+            await repo.updateProfile({ username: candidate, displayName, avatarUrl: who.avatarUrl });
+            username = candidate;
+            break;
+          } catch (e) {
+            const taken = e instanceof Error && /duplicate|unique/i.test(e.message);
+            if (!taken || i === tries.length - 1) throw e;
+          }
+        }
       setWho({ ...who, username, displayName });
-      setOwnHandle(true);
       haptic("success");
       go(to);
-    } catch (e) {
-      const taken = e instanceof Error && /duplicate|unique/i.test(e.message);
-      setError(taken ? "Ese usuario lo acaba de coger otra persona." : "No se ha podido guardar. Inténtalo otra vez.");
+    } catch {
+      setError("No se ha podido guardar. Inténtalo otra vez.");
     } finally {
       setBusy(false);
     }
@@ -455,12 +461,11 @@ export default function Flow({
       case "nombre":
         return {
           title: "¿Cómo te llamas?",
-          action: { label: "Continuar", disabled: check.blocked || busy, loading: busy, onPress: next },
+          action: { label: "Continuar", disabled: nameless || busy, loading: busy, onPress: next },
           children: (
             <NameStep
               value={who}
               onChange={tell}
-              check={check}
               googleAvatar={googleAvatar}
               error={error}
               onError={setError}
@@ -585,7 +590,7 @@ export default function Flow({
           ? undefined
           : STEPS.filter((x) => x !== "hola" && (x === step || applies(x))).map((x) => {
               const i = STEPS.indexOf(x);
-              const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && check.blocked);
+              const open = i <= reached && x !== step && !busy && !(i > at && step === "nombre" && nameless);
               return { label: LABEL[x], current: x === step, go: open ? () => (i > at ? advance(x) : go(x)) : undefined };
             })
       }

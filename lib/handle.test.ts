@@ -49,9 +49,9 @@ test("sin base usable, algo razonable", () => {
   for (const h of handleCandidates("__", 2026)) assert.ok(HANDLE_RULE.test(h), h);
 });
 
-test("del nombre sale una dirección, y vacía si no llega a valer", () => {
+test("del nombre sale una dirección, y vacía si no tiene letras que valgan", () => {
   assert.equal(handleFrom("Marta Gil"), "marta_gil");
   assert.equal(handleFrom(" Íñigo  Núñez- "), "inigo_nunez");
-  assert.equal(handleFrom("Jo"), "");
+  assert.equal(handleFrom("Jo"), "jo_discos");
   assert.equal(handleFrom("東京"), "");
 });
