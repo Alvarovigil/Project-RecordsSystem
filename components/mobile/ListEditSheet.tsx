@@ -52,6 +52,7 @@ export default function ListEditSheet({
   taken,
   onFind,
   onShare,
+  onStopSharing,
   ownLink = false,
 }: {
   open: boolean;
@@ -84,6 +85,8 @@ export default function ListEditSheet({
   onFind: (listId: string, query: string) => void;
   /** sin él no hay enlace que dar: la fila no sale */
   onShare?: (listId: string) => void;
+  /** está vacía pero su enlace sigue abriendo: quitarlo */
+  onStopSharing?: () => void;
   /** tiene su propio enlace (los deseos): «Con enlace» sería otro distinto */
   ownLink?: boolean;
 }) {
@@ -93,6 +96,7 @@ export default function ListEditSheet({
   const [deleting, setDeleting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [stopping, setStopping] = useState(false);
 
   /** el disco que se va a quitar de Mi Colección, a la espera del sí */
   const [dropping, setDropping] = useState<Vinyl | null>(null);
@@ -244,6 +248,7 @@ export default function ListEditSheet({
                   onClick={() => onShare(list.id)}
                 />
               )}
+              {onStopSharing && <SheetRow label="Dejar de compartir" onClick={() => setStopping(true)} />}
               {!isPrimary && (
                 <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => setSharing(true)} />
               )}
@@ -442,6 +447,15 @@ export default function ListEditSheet({
         onLeft={onClose}
         listId={list.id}
         listTitle={list.name}
+      />
+
+      <Confirm
+        open={stopping}
+        onClose={() => setStopping(false)}
+        title="El enlace dejará de abrirse"
+        body="Si vuelves a compartir tus deseos, será otro distinto."
+        confirmLabel="Quitar enlace"
+        onConfirm={() => onStopSharing?.()}
       />
 
       <Confirm

@@ -3,7 +3,7 @@
 import { openSearch } from "@/lib/search-door";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import ShareSheet from "@/components/ShareSheet";
 import ImportSheet from "@/components/import/ImportSheet";
 import { useOnce } from "@/hooks/useOnce";
@@ -335,6 +335,7 @@ export default function MobileShelf({
   /** la hoja de compartir los deseos */
   const [givingWishes, setGivingWishes] = useState(false);
   const canGiveWishes = Boolean(features?.wishSharing);
+  const wishCount = findWishlist(collections)?.vinylIds.length ?? 0;
   /** se ha conseguido desde aquí: no hay ficha que esperar a que se cierre */
   const celebrated = useRef(false);
 
@@ -439,6 +440,36 @@ export default function MobileShelf({
       toast.show("No hemos podido preparar el enlace.", {
         tone: "error",
         action: { label: "Reintentar", onClick: () => void shareMine(id) },
+      });
+    }
+  };
+  /**
+   * Los deseos se han quedado a cero con el enlace dado: ya no hay nada que
+   * compartir, pero el enlace sigue abriendo y tiene que poder quitarse. Se
+   * pregunta sin crearlo, que es lo que haría abrir su hoja.
+   */
+  const [linkLeft, setLinkLeft] = useState(false);
+  const editingWishes = editing?.kind === "wishlist";
+  useEffect(() => {
+    if (!canGiveWishes || loading || wishCount > 0) return setLinkLeft(false);
+    let alive = true;
+    repo.wishLink().then(
+      (l) => alive && setLinkLeft(Boolean(l)),
+      () => {}, // sin conexión: se vuelve a preguntar al abrir sus opciones
+    );
+    return () => {
+      alive = false;
+    };
+  }, [repo, canGiveWishes, loading, wishCount, editingWishes]);
+  const stopWishes = async () => {
+    try {
+      await repo.stopSharingWishes();
+      setLinkLeft(false);
+      toast.show("Ya no se comparte: el enlace no se abre");
+    } catch {
+      toast.show("No se ha podido quitar el enlace.", {
+        tone: "error",
+        action: { label: "Reintentar", onClick: () => void stopWishes() },
       });
     }
   };
@@ -553,13 +584,30 @@ export default function MobileShelf({
               las barras del escritorio: en el teléfono son de Actividad. */}
           {isWishlist && canGiveWishes ? (
             /* en los deseos no hay nada que poner a sonar: ese sitio es para
-               mandar la lista a quien quiera regalarte algo */
-            <RoundButton label="Compartir tus deseos" onClick={() => setGivingWishes(true)}>
-              <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden>
-                <path d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-              </svg>
-            </RoundButton>
+               mandar la lista a quien quiera regalarte algo. Vacía no hay
+               nada que mandar, pero el sitio se guarda: el nombre no se mueve
+               cuando entra el primero */
+            <span className="h-tap-lg w-tap-lg shrink-0">
+              <AnimatePresence initial={false}>
+                {out.list.length > 0 && (
+                  <motion.span
+                    key="compartir"
+                    className="block"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, pointerEvents: "none" }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                  >
+                    <RoundButton label="Compartir tus deseos" onClick={() => setGivingWishes(true)}>
+                      <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden>
+                        <path d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+                      </svg>
+                    </RoundButton>
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </span>
           ) : vinilos.length > 0 && (
             <RoundButton label="Sonando" coach="sonando" onClick={() => onSonando(view === "shelf" ? front.current : null)}>
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -912,14 +960,16 @@ export default function MobileShelf({
                 setListMenu(null);
               }}
             />
-            <SheetRow
-              label="Compartir"
-              detail={listMenu.visibility === "public" ? "Imagen para historias" : undefined}
-              onClick={() => {
-                setSharingList(listMenu);
-                setListMenu(null);
-              }}
-            />
+            {listMenu.itemCount > 0 && (
+              <SheetRow
+                label="Compartir"
+                detail={listMenu.visibility === "public" ? "Imagen para historias" : undefined}
+                onClick={() => {
+                  setSharingList(listMenu);
+                  setListMenu(null);
+                }}
+              />
+            )}
             <SheetRow
               label={`Ver el perfil de ${listMenu.owner.displayName}`}
               href={`/u/${listMenu.owner.username}`}
@@ -989,13 +1039,17 @@ export default function MobileShelf({
           openSearch({ query });
         }}
         ownLink={editing?.kind === "wishlist" && canGiveWishes}
-        // la colección no se comparte; los deseos, con su propia hoja; sin cuenta no hay enlace
+        onStopSharing={editingWishes && linkLeft ? () => void stopWishes() : undefined}
+        // vacío no hay nada que compartir; la colección no se comparte; los
+        // deseos, con su propia hoja; sin cuenta no hay enlace
         onShare={
-          editing?.kind === "wishlist"
+          !editing?.vinylIds.length
+            ? undefined
+            : editingWishes
             ? canGiveWishes
               ? () => setGivingWishes(true)
               : undefined
-            : editing && !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
+            : !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
             ? (id) => void shareMine(id)
             : undefined
         }
@@ -1006,7 +1060,7 @@ export default function MobileShelf({
         <ShareWishes
           open={givingWishes}
           onClose={() => setGivingWishes(false)}
-          count={findWishlist(collections)?.vinylIds.length ?? 0}
+          count={wishCount}
         />
       )}
     </main>
