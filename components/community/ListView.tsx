@@ -328,6 +328,7 @@ export default function ListView({
           />
         ) : items.length === 0 ? (
           <EmptyState
+            art="records"
             title="Este rack está vacío"
             body={
               isOwner || helping

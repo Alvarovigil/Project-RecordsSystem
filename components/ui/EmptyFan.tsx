@@ -1,8 +1,9 @@
 /**
  * El dibujo de un sitio vacío: un abanico de fundas con un vinilo asomando.
  *
- * El mismo para la colección, los deseos y los racks. Con la gente, el mismo
- * gesto con retratos en blanco.
+ * El del centro y su vinilo son solo su contorno: es el que falta. El mismo para
+ * la colección, los deseos y los racks. Con la gente, el mismo gesto con
+ * retratos en blanco.
  *
  * Se abre una vez, al llegar. Es adorno: quien usa lector de pantalla no lo oye.
  */
@@ -35,12 +36,8 @@ function Sleeve({ fill, edge }: { fill: number; edge: number }) {
 function Disc() {
   return (
     <g className="fan-disc">
-      <circle cx={X} cy={TOP} r="30" style={{ ...tone(2), ...line(0.2) }} />
-      {[27, 24, 21, 18, 15].map((r) => (
-        <circle key={r} cx={X} cy={TOP} r={r} fill="none" style={line(0.07)} />
-      ))}
-      <circle cx={X} cy={TOP} r="10" style={tone(86)} />
-      <circle cx={X} cy={TOP} r="1.3" style={{ fill: "var(--ink)" }} />
+      <circle cx={X} cy={TOP} r="30" style={{ fill: "var(--ink)", ...line(0.3) }} />
+      <circle cx={X} cy={TOP} r="10" fill="none" style={line(0.3)} />
     </g>
   );
 }
@@ -81,7 +78,7 @@ export default function EmptyFan({ art, className = "" }: { art: EmptyArt; class
         </g>
       ))}
       <Disc />
-      <Sleeve fill={13} edge={0.26} />
+      <Sleeve fill={0} edge={0.42} />
     </svg>
   );
 }
