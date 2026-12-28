@@ -292,7 +292,7 @@ export default function CollaboratorsSheet({
             discover it by pressing something that isn't there */}
         {isOwner && (
           <p className="border-t border-line px-5 py-3.5 text-caption leading-relaxed text-content-muted">
-            Quien colabora añade discos y quita los que ha puesto. Renombrar el rack, borrarlo o
+            Quien colabora añade discos y quita los que ha puesto. Renombrar el rack, eliminarlo o
             invitar a más gente sigue siendo cosa tuya.
           </p>
         )}

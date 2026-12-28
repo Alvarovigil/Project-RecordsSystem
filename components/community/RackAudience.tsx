@@ -3,11 +3,18 @@
 import Segmented from "@/components/ui/Segmented";
 import type { ListVisibility } from "@/lib/data/types";
 
-const HELP: Record<ListVisibility, string> = {
+export const AUDIENCE_HELP: Record<ListVisibility, string> = {
   public: "Sale en tu perfil y puede salir en Explorar.",
   unlisted: "No sale en tu perfil; quien tenga el enlace entra.",
   private: "Nadie más lo ve, ni con el enlace.",
 };
+
+/** las opciones, según lo que ya tenga: los deseos llevan su propio enlace */
+export const audiences = (value: ListVisibility, ownLink = false): { value: ListVisibility; label: string }[] => [
+  { value: "public", label: "Cualquiera" },
+  ...(ownLink && value !== "unlisted" ? [] : [{ value: "unlisted" as const, label: "Con enlace" }]),
+  { value: "private", label: "Solo tú" },
+];
 
 /**
  * Quién verá un rack que se está creando.
@@ -33,14 +40,10 @@ export default function RackAudience({
         className="mt-2.5"
         value={value}
         onChange={onChange}
-        segments={[
-          { value: "public", label: "Cualquiera" },
-          ...(ownLink && value !== "unlisted" ? [] : [{ value: "unlisted" as const, label: "Con enlace" }]),
-          { value: "private", label: "Solo tú" },
-        ]}
+        segments={audiences(value, ownLink)}
       />
       <p aria-live="polite" className="mt-2 text-caption text-content-muted">
-        {HELP[value]}
+        {AUDIENCE_HELP[value]}
       </p>
     </div>
   );

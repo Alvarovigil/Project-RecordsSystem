@@ -1607,6 +1607,31 @@ input[type="search"]::-webkit-search-decoration {
   }
 }
 
+/* Una lista que sigue por debajo se desvanece en su borde, en vez de cortar una
+   fila por la mitad. Llega al final, o cabe entera, y no hay nada que
+   desvanecer. Donde no existe `scroll()`, se corta como siempre. */
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@supports (animation-timeline: scroll()) {
+  .fade-end {
+    mask-image: linear-gradient(to top, transparent, #000 var(--fade-end));
+    animation: fade-end linear both;
+    animation-timeline: scroll(self);
+  }
+}
+@keyframes fade-end {
+  0%,
+  90% {
+    --fade-end: 28px;
+  }
+  100% {
+    --fade-end: 0px;
+  }
+}
+
 /* A press that answers. On touch there is no hover to acknowledge the touch,
    so the acknowledgement has to be the press itself. */
 .pressable {

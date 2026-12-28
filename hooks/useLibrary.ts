@@ -590,7 +590,7 @@ export function useLibrary() {
           }
         },
         (s) => ({ ...s, lists: s.lists.filter((l) => l.id !== listId) }),
-        { failed: "No se ha borrado el rack", retried: () => "Rack borrado" },
+        { failed: "No se ha eliminado el rack", retried: () => "Rack eliminado" },
       ),
     /** quién puede verlo: si falla, la pantalla dice lo que de verdad es */
     setListVisibility: (listId: string, visibility: ListVisibility) =>

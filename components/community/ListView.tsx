@@ -4,12 +4,15 @@ import { stepsIn } from "@/lib/steps";
 import BackButton from "@/components/ui/BackButton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
+import { useToast, ToastIcon } from "@/components/ui/Toast";
 import Avatar from "@/components/ui/Avatar";
 import { IconButton } from "@/components/record/RecordHero";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSave, useTileSound } from "@/hooks/useRecordTiles";
+import RackMenu from "./RackMenu";
 import SaveListButton from "./SaveListButton";
 import FollowButton from "./FollowButton";
 import ListMetrics from "./ListMetrics";
@@ -46,9 +49,9 @@ import RetryImg from "@/components/ui/RetryImg";
  *
  * What changes by ownership is which controls appear, never the shape:
  *
- * | you own it        | Editar · Invitar a editar · Compartir           |
+ * | you own it        | Editar · ⋯ (compartir, renombrar, invitar, eliminar) |
  * | someone else's    | Guardar · ⋯ (duplicar, compartir, ver perfil)   |
- * | you collaborate   | Editar · Quién lo edita (y salir del rack)      |
+ * | you collaborate   | Editar · ⋯ (compartir, quién lo edita, salir)   |
  *
  * The back link names a place rather than saying "Atrás", and the place is
  * where you actually came from: Explorar, Actividad, a profile. Naming the
@@ -85,6 +88,8 @@ export default function ListView({
   /** the record whose sheet is open, wherever you found it */
   const [open, setOpen] = useState<Vinyl | null>(null);
   const lib = useLibrary();
+  const toast = useToast();
+  const router = useRouter();
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
   const sound = useTileSound();
@@ -186,6 +191,7 @@ export default function ListView({
         <div className={`${FRAME} relative text-center sm:text-left sm:max-lg:pt-16`}>
           {back && <BackButton {...back} className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />}
           <div className="mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5">
+
             {items === null && !failed ? (
               <Skeleton className="aspect-square w-full" />
             ) : (
@@ -240,25 +246,45 @@ export default function ListView({
               <>
                 <Link
                   href={editRackHref(list.id)}
-                  className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center rounded-full bg-paper px-5 text-sub font-medium text-ink"
+                  className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center rounded-full px-5 text-sub font-medium bg-paper text-ink"
                 >
                   Editar
                 </Link>
-                {/* tu colección y tus deseos son solo tuyos: no se comparten */}
-                {list.kind === "custom" && (
-                  <button
-                    onClick={() => setSharing(true)}
-                    className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center whitespace-nowrap rounded-full bg-fill px-4 text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
-                  >
-                    {isOwner ? (
-                      <>
-                        Invitar<span className="max-[359px]:sr-only">&nbsp;a editar</span>
-                      </>
-                    ) : (
-                      "Quién lo edita"
-                    )}
-                  </button>
-                )}
+                {/* el mismo menú que en la columna, y en el mismo orden */}
+                <RackMenu
+                  id={list.id}
+                  name={title}
+                  className="h-12 w-12 rounded-full bg-fill hover:bg-fill-strong"
+                  onShare={(items?.length ?? list.itemCount) > 0 && (isOwner || list.visibility === "public") ? share : undefined}
+                  onOpenUp={
+                    isOwner && list.visibility === "private"
+                      ? async () => {
+                          const ok = await lib.setListVisibility(list.id, "unlisted");
+                          if (ok) setList({ ...list, visibility: "unlisted" });
+                          return ok;
+                        }
+                      : undefined
+                  }
+                  onRename={
+                    isOwner && list.kind === "custom"
+                      ? (name) => void lib.renameList(list.id, name).then((ok) => ok && setList({ ...list, title: name }))
+                      : undefined
+                  }
+                  // tu colección y tus deseos son solo tuyos: no se editan con nadie
+                  onPeople={list.kind === "custom" ? () => setSharing(true) : undefined}
+                  peopleLabel={isOwner ? undefined : "Quién lo edita"}
+                  onDelete={
+                    isOwner && list.kind === "custom"
+                      ? () =>
+                          void lib.deleteList(list.id).then((ok) => {
+                            if (!ok) return;
+                            toast.show(`«${title}» eliminado`, { media: { icon: ToastIcon.trash } });
+                            router.replace(`/u/${owner?.username ?? ""}`);
+                          })
+                      : undefined
+                  }
+                  canLeave={helping}
+                />
               </>
             ) : blocked ? null : list?.kind === "collection" && owner ? (
               /* La colección de alguien no es una lista que se guarda: es todo
@@ -275,8 +301,8 @@ export default function ListView({
               )
             )}
 
-            {/* vacío no hay nada que compartir */}
-            {(items?.length ?? list?.itemCount ?? 0) > 0 && (
+            {/* vacío no hay nada que compartir; en los tuyos va en los tres puntos */}
+            {!isOwner && !helping && (items?.length ?? list?.itemCount ?? 0) > 0 && (
               <IconButton label="Compartir" onClick={share}>
                 <path
                   d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
@@ -319,7 +345,7 @@ export default function ListView({
         ) : missing ? (
           <EmptyState
             title="Este rack ya no está disponible"
-            body="Se ha borrado o ha dejado de compartirse."
+            body="Se ha eliminado o ha dejado de compartirse."
             action={{ label: "Explorar otros racks", href: "/explorar" }}
           />
         ) : items.length === 0 && !isOwner && !helping && (list?.itemCount ?? 0) > 0 ? (

@@ -532,7 +532,7 @@ export function SheetRow({
   }`;
   const inner = (
     <>
-      {icon && <span className="flex h-5 w-5 shrink-0 items-center justify-center text-content-muted">{icon}</span>}
+      {icon && <span className={`flex h-5 shrink-0 ${compact ? "w-7" : "w-5"} items-center justify-center text-content-muted`}>{icon}</span>}
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {detail && <span className={`max-w-[45%] shrink-0 truncate ${compact ? "text-caption" : "text-sub"} text-content-muted`}>{detail}</span>}
       {checked !== undefined && <Tick on={checked} />}

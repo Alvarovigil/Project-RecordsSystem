@@ -699,7 +699,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const handleDeleteCollection = async (id: string) => {
     const name = lib.lists.find((l) => l.id === id)?.title ?? "Rack";
     const ok = await lib.deleteList(id);
-    if (ok) toast.show(`«${name}» borrado`, { media: { icon: ToastIcon.trash } });
+    if (ok) toast.show(`«${name}» eliminado`, { media: { icon: ToastIcon.trash } });
     return ok;
   };
 
@@ -2036,7 +2036,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         linkOf={(id) => {
           const l = lib.lists.find((x) => x.id === id);
           const owner = l?.sharedBy?.username ?? myUsername;
-          return authenticated && l && owner && l.visibility !== "private" ? `/u/${owner}/${l.slug}` : null;
+          return authenticated && l && owner ? `/u/${owner}/${l.slug}` : null;
         }}
         onShareWishes={features?.wishSharing ? () => setGivingWishes(true) : undefined}
         onStopWishes={stopWishes}
@@ -2046,7 +2046,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onDeleteVinyl={handleDeleteVinylPermanently}
         onSetSort={handleSetSort}
         onReorder={handleReorderVinyl}
-        onSetVisibility={(id, visibility) => void lib.setListVisibility(id, visibility)}
+        onSetVisibility={lib.setListVisibility}
         visibilityOf={(id) => lib.lists.find((l) => l.id === id)?.visibility ?? "public"}
         myId={myProfileId}
         followed={followed}

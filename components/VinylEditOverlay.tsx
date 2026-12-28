@@ -6,6 +6,7 @@ import RackChoice from "@/components/community/RackChoice";
 import { NewRackRow } from "@/components/community/RackRow";
 import Button from "@/components/ui/Button";
 import Dots from "@/components/ui/Dots";
+import PanelHead from "@/components/ui/PanelHead";
 import Popover from "@/components/ui/Popover";
 import { SheetRow } from "@/components/ui/Sheet";
 import { analyseCover, type Tone } from "@/lib/palette";
@@ -36,7 +37,7 @@ type Props = {
 
 export type MenuAt = "cover" | "bar";
 
-const MENU_W = 352;
+const MENU_W = 272;
 
 /**
  * Los tres puntos sobre la portada del disco abierto, y su menú: uno solo, que
@@ -75,7 +76,7 @@ export default function VinylEditOverlay({
         return setSpot({
           left,
           bottom: window.innerHeight - at.top + 8,
-          maxHeight: Math.min(at.top - 24, 560),
+          maxHeight: Math.min(at.top - 24, 520),
           transformOrigin: `${at.left + at.width / 2 - left}px 100%`,
         });
       }
@@ -83,7 +84,7 @@ export default function VinylEditOverlay({
       setSpot({
         top,
         right: window.innerWidth - at.right,
-        maxHeight: window.innerHeight - top - 16,
+        maxHeight: Math.min(window.innerHeight - top - 16, 520),
         transformOrigin: "100% 0",
       });
     };
@@ -183,7 +184,7 @@ export default function VinylEditOverlay({
           onClose={() => onMenu(null)}
           anchor={anchor}
           label={`Opciones de ${vinyl.title}`}
-          className="flex w-[22rem] flex-col overflow-hidden"
+          className="flex w-[17rem] flex-col overflow-hidden"
           style={spot}
         >
           <RecordMenu
@@ -242,14 +243,14 @@ function RecordMenu({
 
   if (asking)
     return (
-      <div className="p-5">
-        <p className="text-body text-paper">
+      <div className="p-4">
+        <p className="text-sub text-paper">
           {asking === "delete" ? "¿Eliminar este disco?" : "¿Pasarlo a tus deseos?"}
         </p>
-        <p className="mt-1.5 text-sub text-content-muted">
+        <p className="mt-1 text-caption text-content-muted">
           {vinyl.title} saldrá de tu colección{alsoRacks}.
         </p>
-        <div className="mt-5 flex gap-2.5">
+        <div className="mt-4 flex gap-2">
           <Button autoFocus size="sm" variant="ghost" block onClick={() => setAsking(null)}>
             Cancelar
           </Button>
@@ -277,23 +278,22 @@ function RecordMenu({
   return (
     <>
       {(owned || wished || holding > 0) && (
-        <div className="shrink-0 border-b border-line py-1">
+        <div className="shrink-0 pt-1">
           <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={onEdition && leaveFor(onEdition)} />
         </div>
       )}
-      <div className="flex shrink-0 items-baseline justify-between gap-3 px-3.5 pb-2.5 pt-3">
-        <h3 className="text-sub text-paper">Tus racks</h3>
+      <PanelHead title="Tus racks" className="shrink-0 px-3.5 pt-1">
         <span className="text-caption text-content-muted" aria-live="polite">
           {wished ? "En tus deseos" : holding ? `Está en ${holding}` : "En ninguno"}
         </span>
-      </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain nest-p-1 pt-0">
+      </PanelHead>
+      <ul className="fade-end min-h-0 flex-1 overflow-y-auto overscroll-contain nest-p-1 pt-0">
         {shown.map((c) => (
           <li key={c.id}>
             <RackChoice
               rack={c}
               held={has(c)}
-              note={c.id === activeCollectionId ? "viendo ahora" : undefined}
+              viewing={c.id === activeCollectionId}
               coverOf={coverOf}
               onAdd={() => onAddTo(c.id)}
               onRemove={() => onRemoveFrom(c.id)}
@@ -303,7 +303,6 @@ function RecordMenu({
         {onCreateList && (
           <li>
             <NewRackRow
-              hint="Se creará con este disco dentro"
               onCreate={async (name) => {
                 const id = await onCreateList(name);
                 if (id) onAddTo(id);

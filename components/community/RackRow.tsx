@@ -4,6 +4,7 @@ import { RackAudienceLine } from "@/components/community/RackAudience";
 import type { ListVisibility } from "@/lib/data/types";
 import { useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
+import { useInMenu } from "@/components/ui/Popover";
 import SharedMark from "@/components/ui/SharedMark";
 import { rackCaption, type RackView } from "@/lib/rack";
 import { RACK_NAME_MAX } from "@/lib/collections";
@@ -31,6 +32,9 @@ import RackMark from "@/components/ui/RackMark";
  *   que son la pantalla: elegir rack, guardar en un rack.
  * - `compact` — sin superficie, separada por filete, marca de 36px. La de las
  *   listas que van dentro de otra cosa: resultados, la ficha de un disco.
+ * - `slim` — una línea de 36px: marca de 28, nombre y número al borde derecho. La
+ *   de los paneles con ratón: la columna de racks, el menú de un disco y
+ *   «Guardar en». Sin fondo en reposo; solo lo lleva el que se está viendo.
  * - `line` — solo texto: nombre, número y, al otro lado, de quién es. Para
  *   cuando lo de dentro sale al pasar el ratón ({@link HoverCard}).
  */
@@ -43,11 +47,13 @@ export default function RackRow({
   as,
   onClick,
   trailing,
+  actions,
   wrap = false,
   className = "",
+  ...rest
 }: {
   rack: RackView;
-  density?: "tile" | "compact" | "line";
+  density?: "tile" | "compact" | "slim" | "line";
   /** de quién es, delante del número. Falso en tu propia estantería */
   showOwner?: boolean;
   /** el rack que se está viendo ahora mismo */
@@ -59,6 +65,8 @@ export default function RackRow({
   onClick?: () => void;
   /** el control de la derecha: la flecha, el check, los tres puntos */
   trailing?: React.ReactNode;
+  /** en `slim`: los tres puntos, que ocupan el sitio del número al pasar el ratón */
+  actions?: React.ReactNode;
   /**
    * Nombre y pie en hasta dos líneas en vez de cortados. Donde la fila va
    * dentro de algo estrecho (la ficha de un disco) y el pie lleva quién lo
@@ -66,7 +74,57 @@ export default function RackRow({
    */
   wrap?: boolean;
   className?: string;
-}) {
+} & Pick<React.HTMLAttributes<HTMLElement>, "onDoubleClick" | "onMouseEnter" | "onMouseLeave"> & { "data-stop"?: boolean }) {
+  if (density === "slim") {
+    const row = (
+      <button
+        type="button"
+        {...rest}
+        onClick={onClick}
+        disabled={disabled}
+        aria-current={active || undefined}
+        className={`${SLIM} ${active ? "bg-fill" : "hover:bg-fill-subtle"} focus-visible:bg-fill disabled:cursor-default ${className}`}
+      >
+        <RackMark cover={rack.cover} count={rack.count} size={28} loading="eager" />
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="truncate text-paper">{rack.title}</span>
+          {showOwner && rack.owner && (
+            <span className="min-w-0 max-w-[45%] shrink-0 truncate text-caption text-content-muted">
+              {rack.owner.displayName}
+            </span>
+          )}
+        </span>
+        {rack.sharedWith && (
+          <span className="shrink-0 text-content-faint">
+            <SharedMark title={`Compartido con ${rack.sharedWith}`} />
+          </span>
+        )}
+        {/* con un control a la derecha, el número solo se lee en voz alta: ahí
+            se elige por el nombre, y le quitaba sitio */}
+        <span
+          className={`shrink-0 text-caption tabular-nums text-content-muted ${trailing ? "sr-only" : ""} ${
+            actions
+              ? "transition-opacity duration-fast group-has-[:focus-visible]/row:opacity-0 group-has-[[aria-expanded=true]]/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0 [@media(hover:none)]:mr-7"
+              : ""
+          }`}
+        >
+          {rack.count}
+          <span className="sr-only"> {rack.count === 1 ? "disco" : "discos"}</span>
+        </span>
+        {trailing}
+      </button>
+    );
+    if (!actions) return row;
+    return (
+      <div className="group/row relative">
+        {row}
+        <div className="absolute inset-y-0 right-1 flex items-center transition-opacity duration-fast group-has-[:focus-visible]/row:opacity-100 group-has-[[aria-expanded=true]]/row:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-100">
+          {actions}
+        </div>
+      </div>
+    );
+  }
+
   const tile = density === "tile";
   const cut = wrap ? "line-clamp-2 break-words" : "truncate";
 
@@ -139,6 +197,10 @@ export default function RackRow({
   );
 }
 
+/** la fila de los paneles con ratón: las mismas medidas en la columna y en los menús */
+export const SLIM =
+  "flex h-9 w-full items-center gap-2.5 rounded-in px-2.5 text-left text-sub transition-colors duration-fast focus-visible:outline-none [@media(pointer:coarse)]:h-11";
+
 /** la flecha de «esto lleva a otro sitio», del mismo gris en todas partes */
 export function Chevron() {
   return (
@@ -199,6 +261,8 @@ export function NewRackRow({
   const [busy, setBusy] = useState(false);
   const [visibility, setVisibility] = useState<ListVisibility>("public");
 
+  const slim = useInMenu();
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = name.trim();
@@ -215,6 +279,18 @@ export function NewRackRow({
       setBusy(false);
     }
   };
+
+  if (slim && !writing)
+    return (
+      <button
+        type="button"
+        onClick={() => setWriting(true)}
+        className={`${SLIM} text-content-secondary hover:bg-fill-subtle hover:text-paper focus-visible:bg-fill`}
+      >
+        <RackMark fresh size={28} />
+        Rack nuevo
+      </button>
+    );
 
   if (!writing || onOpen)
     return (
@@ -233,9 +309,9 @@ export function NewRackRow({
     );
 
   return (
-    <form onSubmit={submit} className="rounded-in-md bg-fill py-2.5 pl-3 pr-3">
-      <div className="flex items-center gap-3">
-      <RackMark fresh />
+    <form onSubmit={submit} className={slim ? "rounded-in bg-fill px-2.5" : "rounded-in-md bg-fill py-2.5 pl-3 pr-3"}>
+      <div className={`flex items-center ${slim ? "h-9 gap-2.5" : "gap-3"}`}>
+      <RackMark fresh size={slim ? 28 : undefined} />
       <input
         autoFocus
         value={name}
@@ -253,12 +329,12 @@ export function NewRackRow({
         placeholder={placeholder}
         enterKeyHint="done"
         aria-label="Nombre del rack nuevo"
-        className="min-w-0 flex-1 bg-transparent text-body text-paper outline-none placeholder:text-content-faint"
+        className={`min-w-0 flex-1 bg-transparent ${slim ? "text-sub" : "text-body"} text-paper outline-none placeholder:text-content-faint`}
       />
       <button
         type="submit"
         disabled={!name.trim() || busy}
-        className="pressable flex h-8 shrink-0 items-center rounded-full bg-paper px-3.5 text-caption font-medium text-ink transition-opacity disabled:opacity-40"
+        className={`pressable flex ${slim ? "hit-y h-6 px-2.5" : "h-8 px-3.5"} shrink-0 items-center rounded-full bg-paper text-caption font-medium text-ink transition-opacity disabled:opacity-40`}
       >
         Crear
       </button>

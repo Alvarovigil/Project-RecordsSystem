@@ -11,7 +11,7 @@ import { useHydrated } from "@/hooks/useHydrated";
  * (tableta), 44 px.
  */
 export const MENU_ROW =
-  "flex h-9 w-full items-center gap-3 rounded-in px-2.5 text-left text-sub transition-colors duration-fast focus-visible:outline-none [@media(pointer:coarse)]:h-11";
+  "flex h-9 w-full items-center gap-2.5 rounded-in px-2.5 text-left text-sub transition-colors duration-fast focus-visible:outline-none [@media(pointer:coarse)]:h-11";
 
 const InMenu = createContext(false);
 /** esto se está pintando dentro de un menú, y no de una hoja */

@@ -3,6 +3,7 @@
 import type { ListVisibility } from "@/lib/data/types";
 import { RackAudienceLine } from "@/components/community/RackAudience";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import RackRow, { SLIM } from "@/components/community/RackRow";
 import RackMark from "@/components/ui/RackMark";
 import SplitButton, { SPLIT_TAIL_SM } from "@/components/ui/SplitButton";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
@@ -111,27 +112,17 @@ export function ListPicker({
 
   const Row = ({ c }: { c: Collection }) => {
     const off = disabledIds.includes(c.id);
-    const { cover, count } = rackOfCollection(c, coverOf);
     return (
-      <button
-        onClick={() => !off && onPick(c.id)}
+      <RackRow
+        rack={rackOfCollection(c, coverOf)}
+        density="slim"
+        active={c.id === targetId && !off}
         disabled={off}
         data-stop
-        aria-current={c.id === targetId || undefined}
-        className={`${ROW} ${off ? "cursor-default text-content-faint" : "text-paper hover:bg-fill focus-visible:bg-fill"}`}
-      >
-        <span className={off ? "opacity-40" : ""}>
-          <RackMark cover={cover} count={count} size={28} />
-        </span>
-        <span className="min-w-0 flex-1 truncate">{c.name}</span>
-        {/* el punto, antes del número: así los números caen en columna */}
-        {c.id === targetId && !off && <span className="h-1 w-1 shrink-0 rounded-full bg-paper" />}
-        {off ? (
-          <Check />
-        ) : (
-          <span className="shrink-0 text-caption tabular-nums text-content-muted">{c.vinylIds.length}</span>
-        )}
-      </button>
+        className={off ? "opacity-45" : ""}
+        onClick={() => onPick(c.id)}
+        trailing={off ? <Check /> : undefined}
+      />
     );
   };
 
@@ -142,7 +133,7 @@ export function ListPicker({
       style={pos ?? { visibility: "hidden" }}
       className="fixed z-[60] w-[272px] overflow-hidden nest-lg bg-surface-overlay shadow-popover ring-1 ring-inset ring-paper/[0.08]"
     >
-      <div className="border-b border-line px-3 py-2.5">
+      <div className="border-b border-line px-3.5 py-2.5">
         <input
           data-stop
           aria-label="Buscar rack"
@@ -160,8 +151,7 @@ export function ListPicker({
           className="block w-full bg-transparent text-sub text-paper outline-none placeholder:text-content-muted"
         />
       </div>
-      {/* corta por media fila: se ve que hay más debajo */}
-      <div data-scrollable className="max-h-[212px] overflow-y-auto nest-p-1">
+      <div data-scrollable className="fade-end max-h-[224px] overflow-y-auto nest-p-1">
         {primaries.map((c) => (
           <Row key={c.id} c={c} />
         ))}
@@ -191,7 +181,7 @@ export function ListPicker({
               }
             }}
           >
-          <div className="flex items-center gap-2.5 px-2 py-1">
+          <div className="flex items-center gap-2.5 px-2.5 py-1">
           <RackMark fresh size={28} />
           <input
             autoFocus={creating}
@@ -219,7 +209,7 @@ export function ListPicker({
           <button
             onClick={() => setCreating(true)}
             data-stop
-            className={`${ROW} text-content-secondary hover:bg-fill hover:text-paper focus-visible:bg-fill`}
+            className={`${SLIM} text-content-secondary hover:bg-fill-subtle hover:text-paper focus-visible:bg-fill`}
           >
             <RackMark fresh size={28} />
             Rack nuevo
@@ -229,10 +219,6 @@ export function ListPicker({
     </div>
   );
 }
-
-/** una fila del desplegable; el foco del teclado se ve como el del ratón */
-const ROW =
-  "flex w-full items-center gap-2.5 rounded-in-md px-2 py-1 text-left text-sub transition-colors duration-fast focus-visible:outline-none";
 
 /**
  * The destination, stated ONCE above the results instead of repeated on every
