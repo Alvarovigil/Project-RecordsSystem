@@ -21,8 +21,6 @@ export type Start = {
   own: StartItem[];
   wish: StartItem[];
   picks: string[];
-  /** los favoritos sacados del catálogo, se tengan o no */
-  loved: StartItem[];
   saves: Saves;
 };
 
@@ -34,7 +32,6 @@ export const fresh = (user: string): Start => ({
   own: [],
   wish: [],
   picks: [],
-  loved: [],
   saves: NO_SAVES,
 });
 
@@ -137,14 +134,14 @@ const patchSaves = (p: Partial<Saves>) => {
 /** Lo de ahora va en serio: a guardar. */
 export function commitRecords() {
   if (!start) return;
-  write({ ...start, saves: wanting(start.saves, start.own, start.wish, start.loved) });
+  write({ ...start, saves: wanting(start.saves, start.own, start.wish) });
   void run();
 }
 export function commitPicks(keys: string[]) {
   if (!start) return;
   // sin ninguno no hay nada que guardar, salvo que antes los hubiera
   const picks = keys.length || start.saves.picks ? keys : null;
-  const want = wanting(start.saves, start.own, start.wish, start.loved);
+  const want = wanting(start.saves, start.own, start.wish);
   write({ ...start, saves: { ...want, picks, picksSaved: false } });
   void run();
 }
@@ -239,18 +236,18 @@ async function perform(task: Task) {
   }
   const at = await shelves(user);
   if (task.kind === "remove") {
-    if (task.shelf !== "pick") await repo.removeFromList(at[task.shelf], task.slug);
+    await repo.removeFromList(at[task.shelf], task.slug);
     return settle(task, "");
   }
   let slug = task.slug;
   if (slug) {
-    if (task.shelf !== "pick") await repo.addToList(at[task.shelf], slug);
+    await repo.addToList(at[task.shelf], slug);
     for (const other of ["own", "wish"] as const) if (other !== task.shelf) await repo.removeFromList(at[other], slug);
   } else {
     const vinyl = await fetchRecord(task.item);
     if (!vinyl) return patchSaves({ dropped: [...start!.saves.dropped, task.key] });
     await repo.upsertRelease(vinyl);
-    if (task.shelf !== "pick") await repo.addToList(at[task.shelf], vinyl.id);
+    await repo.addToList(at[task.shelf], vinyl.id);
     slug = vinyl.id;
   }
   // entre medias ha podido entrar otra persona

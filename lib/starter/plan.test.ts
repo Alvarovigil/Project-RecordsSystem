@@ -51,13 +51,7 @@ test("un favorito que se queda sin disco no deja la cola dando vueltas", () => {
   assert.equal(nextTask({ ...NO_SAVES, picks: ["r9"] }), null);
 });
 
-test("un favorito puede ser uno que no se tiene: se guarda sin meterlo en ningún sitio", () => {
-  const s = { ...wanting(NO_SAVES, [rec(1)], [], [rec(9), rec(1)]), picks: ["r9", "r1"] };
-  const { did } = drain(s);
-  assert.ok(did.includes("add r9 pick"));
-  assert.ok(did.includes("add r1 own"));
-  assert.equal(did.at(-1), "picks sr9,sr1");
-  // y si se quitan todos, se quitan también del perfil
+test("si se quitan todos los favoritos, se quitan también del perfil", () => {
   assert.deepEqual(nextTask({ ...NO_SAVES, picks: [] }), { kind: "picks", slugs: [] });
 });
 

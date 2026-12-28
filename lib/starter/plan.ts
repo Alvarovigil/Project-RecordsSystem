@@ -15,8 +15,7 @@ export type StartItem = {
   genre: string;
 };
 
-/** «pick» no es de ninguna estantería: está solo para poder ser un favorito */
-export type Shelf = "own" | "wish" | "pick";
+export type Shelf = "own" | "wish";
 
 export type Saves = {
   /** dónde tiene que acabar cada disco */
@@ -47,9 +46,8 @@ const norm = (s: string) =>
 export const albumKey = (r: { title: string; artist: string }) => `${norm(r.artist)}·${norm(r.title)}`;
 
 /** Lo elegido de verdad: sustituye a lo anterior, y lo que ya no está se quita. */
-export function wanting(s: Saves, own: StartItem[], wish: StartItem[], loved: StartItem[] = []): Saves {
+export function wanting(s: Saves, own: StartItem[], wish: StartItem[]): Saves {
   const want: Saves["want"] = {};
-  for (const item of loved) want[keyOf(item)] = { item, shelf: "pick" };
   for (const item of wish) want[keyOf(item)] = { item, shelf: "wish" };
   // si está en los dos lados, se tiene
   for (const item of own) want[keyOf(item)] = { item, shelf: "own" };

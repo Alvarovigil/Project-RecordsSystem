@@ -250,32 +250,17 @@ export default function ProfileView({
       .catch(() => setPicks([]));
   }, [repo, profileId]);
 
-  /* Un favorito puede ser un disco que no se tiene: no está en ningún rack, así
-     que se pide aparte. */
-  const [apart, setApart] = useState<Vinyl[]>([]);
-  useEffect(() => {
-    if (!theirs) return;
-    const missing = picks.filter((id) => !theirs.some((v) => v.id === id));
-    let alive = true;
-    void Promise.all(missing.map((id) => repo.recordBySlug(id).catch(() => null))).then(
-      (all) => alive && setApart(all.filter((v): v is Vinyl => Boolean(v))),
-    );
-    return () => {
-      alive = false;
-    };
-  }, [repo, picks, theirs]);
-
   const standouts = useMemo(
     () => standoutsOf(theirs ?? [], timesFiled),
     [theirs, timesFiled],
   );
   const picked = useMemo(() => {
     const chosen = picks
-      .map((id) => [...(theirs ?? []), ...apart].find((v) => v.id === id))
+      .map((id) => (theirs ?? []).find((v) => v.id === id))
       .filter((v): v is Vinyl => Boolean(v));
     if (chosen.length > 0) return chosen;
     return isYou ? [] : standouts;
-  }, [picks, theirs, apart, standouts, isYou]);
+  }, [picks, theirs, standouts, isYou]);
 
   /** lo que tenéis los dos, que es la razón de que esta pantalla exista */
   const mineIds = useMemo(() => {
@@ -536,7 +521,7 @@ export default function ProfileView({
         <PickThreeSheet
           open={picking}
           onClose={() => setPicking(false)}
-          records={[...apart, ...(theirs ?? [])]}
+          records={theirs ?? []}
           current={picks}
           onSave={async (ids) => {
             try {

@@ -175,16 +175,9 @@ export default function Flow({
     ],
     [own, before],
   );
-  /* Un favorito no tiene por qué estar en casa: vale lo que se quiere, y vale
-     cualquiera del catálogo. */
-  const loved = useMemo(() => start?.loved ?? [], [start?.loved]);
-  const pool: Candidate[] = useMemo(() => {
-    const all = new Map(candidates.map((c) => [c.key, c]));
-    for (const i of [...wish, ...loved])
-      if (!all.has(keyOf(i))) all.set(keyOf(i), { key: keyOf(i), title: i.title, artist: i.artist, cover: i.cover });
-    return [...all.values()];
-  }, [candidates, wish, loved]);
-  const three = (start?.picks ?? []).flatMap((k) => pool.find((c) => c.key === k) ?? []).slice(0, 3);
+  /** ya se sabe qué discos había; hasta entonces no se da por quitado ninguno */
+  const known = dry || had !== null;
+  const three = (start?.picks ?? []).flatMap((k) => candidates.find((c) => c.key === k) ?? []).slice(0, 3);
 
   // la gente se pide antes de llegar a ella: el paso existe solo si hay alguien
   const [people, setPeople] = useState<SuggestedProfile[] | null>(null);
@@ -211,6 +204,8 @@ export default function Flow({
 
   const applies = (s: Step) => {
     if (s === "subir") return pending > 0;
+    // de lo que se tiene; mientras no se sabe si ya había discos, se espera
+    if (s === "favoritos") return candidates.length > 0 || !known;
     if (s === "gente") return people === null || people.length > 0;
     return true;
   };
@@ -297,8 +292,16 @@ export default function Flow({
   const advance = (to: Step) => {
     if (busy) return;
     if (step === "nombre") return void saveName(to);
-    if (step === "discos") commitRecords();
-    if (step === "favoritos") commitPicks(three.map((c) => c.key));
+    const chosenPicks = start?.picks ?? [];
+    const picks = known ? three.map((c) => c.key) : chosenPicks;
+    if (step === "discos") {
+      // si se ha vuelto atrás y se ha quitado un favorito, fuera también de ahí
+      if (chosenPicks.length > picks.length) {
+        patchStart({ picks });
+        commitPicks(picks);
+      } else commitRecords();
+    }
+    if (step === "favoritos") commitPicks(picks);
     go(to);
   };
   const next = () => {
@@ -506,11 +509,9 @@ export default function Flow({
         return {
           wide: true,
           title: "Tus tres favoritos",
-          note: "Tu carta de presentación: lo primero que se ve en tu perfil. Los tengas o no.",
+          note: "De los que tienes, los que más te representan. Es lo primero que se ve en tu perfil.",
           action: step1(three.length > 0, three.length, true),
-          children: (
-            <FavouriteStep records={candidates} tastes={tastes} chosen={three} loved={loved} onChange={patchStart} />
-          ),
+          children: <FavouriteStep records={candidates} chosen={three} onChange={patchStart} />,
         };
       case "gente":
         return {
@@ -567,7 +568,9 @@ export default function Flow({
   }, [shown, step]);
 
   const scene = sceneOf();
-  const path = STEPS.filter((x) => x !== "hola" && (x === step || applies(x)));
+  // los favoritos se cuentan hasta saber si hay discos: el camino no cambia de largo al tocar el primero
+  const unsure = (x: Step) => x === "favoritos" && at < STEPS.indexOf("favoritos");
+  const path = STEPS.filter((x) => x !== "hola" && (x === step || unsure(x) || applies(x)));
   const now = pageOf(step);
   const page = pageOf(shown);
   const first = who.displayName.trim().split(/\s+/)[0] || who.username;
