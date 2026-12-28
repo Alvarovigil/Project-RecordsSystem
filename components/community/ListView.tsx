@@ -103,6 +103,8 @@ export default function ListView({
   /* el color de la pantalla lo pone el último disco que entró en el cajón */
   const ground = items && items.length > 0 ? coverFor(items[items.length - 1]) : null;
   const isOwner = rel?.isYou ?? false;
+  /** sin discos */
+  const bare = items?.length === 0;
 
   const handle = initial?.owner?.username;
   const load = useCallback(async () => {
@@ -188,9 +190,10 @@ export default function ListView({
             <RetryImg src={ground} alt="" className="h-full w-full scale-125 object-cover blur-3xl" />
           </div>
         )}
-        <div className={`${FRAME} relative text-center sm:text-left sm:max-lg:pt-16`}>
+        <div className={`${FRAME} relative text-center sm:text-left ${bare ? "!pt-16" : "sm:max-lg:pt-16"}`}>
           {back && <BackButton {...back} className="absolute left-3 top-3 z-10 sm:left-4 sm:top-4" />}
-          <div className="mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5">
+          {/* sin discos no hay cajón que enseñar: el dibujo de abajo ya lo dice */}
+          <div className={`mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 lg:pr-5 ${bare ? "hidden" : ""}`}>
 
             {items === null && !failed ? (
               <Skeleton className="aspect-square w-full" />
@@ -246,7 +249,10 @@ export default function ListView({
               <>
                 <Link
                   href={editRackHref(list.id)}
-                  className="pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center rounded-full px-5 text-sub font-medium bg-paper text-ink"
+                  // vacío, lo principal es «Añadir discos», debajo
+                  className={`pressable flex h-12 min-w-0 max-w-[200px] flex-1 items-center justify-center rounded-full px-5 text-sub font-medium ${
+                    bare ? "bg-fill text-paper transition-colors hover:bg-fill-strong" : "bg-paper text-ink"
+                  }`}
                 >
                   Editar
                 </Link>
