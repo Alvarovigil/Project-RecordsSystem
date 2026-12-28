@@ -149,9 +149,9 @@ export default function Transport({
               <button
                 onClick={share.onClick}
                 aria-label={share.label}
-                // sin mandos, se queda solo en el centro; con ellos, un paso más allá de «Siguiente»
-                className={`hit pointer-events-auto absolute top-1/2 -translate-y-1/2 p-3 text-paper/70 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-paper ${
-                  idle ? "left-1/2 -translate-x-1/2" : `left-full ml-7 ${elsewhere ? "translate-x-[36px]" : "translate-x-0"}`
+                // un paso más allá de «Siguiente»
+                className={`appear hit pointer-events-auto absolute left-full top-1/2 ml-7 -translate-y-1/2 p-3 text-paper/70 transition-[transform,color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-paper ${
+                  elsewhere ? "translate-x-[36px]" : "translate-x-0"
                 }`}
               >
                 <ShareIcon size={16} />

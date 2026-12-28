@@ -47,6 +47,8 @@ type Props = {
   linkOf: (id: string) => string | null;
   /** compartir la lista de deseos, si aquí se puede */
   onShareWishes?: () => void;
+  /** está vacía pero su enlace sigue abriendo: quitarlo */
+  onStopWishes?: () => void;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onToggleVinyl: (collectionId: string, vinylId: string) => void;
@@ -113,6 +115,7 @@ export default function CollectionsOverlay({
   onSearch,
   linkOf,
   onShareWishes,
+  onStopWishes,
   onRename,
   onDelete,
   onToggleVinyl,
@@ -140,6 +143,7 @@ export default function CollectionsOverlay({
   const panelRef = useRef<HTMLElement>(null);
   /** lo que se va a borrar, a la espera del sí */
   const [deleting, setDeleting] = useState<Collection | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameId, setRenameId] = useState<string | null>(null);
   /**
@@ -364,6 +368,7 @@ export default function CollectionsOverlay({
               born={editing.id === bornId}
               link={linkOf(editing.id)}
               onShareWishes={editing.kind === "wishlist" ? onShareWishes : undefined}
+              onStopWishes={editing.kind === "wishlist" && onStopWishes ? () => setStopping(true) : undefined}
               onSearch={onSearch}
               onDelete={() => setDeleting(editing)}
               allVinilos={allVinilos}
@@ -452,12 +457,20 @@ export default function CollectionsOverlay({
                     >
                       Editar {whatIs(active.kind)} →
                     </button>
-                    {active.kind === "wishlist" && onShareWishes && (
+                    {active.kind === "wishlist" && active.vinylIds.length > 0 && onShareWishes && (
                       <button
                         onClick={onShareWishes}
                         className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
                       >
                         Compartir
+                      </button>
+                    )}
+                    {active.kind === "wishlist" && onStopWishes && (
+                      <button
+                        onClick={() => setStopping(true)}
+                        className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                      >
+                        Dejar de compartir
                       </button>
                     )}
                     {active.sharedBy && (
@@ -793,6 +806,18 @@ export default function CollectionsOverlay({
         }}
       />
 
+      <Confirm
+        open={stopping}
+        onClose={() => setStopping(false)}
+        title="El enlace dejará de abrirse"
+        body="Si vuelves a compartir tus deseos, será otro distinto."
+        confirmLabel="Quitar enlace"
+        onConfirm={() => {
+          onStopWishes?.();
+          setStopping(false);
+        }}
+      />
+
       {hovered && (
         <ListHoverCard
           list={hovered.list}
@@ -909,6 +934,7 @@ function EditPanel({
   born,
   link,
   onShareWishes,
+  onStopWishes,
   onSearch,
   onDelete,
 }: {
@@ -916,6 +942,7 @@ function EditPanel({
   born: boolean;
   link: string | null;
   onShareWishes?: () => void;
+  onStopWishes?: () => void;
   onSearch: (query?: string) => void;
   onDelete: () => void;
   editing: Collection;
@@ -1038,11 +1065,14 @@ function EditPanel({
           </div>
         )}
 
-        {(link || onShareWishes) && (
+        {(onStopWishes || (editing.vinylIds.length > 0 && (link || onShareWishes))) && (
           <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
             <span className="label text-paper/50">Enlace</span>
-            <button onClick={() => (onShareWishes ? onShareWishes() : void share())} className="text-[13px] text-paper/70 transition hover:text-paper">
-              Compartir →
+            <button
+              onClick={() => (onStopWishes ?? onShareWishes ?? (() => void share()))()}
+              className="text-[13px] text-paper/70 transition hover:text-paper"
+            >
+              {onStopWishes ? "Dejar de compartir →" : "Compartir →"}
             </button>
           </div>
         )}

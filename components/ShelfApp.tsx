@@ -23,6 +23,7 @@ import CoverGlow from "@/components/CoverGlow";
 import DemoNotice from "@/components/DemoNotice";
 import { setAuthenticated, type ListWithRecord } from "@/lib/data";
 import { useRepository } from "@/hooks/useRepository";
+import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
 import { EDIT_PARAM } from "@/lib/site";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
@@ -622,6 +623,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const { features } = useSocial();
   /** la hoja de compartir los deseos */
   const [givingWishes, setGivingWishes] = useState(false);
+  const wishCount = resolvedCollections.find((c) => c.kind === "wishlist")?.vinylIds.length ?? 0;
+  const stopWishes = useWishLinkLeft(Boolean(features?.wishSharing) && lib.ready && wishCount === 0, collectionsOpen);
   /**
    * Un disco que se abre recién guardado desde el catálogo.
    *
@@ -1892,7 +1895,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         onPlayFront={() => active && playPreview(active)}
         // con un disco abierto, compartir es el del disco
         share={
-          onWishes && features?.wishSharing && !(open && view === "shelf")
+          // vacía no hay nada que compartir
+          onWishes && onShelf.length > 0 && features?.wishSharing && !(open && view === "shelf")
             ? { label: "Compartir tus deseos", onClick: () => setGivingWishes(true) }
             : null
         }
@@ -2034,6 +2038,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           return authenticated && l && owner && l.visibility !== "private" ? `/u/${owner}/${l.slug}` : null;
         }}
         onShareWishes={features?.wishSharing ? () => setGivingWishes(true) : undefined}
+        onStopWishes={stopWishes}
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
         onToggleVinyl={handleToggleVinyl}
@@ -2055,7 +2060,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <ShareWishes
           open={givingWishes}
           onClose={() => setGivingWishes(false)}
-          count={resolvedCollections.find((c) => c.kind === "wishlist")?.vinylIds.length ?? 0}
+          count={wishCount}
         />
       )}
     </main>

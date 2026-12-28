@@ -275,21 +275,24 @@ export default function ListView({
               )
             )}
 
-            <IconButton label="Compartir" onClick={share}>
-              <path
-                d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </IconButton>
+            {/* vacío no hay nada que compartir */}
+            {(items?.length ?? list?.itemCount ?? 0) > 0 && (
+              <IconButton label="Compartir" onClick={share}>
+                <path
+                  d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+              </IconButton>
+            )}
 
             {!isOwner && owner && list && (
               <SafetyMenu target="list" id={list.id} person={owner} blocked={blocked} onBlocked={setBlocked} look="button" />
