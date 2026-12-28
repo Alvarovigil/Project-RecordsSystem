@@ -571,7 +571,7 @@ export default function CollectionsOverlay({
                         >
                           <RackMark
                             cover={cover?.cover}
-                            plain={isPrimaryIn(collections, c.id)}
+                            count={s.count}
                             size={36}
                             loading="eager"
                           />
@@ -684,7 +684,7 @@ export default function CollectionsOverlay({
                             className="flex w-full items-center gap-3 rounded-md bg-paper/[0.03] px-3 py-2.5 text-left transition hover:bg-paper/[0.07]"
                           >
                             <span className="relative shrink-0">
-                              <RackMark cover={covers[0]} plain={l.kind !== "custom"} size={36} loading="eager" />
+                              <RackMark cover={covers[0]} count={l.itemCount} size={36} loading="eager" />
                               {/* A shadow, not a ring.
                                   A ring has to match the surface behind it, and
                                   this one sits on a translucent row that

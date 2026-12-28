@@ -32,8 +32,6 @@ export type RackView = {
   note?: string;
   /** compartida con otra persona: se dice en la firma, no con una insignia */
   sharedWith?: string;
-  /** la colección o la lista de deseos: no son racks, y no llevan su caja */
-  plain?: boolean;
   /** la colección y los deseos no se pueden borrar ni renombrar */
   locked?: boolean;
 };
@@ -72,7 +70,6 @@ export function rackOfCollection(
     cover: coverOf ? (c.vinylIds.map(coverOf).filter(Boolean).pop() ?? null) : null,
     owner: null,
     count: c.vinylIds.length,
-    plain: (c.kind ?? "custom") !== "custom",
     sharedWith: c.sharedBy?.displayName,
     ...extra,
   };
@@ -93,7 +90,6 @@ export function rackOfList(
     cover,
     owner: l.owner,
     count: l.itemCount,
-    plain: l.kind !== "custom",
     href: `/u/${l.owner.username}/${l.slug}`,
     ...extra,
   };

@@ -35,7 +35,7 @@ export default function RackStrip({
       <div className={FRAME_TEXT}>
         <div className="min-w-0">
           <span className="mb-3 flex justify-center">
-            <RackMark cover={covers[0]} plain={list.kind !== "custom"} />
+            <RackMark cover={covers[0]} count={list.itemCount} />
           </span>
           {/* el enlace es el marco entero; el corazón va por encima */}
           <LayerLink

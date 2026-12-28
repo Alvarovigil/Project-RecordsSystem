@@ -87,7 +87,7 @@ export default function RackRow({
     </>
   ) : (
     <>
-      <RackMark cover={rack.cover} plain={rack.plain} size={tile ? 44 : 36} />
+      <RackMark cover={rack.cover} count={rack.count} size={tile ? 44 : 36} />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
           <span className={`${cut} text-body text-paper`}>{rack.title}</span>

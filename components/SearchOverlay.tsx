@@ -619,7 +619,7 @@ export default function SearchOverlay({
                     {v.cover ? (
                       <RetryImg src={v.cover} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
                     ) : (
-                      <RackMark plain size={44} />
+                      <RackMark size={44} />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sub text-paper">{v.title}</div>
@@ -683,7 +683,7 @@ export default function SearchOverlay({
                     {r.thumb ? (
                       <RetryImg src={r.thumb} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
                     ) : (
-                      <RackMark plain size={44} />
+                      <RackMark size={44} />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sub text-paper">{r.title}</div>

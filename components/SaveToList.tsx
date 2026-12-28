@@ -110,7 +110,7 @@ export function ListPicker({
 
   const Row = ({ c }: { c: Collection }) => {
     const off = disabledIds.includes(c.id);
-    const { cover, plain } = rackOfCollection(c, coverOf);
+    const { cover, count } = rackOfCollection(c, coverOf);
     return (
       <button
         onClick={() => !off && onPick(c.id)}
@@ -120,7 +120,7 @@ export function ListPicker({
         className={`${ROW} ${off ? "cursor-default text-content-faint" : "text-paper hover:bg-fill focus-visible:bg-fill"}`}
       >
         <span className={off ? "opacity-40" : ""}>
-          <RackMark cover={cover} plain={plain} size={28} />
+          <RackMark cover={cover} count={count} size={28} />
         </span>
         <span className="min-w-0 flex-1 truncate">{c.name}</span>
         {/* el punto, antes del número: así los números caen en columna */}

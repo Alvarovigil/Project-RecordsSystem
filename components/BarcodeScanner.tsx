@@ -755,7 +755,7 @@ export default function BarcodeScanner({
       >
         {c.id === targetId && <span className="h-2 w-2 rounded-full bg-content" />}
       </span>
-      <RackMark cover={lastCover(c)} size={36} plain={(c.kind ?? "custom") !== "custom"} />
+      <RackMark cover={lastCover(c)} count={c.vinylIds.length} size={36} />
       <span className="min-w-0 flex-1 truncate text-body text-content">{c.name}</span>
       <span className="shrink-0 text-caption text-content-faint">{c.vinylIds.length}</span>
     </button>
