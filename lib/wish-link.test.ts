@@ -3,17 +3,26 @@ import assert from "node:assert/strict";
 import { noticeHref, noticeText } from "./notice-text";
 import { isWishCode, readSharedWishes, wishWords } from "./wish-link";
 
+const rest = { slug: "currents-1", discogs_id: 1, genre: "Rock", preview: "https://audio.test/a.m4a" };
 const disc = { title: "Currents", artist: "Tame Impala", year: 0, label: "", country: "Europe", cover: "https://sitio.test/a.jpg" };
 
 test("lo que se ve con el enlace, y nada de más aunque llegue", () => {
-  const seen = readSharedWishes({ name: "Ana", avatar: "https://foto.test/a", id: "x", records: [{ ...disc, note: "privada", id: "y" }] });
+  const seen = readSharedWishes({ name: "Ana", avatar: "https://foto.test/a", id: "x", username: "ana", mine: true, records: [{ ...disc, ...rest, note: "privada", id: "y" }] });
   assert.deepEqual(seen, {
     name: "Ana",
     avatar: "https://foto.test/a",
+    username: "ana",
+    mine: true,
     records: [
-      { title: "Currents", artist: "Tame Impala", year: null, label: null, country: "Europe", cover: "/api/cover?url=https%3A%2F%2Fsitio.test%2Fa.jpg" },
+      { slug: "currents-1", discogsId: 1, genre: "Rock", previewUrl: "https://audio.test/a.m4a", title: "Currents", artist: "Tame Impala", year: null, label: null, country: "Europe", cover: "/api/cover?url=https%3A%2F%2Fsitio.test%2Fa.jpg" },
     ],
   });
+});
+
+test("sin 0036 se abre igual: sin sonido, sin ficha y sin perfil", () => {
+  const { username, mine, records } = readSharedWishes({ name: "Ana", avatar: null, records: [disc] })!;
+  const { slug, discogsId, genre, previewUrl, title } = records[0];
+  assert.deepEqual([username, mine, slug, discogsId, genre, previewUrl, title], [null, false, null, null, null, null, "Currents"]);
 });
 
 test("un enlace que no abre nada es null; una lista vacía, no", () => {
@@ -21,7 +30,7 @@ test("un enlace que no abre nada es null; una lista vacía, no", () => {
   const empty = readSharedWishes({ name: "Ana", avatar: null, records: [] })!;
   assert.deepEqual(empty.records, []);
   assert.match(wishWords(empty).description, /no tiene discos/);
-  assert.match(wishWords({ ...empty, records: [disc] }).description, /^1 vinilo /);
+  assert.match(wishWords({ ...empty, records: [{ ...disc, slug: null, discogsId: null, genre: null, previewUrl: null }] }).description, /^1 vinilo /);
 });
 
 test("una dirección que no es una imagen no llega a la pantalla", () => {
@@ -30,6 +39,7 @@ test("una dirección que no es una imagen no llega a la pantalla", () => {
       [readSharedWishes({ name: "A", avatar: bad, records: [{ ...disc, cover: bad }] })].map((w) => [w!.avatar, w!.records[0].cover])[0],
       [null, null],
     );
+  assert.equal(readSharedWishes({ name: "A", records: [{ ...disc, preview: "javascript:alert(1)" }] })!.records[0].previewUrl, null);
 });
 
 test("solo se pregunta por lo que puede ser un código", () => {

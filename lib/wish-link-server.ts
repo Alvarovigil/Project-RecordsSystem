@@ -21,7 +21,16 @@ export const loadSharedWishes = cache(async (code: string): Promise<SharedWishes
 
 async function sample(code: string) {
   const { default: records } = await import("@/data/vinilos.json");
-  return readSharedWishes({ name: "Marta Ferrán", avatar: null, records: code === NO_WISHES ? [] : records.slice(0, 14) });
+  return readSharedWishes({
+    name: "Marta Ferrán",
+    avatar: null,
+    username: "marta",
+    mine: false,
+    records:
+      code === NO_WISHES
+        ? []
+        : records.slice(0, 14).map((v) => ({ ...v, slug: v.id, discogs_id: v.discogsId, preview: v.previewUrl })),
+  });
 }
 
 /** el `generateMetadata` de esa página: fuera de buscadores, y su texto al pegarlo */
