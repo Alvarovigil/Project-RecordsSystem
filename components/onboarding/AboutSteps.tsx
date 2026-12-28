@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
+import PickSlots, { Swap } from "@/components/record/PickSlots";
 import RetryImg from "@/components/ui/RetryImg";
 import { Check } from "@/components/record/PickTile";
 import { haptic } from "@/lib/platform";
 import { Rows } from "./Finder";
-import { BLANK } from "./Stage";
 
 export type Candidate = { key: string; title: string; artist: string; cover: string | null };
 
@@ -22,37 +23,38 @@ export function FavouriteStep({
   chosen: Candidate[];
   onChange: (c: { picks: string[] }) => void;
 }) {
-  const full = chosen.length >= 3;
+  const [waiting, setWaiting] = useState<string | null>(null);
   const picks = chosen.map((c) => c.key);
+  const change = (next: string[]) => {
+    haptic("tick");
+    setWaiting(null);
+    onChange({ picks: next });
+  };
+  const swap = (out: string, into: string) => change(picks.map((k) => (k === out ? into : k)));
   const toggle = (key: string) => {
     const on = picks.includes(key);
-    if (!on && full) return haptic("warning");
-    haptic("tick");
-    onChange({ picks: on ? picks.filter((k) => k !== key) : [...picks, key] });
+    if (waiting && on) return swap(key, waiting);
+    if (key === waiting) return setWaiting(null);
+    if (!on && picks.length >= 3) {
+      // un cuarto: se pregunta por cuál se cambia
+      haptic("tick");
+      return setWaiting(key);
+    }
+    change(on ? picks.filter((k) => k !== key) : [...picks, key]);
   };
   return (
     <>
-      <div className="mb-3 grid w-full max-w-[18rem] grid-cols-3 gap-3 lg:hidden">
-        {[0, 1, 2].map((i) => {
-          const r = chosen[i];
-          return r ? (
-            <button
-              key={r.key}
-              type="button"
-              onClick={() => toggle(r.key)}
-              aria-label={`Quitar ${r.title}`}
-              className="pressable animate-saved aspect-square"
-            >
-              <RetryImg src={r.cover} alt="" className="h-full w-full rounded-[3px] object-cover" />
-            </button>
-          ) : (
-            <span key={i} className={`aspect-square ${BLANK}`} />
-          );
-        })}
+      <div className="mb-3 w-full max-w-[18rem] lg:hidden">
+        <PickSlots
+          picks={chosen.map((c) => ({ ...c, id: c.key }))}
+          replacing={Boolean(waiting)}
+          onOrder={(ids) => onChange({ picks: ids })}
+          onTake={toggle}
+        />
       </div>
       <div className="record-list w-full max-w-[26rem] text-left">
         <Rows items={records} keyOf={(r) => r.key}>
-          {(r) => <Row record={r} on={picks.includes(r.key)} full={full} onToggle={() => toggle(r.key)} />}
+          {(r) => <Row record={r} on={picks.includes(r.key)} waiting={waiting} onToggle={() => toggle(r.key)} />}
         </Rows>
       </div>
     </>
@@ -62,21 +64,23 @@ export function FavouriteStep({
 function Row({
   record: r,
   on,
-  full,
+  waiting,
   onToggle,
 }: {
   record: Candidate;
   on: boolean;
-  full: boolean;
+  /** el cuarto, mientras se dice por cuál se cambia */
+  waiting: string | null;
   onToggle: () => void;
 }) {
+  const asking = waiting === r.key;
   return (
     <button
       type="button"
       onClick={onToggle}
       aria-pressed={on}
-      aria-label={`${r.title}, ${r.artist}`}
-      className={`group flex h-16 w-full items-center gap-3 rounded-[6px] text-left transition-opacity duration-base ${full && !on ? "opacity-45" : ""}`}
+      aria-label={waiting && on ? `Cambiar ${r.title}, ${r.artist}` : `${r.title}, ${r.artist}`}
+      className={`group flex h-16 w-full items-center gap-3 rounded-[6px] text-left transition-opacity duration-base ${waiting && !on && !asking ? "opacity-45" : ""}`}
     >
       <RetryImg
         src={r.cover}
@@ -87,7 +91,9 @@ function Row({
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-body text-paper">{r.title}</span>
-        <span className="block truncate text-caption text-content-muted">{r.artist}</span>
+        <span aria-live="polite" className={`block truncate text-caption ${asking ? "text-paper" : "text-content-muted"}`}>
+          {asking ? "¿Por cuál lo cambias?" : r.artist}
+        </span>
       </span>
       <span
         aria-hidden
@@ -97,7 +103,7 @@ function Row({
             : "text-content-secondary ring-1 ring-inset ring-paper/20 group-hover:text-paper group-hover:ring-paper/50"
         }`}
       >
-        {on ? <Check size={14} /> : null}
+        {on ? waiting ? <Swap /> : <Check size={14} /> : null}
       </span>
     </button>
   );

@@ -520,7 +520,7 @@ export default function ProfileView({
         <PickThreeSheet
           open={picking}
           onClose={() => setPicking(false)}
-          records={theirs ?? []}
+          records={owned}
           current={picks}
           onSave={async (ids) => {
             try {
