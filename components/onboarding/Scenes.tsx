@@ -184,12 +184,12 @@ export function SceneScanner() {
             initial={{ opacity: 0, y: 22 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.7, type: "spring", damping: 30, stiffness: 400 }}
-            className="relative mt-6 flex items-center gap-3 rounded-lg bg-white/[0.16] px-3 py-2.5 backdrop-blur-2xl"
+            className="relative mt-6 flex items-center gap-3 nest-lg bg-white/[0.16] nest-p-2.5 pr-3 backdrop-blur-2xl"
           >
             <RetryImg
               src={src("noga-erez-the-vandalist-31803860")}
               alt=""
-              className="h-11 w-11 shrink-0 rounded-md object-cover"
+              className="h-11 w-11 shrink-0 rounded-in object-cover"
             />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sub font-medium text-paper">The Vandalist</span>

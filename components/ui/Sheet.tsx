@@ -517,7 +517,7 @@ export function SheetRow({
   /* py-3.5 rather than py-3, and a wider gap: a menu row is a target for a
      thumb before it is a line of a list, and 48px is where one stops being a
      coin toss. */
-  const cls = `pressable mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-[10px] px-3.5 py-3.5 text-left text-body transition-colors ${
+  const cls = `pressable nest-gap-2 mx-2 flex w-[calc(100%-1rem)] items-center gap-4 rounded-in px-3.5 py-3.5 text-left text-body transition-colors ${
     disabled ? "text-content-muted" : danger ? "text-danger hover:bg-danger/10" : "text-content/90 hover:bg-fill"
   }`;
   const inner = (

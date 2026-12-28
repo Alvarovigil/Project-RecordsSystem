@@ -448,17 +448,17 @@ export default function CollectionsOverlay({
                   )}
 
                   {/* action row */}
-                  <div className="mt-5 flex items-center gap-2 rounded-md border border-paper/[0.06] p-2">
+                  <div className="mt-5 flex items-center gap-1 nest-lg ring-1 ring-inset ring-paper/[0.06] nest-p-1">
                     <button
                       onClick={() => setEditId(active.id)}
-                      className="hit-y flex-1 rounded-control bg-paper/5 px-3 py-1.5 text-[12px] text-paper transition hover:bg-paper/10"
+                      className="hit-y flex-1 rounded-in bg-paper/5 px-3 py-1.5 text-[12px] text-paper transition hover:bg-paper/10"
                     >
                       Editar {whatIs(active.kind)} →
                     </button>
                     {active.kind === "wishlist" && onShareWishes && (
                       <button
                         onClick={onShareWishes}
-                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                        className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
                       >
                         Compartir
                       </button>
@@ -466,7 +466,7 @@ export default function CollectionsOverlay({
                     {active.sharedBy && (
                       <button
                         onClick={() => setLeavingId(active.id)}
-                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                        className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
                       >
                         Salir del rack
                       </button>
@@ -474,7 +474,7 @@ export default function CollectionsOverlay({
                     {!active.sharedBy && !isPrimaryIn(collections, active.id) && (
                       <button
                         onClick={() => setRenaming(true)}
-                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
+                        className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/70 transition hover:bg-paper/5 hover:text-paper"
                       >
                         Renombrar
                       </button>
@@ -484,7 +484,7 @@ export default function CollectionsOverlay({
                         onClick={() => {
                           setDeleting(active);
                         }}
-                        className="hit-y rounded-control px-3 py-1.5 text-[12px] text-paper/50 transition hover:bg-red-500/10 hover:text-red-400"
+                        className="hit-y rounded-in px-3 py-1.5 text-[12px] text-paper/50 transition hover:bg-red-500/10 hover:text-red-400"
                       >
                         Borrar
                       </button>

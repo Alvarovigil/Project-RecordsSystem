@@ -287,7 +287,7 @@ function RecordMenu({
           {wished ? "En tus deseos" : holding ? `Está en ${holding}` : "En ninguno"}
         </span>
       </div>
-      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-3">
+      <ul className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain nest-p-2 pt-0">
         {shown.map((c) => (
           <li key={c.id}>
             <RackChoice

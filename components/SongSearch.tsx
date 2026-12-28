@@ -321,8 +321,8 @@ function Bars({ sound }: { sound: AnalyserNode | null }) {
 /** la canción reconocida, encima de los discos donde está; `onAgain`, si no hay otro micro a la vista */
 export function HeardSong({ song, onAgain }: { song: Song; onAgain?: () => void }) {
   return (
-    <div className="rise-in mt-4 flex items-center gap-3 rounded-lg bg-fill-subtle py-2 pl-3 pr-1.5">
-      {song.cover && <RetryImg src={song.cover} alt="" className="h-12 w-12 shrink-0 rounded-sm object-cover" />}
+    <div className="rise-in mt-4 flex items-center gap-3 nest-lg bg-fill-subtle nest-p-2.5 pr-1.5">
+      {song.cover && <RetryImg src={song.cover} alt="" className="h-11 w-11 shrink-0 rounded-in object-cover" />}
       <div role="status" className="min-w-0 flex-1">
         <p className="truncate text-body font-medium text-paper">{song.title}</p>
         <p className="truncate text-sub text-content-muted">

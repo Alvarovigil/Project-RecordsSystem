@@ -114,7 +114,7 @@ export default function PhonePreview() {
       <span className="absolute inset-x-6 bottom-1 h-16 rounded-full bg-black/70 blur-2xl" />
 
       <div
-        className="relative rounded-[46px] border border-paper/[0.16] bg-ink shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
+        className="relative nest-[46px] nest-gap-[7px] ring-1 ring-inset ring-paper/[0.16] bg-ink shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
         style={{
           width: SCREEN_W + BEZEL * 2,
           height: SCREEN_H + BEZEL * 2,
@@ -122,7 +122,7 @@ export default function PhonePreview() {
         }}
       >
         <div
-          className="relative overflow-hidden rounded-[40px] bg-surface"
+          className="relative overflow-hidden rounded-in bg-surface"
           style={{ width: SCREEN_W, height: SCREEN_H }}
         >
           <div
@@ -355,9 +355,9 @@ function Scanner({ caught }: { caught: boolean }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0 }}
               transition={{ type: "spring", damping: 30, stiffness: 420 }}
-              className="flex items-center gap-3 rounded-lg bg-white/[0.16] px-3 py-2.5 backdrop-blur-2xl"
+              className="flex items-center gap-3 nest-lg bg-white/[0.16] nest-p-2.5 pr-3 backdrop-blur-2xl"
             >
-              <RetryImg src={src(SCANNED.cover)} alt="" className="h-11 w-11 rounded-md object-cover" />
+              <RetryImg src={src(SCANNED.cover)} alt="" className="h-11 w-11 rounded-in object-cover" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium text-paper">
                   {SCANNED.title}
@@ -373,12 +373,12 @@ function Scanner({ caught }: { caught: boolean }) {
 
       <div className="relative z-10 shrink-0 px-3 pb-9 pt-8">
         <div className="flex items-center gap-2">
-          <span className="flex h-12 flex-1 items-center justify-center rounded-control bg-white/10 text-[13px] font-medium text-paper backdrop-blur-md">
+          <span className="flex h-12 flex-1 items-center justify-center rounded-full bg-white/10 text-[13px] font-medium text-paper backdrop-blur-md">
             Escribir el código
           </span>
           <motion.span
             layout
-            className="flex h-12 flex-[1.6] items-center justify-center truncate rounded-control bg-paper px-3 text-[13px] font-semibold text-ink"
+            className="flex h-12 flex-[1.6] items-center justify-center truncate rounded-full bg-paper px-3 text-[13px] font-semibold text-ink"
           >
             {caught ? "Añadir 1 a Mi Colección" : "Listo"}
           </motion.span>

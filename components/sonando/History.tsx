@@ -56,7 +56,7 @@ export default function History({
                   <button
                     type="button"
                     onClick={() => onPick(song)}
-                    className="pressable flex w-full items-center gap-3 rounded-lg p-2 text-left transition-colors hover:bg-fill-subtle"
+                    className="pressable flex w-full items-center gap-3 rounded-control p-2 text-left transition-colors hover:bg-fill-subtle"
                   >
                     <span className="h-11 w-11 shrink-0 overflow-hidden rounded-[2px] bg-fill">
                       {cover && <RetryImg src={cover} alt="" loading="lazy" className="h-full w-full object-cover" />}

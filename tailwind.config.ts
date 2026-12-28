@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 /**
  * Utilities that resolve to tokens.
@@ -143,5 +144,27 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    /* Radios concéntricos: la regla y un ejemplo, en globals.css, con los radios. */
+    plugin(({ matchComponents, theme }) => {
+      const radii = theme("borderRadius");
+      const space = theme("spacing");
+      matchComponents({ nest: (r) => ({ borderRadius: r, "--r-out": r, "--r-gap": "0px" }) }, { values: radii });
+      matchComponents(
+        {
+          "nest-p": (gap) => ({ padding: gap, "--r-gap": gap }),
+          "nest-gap": (gap) => ({ "--r-gap": gap }),
+        },
+        { values: space },
+      );
+      matchComponents(
+        {
+          "rounded-in": (own) => ({
+            borderRadius: `max(0px, var(--r-out) - var(--r-gap), min(${own}, (var(--r-gap) - var(--r-out)) * 999))`,
+          }),
+        },
+        { values: { ...radii, DEFAULT: "var(--r-control)" } },
+      );
+    }),
+  ],
 } satisfies Config;

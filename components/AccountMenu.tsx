@@ -98,13 +98,13 @@ export default function AccountMenu() {
         className="w-[260px]"
       >
         {/* `data-picker`: con él abierto, escribir no abre el buscador */}
-        <div data-picker className="p-1.5">
+        <div data-picker className="nest-p-1.5">
           {/* Tú arriba, y es la puerta a tu perfil: el nombre y «Mi perfil»
               eran dos filas para lo mismo. */}
           <Link
             href={`/u/${profile?.username ?? ""}`}
             onClick={close}
-            className="pressable flex items-center gap-3 rounded-control px-2.5 py-2.5 transition-colors hover:bg-fill"
+            className="pressable flex items-center gap-3 rounded-in px-2.5 py-2.5 transition-colors hover:bg-fill"
           >
             <span className="mono flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong text-[12px] text-paper/80">
               {face}
@@ -152,7 +152,7 @@ export default function AccountMenu() {
             <Link
               href="/instalar"
               onClick={close}
-              className="pressable m-1 mt-2 flex h-10 items-center justify-center rounded-full bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
+              className="pressable mt-1.5 flex h-10 items-center justify-center rounded-in bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
             >
               Instalar la app
             </Link>
@@ -187,7 +187,7 @@ function Item({
   /* con el dedo (tableta), filas de 44: cada una es su propia zona, sin capas
      que se pisen entre filas */
   const cls =
-    "group pressable flex h-10 w-full items-center justify-between gap-3 rounded-control px-2.5 text-left text-sub font-medium text-content transition-colors hover:bg-fill hover:text-paper [@media(pointer:coarse)]:h-11";
+    "group pressable flex h-10 w-full items-center justify-between gap-3 rounded-in px-2.5 text-left text-sub font-medium text-content transition-colors hover:bg-fill hover:text-paper [@media(pointer:coarse)]:h-11";
   const inner = (
     <>
       {children}

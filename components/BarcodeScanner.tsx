@@ -1353,7 +1353,7 @@ function ScanCard({
       onDragEnd={onDragEnd}
       onClick={tappable ? tap : undefined}
       style={{ transformOrigin: "bottom center" }}
-      className={`mb-2 flex touch-pan-y flex-wrap items-center gap-x-3 rounded-lg px-3 py-2.5 backdrop-blur-2xl last:mb-0 ${
+      className={`mb-2 flex touch-pan-y flex-wrap items-center gap-x-3 nest-lg nest-p-2.5 pr-3 backdrop-blur-2xl last:mb-0 ${
         status === "ready" ? "bg-black/70" : "bg-black/80"
       }`}
     >
@@ -1361,12 +1361,12 @@ function ScanCard({
         <RetryImg
           src={match.thumb}
           alt=""
-          className={`h-11 w-11 shrink-0 rounded-md object-cover ${
+          className={`h-11 w-11 shrink-0 rounded-in object-cover ${
             status === "known" ? "opacity-45" : ""
           }`}
         />
       ) : (
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md bg-white/10 text-paper/50">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-in bg-white/10 text-paper/50">
           <BarcodeIcon size={16} />
         </span>
       )}

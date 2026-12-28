@@ -128,10 +128,31 @@
   --r-sheet: 34px;
   /**
    * A capsule that has had to wrap. The toast is a pill on one line; at two
-   * lines a full radius pinches the text into the ends, so it relaxes to this.
+   * lines a full radius pinches the text into the ends, so it relaxes to this:
+   * the 16px of the round cover inside, plus the 9px around it.
    */
-  --r-capsule: 22px;
+  --r-capsule: 25px;
   --r-full: 999px;
+  /**
+   * Una forma redondeada dentro de otra: radio de dentro = radio de fuera −
+   * separación. Así las dos curvas comparten centro. No se calcula a mano:
+   *
+   *   nest-lg      el contenedor: su radio, y lo anuncia a los de dentro
+   *   nest-p-1     el relleno, que es la separación (`nest-gap-1`, solo la
+   *                separación, cuando el hueco lo pone un margen)
+   *   rounded-in   el de dentro: 14 − 4 = 10
+   *
+   *   <div class="nest-lg"><ul class="nest-p-1"><li class="rounded-in">
+   *
+   * Si la separación supera el radio de fuera, o no hay contenedor, usa el
+   * suyo: el de los mandos, u otro con `rounded-in-md`. La separación, igual en
+   * los lados y en la esquina, y sin borde (`ring-inset`): un borde la aumenta.
+   *
+   * No entran las portadas, que tienen el canto de un disco de verdad, ni lo
+   * redondo del todo: caras, iconos y botones en píldora.
+   */
+  --r-out: 0px;
+  --r-gap: 1px;
 
   /* --- type ----------------------------------------------------------- */
   /* A small scale, used strictly. Body is 15px because this is an app you

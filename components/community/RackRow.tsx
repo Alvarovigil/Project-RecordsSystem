@@ -118,7 +118,7 @@ export default function RackRow({
     line
       ? "h-11 rounded-[3px] bg-fill-subtle px-3 ring-1 ring-inset ring-transparent hover:ring-paper group-data-[open]/peek:ring-paper"
       : tile
-      ? `rounded-md py-2.5 pl-3 pr-3 transition ${active ? "bg-fill-strong" : "bg-fill-subtle hover:bg-fill"}`
+      ? `rounded-in-md py-2.5 pl-3 pr-3 transition ${active ? "bg-fill-strong" : "bg-fill-subtle hover:bg-fill"}`
       : "py-3 transition hover:bg-fill-subtle",
     disabled ? "disabled:cursor-default" : "",
     className,
@@ -220,7 +220,7 @@ export function NewRackRow({
     return (
       <button
         onClick={() => (onOpen ? onOpen() : setWriting(true))}
-        className="pressable flex w-full items-center gap-3 rounded-md bg-fill-subtle py-2.5 pl-3 pr-3 text-left transition hover:bg-fill"
+        className="pressable flex w-full items-center gap-3 rounded-in-md bg-fill-subtle py-2.5 pl-3 pr-3 text-left transition hover:bg-fill"
       >
         <RackMark fresh />
         <span className="min-w-0 flex-1">
@@ -233,7 +233,7 @@ export function NewRackRow({
     );
 
   return (
-    <form onSubmit={submit} className="rounded-md bg-fill py-2.5 pl-3 pr-3">
+    <form onSubmit={submit} className="rounded-in-md bg-fill py-2.5 pl-3 pr-3">
       <div className="flex items-center gap-3">
       <RackMark fresh />
       <input

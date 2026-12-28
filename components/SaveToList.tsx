@@ -139,7 +139,7 @@ export function ListPicker({
       ref={panelRef}
       data-picker
       style={pos ?? { visibility: "hidden" }}
-      className="fixed z-[60] w-[272px] overflow-hidden rounded-lg bg-surface-overlay shadow-popover ring-1 ring-inset ring-paper/[0.08]"
+      className="fixed z-[60] w-[272px] overflow-hidden nest-lg bg-surface-overlay shadow-popover ring-1 ring-inset ring-paper/[0.08]"
     >
       <div className="border-b border-line px-3 py-2.5">
         <input
@@ -160,7 +160,7 @@ export function ListPicker({
         />
       </div>
       {/* corta por media fila: se ve que hay más debajo */}
-      <div data-scrollable className="max-h-[212px] overflow-y-auto p-1">
+      <div data-scrollable className="max-h-[212px] overflow-y-auto nest-p-1">
         {primaries.map((c) => (
           <Row key={c.id} c={c} />
         ))}
@@ -172,7 +172,7 @@ export function ListPicker({
           <div className="px-2 py-2 text-caption text-content-muted">Ningún rack con ese nombre</div>
         )}
       </div>
-      <div className="border-t border-line p-1">
+      <div className="border-t border-line nest-p-1">
         {creating || (q.trim() && listed.length === 0) ? (
           <form
             ref={formRef}
@@ -231,7 +231,7 @@ export function ListPicker({
 
 /** una fila del desplegable; el foco del teclado se ve como el del ratón */
 const ROW =
-  "flex w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-sub transition-colors duration-fast focus-visible:outline-none";
+  "flex w-full items-center gap-2.5 rounded-in-md px-2 py-1 text-left text-sub transition-colors duration-fast focus-visible:outline-none";
 
 /**
  * The destination, stated ONCE above the results instead of repeated on every

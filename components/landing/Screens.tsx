@@ -385,8 +385,8 @@ function Text({ title, detail }: { title: string; detail: string }) {
 /** the scanner's tray: a scan is a proposal, not a save */
 function TrayCard() {
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-fill-strong px-3 py-2.5 backdrop-blur-2xl">
-      <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-md">
+    <div className="flex items-center gap-3 nest-lg bg-fill-strong nest-p-2.5 pr-3 backdrop-blur-2xl">
+      <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-in">
         <RetryImg src={src(COVERS.vandalist)} alt="" className="h-full w-full object-cover" />
       </span>
       <span className="min-w-0 flex-1">

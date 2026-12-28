@@ -149,7 +149,7 @@ export default function ListHoverCard({
         </div>
 
         {menu && (
-          <div className="absolute right-3 top-11 z-10 w-[196px] rounded-[12px] bg-surface-overlay p-1 shadow-popover ring-1 ring-inset ring-paper/[0.08]">
+          <div className="absolute right-3 top-11 z-10 w-[196px] nest-lg bg-surface-overlay nest-p-1 shadow-popover ring-1 ring-inset ring-paper/[0.08]">
             <MenuRow label="Compartir enlace" onClick={() => { void share(); setMenu(false); }} />
             <MenuRow label={`Ver el perfil de ${list.owner.displayName}`} href={`/u/${list.owner.username}`} />
             <MenuRow
@@ -249,7 +249,7 @@ function MenuRow({
   href?: string;
   danger?: boolean;
 }) {
-  const cls = `pressable block w-full rounded-[8px] px-2.5 py-2 text-left text-sub transition-colors ${
+  const cls = `pressable block w-full rounded-in px-2.5 py-2 text-left text-sub transition-colors ${
     danger ? "text-danger hover:bg-danger/10" : "text-content-secondary hover:bg-fill hover:text-paper"
   }`;
   if (href) {

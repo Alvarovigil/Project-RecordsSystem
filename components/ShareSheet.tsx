@@ -151,7 +151,7 @@ export default function ShareSheet({
         {!image ? (
           note && <p className="mx-auto mt-4 w-full max-w-[340px] text-sub text-content-secondary">{note}</p>
         ) : failed ? (
-          <div className="mx-auto mt-2 flex w-full max-w-[340px] items-center justify-between gap-4 rounded-md bg-fill-subtle py-2 pl-4 pr-2">
+          <div className="mx-auto mt-2 flex w-full max-w-[340px] items-center justify-between gap-4 rounded-capsule bg-fill-subtle py-2 pl-4 pr-2">
             <p role="alert" className="text-sub text-content-secondary">No se ha podido crear la imagen</p>
             <Button size="sm" variant="ghost" onClick={() => setTries((n) => n + 1)}>
               Reintentar

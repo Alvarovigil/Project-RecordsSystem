@@ -87,9 +87,9 @@ function WayIn({
   return (
     <button
       onClick={onClick}
-      className="mt-1.5 flex w-full items-center gap-3 rounded-md bg-fill-subtle p-2 text-left transition-colors duration-fast hover:bg-fill"
+      className="mt-1.5 flex w-full items-center gap-3 nest-lg bg-fill-subtle nest-p-2 text-left transition-colors duration-fast hover:bg-fill"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-fill text-content-secondary">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-in bg-fill text-content-secondary">
         {children}
       </span>
       <span className="min-w-0">
@@ -268,7 +268,7 @@ export default function SearchOverlay({
   const lit = (i: number) => ({
     onMouseEnter: () => !document.querySelector("[data-picker]") && setCursor(i),
     onFocus: () => setCursor(i),
-    className: `flex items-center gap-3 rounded-md pr-2 transition-colors duration-fast has-[[data-main]:focus-visible]:outline has-[[data-main]:focus-visible]:outline-2 has-[[data-main]:focus-visible]:-outline-offset-2 has-[[data-main]:focus-visible]:outline-line-focus ${
+    className: `flex items-center gap-3 rounded-control pr-2 transition-colors duration-fast has-[[data-main]:focus-visible]:outline has-[[data-main]:focus-visible]:outline-2 has-[[data-main]:focus-visible]:-outline-offset-2 has-[[data-main]:focus-visible]:outline-line-focus ${
       cursor === i ? "bg-fill" : ""
     }`,
   });
@@ -564,7 +564,7 @@ export default function SearchOverlay({
                     <LayerLink
                       href={`/artista/${a.slug}`}
                       onNavigate={onClose}
-                      className="flex items-center gap-3 rounded-md p-2 transition-colors duration-fast hover:bg-fill-subtle focus-visible:!outline-offset-[-2px]"
+                      className="flex items-center gap-3 rounded-control p-2 transition-colors duration-fast hover:bg-fill-subtle focus-visible:!outline-offset-[-2px]"
                     >
                       {artistPhotos[a.slug] ? (
                         <RetryImg
@@ -617,7 +617,7 @@ export default function SearchOverlay({
                     className={ROW_MAIN}
                   >
                     {v.cover ? (
-                      <RetryImg src={v.cover} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
+                      <RetryImg src={v.cover} alt="" className="h-11 w-11 shrink-0 rounded-sleeve object-cover" />
                     ) : (
                       <RackMark size={44} />
                     )}
@@ -681,7 +681,7 @@ export default function SearchOverlay({
                     className={ROW_MAIN}
                   >
                     {r.thumb ? (
-                      <RetryImg src={r.thumb} alt="" className="h-11 w-11 shrink-0 rounded-sm object-cover" />
+                      <RetryImg src={r.thumb} alt="" className="h-11 w-11 shrink-0 rounded-sleeve object-cover" />
                     ) : (
                       <RackMark size={44} />
                     )}

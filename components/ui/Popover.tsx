@@ -73,7 +73,7 @@ export default function Popover({
           exit={{ opacity: 0, transform: "scale(0.98)", transition: { duration: 0.1 } }}
           transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
           style={style}
-          className={`fixed z-[76] rounded-lg bg-surface-overlay shadow-popover outline-none ring-1 ring-inset ring-paper/[0.06] ${className}`}
+          className={`fixed z-[76] nest-lg bg-surface-overlay shadow-popover outline-none ring-1 ring-inset ring-paper/[0.06] ${className}`}
         >
           {children}
         </motion.div>

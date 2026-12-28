@@ -127,7 +127,7 @@ export function HomeScreenDrop() {
             alt=""
             className="aspect-square w-full rounded-[11px] shadow-[0_6px_18px_rgba(0,0,0,0.6)]"
           />
-          <span className="absolute -inset-1 rounded-lg ring-2 ring-accent/70" />
+          <span className="absolute -inset-1 rounded-[15px] ring-2 ring-accent/70" />
         </span>
         {[3, 4, 5, 6].map((n) => (
           <span key={n} className="aspect-square rounded-[11px] bg-paper/[0.07]" />

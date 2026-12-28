@@ -77,7 +77,7 @@ function Notices({
 
   const grouped = shown.length >= GROUP_FROM;
   return (
-    <ul className="px-1 pb-2 max-md:px-2 max-md:pt-2">
+    <ul className="nest-p-1 pt-0 max-md:p-2">
       {shown.map((n, i) => {
         const when = period(n.at);
         return (
@@ -189,7 +189,7 @@ function Item({
     </>
   );
   // a la misma altura, la fecha y la primera línea; la cara y la portada, arriba
-  const cls = "relative flex w-full items-baseline gap-2.5 rounded-md px-3 py-2 text-left max-md:py-2.5";
+  const cls = "relative flex w-full items-baseline gap-2.5 rounded-in-md px-3 py-2 text-left max-md:py-2.5";
   return (
     <li ref={row}>
       {/* la que espera respuesta se contesta aquí mismo: no lleva a otro sitio */}
@@ -265,7 +265,7 @@ function Quiet({
 /** las filas que vienen, con sus mismas medidas */
 function Loading() {
   return (
-    <div role="status" aria-label="Cargando notificaciones" className="px-1 pb-2 max-md:px-2 max-md:pt-2">
+    <div role="status" aria-label="Cargando notificaciones" className="nest-p-1 pt-0 max-md:p-2">
       {["72%", "54%", "80%", "62%"].map((w) => (
         <div key={w} className="flex items-center gap-2.5 px-3 py-2 text-caption max-md:py-2.5">
           <Skeleton className="h-[30px] w-[30px] shrink-0" radius={999} />

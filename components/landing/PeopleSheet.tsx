@@ -95,7 +95,7 @@ export default function PeopleSheet() {
                     <>
                       {/* on a phone, one line: who has it, and the record */}
                       <div
-                        className={`flex w-full items-center gap-2.5 rounded-lg p-2 ring-1 ring-paper/[0.08] transition-colors duration-base motion-reduce:transition-none md:hidden ${
+                        className={`flex w-full items-center gap-2.5 rounded-control p-2 ring-1 ring-paper/[0.08] transition-colors duration-base motion-reduce:transition-none md:hidden ${
                           on ? "bg-paper/20" : "bg-paper/12"
                         }`}
                       >
