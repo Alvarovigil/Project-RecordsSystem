@@ -20,7 +20,7 @@ import CollectionDoors, { useGenreFilter } from "./CollectionDoors";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSound } from "@/hooks/useRecordTiles";
 import Loading from "@/components/ui/Loading";
-import { useToast } from "@/components/ui/Toast";
+import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useCanScan } from "@/components/BarcodeScanner";
 import { Cover } from "@/components/ui/Avatar";
 import dynamic from "next/dynamic";
@@ -45,12 +45,16 @@ import { useAcquiring } from "@/hooks/useAcquiring";
 import { RoundButton, ViewButton, viewWord } from "@/components/shelf/ViewSwitch";
 import NewRackSheet from "./NewRackSheet";
 import RackInfoSheet from "./RackInfoSheet";
+import RackMenu from "@/components/community/RackMenu";
+import CollaboratorsSheet from "@/components/community/CollaboratorsSheet";
+import Confirm from "@/components/ui/Confirm";
+import Dots from "@/components/ui/Dots";
 import { rackOfCollection, rackOfList } from "@/lib/rack";
 import { coverFor } from "@/lib/cover";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import { listTitleFor } from "@/lib/list-title";
 import { shareOfRack } from "@/lib/share-rack";
-import { findCollection, findWishlist } from "@/lib/collections";
+import { findCollection, findWishlist, sortedVinylIds } from "@/lib/collections";
 import LightLab, { DEFAULT_RIG, useLightLab } from "./LightLab";
 import { useRepository } from "@/hooks/useRepository";
 import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
@@ -364,7 +368,9 @@ export default function MobileShelf({
   const coverOfId = (id: string) => allVinilos.find((v) => v.id === id)?.cover ?? null;
 
   const [creatingRack, setCreatingRack] = useState(false);
-  const [infoOpen, setInfoOpen] = useState(false);
+  /** de qué rack es la ficha: si se sale de él o se elimina, se va con él */
+  const [infoFor, setInfoFor] = useState<string | null>(null);
+  const infoOpen = infoFor === activeListId;
   /** el disco que el estante tiene delante */
   const front = useRef<Vinyl | null>(null);
   const [rackHintSeen] = useOnce("coach.rack-switch");
@@ -379,6 +385,11 @@ export default function MobileShelf({
   };
   const editing = collections.find((c) => c.id === editingId) ?? null;
   const active = collections.find((c) => c.id === activeListId);
+  const customRack = Boolean(active) && (active?.kind ?? "custom") === "custom";
+  const ownRack = customRack && !active?.sharedBy;
+  const renameActive = async (id: string, name: string) => {
+    if (await onRenameList(id, name)) toast.show("Rack renombrado", { media: { icon: ToastIcon.list } });
+  };
   /** los racks que has hecho tú, para avisar de un nombre repetido */
   const namesBut = (id?: string) => custom.filter((c) => c.id !== id && !c.sharedBy).map((c) => c.name);
   useEffect(() => {
@@ -437,7 +448,7 @@ export default function MobileShelf({
       const [lists, me] = await Promise.all([repo.listLists(), repo.getProfile(myId)]);
       const list = lists.find((l) => l.id === id);
       if (!list || !me) throw new Error("sin dirección");
-      setSharingList({ ...list, visibility: visibilityOf(id), owner: me });
+      setSharingList({ ...list, visibility: seenBy.current(id), owner: me });
     } catch {
       toast.show("No hemos podido preparar el enlace.", {
         tone: "error",
@@ -445,9 +456,32 @@ export default function MobileShelf({
       });
     }
   };
+  /** la visibilidad de ahora, no la de cuando se pidió el enlace */
+  const seenBy = useRef(visibilityOf);
+  useEffect(() => {
+    seenBy.current = visibilityOf;
+  });
+  /** encima de una ficha: quién lo edita, abrir un rack privado antes de
+      compartirlo, o quitar el enlace de los deseos */
+  const [asking, setAsking] = useState<"people" | "open" | "stop" | null>(null);
+  /** de cuál; se queda puesto mientras la hoja se va */
+  const [about, setAbout] = useState<Collection | null>(null);
+  const ask = (what: "people" | "open", c: Collection) => {
+    setAbout(c);
+    setAsking(what);
+  };
+  /** dar un rack tuyo o tus deseos; sin él, no hay nada que compartir:
+      vacío, la colección, el de otra persona o sin cuenta */
+  const shareOf = (c?: Collection | null) => {
+    if (!c?.vinylIds.length) return undefined;
+    if (c.kind === "wishlist") return canGiveWishes ? () => setGivingWishes(true) : undefined;
+    if (c.sharedBy || (c.kind ?? "custom") !== "custom" || !isRealId(c.id)) return undefined;
+    return () => (visibilityOf(c.id) === "private" ? ask("open", c) : void shareMine(c.id));
+  };
   const editingWishes = editing?.kind === "wishlist";
   /** los deseos se quedaron a cero con el enlace dado; al abrir sus opciones se vuelve a preguntar */
-  const stopWishes = useWishLinkLeft(canGiveWishes && !loading && wishCount === 0, editingWishes);
+  const stopWishes = useWishLinkLeft(canGiveWishes && !loading && wishCount === 0, editingWishes || (infoOpen && isWishlist));
+  const askStop = stopWishes && (() => setAsking("stop"));
   /** el rack guardado que hay puesto en la estantería */
   const [openedSaved, setOpenedSaved] = useState<string | null>(null);
   const viewingSaved = readOnly
@@ -755,7 +789,7 @@ export default function MobileShelf({
             label={`Ficha de ${activeName}`}
             onClick={() => {
               setSwitching(false);
-              setInfoOpen(true);
+              setInfoFor(activeListId);
             }}
           />
         </div>
@@ -800,11 +834,7 @@ export default function MobileShelf({
                   aria-label={`Opciones de ${c.name}`}
                   className="pressable absolute right-0 top-1/2 flex h-tap w-tap -translate-y-1/2 items-center justify-center text-content-muted"
                 >
-                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-                    <circle cx="8" cy="3.2" r="1.35" fill="currentColor" />
-                    <circle cx="8" cy="8" r="1.35" fill="currentColor" />
-                    <circle cx="8" cy="12.8" r="1.35" fill="currentColor" />
-                  </svg>
+                  <Dots />
                 </button>
               </li>
             );
@@ -855,11 +885,7 @@ export default function MobileShelf({
                     aria-label={`Opciones de ${listTitleFor(l, false)}`}
                     className="pressable absolute right-0 top-1/2 flex h-tap w-tap -translate-y-1/2 items-center justify-center text-content-muted"
                   >
-                    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
-                      <circle cx="8" cy="3.2" r="1.35" fill="currentColor" />
-                      <circle cx="8" cy="8" r="1.35" fill="currentColor" />
-                      <circle cx="8" cy="12.8" r="1.35" fill="currentColor" />
-                    </svg>
+                    <Dots />
                   </button>
                 </li>
               ))}
@@ -870,7 +896,7 @@ export default function MobileShelf({
 
       <RackInfoSheet
         open={infoOpen}
-        onClose={() => setInfoOpen(false)}
+        onClose={() => setInfoFor(null)}
         title={activeName}
         records={vinilos}
         newest={
@@ -886,9 +912,32 @@ export default function MobileShelf({
           readOnly
             ? undefined
             : () => {
-                setInfoOpen(false);
+                setInfoFor(null);
                 edit(activeListId);
               }
+        }
+        menu={
+          !readOnly && active ? (
+            <RackMenu
+              id={active.id}
+              name={active.name}
+              onShare={shareOf(active)}
+              onStopSharing={isWishlist ? askStop : undefined}
+              onRename={ownRack ? (name) => void renameActive(active.id, name) : undefined}
+              onPeople={customRack ? () => ask("people", active) : undefined}
+              peopleLabel={active.sharedBy ? "Quién lo edita" : undefined}
+              onDelete={
+                ownRack
+                  ? () => {
+                      setInfoFor(null);
+                      void onDeleteList(active.id);
+                    }
+                  : undefined
+              }
+              canLeave={Boolean(active.sharedBy)}
+              className="h-11 w-11 rounded-full bg-fill hover:bg-fill-strong"
+            />
+          ) : undefined
         }
       />
 
@@ -985,7 +1034,6 @@ export default function MobileShelf({
         list={editing}
         visibility={editing ? visibilityOf(editing.id) : "public"}
         isPrimary={(editing?.kind ?? "custom") !== "custom"}
-        myId={myId}
         onRename={onRenameList}
         onDelete={onDeleteList}
         onSetSort={onSetSort}
@@ -994,7 +1042,7 @@ export default function MobileShelf({
         // library, and the sheet should not have to know where records live
         records={
           editing
-            ? editing.vinylIds
+            ? sortedVinylIds(editing, allVinilos)
                 .map((id) => allVinilos.find((v) => v.id === id))
                 .filter((v): v is Vinyl => Boolean(v))
             : []
@@ -1014,20 +1062,42 @@ export default function MobileShelf({
           openSearch({ query });
         }}
         ownLink={editing?.kind === "wishlist" && canGiveWishes}
-        onStopSharing={editingWishes ? stopWishes : undefined}
-        // vacío no hay nada que compartir; la colección no se comparte; los
-        // deseos, con su propia hoja; sin cuenta no hay enlace
-        onShare={
-          !editing?.vinylIds.length
-            ? undefined
-            : editingWishes
-            ? canGiveWishes
-              ? () => setGivingWishes(true)
-              : undefined
-            : !editing.sharedBy && (editing.kind ?? "custom") === "custom" && isRealId(editing.id)
-            ? (id) => void shareMine(id)
-            : undefined
-        }
+        onStopSharing={editingWishes ? askStop : undefined}
+        onShare={shareOf(editing)}
+        onPeople={() => editing && ask("people", editing)}
+      />
+
+      {about && (
+        <CollaboratorsSheet
+          open={asking === "people"}
+          onClose={() => setAsking(null)}
+          listId={about.id}
+          listTitle={about.name}
+          isOwner={!about.sharedBy}
+          myId={myId}
+        />
+      )}
+
+      <Confirm
+        open={asking === "open"}
+        onClose={() => setAsking(null)}
+        danger={false}
+        title={`Solo tú ves «${about?.name ?? ""}»`}
+        body="Si lo compartes, se podrá abrir con el enlace. No saldrá en tu perfil."
+        confirmLabel="Compartir"
+        onConfirm={() => {
+          const id = about?.id;
+          if (id) void onSetVisibility(id, "unlisted").then((ok) => (ok ? shareMine(id) : undefined));
+        }}
+      />
+
+      <Confirm
+        open={asking === "stop"}
+        onClose={() => setAsking(null)}
+        title="El enlace dejará de abrirse"
+        body="Si vuelves a compartir tus deseos, será otro distinto."
+        confirmLabel="Quitarlo"
+        onConfirm={() => stopWishes?.()}
       />
 
       {/* puesta desde ya y cerrada: si se bajara al pulsar, sin conexión no se abriría */}

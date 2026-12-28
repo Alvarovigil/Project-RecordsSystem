@@ -24,26 +24,23 @@ export default function RackInfoSheet({
   open,
   onClose,
   title,
-  description,
   records,
   newest,
   editLabel = "Editar el rack",
-  onRename,
   onEdit,
-  onShare,
+  menu,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
-  description?: string;
   records: Vinyl[];
   /** el último que entró: `records` llega ya ordenado y no lo dice */
   newest?: Vinyl;
   /** «Editar colección» y no «Editar el rack», donde toca */
   editLabel?: string;
-  onRename?: () => void;
   onEdit?: () => void;
-  onShare?: () => void;
+  /** sus tres puntos, al lado de editar */
+  menu?: React.ReactNode;
 }) {
   const portrait = portraitOf(records);
   const artists = new Set(records.map((v) => cleanArtist(v.artist)).filter(Boolean)).size;
@@ -61,7 +58,7 @@ export default function RackInfoSheet({
   if (portrait.span) facts.push({ k: "De", v: `${portrait.span.from} a ${portrait.span.to}` });
 
   return (
-    <Sheet open={open} onClose={onClose} title={title} subtitle={description} size="tall" width={420} done>
+    <Sheet open={open} onClose={onClose} title={title} size="tall" width={420} done>
       <div className="px-5 pb-6 pt-2">
         <ul className="grid grid-cols-2 gap-2.5">
           {facts.map((f) => (
@@ -73,7 +70,7 @@ export default function RackInfoSheet({
           ))}
         </ul>
 
-        {(onEdit || onRename || onShare) && (
+        {(onEdit || menu) && (
           <div className="mt-5 flex gap-2.5">
             {onEdit && (
               <button
@@ -83,37 +80,7 @@ export default function RackInfoSheet({
                 {editLabel}
               </button>
             )}
-            {onRename && (
-              <button
-                onClick={onRename}
-                className="pressable h-11 flex-1 rounded-full border border-line-strong text-sub text-content transition-colors hover:border-line-focus"
-              >
-                Renombrar
-              </button>
-            )}
-            {onShare && (
-              <button
-                onClick={onShare}
-                aria-label="Compartir"
-                className="pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line-strong text-content"
-              >
-                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
-                  <path
-                    d="M8 10.5V2.6 M5 5.4 L8 2.4 L11 5.4"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M3.2 9.4v3.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V9.4"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-            )}
+            {menu}
           </div>
         )}
       </div>

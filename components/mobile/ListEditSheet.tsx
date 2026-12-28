@@ -5,8 +5,9 @@ import Button from "@/components/ui/Button";
 import Sheet, { SheetRow } from "@/components/ui/Sheet";
 import Confirm from "@/components/ui/Confirm";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
-import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
-import { SORT_LABELS, SORT_OPTIONS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
+import Select from "@/components/ui/Select";
+import { LeaveRack } from "@/components/community/CollaboratorsSheet";
+import { SORT_OPTIONS, type SortMode, type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { isTaken } from "./rack-name";
 import { VISIBILITY } from "@/lib/visibility";
@@ -37,7 +38,6 @@ export default function ListEditSheet({
   list,
   visibility,
   isPrimary,
-  myId,
   onRename,
   onDelete,
   onSetSort,
@@ -53,6 +53,7 @@ export default function ListEditSheet({
   onFind,
   onShare,
   onStopSharing,
+  onPeople,
   ownLink = false,
 }: {
   open: boolean;
@@ -61,13 +62,12 @@ export default function ListEditSheet({
   visibility: ListVisibility;
   /** the collection and the wishlist: neither renamed nor deleted */
   isPrimary: boolean;
-  myId: string;
   /** devuelven si se ha guardado; si no, quien guarda ya lo ha dicho */
   onRename: (id: string, name: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
   onSetSort: (id: string, sortBy: SortMode) => void;
   onSetVisibility: (id: string, v: ListVisibility) => Promise<boolean>;
-  /** what is inside the list, in its own order */
+  /** lo de dentro, en el orden elegido */
   records: Vinyl[];
   onRemoveRecord: (listId: string, vinylId: string) => void;
   /** en Mi Colección, quitar es dejar de tenerlo */
@@ -87,16 +87,16 @@ export default function ListEditSheet({
   onShare?: (listId: string) => void;
   /** está vacía pero su enlace sigue abriendo: quitarlo */
   onStopSharing?: () => void;
+  /** quién más lo edita, o invitar a alguien */
+  onPeople: (listId: string) => void;
   /** tiene su propio enlace (los deseos): «Con enlace» sería otro distinto */
   ownLink?: boolean;
 }) {
   const toast = useToast();
   const [name, setName] = useState("");
-  const [pane, setPane] = useState<"root" | "sort" | "visibility" | "records" | "add">("root");
+  const [pane, setPane] = useState<"root" | "visibility" | "records" | "add">("root");
   const [deleting, setDeleting] = useState(false);
-  const [sharing, setSharing] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [stopping, setStopping] = useState(false);
 
   /** el disco que se va a quitar de Mi Colección, a la espera del sí */
   const [dropping, setDropping] = useState<Vinyl | null>(null);
@@ -165,12 +165,10 @@ export default function ListEditSheet({
             ? isPrimary
               ? list.name
               : "Editar el rack"
-            : pane === "sort"
-              ? "Ordenar por"
-              : pane === "records"
-                ? "Discos"
-                : pane === "add"
-                  ? "Añadir discos"
+            : pane === "records"
+              ? "Discos"
+              : pane === "add"
+                ? "Añadir discos"
                 : "Quién puede verlo"
         }
         subtitle={pane === "root" ? `${list.vinylIds.length} ${list.vinylIds.length === 1 ? "disco" : "discos"}` : list.name}
@@ -228,18 +226,11 @@ export default function ListEditSheet({
               />
               {!isPrimary && <SheetRow label="Añadir discos" onClick={() => setPane("add")} />}
               {!theirs && (
-              <>
-              <SheetRow
-                label="Ordenar por"
-                detail={SORT_LABELS[(list.sortBy ?? "custom") as SortMode]}
-                onClick={() => setPane("sort")}
-              />
-              <SheetRow
-                label="Quién puede verlo"
-                detail={VISIBILITY[visibility].short}
-                onClick={() => setPane("visibility")}
-              />
-              </>
+                <SheetRow
+                  label="Quién puede verlo"
+                  detail={VISIBILITY[visibility].short}
+                  onClick={() => setPane("visibility")}
+                />
               )}
               {onShare && (
                 <SheetRow
@@ -248,9 +239,9 @@ export default function ListEditSheet({
                   onClick={() => onShare(list.id)}
                 />
               )}
-              {onStopSharing && <SheetRow label="Dejar de compartir" onClick={() => setStopping(true)} />}
+              {onStopSharing && <SheetRow label="Dejar de compartir" onClick={onStopSharing} />}
               {!isPrimary && (
-                <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => setSharing(true)} />
+                <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => onPeople(list.id)} />
               )}
             </div>
 
@@ -259,7 +250,7 @@ export default function ListEditSheet({
                 {theirs ? (
                   <SheetRow label="Salir del rack" danger onClick={() => setLeaving(true)} />
                 ) : (
-                  <SheetRow label="Borrar el rack" danger onClick={() => setDeleting(true)} />
+                  <SheetRow label="Eliminar" danger onClick={() => setDeleting(true)} />
                 )}
               </div>
             )}
@@ -267,7 +258,7 @@ export default function ListEditSheet({
               // Saying why the option is missing beats a greyed-out row that
               // makes people tap it repeatedly to find out.
               <p className="mx-2 mt-1 border-t border-line px-3 pb-3.5 pt-3 text-caption leading-relaxed text-content-muted">
-                Tu colección y tu lista de deseos son fijas: no se renombran ni se borran.
+                Tu colección y tu lista de deseos son fijas: no se renombran ni se eliminan.
               </p>
             )}
           </>
@@ -289,6 +280,19 @@ export default function ListEditSheet({
                 </Button>
               </div>
             ) : (
+              <>
+              {/* con uno no hay nada que ordenar */}
+              {records.length > 1 && !theirs && (
+                <div className="flex items-center justify-between gap-4 px-5 pb-2 pt-4">
+                  <span className="text-sub tabular-nums text-content-muted">{records.length} discos</span>
+                  <Select
+                    label="Ordenar por"
+                    value={list.sortBy ?? "custom"}
+                    onChange={(by) => onSetSort(list.id, by)}
+                    options={SORT_OPTIONS}
+                  />
+                </div>
+              )}
               <ul className="divide-y divide-line">
                 {records.map((v) => (
                   <li key={v.id} className="flex items-center gap-3 px-5 py-2.5">
@@ -319,6 +323,7 @@ export default function ListEditSheet({
                   </li>
                 ))}
               </ul>
+              </>
             )}
             <p className="mx-2 mt-1 border-t border-line px-3 pb-3.5 pt-3 text-caption leading-relaxed text-content-muted">
               {isCollection
@@ -394,30 +399,6 @@ export default function ListEditSheet({
           </div>
         )}
 
-        {pane === "sort" && (
-          <div className="py-1">
-            {SORT_OPTIONS.map((o) => {
-              const now = list.sortBy ?? "custom";
-              const turned = o.turned?.value === now;
-              const on = turned || o.value === now;
-              return (
-                <SheetRow
-                  key={o.value}
-                  label={o.label}
-                  detail={on ? (turned ? o.turned?.way : o.way) : undefined}
-                  checked={on}
-                  onClick={() => {
-                    // volver a pulsar lo elegido le da la vuelta, sin salir: se ve cambiar
-                    if (on && o.turned) return onSetSort(list.id, turned ? o.value : o.turned.value);
-                    if (!on) onSetSort(list.id, o.value);
-                    setPane("root");
-                  }}
-                />
-              );
-            })}
-          </div>
-        )}
-
         {pane === "visibility" && (
           <div className="py-1">
             {(Object.keys(VISIBILITY) as ListVisibility[])
@@ -440,30 +421,12 @@ export default function ListEditSheet({
         )}
       </Sheet>
 
-      <CollaboratorsSheet
-        open={sharing}
-        onClose={() => setSharing(false)}
-        listId={list.id}
-        listTitle={list.name}
-        isOwner={!theirs}
-        myId={myId}
-      />
-
       <LeaveRack
         open={leaving}
         onClose={() => setLeaving(false)}
         onLeft={onClose}
         listId={list.id}
         listTitle={list.name}
-      />
-
-      <Confirm
-        open={stopping}
-        onClose={() => setStopping(false)}
-        title="El enlace dejará de abrirse"
-        body="Si vuelves a compartir tus deseos, será otro distinto."
-        confirmLabel="Quitarlo"
-        onConfirm={() => onStopSharing?.()}
       />
 
       <Confirm
@@ -481,7 +444,7 @@ export default function ListEditSheet({
       <Confirm
         open={deleting}
         onClose={() => setDeleting(false)}
-        title={`Se borrará «${list.name}»`}
+        title={`Se eliminará «${list.name}»`}
         body={
           list.vinylIds.length === 0
             ? "El rack desaparece. No tiene discos dentro."
@@ -492,7 +455,7 @@ export default function ListEditSheet({
               ? "El rack desaparece. Su disco sigue en tu colección."
               : `El rack desaparece. Los ${list.vinylIds.length} discos siguen en tu colección.`
         }
-        confirmLabel="Borrar el rack"
+        confirmLabel="Eliminar"
         onConfirm={() => {
           void onDelete(list.id);
           onClose();
