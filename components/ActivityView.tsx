@@ -1,7 +1,7 @@
 "use client";
 
 import { openSearch } from "@/lib/search-door";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -11,7 +11,7 @@ import { SkeletonActivity } from "@/components/ui/Skeleton";
 import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useIsVisitor } from "@/hooks/useSession";
-import { groupActivity, namesOf, type ActivityGroup } from "@/lib/activity";
+import { groupActivity, type ActivityGroup } from "@/lib/activity";
 import PushOffer from "@/components/activity/PushOffer";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import { useDevice } from "@/hooks/useDevice";
@@ -270,7 +270,7 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
 
   return (
     <div
-      className={`group/row flex items-center gap-3 rounded-md px-3 py-3.5 transition-colors hover:bg-fill-subtle sm:gap-4 ${
+      className={`group/row flex items-center gap-3 rounded-md px-3 py-3.5 sm:gap-4 ${
         g.mine ? "bg-fill-subtle/60" : ""
       }`}
     >
@@ -296,7 +296,8 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
           thing to the same object */}
       <div className={`hidden shrink-0 -space-x-2 sm:flex ${g.releases[0]?.cover ? "" : "!flex"}`}>
         {g.actors.slice(0, 3).map((a) => (
-          <Link key={a.id} href={`/u/${a.username}`} className={`pressable ${g.actors.length > 1 ? "hit-y" : "hit"}`}>
+          // el nombre está en la frase: al tabular y al leer, un enlace por persona
+          <Link key={a.id} href={`/u/${a.username}`} aria-hidden tabIndex={-1} className={`pressable ${g.actors.length > 1 ? "hit-y" : "hit"}`}>
             <span className="block rounded-full ring-2 ring-surface">
               <Avatar
                 name={a.displayName}
@@ -377,6 +378,23 @@ function byDay(groups: ActivityGroup[]): [string, ActivityGroup[]][] {
 }
 
 /**
+ * «Marta», «Marta y Luis», «Marta, Luis y 3 más», cada una con su enlace. A
+ * partir de dos ya no se leen nombres: se lee cuánta gente es.
+ */
+function Names({ people }: { people: ActivityGroup["actors"] }) {
+  const rest = people.length - 2;
+  return people.slice(0, 2).map((p, i) => (
+    <Fragment key={p.id}>
+      {i > 0 && (rest > 0 ? ", " : " y ")}
+      <Link href={`/u/${p.username}`} className="font-medium text-paper hover:underline">
+        {p.displayName}
+      </Link>
+      {i > 0 && rest > 0 && ` y ${rest} más`}
+    </Fragment>
+  ));
+}
+
+/**
  * The sentence, per verb.
  *
  * Written as sentences people say — "guardaron tu lista", not "list_follow
@@ -432,7 +450,7 @@ function Sentence({
       // yours: the actors are the news, so they are what gets counted
       return g.mine ? (
         <>
-          <span className="font-medium text-paper">{namesOf(g.actors)}</span>{" "}
+          <Names people={g.actors} />{" "}
           {g.actors.length === 1 ? "ha guardado" : "han guardado"} tu rack {list}
         </>
       ) : (
@@ -446,7 +464,7 @@ function Sentence({
       // cuentan ellas, no la lista, que ya sabes cuál es
       return (
         <>
-          <span className="font-medium text-paper">{namesOf(g.actors)}</span>{" "}
+          <Names people={g.actors} />{" "}
           {g.actors.length === 1 ? "le ha gustado" : "les ha gustado"} tu rack {list}
         </>
       );
@@ -454,7 +472,7 @@ function Sentence({
     case "followed":
       return g.mine ? (
         <>
-          <span className="font-medium text-paper">{namesOf(g.actors)}</span>{" "}
+          <Names people={g.actors} />{" "}
           {g.actors.length === 1 ? "te ha empezado a seguir" : "te han empezado a seguir"}
         </>
       ) : (

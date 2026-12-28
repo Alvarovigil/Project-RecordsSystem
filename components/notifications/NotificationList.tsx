@@ -7,7 +7,7 @@ import LayerLink from "@/components/ui/LayerLink";
 import Skeleton, { SkeletonText } from "@/components/ui/Skeleton";
 import { useNotifications } from "@/hooks/useNotifications";
 import { ago } from "@/lib/ago";
-import { noticeHref, noticeText } from "@/lib/notice-text";
+import { noticeParts, recordHref } from "@/lib/notice-text";
 import { openSearch } from "@/lib/search-door";
 import type { Notification } from "@/lib/data/types";
 
@@ -17,8 +17,11 @@ const GROUP_FROM = 7;
 /**
  * Las notificaciones: quién y qué, en claro; lo que ha pasado, en gris.
  *
+ * La fila no se toca: se toca lo que nombra, y cada cosa lleva a sí misma.
+ *
  * Abrir el panel no las da por leídas: con el filtro «Sin leer» al lado, se
- * vaciaría solo. Se lee la que se toca, o todas de una vez. El filtro lo lleva
+ * vaciaría solo. Se lee la que se sigue por cualquiera de sus enlaces o se
+ * contesta, o todas de una vez. El filtro lo lleva
  * la cabecera (NotificationBell), en la misma línea que el título.
  */
 export default function NotificationList({
@@ -89,10 +92,11 @@ function Notices({
             )}
             <Item
               n={n}
-              onOpen={() => {
-                if (!n.read) void markRead([n.id]);
-                onNavigate();
+              // la que espera respuesta sigue pendiente aunque se mire quién es
+              onRead={() => {
+                if (!n.read && !n.actionable) void markRead([n.id]);
               }}
+              onNavigate={onNavigate}
               onRespond={(ok) => void respond(n.id, ok)}
               onGone={onGone}
             />
@@ -114,12 +118,14 @@ function period(iso: string) {
 
 function Item({
   n,
-  onOpen,
+  onRead,
+  onNavigate,
   onRespond,
   onGone,
 }: {
   n: Notification;
-  onOpen: () => void;
+  onRead: () => void;
+  onNavigate: () => void;
   onRespond: (ok: boolean) => void;
   onGone: () => void;
 }) {
@@ -129,8 +135,8 @@ function Item({
   const answer = (ok: boolean) => {
     answered.current = ok;
     onRespond(ok);
-    // los botones se van: el teclado se queda en la fila, que pasa a ser un
-    // enlace; con «Sin leer» puesto se va la fila entera
+    // los botones se van: el teclado se queda en la fila, en su primer enlace;
+    // con «Sin leer» puesto se va la fila entera
     requestAnimationFrame(() => {
       const link = row.current?.querySelector("a");
       if (link) link.focus({ preventScroll: true });
@@ -140,13 +146,16 @@ function Item({
   // si no se ha podido enviar, vuelven los botones, y el teclado al que se pulsó
   useEffect(() => {
     if (!asking || answered.current === null) return;
-    if (document.activeElement === document.body)
+    if (document.activeElement === document.body || row.current?.contains(document.activeElement))
       row.current?.querySelectorAll("button")[answered.current ? 0 : 1]?.focus({ preventScroll: true });
     answered.current = null;
   }, [asking]);
   const strong = n.read ? "text-paper/80" : "font-medium text-paper";
-  const body = (
-    <>
+  // también al abrirlo en otra pestaña: `onNavigate` solo cierra el panel
+  const link = { onClick: onRead, onNavigate };
+  return (
+    // a la misma altura, la fecha y la primera línea; la cara y la portada, arriba
+    <li ref={row} className="relative flex items-baseline gap-2.5 px-3 py-2 max-md:py-2.5">
       {!n.read && (
         <span
           role="img"
@@ -154,14 +163,31 @@ function Item({
           className="absolute left-0.5 top-[1.3125rem] h-[5px] w-[5px] rounded-full bg-accent"
         />
       )}
-      <span className="shrink-0 self-start leading-[0]">
-        <Avatar name={n.actor.displayName} handle={n.actor.username} src={n.actor.avatarUrl} size="sm" />
-      </span>
       {/* tan alto como la cara: una sola línea queda centrada con ella */}
-      <span className="flex min-h-[30px] min-w-0 flex-1 flex-col justify-center">
-        <span className="line-clamp-4 text-caption text-content-muted [overflow-wrap:anywhere] [text-wrap:pretty]">
-          <span className={strong}>{n.actor.displayName}</span> <What n={n} className={strong} />
-        </span>
+      <div className="flex min-h-[30px] min-w-0 flex-1 flex-col justify-center pl-10">
+        <p className="text-caption text-content-muted [overflow-wrap:anywhere] [text-wrap:pretty] max-md:!leading-6">
+          {/* la cara va dentro del nombre: son un solo enlace, aunque se vea a su lado */}
+          <LayerLink {...link} href={`/u/${n.actor.username}`} className={`${LINK} ${strong}`}>
+            <span className="absolute left-3 top-2 leading-[0] max-md:top-2.5 max-md:-m-2 max-md:p-2">
+              <Avatar name={n.actor.displayName} handle={n.actor.username} src={n.actor.avatarUrl} size="sm" />
+            </span>
+            {n.actor.displayName}
+          </LayerLink>{" "}
+          {noticeParts(n).map((p, i) => {
+            if (typeof p === "string") return p;
+            // el artista acompaña al disco: se puede tocar, pero no compite con él
+            const tone = p.what === "artist" ? "hover:text-paper" : strong;
+            return p.href ? (
+              <LayerLink key={i} {...link} href={p.href} className={`${LINK} ${tone}`}>
+                {p.name}
+              </LayerLink>
+            ) : (
+              <span key={i} className={p.what === "artist" ? undefined : strong}>
+                {p.name}
+              </span>
+            );
+          })}
+        </p>
         {n.note && <span className="mt-0.5 line-clamp-2 text-caption text-content-faint">«{n.note}»</span>}
         {asking && (
           <span className="mt-2 flex gap-1.5 max-md:mt-3 max-md:gap-2">
@@ -173,11 +199,18 @@ function Item({
             </Button>
           </span>
         )}
-      </span>
+      </div>
       {n.release?.cover && (
-        <span className="w-[30px] shrink-0 self-start">
+        // el mismo sitio que el título, que es el que se lee y se tabula
+        <LayerLink
+          {...link}
+          href={recordHref(n.release.slug)}
+          aria-hidden
+          tabIndex={-1}
+          className="pressable w-[30px] shrink-0 self-start transition-opacity hover:opacity-80 max-md:-m-2 max-md:box-content max-md:p-2"
+        >
           <Cover src={n.release.cover} alt="" className="rounded-[2px]" />
-        </span>
+        </LayerLink>
       )}
       <time
         dateTime={n.at}
@@ -186,59 +219,16 @@ function Item({
       >
         {ago(n.at).replace("hace ", "")}
       </time>
-    </>
-  );
-  // a la misma altura, la fecha y la primera línea; la cara y la portada, arriba
-  const cls = "relative flex w-full items-baseline gap-2.5 rounded-in-md px-3 py-2 text-left max-md:py-2.5";
-  return (
-    <li ref={row}>
-      {/* la que espera respuesta se contesta aquí mismo: no lleva a otro sitio */}
-      {asking ? (
-        <div className={cls}>{body}</div>
-      ) : (
-        <LayerLink href={noticeHref(n)} onNavigate={onOpen} className={`pressable transition-colors hover:bg-fill focus-visible:!outline-offset-[-2px] ${cls}`}>
-          {body}
-        </LayerLink>
-      )}
     </li>
   );
 }
 
+/** cada línea mide 24 px con el dedo, y el enlace la ocupa entera sin pisar la otra */
+const LINK =
+  "rounded-[3px] underline-offset-[3px] transition-colors hover:underline hover:decoration-paper/40 max-md:py-[3px]";
+
 /** más pequeños que `sm`: contestan a una línea de texto, no a una pantalla */
 const SMALL = "!h-7 !px-3 !text-caption max-md:!h-8";
-
-/**
- * La frase de siempre, con el disco y el rack en claro. Sin sus comillas: ya
- * los separa el tono.
- */
-function What({ n, className }: { n: Notification; className: string }) {
-  const text = noticeText(n);
-  const { release, listTitle } = n;
-  // el disco se busca con su artista, y el rack desde el final: un título corto
-  // («Te») también está dentro del verbo
-  const found = [
-    release && { name: release.title, i: text.indexOf(`${release.title}, de ${release.artist}`), long: release.title.length },
-    listTitle && { name: listTitle, i: text.lastIndexOf(`«${listTitle}»`), long: listTitle.length + 2 },
-  ];
-  const parts: React.ReactNode[] = [];
-  let at = 0;
-  for (const f of found) {
-    if (!f || f.i < at) continue;
-    parts.push(
-      text.slice(at, f.i),
-      <span key={f.i} className={className}>
-        {f.name}
-      </span>,
-    );
-    at = f.i + f.long;
-  }
-  return (
-    <>
-      {parts}
-      {text.slice(at)}
-    </>
-  );
-}
 
 function Quiet({
   title,

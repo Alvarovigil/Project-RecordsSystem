@@ -55,7 +55,7 @@ export default function Invites({
           <span className="block truncate text-body text-paper">
             {n === 1
               ? `${first.actor.displayName} te invita a editar un rack`
-              : `${n} invitaciones para editar racks`}
+              : `${n} invitaciones a racks`}
           </span>
           <span className="block truncate text-caption text-content-muted">
             {n === 1 ? (first.listTitle ?? "Un rack privado") : `${first.actor.displayName} y ${n - 1} más`}
@@ -86,7 +86,8 @@ export default function Invites({
                 <LayerLink
                   href={`/u/${i.actor.username}`}
                   onNavigate={() => setOpen(false)}
-                  aria-label={`Ver el perfil de ${i.actor.displayName}`}
+                  aria-hidden
+                  tabIndex={-1}
                   className="pressable shrink-0"
                 >
                   <Avatar
@@ -109,7 +110,10 @@ export default function Invites({
                     <span className="block truncate text-body text-paper">{i.listTitle ?? "Un rack privado"}</span>
                   )}
                   <span className="block truncate text-caption text-content-muted">
-                    de {i.actor.displayName}
+                    de{" "}
+                    <LayerLink href={`/u/${i.actor.username}`} onNavigate={() => setOpen(false)} className="hover:text-paper hover:underline">
+                      {i.actor.displayName}
+                    </LayerLink>
                   </span>
                 </span>
                 <span className="flex shrink-0 gap-2">

@@ -182,18 +182,3 @@ export function groupActivity(events: ActivityEvent[]): ActivityGroup[] {
     return b.at.localeCompare(a.at);
   });
 }
-
-/**
- * "Marta", "Marta y Luis", "Marta, Luis y 3 más".
- *
- * Two names before the count, because the third name buys nothing and the
- * number does: past two people you stop reading names and start reading size.
- */
-export function namesOf(people: { displayName: string }[], max = 2): string {
-  const names = people.map((p) => p.displayName);
-  if (names.length <= max) {
-    if (names.length <= 1) return names[0] ?? "";
-    return `${names.slice(0, -1).join(", ")} y ${names[names.length - 1]}`;
-  }
-  return `${names.slice(0, max).join(", ")} y ${names.length - max} más`;
-}

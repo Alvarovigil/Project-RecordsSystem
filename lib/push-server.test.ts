@@ -4,7 +4,7 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "service";
 
 import { beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { noticeHref, noticeText } from "./notice-text";
+import { noticeHref, noticeParts, noticeText } from "./notice-text";
 import { readDevice, wire } from "./push-server";
 
 const keys = { p256dh: "B".repeat(87), auth: "a".repeat(22) };
@@ -42,6 +42,29 @@ test("cada aviso dice qué ha pasado y lleva a su sitio", () => {
     assert.equal(noticeText(n), text);
     assert.equal(noticeHref(n), href);
   }
+});
+
+test("cada cosa que nombra un aviso lleva a sí misma, y lo que no se puede abrir es texto", () => {
+  const rack = { listTitle: "Noche", listSlug: "noche", listOwner: "yo" };
+  const release = { slug: "a/b", title: "Tusk", artist: "Fleetwood Mac" };
+  const actor = { username: "vera" };
+  const links = (n: Parameters<typeof noticeParts>[0]) =>
+    noticeParts(n).flatMap((p) => (typeof p === "string" ? [] : [[p.name, p.href]]));
+  const R = ["Noche", "/u/yo/noche"];
+  const D = [["Tusk", "/disco/a%2Fb"], ["Fleetwood Mac", "/artista/fleetwood-mac"]];
+  assert.deepEqual(links({ kind: "follow", actor }), []);
+  for (const kind of ["invite", "saved-list", "liked-list", "recommendation"] as const)
+    assert.deepEqual(links({ kind, actor, ...rack }), [R], kind);
+  assert.deepEqual(links({ kind: "added-to-list", actor, ...rack, release }), [...D, R]);
+  assert.deepEqual(links({ kind: "recommendation", actor, release }), D);
+  assert.deepEqual(links({ kind: "shared-wishlist", actor, wishCode: "DeseosDeEjemplo1" }), [
+    ["su lista de deseos", "/deseos/DeseosDeEjemplo1"],
+  ]);
+  // sin permiso para verlo no llega ni el nombre; sin dueño, no hay dirección
+  assert.deepEqual(links({ kind: "invite", actor }), []);
+  assert.deepEqual(links({ kind: "invite", actor, listTitle: "Noche" }), [["Noche", undefined]]);
+  // un disco de varios no tiene página de artista
+  assert.deepEqual(links({ kind: "recommendation", actor, release: { ...release, artist: "Various" } })[1], ["Varios artistas", undefined]);
 });
 
 // ---- el envío, con una base de datos de mentira
