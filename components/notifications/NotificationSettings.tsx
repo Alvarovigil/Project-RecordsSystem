@@ -39,6 +39,12 @@ export default function NotificationSettings({
   const toast = useToast();
   const push = usePush();
   const { features } = useSocial();
+  /* en el panel, lo mismo sin cajas y del tamaño de los avisos; en Ajustes, como lo demás de allí */
+  const dense = !bare;
+  const box = dense ? "overflow-hidden rounded-md" : BOX;
+  const pad = dense ? "px-3 py-2" : "px-4 py-3.5";
+  const main = `block text-content ${dense ? "text-sub md:text-caption" : "text-body"}`;
+  const head = dense ? "px-3 pb-1 text-caption text-content-faint" : "label mb-3 text-content-faint";
   /** undefined, cargando; null, aquí no se puede elegir */
   const [muted, setMuted] = useState<MutableKind[] | null | undefined>(undefined);
 
@@ -66,32 +72,33 @@ export default function NotificationSettings({
   };
 
   return (
-    <div className={`space-y-6 ${bare ? "" : "px-4 pb-6 pt-5 md:pt-3"}`}>
+    <div className={dense ? "space-y-3 px-1 pb-3 max-md:px-2 max-md:pt-2" : "space-y-6"}>
       {push.state !== "unavailable" && (
         <section>
-          <h3 className="label mb-3 text-content-faint">Con Rackr cerrado</h3>
+          <h3 className={head}>Con Rackr cerrado</h3>
           {push.state === "install" ? (
             <LayerLink
               href="/instalar"
               onNavigate={onNavigate}
-              className={`pressable block px-4 py-3.5 transition-colors hover:bg-fill ${BOX}`}
+              className={`pressable block transition-colors hover:bg-fill ${pad} ${box}`}
             >
-              <span className="block text-body text-content">Instala la app</span>
+              <span className={main}>Instala la app</span>
               <span className="block text-caption text-content-muted">
                 En iPhone, las notificaciones y el número del icono solo llegan a la app instalada
               </span>
             </LayerLink>
           ) : push.state === "blocked" ? (
-            <p className={`px-4 py-3.5 ${BOX}`}>
-              <span className="block text-body text-content">Bloqueadas</span>
+            <p className={`${pad} ${box}`}>
+              <span className={main}>Bloqueadas</span>
               <span className="block text-caption text-content-muted">
                 Se vuelven a permitir en los ajustes de este dispositivo
               </span>
             </p>
           ) : (
-            <ul className={BOX}>
+            <ul className={box}>
               <SwitchRow
                 label="Avisar en este dispositivo"
+                dense={dense}
                 note="Con una notificación y un número en el icono"
                 on={push.state === "on"}
                 busy={push.busy}
@@ -104,25 +111,26 @@ export default function NotificationSettings({
 
       {muted !== null && (
         <section>
-          <h3 className="label mb-3 text-content-faint">Avísame cuando</h3>
-          <ul className={BOX}>
+          <h3 className={head}>Avísame cuando</h3>
+          <ul className={box}>
             {KINDS.filter((k) => k.kind !== "shared-wishlist" || features?.wishSharing).map(({ kind, label }) => (
               <SwitchRow
                 key={kind}
                 label={label}
+                dense={dense}
                 on={muted ? !muted.includes(kind) : null}
                 onFlip={() => void flip(kind)}
               />
             ))}
           </ul>
-          <p className="mt-3 text-caption leading-relaxed text-content-muted">
+          <p className={`text-caption text-content-muted ${dense ? "px-3 pt-2" : "mt-3 leading-relaxed"}`}>
             Las invitaciones a editar un rack llegan siempre, porque esperan tu respuesta.
           </p>
         </section>
       )}
 
       {muted === null && push.state === "unavailable" && (
-        <p className="text-sub text-content-muted">Los ajustes no están disponibles ahora mismo.</p>
+        <p className={`text-content-muted ${dense ? "px-3 text-caption" : "text-sub"}`}>Los ajustes no están disponibles ahora mismo.</p>
       )}
     </div>
   );

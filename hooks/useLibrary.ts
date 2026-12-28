@@ -431,8 +431,17 @@ export function useLibrary() {
     if (before) toast.undo(message, () => void restoreRecord(release, before, { onUndo: say?.onUndo }), { media });
     else toast.show(message, { media });
   };
-  const nameOf = (listId: string) =>
-    stateRef.current.lists.find((l) => l.id === listId)?.title ?? "tu colección";
+  const nameOf = (listId: string) => {
+    const list = stateRef.current.lists.find((l) => l.id === listId);
+    if (list?.kind === "wishlist") return "tu lista de deseos";
+    if (list?.kind === "collection" || listId === DEFAULT_ID) return "tu colección";
+    return list?.title ?? "el rack";
+  };
+  /** de dónde sale un disco que se quita del todo: un deseo no estaba en la colección */
+  const homeOf = (before: Membership | null) => {
+    const wishes = stateRef.current.lists.find((l) => l.kind === "wishlist");
+    return nameOf(wishes && before?.lists.includes(wishes.id) ? wishes.id : DEFAULT_ID);
+  };
 
   return {
     ready,
@@ -493,7 +502,7 @@ export function useLibrary() {
         (s) => withoutRecord(s, releaseId),
         {
           failed: "No se ha borrado",
-          done: () => release && announce(`${release.title} fuera de tu colección`, release, before, say),
+          done: () => release && announce(`${release.title} fuera de ${homeOf(before)}`, release, before, say),
         },
       );
     },
@@ -557,7 +566,12 @@ export function useLibrary() {
         toast.show(failureOf(e, "No se ha creado el rack").text, { tone: "error" });
         throw e;
       }
-      await act(async () => {});
+      // puesto ya: lo siguiente suele ser guardarle un disco, y el aviso lleva su nombre
+      await act(async () => {}, (s) =>
+        s.lists.some((l) => l.id === list.id)
+          ? s
+          : { ...s, lists: [...s.lists, list], items: { ...s.items, [list.id]: [] } },
+      );
       return list.id;
     },
     renameList: (listId: string, title: string) =>

@@ -149,7 +149,7 @@ export function RecordTile({
             <RetryImg
               src={cover}
               alt=""
-              fallback={vinyl ? paletteCoverDataUri(vinyl) : "/sleeve-vacio.jpg"}
+              fallback={vinyl ? paletteCoverDataUri(vinyl) : <PlainSleeve title={title} artist={subtitle} />}
               loading={eager ? "eager" : "lazy"}
               decoding="async"
               onLoad={() => setShown(true)}
@@ -246,6 +246,19 @@ export function RecordTile({
       </button>
       {note && <p className="mt-1 truncate text-caption text-content-faint">{note}</p>}
     </li>
+  );
+}
+
+/**
+ * La portada existe pero no ha llegado, y del disco solo se sabe el nombre: una
+ * funda lisa que lo dice. La roja de la casa parecería la portada.
+ */
+function PlainSleeve({ title, artist }: { title: string; artist?: string | null }) {
+  return (
+    <span aria-hidden className="absolute inset-0 flex flex-col justify-end bg-[#1c1c1c] p-3">
+      <span className="line-clamp-3 text-sub leading-tight text-paper/80 [overflow-wrap:anywhere]">{title}</span>
+      {artist && <span className="mt-1 truncate text-caption text-paper/50">{artist}</span>}
+    </span>
   );
 }
 

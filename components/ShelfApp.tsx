@@ -622,8 +622,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   }, [menuAt]);
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
-  /** la hoja de compartir los deseos; `null`, sin haberla abierto aún */
-  const [givingWishes, setGivingWishes] = useState<boolean | null>(null);
+  /** la hoja de compartir los deseos */
+  const [givingWishes, setGivingWishes] = useState(false);
   /**
    * Un disco que se abre recién guardado desde el catálogo.
    *
@@ -1065,7 +1065,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       filled.current = activeCollectionId;
       setEmptied(null);
     } else if (filled.current === activeCollectionId) setEmptied(activeCollectionId);
-    else filled.current = null;
+    else {
+      filled.current = null;
+      setEmptied(null);
+    }
   }, [vinilos.length, activeCollectionId]);
 
   /* el rótulo es del disco abierto desde el primer momento: la estantería tarda
@@ -1291,7 +1294,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onDeleteRecord={(vinylId) => void handleDeleteVinylPermanently(vinylId)}
           onAddRecord={(listId, v) => void handleSaveToList(v, listId)}
           // un rack nuevo con sus discos: lo dice una vez el del rack
-          onAddRecordToList={(listId, v) => void handleSaveToList(v, listId, { quiet: true })}
+          onAddRecordToList={(listId, v) => handleSaveToList(v, listId, { quiet: true })}
           onAcquire={handleAcquire}
           loading={!lib.ready || Boolean(foreign?.loading)}
           readOnly={readOnly}
@@ -2277,7 +2280,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         allVinilos={allVinilos}
       />
 
-      {givingWishes !== null && (
+      {/* puesta desde ya y cerrada: si se bajara al pulsar, sin conexión no se abriría */}
+      {features?.wishSharing && (
         <ShareWishes
           open={givingWishes}
           onClose={() => setGivingWishes(false)}
