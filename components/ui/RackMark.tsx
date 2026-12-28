@@ -46,8 +46,10 @@ export default function RackMark({
 
   const radius = Math.round(size * 0.13);
   const top = Math.round(size * BOX_TOP);
+  // sin disco que asome, la de «Rack nuevo» se centra con su texto
+  const lift = fresh ? { transform: `translateY(${-top / 2}px)` } : null;
   return (
-    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size }}>
+    <span aria-hidden className="relative block shrink-0" style={{ width: size, height: size, ...lift }}>
       {cover && (
         <>
           <RetryImg

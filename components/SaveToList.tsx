@@ -39,6 +39,9 @@ export function ListPicker({
   const panelRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState("");
   const [creating, setCreating] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [visibility, setVisibility] = useState<ListVisibility>("public");
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
@@ -51,6 +54,13 @@ export function ListPicker({
       left: Math.max(12, Math.min(r.right - W, window.innerWidth - W - 12)),
     });
   }, [anchor]);
+
+  // con autoFocus no entraba: hasta tener sitio el panel está oculto, y lo
+  // escrito caía en el buscador de detrás
+  const placed = pos !== null;
+  useEffect(() => {
+    if (placed) searchRef.current?.focus({ preventScroll: true });
+  }, [placed]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -112,9 +122,16 @@ export function ListPicker({
     >
       <div className="border-b border-paper/10 px-3 py-2">
         <input
-          autoFocus
+          ref={searchRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !q.trim()) return;
+            e.preventDefault();
+            // uno solo: es ese. Ninguno: se crea con ese nombre
+            if (listed.length === 1 && !disabledIds.includes(listed[0].id)) onPick(listed[0].id);
+            else if (listed.length === 0) formRef.current?.requestSubmit();
+          }}
           placeholder="Buscar rack…"
           className="w-full bg-transparent text-[13px] text-paper outline-none placeholder:text-content-muted"
         />
@@ -133,23 +150,45 @@ export function ListPicker({
       </div>
       <div className="border-t border-paper/10">
         {creating || (q.trim() && listed.length === 0) ? (
-          <>
+          <form
+            ref={formRef}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const name = String(new FormData(e.currentTarget).get("name") ?? "").trim();
+              if (!name || busy) return;
+              setBusy(true);
+              try {
+                onPick(await onCreate(name, visibility));
+              } catch {
+                // useLibrary ya ha dicho por qué; lo escrito sigue aquí
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+          <div className="flex items-center gap-2 pr-3">
           <input
-            autoFocus
-            defaultValue={listed.length === 0 ? q.trim() : ""}
+            autoFocus={creating}
+            key={creating ? "nuevo" : q}
+            name="name"
+            defaultValue={q.trim()}
+            aria-label="Nombre del rack nuevo"
             placeholder="Nombre del rack"
             maxLength={RACK_NAME_MAX}
-            onKeyDown={async (e) => {
-              if (e.key !== "Enter") return;
-              const name = (e.target as HTMLInputElement).value.trim();
-              if (name) onPick(await onCreate(name, visibility));
-            }}
-            className="w-full bg-transparent px-3 py-2.5 text-[13px] text-paper outline-none placeholder:text-content-muted"
+            className="min-w-0 flex-1 bg-transparent px-3 py-2.5 text-[13px] text-paper outline-none placeholder:text-content-muted"
           />
+          <button
+            type="submit"
+            disabled={busy}
+            className="hit-y shrink-0 text-[13px] text-paper/70 transition hover:text-paper disabled:opacity-40"
+          >
+            Crear
+          </button>
+          </div>
           <div className="px-3 pb-3">
             <RackAudienceLine value={visibility} onChange={setVisibility} />
           </div>
-          </>
+          </form>
         ) : (
           <button
             onClick={() => setCreating(true)}

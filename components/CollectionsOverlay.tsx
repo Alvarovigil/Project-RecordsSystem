@@ -1,6 +1,6 @@
 "use client";
 
-import { RackAudienceLine } from "@/components/community/RackAudience";
+import RackAudience, { RackAudienceLine } from "@/components/community/RackAudience";
 import { genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
@@ -8,8 +8,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ListHoverCard from "@/components/community/ListHoverCard";
 import Select from "@/components/ui/Select";
 import { useRepository } from "@/hooks/useRepository";
+import { useBackToClose } from "@/hooks/useBackToClose";
 import type { Collaborator } from "@/lib/data/types";
 import Confirm from "@/components/ui/Confirm";
+import { useToast } from "@/components/ui/Toast";
+import { publicUrl, share as shareNative } from "@/lib/platform";
 import CollaboratorsSheet, { LeaveRack } from "@/components/community/CollaboratorsSheet";
 import { type Collection, type SortMode, SORT_LABELS, sortedVinylIds, RACK_NAME_MAX } from "@/lib/collections";
 import { coverFor } from "@/lib/cover";
@@ -33,7 +36,12 @@ type Props = {
   collections: Collection[];
   activeId: string;
   onActivate: (id: string) => void;
-  onCreate: (name: string, visibility?: ListVisibility) => void;
+  /** el id del rack nuevo; null si no se ha creado (ya se ha dicho por qué) */
+  onCreate: (name: string, visibility?: ListVisibility) => Promise<string | null>;
+  /** buscar un disco para el rack que se está viendo */
+  onSearch: (query?: string) => void;
+  /** la dirección de un rack, si alguien más puede abrirla */
+  linkOf: (id: string) => string | null;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
   onToggleVinyl: (collectionId: string, vinylId: string) => void;
@@ -97,6 +105,8 @@ export default function CollectionsOverlay({
   activeId,
   onActivate,
   onCreate,
+  onSearch,
+  linkOf,
   onRename,
   onDelete,
   onToggleVinyl,
@@ -118,6 +128,10 @@ export default function CollectionsOverlay({
   const [editId, setEditId] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [newVisibility, setNewVisibility] = useState<ListVisibility>("public");
+  const [creating, setCreating] = useState(false);
+  /** el rack recién hecho: se abre para llenarlo, con el buscador a mano */
+  const [bornId, setBornId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
   /** lo que se va a borrar, a la espera del sí */
   const [deleting, setDeleting] = useState<Collection | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -209,6 +223,59 @@ export default function CollectionsOverlay({
     if (open && editAsk) setEditId(editAsk);
   }, [open, editAsk]);
 
+  // el teclado entra en el panel al abrirlo, y vuelve a donde estaba al cerrarlo
+  useEffect(() => {
+    if (!open) return;
+    const from = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    panel?.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if (from?.isConnected && (!now || now === document.body || panel?.contains(now))) {
+        from.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
+  /* Escape deshace un paso, no el panel entero: quita la tarjeta, o vuelve de
+     editar a los racks. Lo que se está escribiendo lo atiende su campo. En
+     document, para ir antes que la estantería, que escucha en window. */
+  useEffect(() => {
+    if (!open || !(editId || hovered)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.body.dataset.sheetOpen) return;
+      e.preventDefault();
+      if (hovered) setHovered(null);
+      else setEditId(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, editId, hovered]);
+
+  // al volver de editar o de renombrar se va el campo que tenía el teclado: el
+  // foco no se pierde en la página, se queda en el panel
+  useEffect(() => {
+    if (open && document.activeElement === document.body) panelRef.current?.focus({ preventScroll: true });
+  }, [open, editId, renaming, renameId]);
+
+  // «atrás» del navegador, igual: un paso, y nunca la pantalla de debajo
+  useBackToClose(open, () => (editId ? setEditId(null) : onClose()));
+
+  const create = async () => {
+    const name = newName.trim();
+    if (!name || creating) return;
+    setCreating(true);
+    const id = await onCreate(name, newVisibility);
+    setCreating(false);
+    // sin crear, lo escrito sigue ahí para volver a intentarlo
+    if (!id) return;
+    setNewName("");
+    setNewVisibility("public");
+    onActivate(id);
+    setBornId(id);
+    setEditId(id);
+  };
+
   const editing = editId ? collections.find((c) => c.id === editId) : null;
   const active = collections.find((c) => c.id === activeId);
   /** quien lo comparte contigo, o con quien lo compartes tú */
@@ -254,7 +321,11 @@ export default function CollectionsOverlay({
       />
 
       <aside
-        className={`fixed top-0 left-0 bottom-0 z-50 w-full max-w-[380px] bg-[#0a0a0a] text-paper border-r border-paper/[0.04] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        ref={panelRef}
+        tabIndex={-1}
+        aria-label="Racks"
+        inert={!open}
+        className={`fixed top-0 left-0 bottom-0 z-50 w-full outline-none max-w-[380px] bg-[#0a0a0a] text-paper border-r border-paper/[0.04] transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -273,7 +344,12 @@ export default function CollectionsOverlay({
 
           {editing ? (
             <EditPanel
+              key={editing.id}
               editing={editing}
+              born={editing.id === bornId}
+              link={linkOf(editing.id)}
+              onSearch={onSearch}
+              onDelete={() => setDeleting(editing)}
               allVinilos={allVinilos}
               mine={mine}
               isPrimary={isPrimaryIn(collections, editing.id)}
@@ -290,7 +366,8 @@ export default function CollectionsOverlay({
               onReorder={onReorder}
             />
           ) : (
-            <div data-scrollable className="flex-1 overflow-y-auto">
+            <>
+            <div data-scrollable className="min-h-0 flex-1 overflow-y-auto">
               {active && (
                 <section className="px-6">
                   {/* title */}
@@ -306,7 +383,11 @@ export default function CollectionsOverlay({
                       }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                        if (e.key === "Escape") setRenaming(false);
+                        if (e.key === "Escape") {
+                          e.preventDefault();
+                          e.currentTarget.value = active.name;
+                          setRenaming(false);
+                        }
                       }}
                       className="h-[41px] w-full bg-transparent border-b border-paper/20 py-1 text-[22px] font-medium text-paper outline-none focus:border-paper/60"
                     />
@@ -316,7 +397,7 @@ export default function CollectionsOverlay({
                         {active.name}
                       </span>
                       {isPrimaryIn(collections, active.id) && (
-                        <span className="text-content-faint mt-1" title="Rack predefinido">
+                        <span className="text-content-faint mt-1" title="Siempre está: no se borra ni se renombra">
                           <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                             <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
                             <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
@@ -395,12 +476,18 @@ export default function CollectionsOverlay({
                   are one click away. No "current vs others" split to parse. */}
               <div className="mt-7 px-6 pb-3 border-b border-paper/[0.04] flex items-baseline justify-between">
                 <span className="text-[12px] uppercase tracking-[0.2em] text-paper/50">
-                  Todos los racks · {collections.length}
+                  Tus racks · {collections.filter((c) => !isPrimaryIn(collections, c.id)).length}
                 </span>
                 {collections.length > 6 && (
                   <input
                     value={listFilter}
                     onChange={(e) => setListFilter(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape" || !listFilter) return;
+                      e.preventDefault();
+                      setListFilter("");
+                    }}
+                    aria-label="Filtrar por nombre"
                     placeholder="Filtrar…"
                     className="-my-2.5 w-[110px] bg-transparent py-2.5 text-right text-[12px] text-paper outline-none placeholder:text-content-muted"
                   />
@@ -441,7 +528,11 @@ export default function CollectionsOverlay({
                           }}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                            if (e.key === "Escape") setRenameId(null);
+                            if (e.key === "Escape") {
+                              e.preventDefault();
+                              e.currentTarget.value = c.name;
+                              setRenameId(null);
+                            }
                           }}
                           className="w-full rounded-md border border-paper/25 bg-transparent px-4 py-3 text-[14px] text-paper outline-none"
                         />
@@ -466,7 +557,7 @@ export default function CollectionsOverlay({
                             <span className="flex items-center gap-1.5">
                               <span className="truncate text-[14px] text-paper">{c.name}</span>
                               {isPrimaryIn(collections, c.id) && (
-                                <span className="text-content-faint" title="Rack predefinido">
+                                <span className="text-content-faint" title="Siempre está: no se borra ni se renombra">
                                   <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
                                     <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
                                     <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
@@ -544,7 +635,7 @@ export default function CollectionsOverlay({
                 <>
                   <div className="mt-8 flex items-baseline justify-between border-y border-paper/[0.07] px-6 py-3">
                     <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-                      Listas que sigues
+                      Guardados de otra gente
                     </span>
                     <span className="mono text-[12px] tracking-[0.16em] text-content-muted">
                       {followed.length}
@@ -606,8 +697,10 @@ export default function CollectionsOverlay({
                 </>
               )}
 
-              {/* create new — sticky footer-ish */}
-              <div className="px-6 py-4 mt-2 border-t border-paper/[0.04]">
+            </div>
+              {/* fuera de lo que se desplaza: con veinte racks, crear otro
+                  seguía estando al final del todo */}
+              <div className="shrink-0 border-t border-paper/[0.07] px-6 py-4">
                 <div className="flex items-center gap-3">
                   {/* a field cannot carry the 44px layer, so its label does: a
                       tap above or below the line still lands in the field. The
@@ -619,25 +712,20 @@ export default function CollectionsOverlay({
                     onChange={(e) => setNewName(e.target.value)}
                     maxLength={RACK_NAME_MAX}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" && newName.trim()) {
-                        onCreate(newName.trim(), newVisibility);
+                      if (e.key === "Enter") void create();
+                      if (e.key === "Escape" && newName) {
+                        e.preventDefault();
                         setNewName("");
-                        setNewVisibility("public");
                       }
                     }}
                     placeholder="Rack nuevo"
+                    aria-label="Nombre del rack nuevo"
                     className="relative z-[1] w-full bg-transparent border-b border-paper/[0.07] py-1.5 text-[13px] text-paper outline-none placeholder:text-content-muted focus:border-paper/60 transition"
                   />
                   </label>
                   <button
-                    onClick={() => {
-                      if (newName.trim()) {
-                        onCreate(newName.trim(), newVisibility);
-                        setNewName("");
-                        setNewVisibility("public");
-                      }
-                    }}
-                    disabled={!newName.trim()}
+                    onClick={() => void create()}
+                    disabled={!newName.trim() || creating}
                     className="hit text-[12px] uppercase tracking-[0.18em] text-paper/60 hover:text-paper transition disabled:opacity-25"
                   >
                     Crear
@@ -645,11 +733,16 @@ export default function CollectionsOverlay({
                 </div>
                 {newName.trim() && (
                   <div className="pt-3">
+                    {collections.some((c) => norm(c.name) === norm(newName.trim())) && (
+                      <p role="status" className="mb-2 text-caption text-content-muted">
+                        Ya tienes uno que se llama así.
+                      </p>
+                    )}
                     <RackAudienceLine value={newVisibility} onChange={setNewVisibility} />
                   </div>
                 )}
               </div>
-            </div>
+            </>
           )}
         </div>
       </aside>
@@ -679,11 +772,12 @@ export default function CollectionsOverlay({
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
         title={`Se borrará «${deleting?.name ?? ""}»`}
-        body="El rack desaparece. Los discos siguen en tu colección."
+        body="Desaparece para ti y para quien lo vea o lo edite contigo. Los discos siguen en tu colección. No se puede deshacer."
         confirmLabel="Borrar el rack"
         onConfirm={() => {
           if (deleting) onDelete(deleting.id);
           setDeleting(null);
+          setEditId(null);
         }}
       />
 
@@ -778,7 +872,16 @@ function EditPanel({
   onSetSort,
   onReorder,
   preview = false,
+  born,
+  link,
+  onSearch,
+  onDelete,
 }: {
+  /** se acaba de crear */
+  born: boolean;
+  link: string | null;
+  onSearch: (query?: string) => void;
+  onDelete: () => void;
   editing: Collection;
   allVinilos: Vinyl[];
   mine: Vinyl[];
@@ -802,6 +905,13 @@ function EditPanel({
   const [overIdx, setOverIdx] = useState<number | null>(null);
   const sortBy = editing.sortBy ?? "custom";
 
+  const toast = useToast();
+  const share = async () => {
+    const result = await shareNative({ title: editing.name, url: publicUrl(link ?? "") });
+    if (result === "copied") toast.show("Enlace copiado");
+    if (result === "failed") toast.show("No se ha podido copiar el enlace.", { tone: "error" });
+  };
+
   const [addQuery, setAddQuery] = useState("");
   const [addGenre, setAddGenre] = useState("");
 
@@ -810,7 +920,12 @@ function EditPanel({
     .map((id) => allVinilos.find((v) => v.id === id))
     .filter((v): v is Vinyl => !!v);
   const [leaving, setLeaving] = useState<Vinyl | null>(null);
-  const outside = mine.filter((v) => !editing.vinylIds.includes(v.id));
+  /* A los deseos no se añade desde lo que ya tienes: pasar un disco a deseos lo
+     saca de la colección y de tus racks, y aquí era un «+» sin preguntar. */
+  const outside = useMemo(
+    () => (editing.kind === "wishlist" ? [] : mine.filter((v) => !editing.vinylIds.includes(v.id))),
+    [editing.kind, editing.vinylIds, mine],
+  );
 
   /**
    * Finding a record among everything you own, from inside the list.
@@ -859,6 +974,14 @@ function EditPanel({
               if (v && v !== editing.name) onRename(editing.id, v);
               else e.target.value = editing.name;
             }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.currentTarget.value = editing.name;
+              }
+              if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+            }}
+            aria-label="Nombre del rack"
             className="w-full bg-transparent border-b border-paper/[0.07] py-1 text-[20px] leading-tight text-paper outline-none focus:border-paper/60 transition"
           />
         )}
@@ -869,32 +992,20 @@ function EditPanel({
       <div className="border-y border-paper/[0.07] px-6">
         {/* Who can see it. The wishlist stays private by nature: what you want
             to buy is nobody else's business unless you say so. */}
-        <div className={`flex items-center justify-between gap-4 border-b border-paper/[0.07] py-3 ${preview || editing.sharedBy ? "hidden" : ""}`}>
-          <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">
-            Visible
-          </span>
-          <div className="flex items-center gap-1">
-            {(
-              [
-                ["public", "Público"],
-                ["unlisted", "Con enlace"],
-                ["private", "Privado"],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                onClick={() => onSetVisibility(editing.id, value)}
-                className={`px-2.5 py-1 text-[12px] transition ${
-                  visibility === value
-                    ? "bg-paper text-ink"
-                    : "text-paper/50 hover:text-paper"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+        {!preview && !editing.sharedBy && (
+          <div className="border-b border-paper/[0.07] py-4">
+            <RackAudience value={visibility} onChange={(v) => onSetVisibility(editing.id, v)} />
           </div>
-        </div>
+        )}
+
+        {link && (
+          <div className="flex items-center justify-between gap-4 border-b border-paper/[0.06] py-3">
+            <span className="mono text-[12px] uppercase tracking-[0.2em] text-paper/50">Enlace</span>
+            <button onClick={() => void share()} className="text-[13px] text-paper/70 transition hover:text-paper">
+              Compartir →
+            </button>
+          </div>
+        )}
 
         {/* Sharing sits with sort and visibility because it is the same kind
             of fact: something true about the list rather than about a record
@@ -1019,7 +1130,9 @@ function EditPanel({
             );
           })}
           {orderedVinilos.length === 0 && (
-            <li className="px-3 py-3 text-[12px] text-paper/50">Aquí no hay discos todavía</li>
+            <li className="px-3 py-3 text-[12px] text-paper/50">
+              {outside.length > 0 && !isLibrary ? "Aquí no hay discos todavía. Elige de los tuyos:" : "Aquí no hay discos todavía."}
+            </li>
           )}
         </ul>
 
@@ -1043,6 +1156,12 @@ function EditPanel({
               <input
                 value={addQuery}
                 onChange={(e) => setAddQuery(e.target.value)}
+                autoFocus={born}
+                onKeyDown={(e) => {
+                  if (e.key !== "Escape" || !addQuery) return;
+                  e.preventDefault();
+                  setAddQuery("");
+                }}
                 placeholder="Buscar en tu colección"
                 aria-label="Buscar un disco para añadir"
                 className="h-8 min-w-0 flex-1 border-b border-paper/[0.12] bg-transparent text-[12px] text-paper outline-none transition-colors placeholder:text-content-muted focus:border-paper/40"
@@ -1061,7 +1180,7 @@ function EditPanel({
             </div>
             {notInCol.length === 0 && (
               <p className="px-6 pb-2 text-[12px] text-paper/50">
-                Nada que coincida. {addGenre && "Prueba con otro género."}
+                Nada que coincida en tu colección. {addGenre && "Prueba con otro género."}
               </p>
             )}
             <ul className="px-3">
@@ -1093,7 +1212,27 @@ function EditPanel({
             </ul>
           </>
         )}
+        {/* lo que no se tiene todavía también se puede meter: sin esto, con la
+            colección vacía no había por dónde seguir */}
+        <button
+          onClick={() => onSearch(addQuery.trim())}
+          className="mx-6 mt-4 rounded-control bg-paper/5 px-3 py-2 text-[12px] text-paper transition hover:bg-paper/10"
+        >
+          {addQuery.trim() ? `Buscar «${addQuery.trim()}» en el catálogo` : "Buscar un disco que no tienes"}
+        </button>
       </div>
+
+      {/* borrar está también donde se edita, y siempre en el mismo sitio */}
+      {!preview && !isPrimary && !editing.sharedBy && (
+        <div className="shrink-0 border-t border-paper/[0.07] px-6 py-3">
+          <button
+            onClick={onDelete}
+            className="hit-y text-[12px] text-paper/50 transition hover:text-danger"
+          >
+            Borrar rack
+          </button>
+        </div>
+      )}
 
       <Confirm
         open={Boolean(leaving)}

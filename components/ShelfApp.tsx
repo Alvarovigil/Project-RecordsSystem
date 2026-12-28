@@ -253,7 +253,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const vinilos = foreign ? foreign.items : ownVinilos;
   const readOnly = Boolean(foreign);
   /** lo que hay delante es tu colección, no un rack */
+  const onWishes = !foreign && activeCollection?.kind === "wishlist";
   const onCollection = !foreign && findCollection(resolvedCollections)?.id === activeCollectionId;
+  /** un rack tuyo que se puede llenar con lo que ya tienes */
+  const canFill = !readOnly && !onCollection && !onWishes && mineAll.length > 0;
 
   // Hold the loading card until the first covers have actually decoded, so the
   // shelf never appears as a row of empty sleeves. Floors at 420ms (a card that
@@ -526,10 +529,14 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   );
 
   const [myProfileId, setMyProfileId] = useState("");
+  const [myUsername, setMyUsername] = useState("");
   useEffect(() => {
     repo
       .getCurrentProfile()
-      .then((p) => setMyProfileId(p?.id ?? ""))
+      .then((p) => {
+        setMyProfileId(p?.id ?? "");
+        setMyUsername(p?.username ?? "");
+      })
       .catch(() => {});
   }, [repo]);
   useEffect(() => {
@@ -2029,21 +2036,41 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
           <div className="pointer-events-auto w-[560px] max-w-[90vw]">
             <EmptyState
-              title={onCollection ? "Tu colección está vacía" : "Este rack está vacío"}
+              title={
+                onCollection
+                  ? "Tu colección está vacía"
+                  : onWishes
+                    ? "Tu lista de deseos está vacía"
+                    : "Este rack está vacío"
+              }
               body={
                 readOnly
                   ? "Quien lo hizo todavía no ha añadido ningún disco."
                   : onCollection
                     ? "Busca tu primer disco por título o artista."
-                    : "Busca un disco y añádelo a este rack."
+                    : onWishes
+                      ? "Busca un disco que quieras y guárdalo aquí."
+                      : canFill
+                        ? "Elige discos de tu colección, o busca uno nuevo."
+                        : "Busca un disco y añádelo a este rack."
               }
               action={
                 readOnly
                   ? { label: "Ver tus racks", onClick: () => setCollectionsOpen(true) }
-                  : { label: "Buscar un disco", onClick: () => openSearch() }
+                  : canFill
+                    ? {
+                        label: "Elegir de mi colección",
+                        onClick: () => {
+                          setEditAsk(activeCollectionId);
+                          setCollectionsOpen(true);
+                        },
+                      }
+                    : { label: "Buscar un disco", onClick: () => openSearch() }
               }
               secondary={
-                canScan && !readOnly
+                canFill
+                  ? { label: "Buscar un disco", onClick: () => openSearch() }
+                  : canScan && !readOnly
                   ? { label: "Escanear el código", onClick: () => openSearch(true) }
                   : undefined
               }
@@ -2108,7 +2135,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         activeId={activeCollectionId}
         onActivate={handleActivateCollection}
         // si falla, useLibrary ya lo ha dicho
-        onCreate={(name, who) => void handleCreateCollection(name, who).catch(() => {})}
+        onCreate={(name, who) => handleCreateCollection(name, who).catch(() => null)}
+        onSearch={(query) => {
+          setCollectionsOpen(false);
+          setSearchSeed(query ?? "");
+          setSearchMode("vinyls");
+          openSearch();
+        }}
+        linkOf={(id) => {
+          const l = lib.lists.find((x) => x.id === id);
+          const owner = l?.sharedBy?.username ?? myUsername;
+          return authenticated && l && owner && l.visibility !== "private" ? `/u/${owner}/${l.slug}` : null;
+        }}
         onRename={handleRenameCollection}
         onDelete={handleDeleteCollection}
         onToggleVinyl={handleToggleVinyl}

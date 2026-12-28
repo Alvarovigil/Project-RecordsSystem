@@ -6,6 +6,7 @@ import { useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import SharedMark from "@/components/ui/SharedMark";
 import { rackCaption, type RackView } from "@/lib/rack";
+import { RACK_NAME_MAX } from "@/lib/collections";
 
 import RackMark from "@/components/ui/RackMark";
 /**
@@ -96,7 +97,7 @@ export default function RackRow({
             </span>
           )}
           {rack.locked && (
-            <span aria-label="Rack predefinido" className="shrink-0 text-content-faint">
+            <span aria-label="Siempre está" className="shrink-0 text-content-faint">
               <svg width="10" height="10" viewBox="0 0 12 12" fill="none">
                 <rect x="2.5" y="5.5" width="7" height="5" rx="0.6" stroke="currentColor" />
                 <path d="M4 5.5V4a2 2 0 1 1 4 0v1.5" stroke="currentColor" />
@@ -248,6 +249,15 @@ export function NewRackRow({
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => !name.trim() && setWriting(false)}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          // deja de escribir; lo que hay detrás sigue abierto
+          e.preventDefault();
+          e.stopPropagation();
+          setName("");
+          setWriting(false);
+        }}
+        maxLength={RACK_NAME_MAX}
         placeholder={placeholder}
         enterKeyHint="done"
         aria-label="Nombre del rack nuevo"

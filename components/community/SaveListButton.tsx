@@ -62,7 +62,7 @@ export default function SaveListButton({
         });
       } else {
         toast.undo(
-          "Ya no la guardas",
+          "Ya no lo guardas",
           () => {
             void saves.toggle(listId, true);
           },
