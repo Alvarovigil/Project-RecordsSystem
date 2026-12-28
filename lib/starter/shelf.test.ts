@@ -31,14 +31,17 @@ test("entran detrás del que los trae, y no se repiten", () => {
   assert.equal(unique([...all, r(9, "a", "UNO")]).length, 2);
 });
 
-test("la estantería que se llena: lo nuevo al final, lo quitado se va sin mover a nadie", () => {
-  const [a, b, c] = [r(1, "A", "a"), r(2, "B", "b"), r(3, "C", "c")];
+test("la estantería que se llena: lo nuevo entra en medio, lo quitado se va sin mover a nadie", () => {
+  const [a, b, c, d] = [r(1, "A", "a"), r(2, "B", "b"), r(3, "C", "c"), r(4, "D", "d")];
+  const ids = (s: ReturnType<typeof refill>) => s.map((x) => (x.gone ? -x.item.id : x.item.id));
   const two = refill([], [a, b]);
-  assert.deepEqual(two.map((s) => s.item.id), [1, 2]);
-  const less = refill(two, [b, c]);
-  assert.deepEqual(less.map((s) => [s.item.id, s.gone]), [[1, true], [2, false], [3, false]]);
+  assert.deepEqual(ids(two), [1, 2]);
+  const four = refill(refill(two, [a, b, c]), [a, b, c, d]);
+  assert.deepEqual(ids(four), [1, 3, 4, 2]);
+  const less = refill(four, [a, c, d]);
+  assert.deepEqual(ids(less), [1, 3, 4, -2]);
   // vuelve antes de irse del todo: en su sitio
-  assert.deepEqual(refill(less, [a, b, c]).map((s) => [s.item.id, s.gone]), [[1, false], [2, false], [3, false]]);
+  assert.deepEqual(ids(refill(less, [a, c, d, b])), [1, 3, 4, 2]);
 });
 
 test("los gustos: cada uno trae los suyos, se los lleva, y los demás no se mueven", () => {

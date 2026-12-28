@@ -114,8 +114,8 @@ function ease(s: Spring, to: number, w: number, delta: number) {
   }
   if (Math.abs(to - s.at) < 0.0004 && Math.abs(s.v) < 0.0004) Object.assign(s, { at: to, v: 0 });
 }
-/** al llenarse: cuánto hay entre fundas, cuánto se ladean y desde dónde suben */
-const GROW = { spacing: 0.62, turn: 0.62, below: 3.4, side: 0.7, stagger: 0.09 };
+/** al llenarse: desde dónde suben y cuánto esperan */
+const GROW = { below: 3.4, room: 0.28, stagger: 0.09 };
 
 // ---------------- easing helpers ----------------
 const EASINGS = {
@@ -176,10 +176,10 @@ type Props = {
   drift?: number;
   /**
    * Una estantería que se llena mientras se mira: cada disco sube desde abajo a
-   * su sitio, por la derecha, y los demás se corren para que quede centrada. No
-   * da la vuelta ni atiende al ratón. Los de `sinking` se van por donde entraron.
+   * su sitio y los demás se apartan. En el centro queda `at`. No da la vuelta ni
+   * atiende al ratón. Los de `sinking` se van por donde entraron.
    */
-  growing?: { sinking: ReadonlySet<string> };
+  growing?: { sinking: ReadonlySet<string>; at?: string };
   /** el color de detrás, cuando no es el de la aplicación */
   ground?: string;
   /** en un hueco que no es la pantalla: de cerca, y a la altura que se diga; por abajo se sale */
@@ -1452,7 +1452,7 @@ function Strip({
   wheelStep: number;
   wheelLean: number;
   drift: number;
-  growing?: { sinking: ReadonlySet<string> };
+  growing?: { sinking: ReadonlySet<string>; at?: string };
   ground: string;
   vinilos: Vinyl[];
   targetRef: React.MutableRefObject<number>;
@@ -1569,11 +1569,11 @@ function Strip({
   }, []);
   useFrame((_, delta) => {
     if (growing) {
-      // centradas mientras caben; después, siempre con la última entera a la vista
-      const goal = Math.max((N - 1) / 2, N - 1 - GROW.side, 0);
+      const at = vinilos.findIndex((v) => v.id === growing.at);
+      const goal = at < 0 ? slide.current?.at ?? 0 : at;
       slide.current ??= { at: goal, v: 0 };
       if (reduceMotion || N <= 1) slide.current = { at: goal, v: 0 };
-      else ease(slide.current, goal, 4, delta);
+      else ease(slide.current, goal, 5, delta);
       currentRef.current = targetRef.current = slide.current.at;
       return;
     }
@@ -2006,30 +2006,7 @@ function Sleeve({
   const place = useRef<{ x: Spring; up: Spring; wait: number } | null>(null);
   useFrame((_, dt) => {
     if (!meshGroupRef.current) return;
-    if (growing) {
-      const m = meshGroupRef.current;
-      const g = (place.current ??= {
-        x: { at: baseIndex, v: 0 },
-        up: { at: 0, v: 0 },
-        // las que ya estaban al abrir suben una detrás de otra
-        wait: Math.min(baseIndex, 12) * GROW.stagger * Number(firstRef.current),
-      });
-      if (texture) g.wait -= dt;
-      const up = sinking || !texture || g.wait > 0 ? 0 : 1;
-      if (reduceMotion) {
-        g.x = { at: baseIndex, v: 0 };
-        g.up = { at: up, v: 0 };
-      } else {
-        ease(g.x, baseIndex, 4, dt);
-        ease(g.up, up, up ? 4.2 : 6, dt);
-      }
-      const x = (g.x.at - currentRef.current) * GROW.spacing;
-      m.position.set(x, (g.up.at - 1) * GROW.below, 0);
-      // todas del mismo lado: se ve la portada, y ninguna atraviesa a otra
-      m.rotation.y = Math.PI / 2 - GROW.turn + x * 0.03;
-      m.visible = g.up.at > 0.003 && Math.abs(x) < visibleX;
-      return;
-    }
+    let up = 1;
     // wrap the position to [-modulus/2, modulus/2) so the vinyl quietly loops
     let delta = (baseIndex - currentRef.current) % modulus;
     if (delta > modulus / 2) delta -= modulus;
@@ -2041,6 +2018,26 @@ function Sleeve({
       if (from < -modulus / 2) from += modulus;
       const p = Math.min(1, (performance.now() - gap.from) / GAP_MS);
       delta += gapShift(from, gap.every, gap.tail) * (1 - EASINGS.easeInOutCubic(p));
+    }
+    if (growing) {
+      const g = (place.current ??= {
+        x: { at: baseIndex, v: 0 },
+        up: { at: 0, v: 0 },
+        // las que ya estaban suben una detrás de otra; la nueva, cuando le han hecho sitio
+        wait: firstRef.current ? Math.min(baseIndex, 12) * GROW.stagger : GROW.room,
+      });
+      if (texture) g.wait -= dt;
+      const goal = sinking || !texture || g.wait > 0 ? 0 : 1;
+      if (reduceMotion) {
+        g.x = { at: baseIndex, v: 0 };
+        g.up = { at: goal, v: 0 };
+      } else {
+        ease(g.x, baseIndex, 5, dt);
+        ease(g.up, goal, goal ? 4.2 : 6, dt);
+      }
+      delta = g.x.at - currentRef.current;
+      up = g.up.at;
+      revealRef.current = up > 0.003 ? 1 : 0;
     }
     const x = delta * spacing;
 
@@ -2067,7 +2064,7 @@ function Sleeve({
     }
 
     // ---- reveal (fade + rise), staggered outwards from the centre ----
-    if (texture && revealStartRef.current === null) {
+    if (!growing && texture && revealStartRef.current === null) {
       revealStartRef.current =
         performance.now() +
         Math.min(REVEAL_STAGGER_MAX, Math.abs(x) * REVEAL_STAGGER_MS);
@@ -2216,7 +2213,7 @@ function Sleeve({
       phiRef.current = phi;
     } else {
       meshGroupRef.current.position.x = x;
-      meshGroupRef.current.position.y = lift;
+      meshGroupRef.current.position.y = lift + (up - 1) * GROW.below;
       meshGroupRef.current.position.z = 0;
     }
     const s = 0.97 + reveal * 0.03;

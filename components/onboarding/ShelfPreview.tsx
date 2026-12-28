@@ -69,14 +69,23 @@ const SINK_MS = 700;
  * Tu estantería, llenándose.
  *
  * Empieza vacía, con la marca y una frase. Cada disco que se elige sube desde
- * abajo a su sitio y los demás se corren lo justo; el que se quita baja, y se
+ * abajo en el centro y los demás se apartan; el que se quita baja, y se
  * cierra el hueco.
  */
 export default function ShelfPreview({ mine, onUnavailable }: { mine: StartItem[]; onUnavailable: () => void }) {
   const [shown, setShown] = useState<Shelved[]>(() => refill([], mine));
   const [seen, setSeen] = useState(mine);
+  // en el centro, el último que se ha puesto; si se quita, otro de los que quedan
+  const [last, setLast] = useState(() => mine.at(-1));
   if (seen !== mine) {
     setSeen(mine);
+    const had = new Set(seen.map(keyOf));
+    const fresh = mine.findLast((r) => !had.has(keyOf(r)));
+    if (fresh) setLast(fresh);
+    else if (!last || !mine.some((r) => keyOf(r) === keyOf(last))) {
+      const left = shown.filter((s) => mine.some((r) => keyOf(r) === keyOf(s.item)));
+      setLast(left[Math.floor(left.length / 2)]?.item);
+    }
     setShown(refill(shown, mine));
   }
   const sinking = shown.some((s) => s.gone);
@@ -87,11 +96,11 @@ export default function ShelfPreview({ mine, onUnavailable }: { mine: StartItem[
   }, [sinking, shown]);
 
   const list = useMemo(() => shown.map((s) => asVinyl(s.item)), [shown]);
+  const at = last && keyOf(last);
   const growing = useMemo(
-    () => ({ sinking: new Set(shown.filter((s) => s.gone).map((s) => keyOf(s.item))) }),
-    [shown],
+    () => ({ at, sinking: new Set(shown.filter((s) => s.gone).map((s) => keyOf(s.item))) }),
+    [shown, at],
   );
-  const last = mine.at(-1);
   return (
     <div className="relative h-full w-full">
       <VinylShelf3D

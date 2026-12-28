@@ -15,7 +15,7 @@ import Finder, { fromCatalogue, Label, Rows } from "./Finder";
 /** las sugerencias, de más a menos conocidas: a partir de aquí ya se busca */
 const OFFER = 40;
 /**
- * ¿Qué discos tienes?: se buscan, o se tocan los que se reconocen.
+ * ¿Qué discos tienes o quieres?: se buscan, o se tocan los que se reconocen.
  *
  * El buscador es el de la aplicación, y debajo solo unas pocas sugerencias. Al
  * tocar una salen más de ese artista, y así se van pareciendo a lo que hay en

@@ -51,14 +51,16 @@ export function withMore(all: StartItem[], after: StartItem, more: StartItem[]):
 /** un disco de la estantería que se llena, y si se está yendo */
 export type Shelved = { item: StartItem; gone: boolean };
 
-/** Los nuevos, al final; los que se quitan se marcan para que se vayan bajando, y nadie cambia de sitio. */
+/**
+ * Cada disco nuevo entra en medio y los demás se apartan a los dos lados. Los
+ * que se quitan se marcan para que se vayan bajando, y nadie cambia de sitio.
+ */
 export function refill(shown: Shelved[], mine: StartItem[]): Shelved[] {
   const now = new Set(mine.map(keyOf));
   const there = new Set(shown.map((s) => keyOf(s.item)));
-  return [
-    ...shown.map((s) => ({ item: s.item, gone: !now.has(keyOf(s.item)) })),
-    ...mine.filter((r) => !there.has(keyOf(r))).map((item) => ({ item, gone: false })),
-  ];
+  const out = shown.map((s) => ({ item: s.item, gone: !now.has(keyOf(s.item)) }));
+  for (const item of mine) if (!there.has(keyOf(item))) out.splice(Math.ceil(out.length / 2), 0, { item, gone: false });
+  return out;
 }
 
 /** un sitio del dibujo de los gustos: el disco, y el gusto que lo ha traído */

@@ -162,6 +162,7 @@ export default function Flow({
 
   const own = useMemo(() => start?.own ?? [], [start?.own]);
   const wish = useMemo(() => start?.wish ?? [], [start?.wish]);
+  const chosen = useMemo(() => [...wish, ...own], [wish, own]);
   const tastes = useMemo(() => start?.tastes ?? [], [start?.tastes]);
   // los discos de cada gusto, en su sitio: al tocar otro solo cambia lo que toca
   const [mixed, setMixed] = useState<{ of: string[]; slots: Slot[] }>({ of: [], slots: [] });
@@ -390,7 +391,7 @@ export default function Flow({
           layout: "grid",
           from: "left",
           pieces: all,
-          shelf: { mine: own },
+          shelf: { mine: chosen },
           caption: null,
         };
       }
@@ -496,8 +497,8 @@ export default function Flow({
       case "discos":
         return {
           wide: true,
-          title: "¿Qué discos tienes?",
-          note: "Cuéntanos qué tienes y qué te gusta.",
+          title: "¿Qué discos tienes o quieres?",
+          note: "Toca + si ya lo tienes y el corazón si lo quieres.",
           action: step1(own.length + wish.length > 0, own.length + wish.length, true),
           children: <RecordStep tastes={tastes} own={own} wish={wish} onChange={patchStart} hide={hide} />,
         };
