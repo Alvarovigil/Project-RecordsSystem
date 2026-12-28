@@ -8,6 +8,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
+import Dots from "@/components/ui/Dots";
+import type { MenuAt } from "@/components/VinylEditOverlay";
 import type { Exit, VinylShelfHandle } from "@/components/VinylShelf3D";
 import MiniVinyl from "@/components/MiniVinyl";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
@@ -117,6 +119,10 @@ const ShareSheet = dynamic(() => import("@/components/ShareSheet"), { ssr: false
 const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
+/** los botones redondos de la barra del disco abierto */
+const ROUND =
+  "pressable hit flex h-9 w-9 items-center justify-center rounded-full backdrop-blur-xl transition";
+const GLASS = "bg-paper/[0.12] text-paper/80 hover:bg-paper/25 hover:text-paper";
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
 const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
@@ -598,6 +604,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** el disco abierto es tuyo: ni de un rack guardado, ni del de alguien que compartes */
   const openIsYours = Boolean(!foreign && open && lib.own.some((v) => v.id === open.id));
   const [sharing, setSharing] = useState(false);
+  const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
+  const barMenu = useRef<HTMLButtonElement>(null);
+  /* pulsar fuera con el menú abierto cierra el menú, no el disco de detrás. Se
+     apunta al bajar el dedo: cuando llega el clic, el menú ya no está */
+  const menuWasOpen = useRef(false);
+  useEffect(() => {
+    const down = () => {
+      menuWasOpen.current = menuAt !== null;
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, [menuAt]);
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
   /**
@@ -815,6 +833,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    */
   useEffect(() => {
     setSpecsOpen(false);
+    setMenuAt(null);
   }, [open?.id]);
   const nothingOpen = !open;
   useEffect(() => {
@@ -956,6 +975,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    *  polvo, conseguirlo lo sube, y la estantería vuelve sin él. Sin estantería a
    *  la vista (la cuadrícula), sale y ya. */
   const letGo = (v: Vinyl, remove: () => unknown, how: Exit = "dust") => {
+    // en el rack de otra persona no se va nada: lo que cambia es lo tuyo
+    if (foreign) return void remove();
     const idx = vinilos.findIndex((x) => x.id === v.id);
     const back = fromGridRef.current;
     const going =
@@ -1411,7 +1432,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       {/* invisible backdrop while opened — click anywhere outside the vinyl closes */}
       {open && view === "shelf" && (
         <div
-          onClick={handleClose}
+          onClick={() => !menuWasOpen.current && handleClose()}
           className="absolute inset-0 z-10"
           aria-hidden
         />
@@ -1519,7 +1540,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               /* justo debajo de la funda, mida lo que mida: al 78 % de la
                  ventana caía encima de ella en las pantallas altas */
               style={{ top: "calc(50% + var(--cover-half, 21vw) + var(--sleeve-gap, 16px))" }}
-              className="pointer-events-auto absolute left-1/2 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2.5"
+              className="pointer-events-auto absolute left-1/2 [@media(max-height:800px)]:[--sleeve-gap:8px] flex items-center gap-2"
             >
               {/* In a capsule, so it reads as a control rather than as one
                   more caption under the sleeve — the record already has three
@@ -1536,19 +1557,19 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                      is a wireframe, legible on a dark cover and gone on a
                      bright one. The app's rule for anything floating over a
                      cover applies here like everywhere else. */
-                  className={`pressable flex h-10 items-center whitespace-nowrap rounded-full px-5 text-[12px] uppercase tracking-[0.22em] backdrop-blur-xl transition ${
+                  className={`pressable hit flex h-9 items-center whitespace-nowrap rounded-full px-4 text-[12px] uppercase tracking-[0.22em] backdrop-blur-xl transition ${
                     specsOpen
                       ? "bg-paper text-ink"
                       : "bg-paper/[0.14] text-paper/90 hover:bg-paper/25"
                   }`}
                 >
-                  {specsOpen ? "Cerrar" : "Canciones y ficha"}
+                  Ficha
                 </button>
               )}
               <button
                 onClick={() => setSharing(true)}
                 aria-label="Compartir"
-                className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-paper/[0.12] text-paper/80 backdrop-blur-xl transition hover:bg-paper/25 hover:text-paper"
+                className={`${ROUND} ${GLASS}`}
               >
                 <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden>
                   <path
@@ -1561,9 +1582,19 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 </svg>
               </button>
               <button
+                ref={barMenu}
+                onClick={() => setMenuAt((at) => (at === "bar" ? null : "bar"))}
+                aria-label={`Opciones de ${open.title}`}
+                aria-haspopup
+                aria-expanded={menuAt === "bar"}
+                className={`${ROUND} ${menuAt === "bar" ? "bg-paper text-ink" : GLASS}`}
+              >
+                <Dots />
+              </button>
+              <button
                 onClick={handleClose}
                 aria-label="Cerrar el disco"
-                className="pressable flex h-10 w-10 items-center justify-center rounded-full bg-paper/[0.12] text-paper/80 backdrop-blur-xl transition hover:bg-paper/25 hover:text-paper"
+                className={`${ROUND} ${GLASS}`}
               >
                 <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden>
                   <path
@@ -1581,12 +1612,16 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           {fullyOpen && (
             <VinylEditOverlay
               vinyl={open}
+              menuAt={menuAt}
+              onMenu={setMenuAt}
+              barButton={barMenu}
               collections={resolvedCollections}
-              activeCollectionId={activeCollectionId}
+              activeCollectionId={foreign ? "" : activeCollectionId}
               isInWishlist={!foreign && activeListKind === "wishlist"}
               coverOf={coverOf}
               onAddTo={(cid) => {
-                const add = () => handleAddVinylTo(cid, open.id);
+                // el disco abierto y no su id: el de un rack ajeno no está en lo tuyo
+                const add = () => void handleSaveToList(open, cid);
                 const to = lib.lists.find((l) => l.id === cid);
                 // a deseos sale de la colección y de los racks: de este también
                 if (to?.kind === "wishlist") letGo(open, add);
@@ -1617,7 +1652,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       {/* la ficha, en media ventana (record/RecordPanel) */}
       <AnimatePresence>
         {shifted && open && (
-          <RecordPanel key={`specs-${open.id}`} label="Canciones y ficha técnica" onClose={() => setSpecsOpen(false)}>
+          <RecordPanel key={`specs-${open.id}`} label="Ficha del disco: canciones y edición" onClose={() => setSpecsOpen(false)}>
             <div className="space-y-2.5">
               <ArtistCard
                 artist={open.artist}

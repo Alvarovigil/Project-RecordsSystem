@@ -58,8 +58,8 @@ export default function RecordPanel({
       {/**
        * A way out on the panel itself.
        *
-       * There were two already — the capsule under the sleeve turns
-       * into "Cerrar la ficha", and Escape takes the half-window back —
+       * There were two already — the capsule under the sleeve is
+       * a switch, and Escape takes the half-window back —
        * and neither is where a hand looks. You are reading a column on
        * the right; the control that dismisses it belongs at the top of
        * that column, not eighteen inches away under the artwork you

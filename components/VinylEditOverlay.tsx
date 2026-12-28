@@ -5,6 +5,7 @@ import RecordChoices from "@/components/record/RecordChoices";
 import RackChoice from "@/components/community/RackChoice";
 import { NewRackRow } from "@/components/community/RackRow";
 import Button from "@/components/ui/Button";
+import Dots from "@/components/ui/Dots";
 import Popover from "@/components/ui/Popover";
 import { SheetRow } from "@/components/ui/Sheet";
 import { analyseCover, type Tone } from "@/lib/palette";
@@ -25,10 +26,20 @@ type Props = {
   onDelete: () => void;
   onCover: () => void;
   onEdition: () => void;
+  /** desde dónde se ha abierto el menú; null, cerrado */
+  menuAt: MenuAt | null;
+  onMenu: (at: MenuAt | null) => void;
+  /** los tres puntos de la barra de abajo: abren este mismo menú */
+  barButton: React.RefObject<HTMLButtonElement | null>;
 };
 
+export type MenuAt = "cover" | "bar";
+
+const MENU_W = 352;
+
 /**
- * Los tres puntos sobre la portada del disco abierto, y su menú.
+ * Los tres puntos sobre la portada del disco abierto, y su menú: uno solo, que
+ * también se abre desde la barra de debajo.
  */
 export default function VinylEditOverlay({
   vinyl,
@@ -43,24 +54,42 @@ export default function VinylEditOverlay({
   onDelete,
   onCover,
   onEdition,
+  menuAt,
+  onMenu,
+  barButton,
 }: Props) {
-  const [menuOpen, setMenuOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  const [spot, setSpot] = useState<{ top: number; right: number; maxHeight: number }>();
+  const [spot, setSpot] = useState<React.CSSProperties>();
+  const anchor = menuAt === "bar" ? barButton : button;
 
-  // cuelga del botón, y la lista se mueve por dentro si no cabe entera
+  // sale de su botón: hacia abajo desde la portada, hacia arriba desde la
+  // barra. La lista se mueve por dentro si no cabe entera
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuAt) return;
     const place = () => {
-      const at = button.current?.getBoundingClientRect();
+      const at = anchor.current?.getBoundingClientRect();
       if (!at) return;
+      if (menuAt === "bar") {
+        const left = Math.max(16, Math.min(at.left + at.width / 2 - MENU_W / 2, window.innerWidth - MENU_W - 16));
+        return setSpot({
+          left,
+          bottom: window.innerHeight - at.top + 8,
+          maxHeight: Math.min(at.top - 24, 560),
+          transformOrigin: `${at.left + at.width / 2 - left}px 100%`,
+        });
+      }
       const top = at.bottom + 8;
-      setSpot({ top, right: window.innerWidth - at.right, maxHeight: window.innerHeight - top - 16 });
+      setSpot({
+        top,
+        right: window.innerWidth - at.right,
+        maxHeight: window.innerHeight - top - 16,
+        transformOrigin: "100% 0",
+      });
     };
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [menuOpen]);
+  }, [menuAt, anchor]);
 
   /**
    * What the sleeve looks like under each control.
@@ -83,8 +112,6 @@ export default function VinylEditOverlay({
       alive = false;
     };
   }, [vinyl]);
-
-  useEffect(() => setMenuOpen(false), [vinyl.id]);
 
   return (
     <div
@@ -133,7 +160,7 @@ export default function VinylEditOverlay({
         <button
           type="button"
           ref={button}
-          onClick={() => setMenuOpen((v) => !v)}
+          onClick={() => onMenu(menuAt === "cover" ? null : "cover")}
           /* Glass, like every control that floats over artwork in this app —
              but glass of whichever polarity the sleeve leaves room for. An
              opaque black puck on a sleeve is a hole punched in it; white
@@ -142,24 +169,20 @@ export default function VinylEditOverlay({
             look.corner === "light"
               ? "bg-ink/25 text-paper hover:bg-ink/45"
               : "bg-paper/[0.14] text-paper/80 hover:bg-paper/25 hover:text-paper"
-          } ${menuOpen ? "opacity-100" : "reveal-on-hover"}`}
+          } ${menuAt === "cover" ? "opacity-100" : "reveal-on-hover"}`}
           aria-label={`Opciones de ${vinyl.title}`}
           aria-haspopup
-          aria-expanded={menuOpen}
+          aria-expanded={menuAt === "cover"}
         >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-            <circle cx="3" cy="8" r="1.35" />
-            <circle cx="8" cy="8" r="1.35" />
-            <circle cx="13" cy="8" r="1.35" />
-          </svg>
+          <Dots />
         </button>
 
         <Popover
-          open={menuOpen && Boolean(spot)}
-          onClose={() => setMenuOpen(false)}
-          anchor={button}
+          open={Boolean(menuAt && spot)}
+          onClose={() => onMenu(null)}
+          anchor={anchor}
           label={`Opciones de ${vinyl.title}`}
-          className="flex w-[22rem] origin-top-right flex-col overflow-hidden"
+          className="flex w-[22rem] flex-col overflow-hidden"
           style={spot}
         >
           <RecordMenu
@@ -173,7 +196,7 @@ export default function VinylEditOverlay({
             onDelete={onDelete}
             onCover={onCover}
             onEdition={onEdition}
-            onDone={() => setMenuOpen(false)}
+            onDone={() => onMenu(null)}
           />
         </Popover>
       </div>
@@ -201,7 +224,7 @@ function RecordMenu({
   onCover,
   onEdition,
   onDone,
-}: Omit<Props, "isInWishlist" | "onMoveToCollection"> & { onDone: () => void }) {
+}: Omit<Props, "isInWishlist" | "onMoveToCollection" | "menuAt" | "onMenu" | "barButton"> & { onDone: () => void }) {
   const [asking, setAsking] = useState<"delete" | "wish" | null>(null);
   const has = (c: Collection) => c.vinylIds.includes(vinyl.id);
   const wishlist = collections.find((c) => c.kind === "wishlist");
