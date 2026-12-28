@@ -45,6 +45,9 @@ export default function ShareWishes({
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** no se ha dejado copiar: el enlace queda seleccionado para hacerlo a mano */
+  const [byHand, setByHand] = useState(false);
+  const shown = useRef<HTMLSpanElement>(null);
 
   /* una sola petición a la vez, aunque se cierre y se abra mientras llega */
   const asking = useRef<Promise<string> | null>(null);
@@ -64,6 +67,7 @@ export default function ShareWishes({
     setFailed(false);
     setStopping(false);
     setError(null);
+    setByHand(false);
   }, [open, tries]);
 
   useEffect(() => {
@@ -109,7 +113,10 @@ export default function ShareWishes({
       return;
     }
     const ok = await copyText(url);
-    toast.show(ok ? "Enlace copiado" : "No se ha podido copiar el enlace", ok ? undefined : { tone: "error" });
+    if (ok && byHand) document.getSelection()?.removeAllRanges();
+    setByHand(!ok);
+    if (ok) toast.show("Enlace copiado");
+    else if (shown.current) document.getSelection()?.selectAllChildren(shown.current);
   };
 
   return (
@@ -125,7 +132,16 @@ export default function ShareWishes({
               {navigator.onLine ? "No se ha podido crear el enlace" : "Parece que no hay conexión"}
             </p>
           ) : link ? (
-            <span className="min-w-0 flex-1 truncate text-sub text-content-secondary" title={url}>
+            <span
+              ref={shown}
+              title={url}
+              // se ve sin https://, pero al copiarlo a mano va entero
+              onCopy={(e) => {
+                e.clipboardData.setData("text/plain", url);
+                e.preventDefault();
+              }}
+              className="min-w-0 flex-1 cursor-text select-all truncate text-sub text-content-secondary"
+            >
               {url.replace(/^https?:\/\//, "")}
             </span>
           ) : (
@@ -141,10 +157,12 @@ export default function ShareWishes({
             </Button>
           )}
         </div>
-        <p className="mt-3 text-caption text-content-muted">
-          {count === 0
-            ? "Todavía no tienes deseos: lo que añadas irá saliendo ahí."
-            : "Lo ve quien tenga el enlace, sin necesidad de cuenta."}
+        <p aria-live="polite" className="mt-3 text-caption text-content-muted">
+          {byHand
+            ? "No se ha copiado solo. Ya está seleccionado: cópialo tú."
+            : count === 0
+              ? "Todavía no tienes deseos: lo que añadas irá saliendo ahí."
+              : "Lo ve quien tenga el enlace, sin necesidad de cuenta."}
         </p>
 
         <SendTo repo={repo} open={open} ready={Boolean(link)} again={tries} />

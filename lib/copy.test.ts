@@ -1,41 +1,89 @@
-import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanCopy, copySummary, isEmptyCopy, parsePrice, EMPTY_COPY } from "./copy";
+import { afterEach, test } from "node:test";
+import { copy } from "@/lib/platform";
 
-test("el precio se lee como lo escribe una persona", () => {
-  assert.equal(parsePrice("25"), 25);
-  assert.equal(parsePrice("25,50"), 25.5);
-  assert.equal(parsePrice(" 25.5 € "), 25.5);
-  assert.equal(parsePrice(""), null);
-  assert.equal(parsePrice("veinte"), null);
-  assert.equal(parsePrice("-3"), null);
-  assert.equal(parsePrice("1,234"), null);
+/** Un navegador de mentira, con lo justo: qué hay en el portapapeles y qué deja hacer. */
+function browser(clipboard: unknown, classic: "copia" | "se niega" | "dice que sí y no copia") {
+  let held = "";
+  let listener: ((e: unknown) => void) | null = null;
+  const nodes: object[] = [];
+  const selected: object[] = [{ antes: true }];
+  class Field {}
+  const body = { appendChild: (n: object) => nodes.push(n) };
+  const doc = {
+    body,
+    activeElement: null,
+    getSelection: () => ({
+      get rangeCount() {
+        return selected.length;
+      },
+      getRangeAt: (i: number) => selected[i],
+      removeAllRanges: () => selected.splice(0),
+      addRange: (r: object) => selected.push(r),
+    }),
+    createElement: () => {
+      const n = { style: {}, textContent: "", setAttribute() {}, remove: () => nodes.splice(nodes.indexOf(n), 1) };
+      return n;
+    },
+    createRange: () => ({ selectNodeContents() {} }),
+    addEventListener: (_: string, fn: (e: unknown) => void) => (listener = fn),
+    removeEventListener: () => (listener = null),
+    execCommand: () => {
+      if (classic === "se niega") return false;
+      if (classic === "copia")
+        listener?.({
+          clipboardData: { setData: (_: string, t: string) => (held = t) },
+          preventDefault() {},
+          stopImmediatePropagation() {},
+        });
+      return true;
+    },
+  };
+  for (const [k, value] of Object.entries({
+    navigator: { clipboard },
+    document: doc,
+    HTMLInputElement: Field,
+    HTMLTextAreaElement: Field,
+  }))
+    Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  return { held: () => held, clean: () => nodes.length === 0 && listener === null && selected.length === 1 };
+}
+
+const real = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+afterEach(() => {
+  for (const k of ["document", "HTMLInputElement", "HTMLTextAreaElement"]) Reflect.deleteProperty(globalThis, k);
+  if (real) Object.defineProperty(globalThis, "navigator", real);
 });
 
-test("lo que llega de fuera se limpia", () => {
-  assert.deepEqual(cleanCopy({ note: "firmado", media: "VG+", sleeve: "XX", paid: "12,5" }), {
-    note: "firmado",
-    media: "VG+",
-    sleeve: null,
-    paid: 12.5,
+const denied = { writeText: () => Promise.reject(new Error("NotAllowedError")) };
+
+test("con portapapeles no hace falta más", async () => {
+  let held = "";
+  const b = browser({ writeText: async (t: string) => void (held = t) }, "se niega");
+  assert.equal(await copy("a"), true);
+  assert.equal(held, "a");
+  assert.equal(b.held(), "");
+});
+
+for (const [name, clipboard] of [
+  ["lo niega", denied],
+  ["no existe", undefined],
+  ["no contesta", { writeText: () => new Promise(() => {}) }],
+] as const)
+  test(`si el portapapeles ${name}, se copia a la antigua y no queda rastro`, async () => {
+    const b = browser(clipboard, "copia");
+    assert.equal(await copy("https://rackr.club"), true);
+    assert.equal(b.held(), "https://rackr.club");
+    assert.ok(b.clean());
   });
-  assert.deepEqual(cleanCopy(null), EMPTY_COPY);
-  assert.equal(cleanCopy({ paid: -4 }).paid, null);
+
+test("si nada funciona, lo dice y lo deja como estaba", async () => {
+  const b = browser(denied, "se niega");
+  assert.equal(await copy("a"), false);
+  assert.ok(b.clean());
 });
 
-test("una copia sin nada es una copia vacía", () => {
-  assert.equal(isEmptyCopy(EMPTY_COPY), true);
-  assert.equal(isEmptyCopy({ ...EMPTY_COPY, note: "   " }), true);
-  assert.equal(isEmptyCopy({ ...EMPTY_COPY, paid: 0 }), false);
-});
-
-test("el resumen dice solo lo que se sabe", () => {
-  assert.equal(copySummary(EMPTY_COPY), null);
-  assert.equal(copySummary({ ...EMPTY_COPY, note: "solo una nota" }), null);
-  assert.equal(copySummary({ note: "", media: "VG+", sleeve: "NM", paid: 25 }), "Disco muy bueno · funda casi nueva · 25 €");
-});
-
-test("el resumen empieza en mayúscula diga lo que diga", () => {
-  assert.equal(copySummary({ ...EMPTY_COPY, sleeve: "G" }), "Funda tocada");
-  assert.equal(copySummary({ ...EMPTY_COPY, paid: 12 }), "12 €");
+test("un «sí» sin copia no cuenta", async () => {
+  browser(denied, "dice que sí y no copia");
+  assert.equal(await copy("a"), false);
 });

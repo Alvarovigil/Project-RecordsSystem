@@ -96,13 +96,77 @@ export function canShareNatively(): boolean {
   return typeof navigator !== "undefined" && Boolean(navigator.share);
 }
 
-/** Copiar texto. `true` si se copió. */
+/** lo que se le espera al portapapeles antes de probar por el otro camino */
+const CLIPBOARD_WAIT = 400;
+
+/**
+ * Copiar texto. `true` solo si se copió.
+ *
+ * Hay navegadores que niegan el portapapeles (el que va dentro de otra app, sin
+ * permiso o con la página sin foco) y alguno que no contesta. Entonces se copia
+ * como antes, que pide menos. La espera es corta porque eso solo vale mientras
+ * dura el toque de la persona.
+ */
 export async function copy(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    const asked = navigator.clipboard.writeText(text).then(
+      () => true,
+      () => false,
+    );
+    const late = new Promise<boolean>((done) => setTimeout(() => done(false), CLIPBOARD_WAIT));
+    if (await Promise.race([asked, late])) return true;
+  } catch {
+    /* sin portapapeles: página sin https, o navegador antiguo */
+  }
+  return copyBySelecting(text);
+}
+
+/**
+ * La forma clásica: seleccionar un texto y pedir «copiar».
+ *
+ * Con un texto y no con un campo, para no mover el foco: ni teclado en el
+ * móvil, ni salto de página, ni un botón que se queda marcado al devolvérselo.
+ * Va dentro del diálogo abierto, que puede dejar inerte todo lo demás.
+ */
+function copyBySelecting(text: string): boolean {
+  const at = document.activeElement;
+  const field = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement ? at : null;
+  const caret = field && ([field.selectionStart, field.selectionEnd] as const);
+  const selection = document.getSelection();
+  const before = selection ? Array.from({ length: selection.rangeCount }, (_, i) => selection.getRangeAt(i)) : [];
+
+  const mark = document.createElement("span");
+  mark.textContent = text;
+  mark.setAttribute("aria-hidden", "true");
+  mark.style.cssText =
+    "position:fixed;top:0;left:0;opacity:0;pointer-events:none;white-space:pre;user-select:text;-webkit-user-select:text";
+
+  // lo que se copia se pone aquí: así vale aunque la selección no haya prendido
+  let put = false;
+  const onCopy = (e: ClipboardEvent) => {
+    if (!e.clipboardData) return;
+    e.clipboardData.setData("text/plain", text);
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    put = true;
+  };
+
+  (at?.closest("dialog,[role=dialog]") ?? document.body).appendChild(mark);
+  document.addEventListener("copy", onCopy, true);
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(mark);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    return document.execCommand("copy") && put;
   } catch {
     return false;
+  } finally {
+    document.removeEventListener("copy", onCopy, true);
+    selection?.removeAllRanges();
+    mark.remove();
+    before.forEach((r) => selection?.addRange(r));
+    if (field && caret && caret[0] !== null) field.setSelectionRange(caret[0], caret[1]);
   }
 }
 
