@@ -77,6 +77,7 @@ export function RecordHero({
   onNavigate,
   sentinel,
   heading: Heading = "h2",
+  over,
 }: {
   /** la edición, para dibujar su vinilo asomando de la funda */
   discogsId?: number | null;
@@ -93,6 +94,8 @@ export function RecordHero({
   sentinel?: React.Ref<HTMLDivElement>;
   /** en su propia página es el título de la página */
   heading?: "h1" | "h2";
+  /** encima de la portada, a su medida: la celebración de «ya lo tengo» */
+  over?: React.ReactNode;
 }) {
   const chips = (facts ?? []).filter((f) => f.value);
 
@@ -106,6 +109,7 @@ export function RecordHero({
             className="relative aspect-square w-full rounded-[3px] object-cover shadow-[0_26px_60px_rgba(0,0,0,0.62)]"
           />
         </SleeveWithDisc>
+        {over}
       </div>
 
       <div ref={sentinel} aria-hidden className="record-sentinel" />

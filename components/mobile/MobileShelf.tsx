@@ -39,6 +39,7 @@ const VinylShelf3D = dynamic(() => import("@/components/VinylShelf3D"), {
   loading: () => <ShelfWait />,
 });
 import RackRow, { NewRackRow } from "@/components/community/RackRow";
+import { useAcquiring } from "@/hooks/useAcquiring";
 import NewRackSheet from "./NewRackSheet";
 import RackInfoSheet from "./RackInfoSheet";
 import { rackOfCollection, rackOfList } from "@/lib/rack";
@@ -175,7 +176,7 @@ export default function MobileShelf({
   /** meter un disco en un rack: lo usa la pantalla de crear uno */
   onAddRecordToList: (listId: string, v: Vinyl) => Promise<unknown> | void;
   /** "ya lo tengo", from the wishlist grid — absent means don't offer it */
-  onAcquire?: (v: Vinyl) => void;
+  onAcquire?: (v: Vinyl) => Promise<boolean>;
   /** abrir «Sonando», con el disco que la estantería tiene delante si se sabe */
   onSonando: (front: Vinyl | null) => void;
   /** para dejar la estantería en un disco desde fuera */
@@ -314,6 +315,7 @@ export default function MobileShelf({
     };
   }, [activeName, viewCaption]);
   const canScan = useCanScan();
+  const { features } = useSocial();
   const isCollection = !readOnly && findCollection(collections)?.id === activeListId;
   /**
    * Same order as the desktop panel: the two you always have, a rule, then the
@@ -326,12 +328,18 @@ export default function MobileShelf({
     ...custom,
   ];
 
+  /** lo que se enseña: el que se acaba de conseguir aguanta lo que dura su celebración */
+  const out = useAcquiring(vinilos, activeListId, async (v) => (onAcquire ? onAcquire(v) : false));
+  /** se ha conseguido desde aquí: no hay ficha que esperar a que se cierre */
+  const celebrated = useRef(false);
+
   /** se ha vaciado delante de ti, o ya estaba así al llegar */
   const [emptied, setEmptied] = useState<string | null>(null);
   const filled = useRef<string | null>(null);
   useEffect(() => {
     if (vinilos.length > 0) {
       filled.current = activeListId;
+      celebrated.current = false;
       setEmptied(null);
     } else if (filled.current === activeListId) setEmptied(activeListId);
     else {
@@ -353,7 +361,6 @@ export default function MobileShelf({
   const front = useRef<Vinyl | null>(null);
   const [rackHintSeen] = useOnce("coach.rack-switch");
   const [importing, setImporting] = useState(false);
-  const { features } = useSocial();
   /* cuál, no cómo era al abrirlo: con una copia, el segundo toque en «Quitar»
      lo volvía a meter y el nombre cambiado parecía el de antes */
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -579,13 +586,13 @@ export default function MobileShelf({
       {/* Empty is a place with a way out, in both views — never a black
           room with a header over it. While the library has not answered
           yet it is not empty, it is loading, and says nothing false. */}
-      {vinilos.length === 0 && !loading ? (
+      {out.list.length === 0 && !loading ? (
         <motion.div
           key={`empty-${activeListId}`}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           // si se ha vaciado con una ficha delante, entra cuando ella ya se ha ido
-          transition={{ duration: 0.4, delay: emptied === activeListId ? 0.45 : 0.1, ease: "easeOut" }}
+          transition={{ duration: 0.4, delay: emptied === activeListId && !celebrated.current ? 0.45 : 0.1, ease: "easeOut" }}
           className="flex min-h-screen-d flex-col justify-center px-5 pb-chrome"
           style={{ paddingTop: "calc(var(--safe-top) + 80px)" }}
         >
@@ -664,9 +671,17 @@ export default function MobileShelf({
         </div>
       ) : (
         <CoverGrid
-          vinilos={vinilos}
+          vinilos={out.list}
+          acquired={out.ids}
           onOpen={onOpen}
-          onAcquire={!readOnly && isWishlist ? onAcquire : undefined}
+          onAcquire={
+            isWishlist && onAcquire
+              ? (v) => {
+                  celebrated.current = true;
+                  out.acquire(v);
+                }
+              : undefined
+          }
           loading={loading}
         />
       )}
@@ -987,12 +1002,15 @@ function CoverGrid({
   vinilos,
   onOpen,
   onAcquire,
+  acquired,
   loading = false,
 }: {
   vinilos: Vinyl[];
   onOpen: (v: Vinyl) => void;
   /** only ever passed for the wishlist: a tick that means "compré este" */
   onAcquire?: (v: Vinyl) => void;
+  /** los que se están yendo a la colección */
+  acquired: Set<string>;
   /** the library has not answered yet — draw the shape of it, not a void */
   loading?: boolean;
 }) {
@@ -1022,11 +1040,12 @@ function CoverGrid({
   return (
     <div data-scrollable className="scroll-y h-screen-d px-4" style={pad}>
       <CollectionDoors vinilos={vinilos} genre={genre} onGenre={setGenre} doors={doors} />
-      <RecordGrid>
+      <RecordGrid order={shown.map((v) => v.id).join()}>
         {shown.map((v, i) => (
           <RecordTile
             key={v.id}
             vinyl={v}
+            acquired={acquired.has(v.id)}
             title={v.title}
             subtitle={v.artist}
             label={`Abrir ${v.title}, de ${v.artist}`}

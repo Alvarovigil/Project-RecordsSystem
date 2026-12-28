@@ -31,6 +31,8 @@ import { useDevice } from "@/hooks/useDevice";
 import { usePlaybackContext } from "@/lib/playback-context";
 import ShareSheet from "@/components/ShareSheet";
 import { publicUrl } from "@/lib/platform";
+import { ACQUIRE } from "@/lib/acquire-motion";
+import Acquired from "@/components/record/Acquired";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { coverFor } from "@/lib/cover";
@@ -39,6 +41,9 @@ import { warmArtist } from "@/lib/artist-cache";
 import type { Vinyl } from "@/lib/types";
 import type { Steps } from "@/lib/steps";
 import { findCollection, findWishlist, isWished, type Collection } from "@/lib/collections";
+
+/** lo que la ficha espera a que «ya lo tengo» conteste antes de cerrarse */
+const SAVE_WAIT_MS = 2500;
 
 /**
  * A record, on a phone.
@@ -179,6 +184,48 @@ export default function RecordSheet({
   const { sentinel, scrolled } = useScrolledPast(Boolean(vinyl));
   /** the picker is doing double duty: "guardar en" and "lo tengo, ¿en qué rack?" */
   const [acquiring, setAcquiring] = useState(false);
+  /**
+   * «Ya lo tengo», celebrado sobre la portada.
+   *
+   * Se guarda en el acto. En el teléfono, si se venía de la lista de deseos, el
+   * disco ya no está en ella: la ficha se cierra cuando se ha guardado y el
+   * check se ha visto. En las demás pantallas el disco sigue ahí, y se queda.
+   */
+  const [celebrating, setCelebrating] = useState<string | null>(null);
+  const stillWished = useRef(false);
+  stillWished.current = vinyl ? isWished(collections, vinyl.id) : false;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const party = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const stopParty = () => {
+    party.current.forEach(clearTimeout);
+    party.current = [];
+    setCelebrating(null);
+  };
+  // otro disco delante, o ninguno: la celebración era del de antes
+  useEffect(() => () => stopParty(), [vinyl?.id]);
+  const acquire = async (listId: string, v: Vinyl, wait = 0) => {
+    if (party.current.length) return;
+    const leaves = isPhone && !page && findWishlist(collections)?.id === activeListId;
+    const later = (ms: number, then: () => void) => party.current.push(setTimeout(then, wait + ms));
+    // la vibración la da quien guarda, cuando se ha guardado (useLibrary)
+    later(0, () => setCelebrating(v.id));
+    const mineNow = party.current;
+    const seen = new Promise<void>((done) => later(leaves ? ACQUIRE.go : ACQUIRE.ms, done));
+    // con mala conexión no se espera sin fin: si luego falla, el disco vuelve a
+    // sus deseos y el aviso lo dice, como en la lista
+    const enough = new Promise<void>((done) => later(SAVE_WAIT_MS, done));
+    const saved = (await Promise.race([onAddTo(listId, v), enough])) !== false;
+    // entretanto se ha pasado a otro disco, o se ha cerrado
+    if (party.current !== mineNow) return;
+    // no se ha guardado: ni check ni cierre, y quien guarda ya ha dicho por qué
+    if (!saved) return stopParty();
+    await seen;
+    if (party.current !== mineNow) return;
+    // con «Deshacer» a tiempo vuelve a ser un deseo, y la ficha es la suya
+    if (leaves && !stillWished.current) closeRef.current();
+    else stopParty();
+  };
   /* Sin sesión no hay racks propios: lo «tuyo» es la estantería de ejemplo,
      que no es de nadie. Guardar lleva a entrar, y la hoja nunca dice que el
      disco esté guardado ni se abre sola para colocarlo. */
@@ -357,6 +404,7 @@ export default function RecordSheet({
               onNavigate={onLeave}
               heading={page && !walked ? "h1" : "h2"}
               sentinel={sentinel}
+              over={celebrating === vinyl.id ? <Acquired moves /> : undefined}
             />
 
             {/**
@@ -483,10 +531,11 @@ export default function RecordSheet({
              * everything you have that you are not still waiting for. This
              * button is that rule, said out loud.
              */}
-            {wished && canEdit && !visitor && (
-              <div className="mt-2.5 flex items-center gap-2.5">
+            {/* mientras se celebra no se quita: la página no salta bajo el dedo */}
+            {(wished || celebrating) && canEdit && !visitor && (
+              <div inert={Boolean(celebrating)} className="mt-2.5 flex items-center gap-2.5">
                 <button
-                  onClick={() => mine && void onAddTo(mine.id, vinyl)}
+                  onClick={() => mine && void acquire(mine.id, vinyl)}
                   className="pressable flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-line-strong text-body font-medium text-content"
                 >
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
@@ -627,7 +676,7 @@ export default function RecordSheet({
       <Coachmark
         id="record-menu"
         text="Aquí eliges tu portada y tu edición, lo mueves a deseos o lo borras."
-        enabled={Boolean(canEdit && !wished && onChangeCover && !menuOpen)}
+        enabled={Boolean(canEdit && !wished && !celebrating && onChangeCover && !menuOpen)}
       />
 
       {onSwapEdition && (
@@ -716,7 +765,10 @@ export default function RecordSheet({
           if (acquiring) {
             setPicking(false);
             setAcquiring(false);
-            return void onAddTo(listId, vinyl);
+            // en un rack de otra persona no pasa a ser tuyo: sigue en deseos
+            if (collections.find((c) => c.id === listId)?.sharedBy) return void onAddTo(listId, vinyl);
+            // cuando la hoja de racks se ha ido y la portada se ve
+            return void acquire(listId, vinyl, 320);
           }
           // a deseos desde aquí también pasa por la confirmación, si lo tienes
           if (listId === wishlist?.id && ownedIn.length > 0) {
