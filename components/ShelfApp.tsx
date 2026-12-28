@@ -48,6 +48,8 @@ import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
 import { askRecord } from "@/lib/record-layer";
+import Acquired from "@/components/record/Acquired";
+import { useAcquiring } from "@/hooks/useAcquiring";
 import { openRecordAfter } from "@/lib/open-record";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
@@ -638,8 +640,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * deshecho y todo ha vuelto a su sitio. Sin esto, el siguiente ocupaba su
    * hueco de golpe, con la funda todavía abierta.
    */
-  const [leaving, setLeaving] = useState<{ id: string; list: Vinyl[]; from: string; settled: boolean } | null>(null);
-  const onShelf = leaving && leaving.from === activeCollectionId ? leaving.list : vinilos;
+  const [leaving, setLeaving] = useState<{
+    id: string;
+    how: Exit;
+    list: Vinyl[];
+    from: string;
+    settled: boolean;
+  } | null>(null);
+  const out = useAcquiring(vinilos, activeCollectionId, (v) => handleAcquire(v));
+  const onShelf = leaving && leaving.from === activeCollectionId ? leaving.list : out.list;
   const [discOut, setDiscOut] = useState(false); // el vinilo, fuera de su funda
   const [fullyOpen, setFullyOpen] = useState(false); // true after the open animation finishes
   const [active, setActive] = useState<Vinyl | null>(allVinilos[0] ?? null);
@@ -871,9 +880,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * mutually exclusive downstream, so the record leaves the wishlist by
    * arriving.
    */
-  const handleAcquire = (v: Vinyl) => {
+  const handleAcquire = async (v: Vinyl) => {
     const mine = findCollection(resolvedCollections);
-    if (mine) handleAddVinylTo(mine.id, v.id);
+    return mine ? handleSaveToList(v, mine.id, { message: "Ya está en tu colección" }) : false;
   };
 
   // sound is its own concern, in its own hook
@@ -994,8 +1003,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           setLeaving((now) => now && { ...now, settled: true });
         },
       });
-    if (going) setLeaving({ id: v.id, list: vinilos, from: activeCollectionId, settled: false });
-    void remove();
+    if (going) setLeaving({ id: v.id, how, list: vinilos, from: activeCollectionId, settled: false });
+    const done = remove();
+    // el check solo se queda si es verdad: si no se guarda, vuelve en el acto
+    if (going && how === "rise")
+      void Promise.resolve(done).then((ok) => {
+        if (ok !== false) return;
+        shelfRef.current?.stay(v.id);
+        setLeaving((now) => (now?.id === v.id ? null : now));
+        fromGridRef.current = false;
+        if (back) setView("grid");
+      });
     if (!going) return handleClose();
     setReveal(null);
     setViewing(false);
@@ -1407,9 +1425,22 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         </div>
       )}
 
-      {vinilos.length > 0 && view === "grid" && (
+      {/* encima de su funda, y se va con ella */}
+      {leaving?.how === "rise" && view === "shelf" && (
+        <div
+          key={`acquired-${leaving.id}`}
+          className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
+          style={{ width: "calc(var(--cover-half, 21vw) * 2)", height: "calc(var(--cover-half, 21vw) * 2)" }}
+        >
+          <Acquired moves />
+        </div>
+      )}
+
+      {onShelf.length > 0 && view === "grid" && (
         <VinylGrid
-          vinilos={vinilos}
+          vinilos={onShelf}
+          onAcquire={onWishes ? out.acquire : undefined}
+          acquired={out.ids}
           activeId={active?.id}
           playingId={soundingId}
           isPlaying={playing}
@@ -1621,13 +1652,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               coverOf={coverOf}
               onAddTo={(cid) => {
                 // el disco abierto y no su id: el de un rack ajeno no está en lo tuyo
-                const add = () => void handleSaveToList(open, cid);
+                const add = () => handleSaveToList(open, cid);
                 const to = lib.lists.find((l) => l.id === cid);
                 // a deseos sale de la colección y de los racks: de este también
                 if (to?.kind === "wishlist") letGo(open, add);
                 // y a un rack tuyo sale de deseos: ya lo tienes
                 else if (onWishes && !to?.sharedBy) letGo(open, add, "rise");
-                else add();
+                else void add();
               }}
               onMoveToCollection={() => letGo(open, () => handleAcquire(open), "rise")}
               onRemoveFrom={(cid) => {

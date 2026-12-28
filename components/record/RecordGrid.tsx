@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Vinyl } from "@/lib/types";
 import { coverFor, paletteCoverDataUri } from "@/lib/cover";
 import RetryImg from "@/components/ui/RetryImg";
 import { SkeletonRecordGrid } from "@/components/ui/Skeleton";
+import { CLOSE_GAP } from "@/lib/acquire-motion";
+import Acquired, { useAcquireMotion } from "./Acquired";
 import { recordCols, type GridWidth } from "./grid-cols";
 
 /**
@@ -21,13 +23,48 @@ import { recordCols, type GridWidth } from "./grid-cols";
 export default function RecordGrid({
   width = "full",
   className = "",
+  order,
   children,
 }: {
   width?: GridWidth;
   className?: string;
+  /** los discos que hay, en orden: cuando uno se va, los demás se deslizan a
+   *  cerrar el hueco en vez de saltar */
+  order?: string;
   children: ReactNode;
 }) {
-  return <ul className={`${recordCols(width)} ${className}`}>{children}</ul>;
+  const list = useCloseGap(order);
+  return (
+    <ul ref={list} className={`${recordCols(width)} ${className}`}>
+      {children}
+    </ul>
+  );
+}
+
+/** Dónde estaba cada uno antes de que se fuera otro, y de ahí a su sitio nuevo. */
+function useCloseGap(order: string | undefined) {
+  const list = useRef<HTMLUListElement>(null);
+  const was = useRef<{ order?: string; width: number; at: Map<Element, [number, number]> }>({ width: 0, at: new Map() });
+  useLayoutEffect(() => {
+    const ul = list.current;
+    if (!ul || order === undefined) return;
+    const before = was.current;
+    const at = new Map<Element, [number, number]>();
+    for (const li of ul.children as HTMLCollectionOf<HTMLElement>) at.set(li, [li.offsetLeft, li.offsetTop]);
+    was.current = { order, width: ul.offsetWidth, at };
+    // con otro ancho o añadiendo discos no hay hueco que cerrar
+    if (before.order === undefined || before.order === order || before.width !== ul.offsetWidth) return;
+    if (at.size >= before.at.size || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const [li, [x, y]] of at) {
+      const from = before.at.get(li);
+      if (!from || (from[0] === x && from[1] === y)) continue;
+      li.animate([{ transform: `translate(${from[0] - x}px, ${from[1] - y}px)` }, { transform: "none" }], {
+        duration: CLOSE_GAP.ms,
+        easing: CLOSE_GAP.curve,
+      });
+    }
+  });
+  return list;
 }
 
 export { SkeletonRecordGrid };
@@ -55,6 +92,7 @@ export function RecordTile({
   dim = false,
   active = false,
   corner,
+  acquired = false,
   eager = false,
 }: {
   /** para poder traerlo a la vista */
@@ -80,16 +118,20 @@ export function RecordTile({
   /** el que estaba en el centro de la estantería */
   active?: boolean;
   corner?: TileCorner | null;
+  /** «ya lo tengo»: se celebra y se va hacia arriba (hooks/useAcquiring) */
+  acquired?: boolean;
   eager?: boolean;
 }) {
   const [shown, setShown] = useState(false);
+  const sleeve = useAcquireMotion<HTMLDivElement>(acquired);
   const cover = src ?? (vinyl ? coverFor(vinyl) : null) ?? "/sleeve-vacio.jpg";
   const round =
     "pressable hit absolute flex h-8 w-8 items-center justify-center rounded-full border border-paper/25 bg-ink/70 text-paper backdrop-blur-sm transition focus-visible:opacity-100";
 
   return (
-    <li id={id} className="group relative min-w-0">
-      <div className="relative">
+    <li id={id} inert={acquired} className={`group relative min-w-0 ${acquired ? "z-10" : ""}`}>
+      <div ref={sleeve} className="relative">
+        {acquired && <Acquired />}
         <button
           onClick={onOpen}
           className="block w-full text-left"
@@ -153,7 +195,7 @@ export function RecordTile({
           </button>
         )}
 
-        {corner?.kind === "owned" ? (
+        {acquired ? null : corner?.kind === "owned" ? (
           <span
             role="img"
             aria-label="En tu colección"
@@ -185,7 +227,12 @@ export function RecordTile({
         ) : null}
       </div>
 
-      <button onClick={onOpen} className="block w-full text-left" tabIndex={-1} aria-hidden>
+      <button
+        onClick={onOpen}
+        className={`block w-full text-left transition-opacity duration-300 ${acquired ? "opacity-0" : ""}`}
+        tabIndex={-1}
+        aria-hidden
+      >
         <span
           className={`mt-3 block truncate text-sub leading-tight transition ${
             sounding ? "text-paper" : "text-paper/90"

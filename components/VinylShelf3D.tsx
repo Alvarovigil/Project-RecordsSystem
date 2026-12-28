@@ -8,6 +8,7 @@ import { useReducedMotion } from "framer-motion";
 import type { Vinyl } from "@/lib/types";
 import { COVER_RETRY_MS, coverFor } from "@/lib/cover";
 import { glide, glideMs, NEARLY, nearestSpot, type Motion } from "@/lib/shelf-glide";
+import { ACQUIRE, acquireAt } from "@/lib/acquire-motion";
 import { gapShift, landing } from "@/lib/shelf-gap";
 import SleeveDust, { type Dust } from "@/components/shelf/SleeveDust";
 import { hasWebGL, markWebGLLost } from "@/lib/webgl";
@@ -254,6 +255,8 @@ export type VinylShelfHandle = {
    * quitarlo, los de al lado cierran el hueco.
    */
   leave: (what: { id: string; idx: number; how?: Exit; wait?: number; onSettled: () => void }) => boolean;
+  /** no se ha guardado: el que se iba se queda donde estaba */
+  stay: (id: string) => void;
 };
 
 /** cómo se va un disco: deshecho en polvo (se quita) o hacia arriba, entero (se consigue) */
@@ -281,9 +284,9 @@ const DUST_MS = 1500;
    pantalla se quedaba en negro */
 const RETURN_AT = { open: 0.16, closed: 0.5 };
 const GAP_MS = 760;
-/** lo que tarda en irse el que se consigue, y cuánto sube */
-const RISE_MS = 520;
-const RISE_BY = 1.1;
+/** después de conseguir uno se vuelve antes: la celebración ya ha sido la pausa */
+const QUICK_RETURN_MS = 620;
+const STAYS = acquireAt(0);
 
 /** de camino al centro para abrirse; `sleeve` es la funda que se ha tocado */
 type Glide = { speed: number; sleeve: number | null };
@@ -862,6 +865,11 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
           told: false,
         };
         return true;
+      },
+      stay: (id) => {
+        if (leavingRef.current?.id !== id) return;
+        leavingRef.current = null;
+        openTarget.current = 0;
       },
       open: (idx: number, now = false) => {
         const touched = picked.current;
@@ -1578,6 +1586,7 @@ function Strip({
     to: 0,
     startTime: 0,
     lastTarget: 0,
+    ms: openDuration,
   });
 
   const slide = useRef<Spring | null>(null);
@@ -1722,13 +1731,16 @@ function Strip({
 
     const t = tweenRef.current;
     if (openTargetRef.current !== t.lastTarget) {
-      t.from = openProgressRef.current;
+      const quick = going?.how === "rise" && openTargetRef.current === 0;
+      // el que se abría ya no está: se vuelve desde donde la tira empieza a subir
+      t.from = quick ? Math.min(openProgressRef.current, moveSplit) : openProgressRef.current;
       t.to = openTargetRef.current;
       t.startTime = performance.now();
       t.lastTarget = openTargetRef.current;
+      t.ms = quick ? QUICK_RETURN_MS : openDuration;
     }
     const elapsed = performance.now() - t.startTime;
-    const p = Math.min(1, elapsed / openDuration);
+    const p = Math.min(1, elapsed / t.ms);
     openProgressRef.current = t.from + (t.to - t.from) * p;
 
     // strip drop: ease the position itself within the SAME phase as the move
@@ -2063,7 +2075,7 @@ function Sleeve({
     const x = delta * spacing;
 
     const going = leavingRef.current;
-    let out = 0;
+    let leaving = STAYS;
     if (going?.id === vinyl.id) {
       if (going.gone !== null) {
         meshGroupRef.current.visible = false;
@@ -2085,8 +2097,9 @@ function Sleeve({
         } else going.gone = performance.now();
       }
       if (going.rising !== null) {
-        out = Math.min(1, (performance.now() - going.rising) / RISE_MS);
-        if (out >= 1) going.gone = performance.now();
+        const since = performance.now() - going.rising;
+        leaving = acquireAt(since, reduceMotion);
+        if (since >= ACQUIRE.ms) going.gone = performance.now();
       }
     }
 
@@ -2104,8 +2117,7 @@ function Sleeve({
       revealRef.current = EASINGS.easeOutCubic(p);
     }
     const reveal = revealRef.current;
-    // el que se consigue aguanta entero la primera mitad de la subida
-    const shownAs = reveal * (1 - EASINGS.easeInOutCubic(Math.max(0, out * 1.4 - 0.4)));
+    const shownAs = reveal * leaving.opacity;
     if (shownAs < 1) {
       // Fading in, but STILL writing depth: three.js draws transparent meshes
       // back-to-front without it, so the fanned sleeves showed through each
@@ -2243,10 +2255,10 @@ function Sleeve({
     } else {
       meshGroupRef.current.position.x = x;
       meshGroupRef.current.position.y =
-        lift + (up - 1) * GROW.below + (reduceMotion ? 0 : EASINGS.easeInOutCubic(out) * RISE_BY);
+        lift + (up - 1) * GROW.below + leaving.up * SLEEVE_H;
       meshGroupRef.current.position.z = 0;
     }
-    const s = 0.97 + reveal * 0.03;
+    const s = (0.97 + reveal * 0.03) * leaving.scale;
     meshGroupRef.current.scale.set(s, s, 1);
 
     // non-active sleeves fade away while opened

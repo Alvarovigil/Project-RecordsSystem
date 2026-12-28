@@ -16,6 +16,9 @@ type Props = {
   genreRef: React.RefObject<string | null>;
   /** traer este disco a la vista; si el filtro lo esconde, el filtro se quita */
   reveal?: { id: string; back?: boolean } | null;
+  /** en los deseos: el sí de la esquina, y los que se están yendo */
+  onAcquire?: (v: Vinyl) => void;
+  acquired?: ReadonlySet<string>;
 };
 
 /**
@@ -34,6 +37,8 @@ export default function VinylGrid({
   onPlay,
   genreRef,
   reveal,
+  onAcquire,
+  acquired,
 }: Props) {
   const { genre, setGenre, doors, shown } = useGenreFilter(vinilos);
   const pickGenre = (g: string | null) => {
@@ -74,7 +79,7 @@ export default function VinylGrid({
     <div className="absolute inset-0 overflow-y-auto">
       <div className="px-gutter pb-40 pt-24">
       <CollectionDoors vinilos={vinilos} genre={genre} onGenre={pickGenre} doors={doors} />
-      <RecordGrid className="pt-3">
+      <RecordGrid className="pt-3" order={onAcquire && shown.map((v) => v.id).join()}>
         {shown.map((v) => (
           <RecordTile
             key={v.id}
@@ -88,6 +93,8 @@ export default function VinylGrid({
             playing={isPlaying}
             dim={Boolean(playingId) && playingId !== v.id}
             active={activeId === v.id}
+            acquired={acquired?.has(v.id)}
+            corner={onAcquire ? { kind: "confirm", label: `Ya tengo ${v.title}`, onClick: () => onAcquire(v) } : null}
           />
         ))}
       </RecordGrid>

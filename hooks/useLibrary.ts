@@ -61,6 +61,8 @@ type ActSay = {
 export type SaySave = {
   /** sin aviso: quien llama guarda varios y lo dice una sola vez */
   quiet?: boolean;
+  /** el aviso, cuando «Título → Lista» se queda corto */
+  message?: string;
   /** al deshacerlo desde el aviso, lo que la pantalla tenga que soltar */
   onUndo?: () => void;
 };
@@ -111,7 +113,7 @@ function withMembership(s: LibState, release: Vinyl, before: Membership): LibSta
       Object.entries(s.items).map(([k, ids]) => {
         const keep = before.lists.includes(k);
         const has = ids.includes(release.id);
-        if (keep && !has) return [k, [...ids, release.id]];
+        if (keep && !has) return [k, ids.toSpliced(before.at?.[k] ?? ids.length, 0, release.id)];
         if (!keep && has) return [k, ids.filter((x) => x !== release.id)];
         return [k, ids];
       }),
@@ -394,9 +396,11 @@ export function useLibrary() {
   const placeOf = async (id: string): Promise<Membership | null> => {
     const now = await readLibrary();
     if (!now) return null;
+    const lists = now.lists.filter((l) => now.items[l.id]?.includes(id)).map((l) => l.id);
     return {
       inLibrary: now.releases.some((v) => v.id === id),
-      lists: now.lists.filter((l) => now.items[l.id]?.includes(id)).map((l) => l.id),
+      lists,
+      at: Object.fromEntries(lists.map((l) => [l, now.items[l].indexOf(id)])),
     };
   };
 
@@ -458,7 +462,7 @@ export function useLibrary() {
             haptic("success");
             if (before?.lists.includes(listId)) {
               if (!say?.quiet) toast.show(`Ya estaba en ${nameOf(listId)}`, { media: { src: coverFor(release) } });
-            } else announce(`${release.title} → ${nameOf(listId)}`, release, before, say);
+            } else announce(say?.message ?? `${release.title} → ${nameOf(listId)}`, release, before, say);
           },
         },
       );

@@ -14,7 +14,12 @@ import type { Vinyl } from "./types";
  */
 
 /** dónde estaba un disco: `inLibrary` falso es «no lo tenías» */
-export type Membership = { inLibrary: boolean; lists: string[] };
+export type Membership = {
+  inLibrary: boolean;
+  lists: string[];
+  /** su puesto en cada una, para devolverlo a su sitio y no al final */
+  at?: Record<string, number>;
+};
 
 export type SwapRepo = Pick<
   LibraryRepository,
@@ -26,7 +31,8 @@ export type SwapRepo = Pick<
   | "itemsOfLists"
   | "copyOf"
   | "setCopy"
->;
+> &
+  Partial<Pick<LibraryRepository, "reorderList">>;
 
 export type Swap = {
   old: Vinyl;
@@ -69,7 +75,14 @@ export async function restoreMembership(repo: SwapRepo, release: Vinyl, before: 
     (a, b) => Number(kindOf(a) === "custom") - Number(kindOf(b) === "custom"),
   );
   for (const id of order) {
-    if (!now[id]?.includes(release.id)) await repo.addToList(id, release.id);
+    if (now[id]?.includes(release.id)) continue;
+    await repo.addToList(id, release.id);
+    const at = before.at?.[id];
+    const end = now[id]?.length ?? 0;
+    // en las ordenadas por año o por nombre el puesto da igual
+    if (at === undefined || at >= end || (ls.find((l) => l.id === id)?.sortBy ?? "custom") !== "custom") continue;
+    // está devuelto, que es lo que importa: si el puesto no se guarda, va al final
+    await repo.reorderList?.(id, end, at).catch(() => {});
   }
 }
 
