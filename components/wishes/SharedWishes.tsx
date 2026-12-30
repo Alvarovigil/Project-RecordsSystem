@@ -24,7 +24,7 @@ import WishReveal from "./WishReveal";
 import WishSheet, { CopyName } from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
 import { nameLines, nameWidth } from "@/lib/wish-reveal";
-import { HOME_HREF, WISHES_HREF } from "./hrefs";
+import { HOME_HREF, ownerHref, WISHES_HREF } from "./hrefs";
 import { useWishDeeds } from "./useWishDeeds";
 
 /**
@@ -301,12 +301,12 @@ function Ask({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * De quién es, en grande, y debajo qué es y cuántos hay; con cuenta, el nombre
- * lleva a su perfil. Los `data-wish` son donde acaba la presentación.
+ * De quién es, en grande, y debajo qué es y cuántos hay. La foto y el nombre
+ * llevan a su perfil; sin cuenta, pasando por entrar. Los `data-wish` son donde acaba la presentación.
  */
 function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean }) {
   const { name, avatar, records, username, mine } = wishes;
-  const linked = member && username && !mine;
+  const href = username && !mine ? ownerHref(username, member) : null;
   const lines = nameLines(name);
   const split = lines.map((line, i) => (
     <span key={i} data-wish={`name-${i}`} className="block w-fit">
@@ -314,15 +314,26 @@ function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean })
       {i < lines.length - 1 && " "}
     </span>
   ));
+  const face = (
+    <>
+      <span className="flex md:hidden">
+        <Avatar name={name} src={avatar} size="sm" />
+      </span>
+      <span className="hidden md:flex">
+        <Avatar name={name} src={avatar} size="md" />
+      </span>
+    </>
+  );
   return (
     <div className="flex min-w-0 max-w-full items-center gap-2.5 md:max-w-[36vw] md:gap-3">
       <span data-wish="avatar" className="flex shrink-0">
-        <span className="flex md:hidden">
-          <Avatar name={name} src={avatar} size="sm" />
-        </span>
-        <span className="hidden md:flex">
-          <Avatar name={name} src={avatar} size="md" />
-        </span>
+        {href ? (
+          <Link href={href} aria-hidden tabIndex={-1} className="pressable hit pointer-events-auto">
+            {face}
+          </Link>
+        ) : (
+          face
+        )}
       </span>
       <div className="min-w-0">
         <h1
@@ -331,8 +342,11 @@ function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean })
           style={{ "--n": nameWidth(lines) } as CSSProperties}
         >
           <span className="sr-only">Lista de deseos de </span>
-          {linked ? (
-            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:underline">
+          {href ? (
+            <Link
+              href={href}
+              className="hit pointer-events-auto block w-fit underline decoration-paper/30 decoration-1 underline-offset-[0.2em] transition-colors hover:decoration-paper"
+            >
               {split}
             </Link>
           ) : (

@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import AppDoor from "@/components/landing/AppDoor";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
-import { FAKE_SESSION } from "@/lib/dev-session";
+import { hasSessionCookie } from "@/lib/session-cookie";
 import { safeNext } from "@/lib/safe-next";
 
 export const dynamic = "force-dynamic";
@@ -24,14 +23,12 @@ export default async function EnterPage(
   const searchParams = await props.searchParams;
   // already in: straight on to where they were going, if it is on this site
   const onward = safeNext(searchParams.next);
-  if (FAKE_SESSION) redirect(onward);
-  const supabase = await getSupabaseServerClient();
-  const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
-  if (data.user) redirect(onward);
+  if (await hasSessionCookie()) redirect(onward);
 
   return (
     <AppDoor
-      title="Entra y empieza tu colección"
+      // desde el nombre de alguien: se dice a qué se va
+      title={onward.startsWith("/u/") ? "Entra para ver su perfil" : "Entra y empieza tu colección"}
       body="Tu colección, tus racks y la gente que sigues, en el móvil y en el ordenador. Es gratis."
       browse
     />
