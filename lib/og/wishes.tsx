@@ -17,17 +17,22 @@ const LEFT = (OG_SIZE.width - CARD) / 2;
 const TOP = (OG_SIZE.height - CARD) / 2;
 
 /**
- * Dónde va cada funda: dos a cada lado, sin pisarse y en espejo respecto a la
- * tarjeta. La quinta queda entera debajo: solo le da color al cristal.
- * En este orden, con dos o tres discos no se repite ninguno en el mismo lado.
+ * Las fundas flotan a los lados, sueltas: ni se pisan, ni tocan la tarjeta ni se
+ * cortan en el borde. Las dos pequeñas, solo si hay discos para no repetir. En
+ * este orden, con dos o tres no sale el mismo dos veces en un lado.
  */
-const SLEEVE = 250;
-const SPOTS = [
-  { x: 1010, y: 50 },
-  { x: 735, y: 290 },
-  { x: 215, y: 90 },
-  { x: -60, y: 330 },
-  { x: 475, y: 190 },
+const FLOATING = [
+  { x: 926, y: 84, side: 212 },
+  { x: 1012, y: 392, side: 140 },
+  { x: 78, y: 336, side: 196 },
+  { x: 58, y: 96, side: 128 },
+  { x: 894, y: 372, side: 76 },
+  { x: 246, y: 196, side: 84 },
+];
+/** debajo de la tarjeta, sin verse: le dan color al cristal */
+const UNDER = [
+  { x: 385, y: 100, side: 250 },
+  { x: 565, y: 280, side: 250 },
 ];
 
 /** el color de quien no tiene foto, como en Avatar */
@@ -54,13 +59,14 @@ const paint = async (body: React.ReactElement) =>
 
 export async function wishesCard(wishes: SharedWishes): Promise<Response> {
   const { name, avatar, records } = wishes;
-  const wanted = records.flatMap((r) => r.cover ?? []).slice(0, SPOTS.length);
+  const wanted = records.flatMap((r) => r.cover ?? []).slice(0, FLOATING.length);
   const [logo, face, ...pulled] = await Promise.all([
     readFile(join(process.cwd(), "public/logo.svg"), "base64"),
     avatar ? pullFace(avatar) : null,
     ...wanted.map((c) => pullCover(c)),
   ]);
   const covers = pulled.filter((c): c is string => Boolean(c));
+  const sleeves = [...FLOATING.slice(0, Math.max(4, covers.length)), ...UNDER];
   const lines = nameLines(name);
   const initials = name.split(" ").map((w) => w[0]).filter(Boolean).join("").slice(0, 2).toUpperCase();
   const hue = hueOf(name || "?");
@@ -68,11 +74,11 @@ export async function wishesCard(wishes: SharedWishes): Promise<Response> {
   const behind = await paint(
     <div style={{ display: "flex", width: "100%", height: "100%", background: "#0a0a0a" }}>
       {covers.length > 0 &&
-        SPOTS.map(({ x, y }, i) => (
-          <div key={i} style={{ display: "flex", position: "absolute", left: x, top: y, width: SLEEVE, height: SLEEVE }}>
+        sleeves.map(({ x, y, side }, i) => (
+          <div key={i} style={{ display: "flex", position: "absolute", left: x, top: y, width: side, height: side }}>
             {/* con menos discos que sitios, se repiten, como en la página */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={covers[i % covers.length]} alt="" width={SLEEVE} height={SLEEVE} style={{ objectFit: "cover" }} />
+            <img src={covers[i % covers.length]} alt="" width={side} height={side} style={{ objectFit: "cover" }} />
           </div>
         ))}
     </div>,
