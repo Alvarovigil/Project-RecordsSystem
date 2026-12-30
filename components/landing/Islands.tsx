@@ -116,7 +116,7 @@ export default function Islands() {
                   />
                 ))}
               </div>
-              <p className="mt-2 text-caption text-[var(--land-muted)] md:text-sub">{of}</p>
+              <p className="mt-2 max-[359px]:hidden text-caption text-[var(--land-muted)] md:text-sub">{of}</p>
             </div>
           ))}
         </div>
@@ -144,6 +144,7 @@ export default function Islands() {
               <p className="mx-auto mt-4 max-w-[17rem] md:max-w-[30rem] text-land-quote text-[var(--land-muted)] [text-wrap:balance]">
                 La tuya, las de tus amigos y las de gente que tiene justo lo que te falta.
               </p>
+              <p className="mono mt-5 text-sub uppercase tracking-[0.04em] text-[var(--land-muted)]">Colecciones de ejemplo</p>
             </div>
           </div>
         </div>

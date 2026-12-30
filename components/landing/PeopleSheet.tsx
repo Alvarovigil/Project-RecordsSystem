@@ -70,7 +70,7 @@ const CARDS: { title: string; detail: string; label: string; media: (on: boolean
   },
   {
     title: "«Tienes que oír este»",
-    detail: "Recomienda un disco y le llega a su Actividad.",
+    detail: "Recomienda un disco a quien te sigue.",
     label: "Recomendar un disco: enviarlo",
     media: (on) => (
       <div className="relative w-[72%] md:w-[64%]">

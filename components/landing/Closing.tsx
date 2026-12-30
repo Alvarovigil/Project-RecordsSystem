@@ -26,7 +26,7 @@ import cierre from "@/public/landing/09-cierre.webp";
  */
 const DOES = [
   "Escanea tus discos por el código de barras",
-  "Mira de qué color es el vinilo y qué canciones trae",
+  "Mira las canciones, el año y el sello de cada uno",
   "Encuentra en qué racks está un disco",
   "Descubre quién tiene tus mismos discos",
   "Comparte tu colección con quien vives",

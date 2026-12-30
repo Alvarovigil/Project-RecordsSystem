@@ -40,7 +40,7 @@ const CARDS = [
   },
   {
     title: "Saca el vinilo de la funda",
-    detail: "Lo ves del color que es, con sus canciones, su año y su sello.",
+    detail: "Con sus canciones, su año y su sello. Y su color, si se conoce.",
     label: "El vinilo: sacarlo de la funda",
     hint: "02",
     shots: (on: boolean) => (

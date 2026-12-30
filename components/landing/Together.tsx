@@ -119,8 +119,9 @@ export default function Together() {
           </span>
         ))}
       </div>
-      <p className="mt-6 max-w-[34rem] text-body text-[var(--land-muted)] md:mt-10">
-        Invitas a quien quieras y, cuando acepta, los dos veis la misma colección. Si un día lo dejáis, cada cual se queda con sus discos.
+      <p className="mono mt-6 text-sub uppercase tracking-[0.04em] text-[var(--land-muted)]">Colecciones de ejemplo</p>
+      <p className="mt-3 max-w-[34rem] text-body text-[var(--land-muted)]">
+        Invitas a alguien de Rackr y, cuando acepta, los dos veis la misma colección. Si un día lo dejáis, cada cual se queda con sus discos.
       </p>
     </section>
   );
