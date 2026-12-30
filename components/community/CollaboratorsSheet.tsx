@@ -443,7 +443,7 @@ function StopSharing({
       onClose={onClose}
       title={`Dejarás de compartir con ${namesOf(people)}`}
       body={afterSharing(people)}
-      confirmLabel="Dejar de compartir"
+      confirmLabel="Dejar"
       onConfirm={() => void leave()}
     />
   );
