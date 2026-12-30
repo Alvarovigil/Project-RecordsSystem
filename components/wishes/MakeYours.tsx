@@ -19,10 +19,11 @@ export function JoinPill({ onClick }: { onClick?: () => void }) {
   );
 }
 
-export function Logo({ className = "" }: { className?: string }) {
+/** en la cabecera o en la barra es donde acaba el de la presentación (WishReveal) */
+export function Logo({ className = "h-[13px]", landing = false }: { className?: string; landing?: boolean }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src="/logo.svg" alt={SITE_NAME} className={`h-[13px] w-auto ${className}`} />
+    <img src="/logo.svg" alt={SITE_NAME} width={984} height={249} data-wish={landing ? "logo" : undefined} className={`w-auto ${className}`} />
   );
 }
 
@@ -42,7 +43,7 @@ export function MakeYours() {
         <>
           <p className="text-sub text-content-secondary">{ASK}</p>
           <JoinPill />
-          <Logo className="mt-3 opacity-60" />
+          <Logo className="mt-3 h-[18px]" />
         </>
       )}
     </footer>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import EmptyFan from "@/components/ui/EmptyFan";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import MiniPlayer from "@/components/app/MiniPlayer";
 import TopNav from "@/components/app/TopNav";
 import RecordSheet from "@/components/mobile/RecordSheet";
@@ -19,6 +19,7 @@ import { stepsIn } from "@/lib/steps";
 import { hasWebGL } from "@/lib/webgl";
 import { ASK, type SharedRecord, type SharedWishes as Wishes, discsWord } from "@/lib/wish-link";
 import { JoinPill, Logo, MakeYours } from "./MakeYours";
+import WishReveal from "./WishReveal";
 import WishSheet, { CopyName } from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
 import { HOME_HREF, WISHES_HREF } from "./hrefs";
@@ -73,13 +74,19 @@ function Wishlist({ code, wishes, member }: Props) {
 
   const [view, setView] = useState<ShelfViewMode>("shelf");
   const [failed, setFailed] = useState(false);
+  const [drawn, setDrawn] = useState(false);
+  const onDrawn = useCallback(() => setDrawn(true), []);
   /** en qué disco va la estantería: al volver de la cuadrícula sigue ahí. Una
    *  lista corta no da la vuelta, así que se empieza por el de en medio y queda
    *  centrada */
-  const [at, setAt] = useState(() => (records.length <= SHORT ? Math.floor((records.length - 1) / 2) : 0));
+  const [first] = useState(() => (records.length <= SHORT ? Math.floor((records.length - 1) / 2) : 0));
+  const [at, setAt] = useState(first);
   const no3d = failed || (measured && !hasWebGL());
   const shelf = view === "shelf" && !no3d;
   const desk = shelf && measured && !isPhone;
+
+  // con un disco de cara no cabe la marca encima de su título: baja a la esquina
+  const low = shelf && !isPhone && (records.length === 1 || Boolean(open));
 
   const [bottom, setBottom] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -103,6 +110,7 @@ function Wishlist({ code, wishes, member }: Props) {
 
   return (
     <div className={`relative flex flex-col bg-ink text-paper ${shelf ? "h-screen-d overflow-hidden" : "min-h-screen-d"}`}>
+      <WishReveal code={code} wishes={wishes} at={first} ready={drawn || no3d} />
       {member && (
         <div className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
           <TopNav transparent={shelf} right={switcher} typeToSearch={!open} />
@@ -115,6 +123,16 @@ function Wishlist({ code, wishes, member }: Props) {
         style={{ paddingTop: "calc(var(--safe-top) + clamp(1rem, 2.5vw, 2rem))" }}
       >
         <Whose wishes={wishes} member={member} />
+        {/* la marca, en medio y arriba; en el teléfono está en la barra de abajo */}
+        {!member && (
+          <Link
+            href={HOME_HREF}
+            inert={low}
+            className={`hit absolute left-1/2 -translate-x-1/2 transition-opacity duration-300 ${low ? "opacity-0" : "pointer-events-auto hover:opacity-80"} ${measured && isPhone ? "hidden" : "max-md:hidden"}`}
+          >
+            <Logo landing={!low} className="h-[26px]" />
+          </Link>
+        )}
         <div className="pointer-events-auto flex shrink-0 items-center gap-5">
           {isPhone && measured ? (
             !no3d && <ViewButton view={view} onChange={change} />
@@ -136,9 +154,9 @@ function Wishlist({ code, wishes, member }: Props) {
           {measured ? (
             <ErrorBoundary onError={() => setFailed(true)}>
               {isPhone ? (
-                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} />
+                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} onDrawn={onDrawn} />
               ) : (
-                <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} />
+                <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} onDrawn={onDrawn} />
               )}
             </ErrorBoundary>
           ) : (
@@ -183,8 +201,7 @@ function Wishlist({ code, wishes, member }: Props) {
         </main>
       )}
 
-      {/* en el escritorio, la marca abajo a la izquierda, y al final la pregunta
-          a su lado; en la cuadrícula las portadas se apagan antes de llegar */}
+      {/* en el escritorio, al final sale la pregunta abajo a la izquierda */}
       {!member && (
         <footer
           className={`page-measure pointer-events-none fixed left-0 z-20 h-24 items-center gap-5 ${
@@ -192,9 +209,13 @@ function Wishlist({ code, wishes, member }: Props) {
           } ${measured ? (isPhone ? "hidden" : "flex") : "hidden md:flex"}`}
           style={{ bottom: "var(--player-h)" }}
         >
-          <Link href={HOME_HREF} className="hit pointer-events-auto opacity-70 transition-opacity hover:opacity-100">
-            <Logo />
-          </Link>
+          {low && (
+            <Link href={HOME_HREF} className="hit pointer-events-auto transition-opacity hover:opacity-80"
+              style={{ animation: "wish-fade var(--d-slow) ease-out backwards" }}
+            >
+              <Logo landing className="h-[22px]" />
+            </Link>
+          )}
           <div
             inert={!atEnd}
             className={`transition-opacity duration-300 ${atEnd ? "pointer-events-auto" : "opacity-0"}`}
@@ -211,7 +232,9 @@ function Wishlist({ code, wishes, member }: Props) {
           <div className="page-measure flex h-full items-center justify-between gap-4">
             {/* al llegar al final, la marca deja paso a la pregunta */}
             <div className="relative flex h-full min-w-0 flex-1 items-center">
-              <Logo className={`transition-opacity duration-300 ${atEnd ? "opacity-0" : "opacity-70"}`} />
+              <span className={`transition-opacity duration-300 ${atEnd ? "opacity-0" : ""}`}>
+                <Logo landing className="h-[18px]" />
+              </span>
               <p
                 aria-hidden={!atEnd}
                 className={`absolute inset-x-0 text-sub leading-tight text-content-secondary transition-opacity duration-300 ${atEnd ? "" : "opacity-0"}`}
@@ -268,28 +291,44 @@ function Ask({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** qué es, de quién y cuántos hay; con cuenta, el nombre lleva a su perfil */
+/**
+ * De quién es, en grande, y debajo qué es y cuántos hay; con cuenta, el nombre
+ * lleva a su perfil. Los `data-wish` son donde acaba la presentación.
+ */
 function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean }) {
   const { name, avatar, records, username, mine } = wishes;
+  const linked = member && username && !mine;
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <Avatar name={name} src={avatar} size="md" />
+    <div className="flex min-w-0 max-w-full items-center gap-3 md:max-w-[36vw] md:gap-4">
+      <span data-wish="avatar" className="flex shrink-0">
+        <span className="flex md:hidden">
+          <Avatar name={name} src={avatar} size="md" />
+        </span>
+        <span className="hidden md:flex">
+          <Avatar name={name} src={avatar} size="lg" />
+        </span>
+      </span>
       <div className="min-w-0">
-        <h1 className="text-body font-medium md:text-title leading-tight">
-          Lista de deseos<span className="sr-only"> de {name}</span>
-        </h1>
-        <p className="mt-0.5 text-sub leading-snug text-content-secondary [overflow-wrap:anywhere]">
-          {member && username && !mine ? (
-            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:text-paper hover:underline">
+        <h1
+          data-wish="name"
+          className={`line-clamp-2 w-fit pb-[0.12em] font-medium [overflow-wrap:anywhere] ${name.length > 18 ? "text-heading md:text-title" : "text-title md:text-display"}`}
+          style={{ lineHeight: 1.08, letterSpacing: "-0.02em" }}
+        >
+          <span className="sr-only">Lista de deseos de </span>
+          {linked ? (
+            <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:underline">
               {name}
             </Link>
           ) : (
             name
-          )}{" "}
-          {records.length > 0 && <span className="whitespace-nowrap">· {discsWord(records.length)}</span>}
+          )}
+        </h1>
+        <p className="mt-0.5 text-sub leading-snug text-content-secondary md:text-body">
+          <span data-wish="sub">Lista de deseos</span>
+          {records.length > 0 && <span data-wish="rest" className="whitespace-nowrap"> · {discsWord(records.length)}</span>}
         </p>
         {mine && (
-          <p className="mt-0.5 text-sub leading-snug text-content-secondary">
+          <p data-wish="rest" className="mt-0.5 text-sub leading-snug text-content-secondary">
             Es tu enlace.{" "}
             <Link
               href={WISHES_HREF}

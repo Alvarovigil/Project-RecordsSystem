@@ -41,6 +41,23 @@ export const ShelfWait = () => (
   </div>
 );
 
+/**
+ * La misma espera, puesta delante del lienzo hasta que pinta: que se vaya es la
+ * señal de que ya hay estantería que enseñar.
+ */
+function UntilDrawn({ onDrawn }: { onDrawn: () => void }) {
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      // en desarrollo React la quita y la pone una vez de prueba: eso no cuenta
+      setTimeout(() => here.current || onDrawn());
+    };
+  }, [onDrawn]);
+  return <ShelfWait />;
+}
+
 /** lo que tarda la funda en ponerse de cara (el mismo tiempo que en la app) */
 const OPEN_MS = 1600;
 /** al pasar de disco, el sitio del vinilo que asoma se guarda un momento: si no, todo iría y volvería */
@@ -52,10 +69,12 @@ type ShelfProps = {
   start: number;
   onAt: (i: number) => void;
   onUnavailable: () => void;
+  /** la estantería ya ha pintado algo */
+  onDrawn: () => void;
 };
 
 /** La pila del teléfono, que se pasa con el dedo. Al tocar una funda sale su ficha. */
-export function WishPile({ deeds, start, onAt, onUnavailable }: ShelfProps) {
+export function WishPile({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfProps) {
   const { vinyls } = deeds;
   const shelf = useRef<VinylShelfHandle | null>(null);
   const [active, setActive] = useState(start);
@@ -88,7 +107,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable }: ShelfProps) {
         onOpen={deeds.setOpen}
         onActiveChange={settle}
         onUnavailable={onUnavailable}
-        fallback={<ShelfWait />}
+        fallback={<UntilDrawn onDrawn={onDrawn} />}
       />
       <p className="sr-only" aria-live="polite">{`${active + 1} de ${vinyls.length}: ${name}`}</p>
       <div aria-hidden className="scrim-top pointer-events-none absolute inset-x-0 top-0 h-[36dvh]" />
@@ -109,7 +128,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable }: ShelfProps) {
  * ventana y los mandos al pie. Si solo hay un disco ya está de cara: de canto
  * sería una raya en mitad de la pantalla.
  */
-export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfProps) {
+export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfProps) {
   const { vinyls, open, setOpen } = deeds;
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
@@ -302,7 +321,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
               onActiveChange={settle}
               onCoverHalfWidth={setHalf}
               onUnavailable={onUnavailable}
-              fallback={<ShelfWait />}
+              fallback={<UntilDrawn onDrawn={onDrawn} />}
             />
           </div>
 

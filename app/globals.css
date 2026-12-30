@@ -2313,3 +2313,29 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 @media (prefers-reduced-motion: reduce) {
   .mark-glint { animation: none; background: none; }
 }
+
+/* La presentación de una lista de deseos (components/wishes/WishReveal). La
+   enciende un guion antes del primer pintado; sin él, no existe. */
+.wish-reveal { display: none; }
+html[data-wish-reveal] .wish-reveal { display: block; }
+/* lo que está volando no puede estar ya en su sitio */
+html[data-wish-reveal="on"] [data-wish] { opacity: 0; }
+html[data-wish-reveal="out"] [data-wish="rest"] { transition: opacity var(--d-base) ease-out; }
+.wish-reveal [data-part] { transform-origin: 0 0; }
+.wish-logo { width: min(78vw, 46rem); }
+.wish-logo img { animation: wish-logo 700ms var(--ease-out) 60ms backwards; }
+@keyframes wish-logo { from { transform: translateY(104%); } }
+.wish-spine { width: 3%; transform-origin: 0 50%; transform: translateZ(calc(var(--s) * 0.015)) rotateY(90deg); }
+.wish-pile { perspective: 200vh; }
+.wish-pile, .wish-sleeve { transform-style: preserve-3d; }
+/* el tamaño con que la estantería 3D pinta las suyas */
+.wish-sleeve { --s: 53vh; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); }
+@media (max-width: 767px) {
+  .wish-sleeve { --s: 84.6vw; }
+  .wish-sleeve:not([data-k="-3"], [data-k="-2"], [data-k="-1"], [data-k="0"]) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wish-logo img { animation: wish-fade 400ms ease-out backwards; }
+  .wish-pile { display: none; }
+}
+@keyframes wish-fade { from { opacity: 0; } }
