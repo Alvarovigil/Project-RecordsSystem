@@ -32,10 +32,12 @@ test("un enlace que no abre nada es null; una lista vacía, no", () => {
   assert.match(wishWords(empty).description, /no tiene discos/);
 });
 
-test("al pegarlo en un chat: de quién es y cuántos discos", () => {
+test("al pegarlo en un chat: de quién es, cuántos discos y los primeros", () => {
   const said = (records: object[]) => wishWords(readSharedWishes({ name: "Ana", avatar: null, records })!);
-  assert.deepEqual(said([disc]), { title: "Lista de deseos de Ana", description: "1 disco" });
-  assert.equal(said([disc, disc]).description, "2 discos");
+  assert.deepEqual(said([disc]), { title: "Lista de deseos de Ana", description: "1 disco: Currents." });
+  assert.equal(said([disc, { ...disc, title: "Lux" }]).description, "2 discos: Currents y Lux.");
+  assert.equal(said(Array(14).fill(disc)).description, "14 discos: Currents, Currents, Currents y 11 más.");
+  assert.equal(said([disc, { ...disc, title: "a".repeat(80) }]).description, "2 discos: Currents y 1 más.");
 });
 
 test("una dirección que no es una imagen no llega a la pantalla", () => {

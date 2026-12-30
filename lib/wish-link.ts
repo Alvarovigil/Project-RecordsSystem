@@ -78,6 +78,18 @@ export const discsWord = (n: number) => `${n} ${n === 1 ? "disco" : "discos"}`;
 export function wishWords({ name, records }: SharedWishes): { title: string; description: string } {
   return {
     title: `Lista de deseos de ${name}`,
-    description: records.length ? discsWord(records.length) : "Todavía no tiene discos",
+    description: records.length ? `${discsWord(records.length)}: ${someTitles(records)}.` : "Todavía no tiene discos",
   };
+}
+
+/** los primeros títulos, los que caben en las dos líneas que enseña un chat, y cuántos quedan */
+function someTitles(records: SharedRecord[]): string {
+  const shown: string[] = [];
+  for (const { title } of records.slice(0, 3)) {
+    if (shown.length && [...shown, title].join(", ").length > 70) break;
+    shown.push(title);
+  }
+  const left = records.length - shown.length;
+  if (left) return `${shown.join(", ")} y ${left} más`;
+  return shown.length > 1 ? `${shown.slice(0, -1).join(", ")} y ${shown.at(-1)}` : shown[0];
 }
