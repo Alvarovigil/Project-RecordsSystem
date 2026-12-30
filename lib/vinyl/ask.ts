@@ -1,7 +1,17 @@
-import type { Disc, DiscAnswer } from "./find";
+type Answer<T> = { disc: T | null } | { failed: true; wait?: number };
 
-/** quien pasa discos deprisa no pregunta por todos, y la pantalla se abre sin nada compitiendo con ella */
-const FIRST = 500;
+/* El que se abre se pide al momento. Solo si se van abriendo uno detrás de otro
+   se espera a ver en cuál se queda: los que se piden a la vez no cuentan. */
+const TOGETHER = 60;
+const HURRY = 600;
+const HOLD = 300;
+let last = -Infinity;
+function pause() {
+  const since = Date.now() - last;
+  last = Date.now();
+  return since > TOGETHER && since < HURRY ? HOLD : 0;
+}
+
 /** tras un fallo: pocas veces y cada vez más separadas */
 const AGAIN = [2_000, 6_000, 20_000];
 
@@ -11,7 +21,7 @@ const AGAIN = [2_000, 6_000, 20_000];
  * pidiendo un respiro, se espera lo que él diga y algo más, repartido para que
  * no vuelvan todos a la vez. Devuelve cómo dejar de preguntar.
  */
-export function askForDisc(ask: () => Promise<DiscAnswer>, onDisc: (disc: Disc) => void): () => void {
+export function askForDisc<T>(ask: () => Promise<Answer<T>>, onDisc: (disc: T) => void): () => void {
   let timer: ReturnType<typeof setTimeout>;
   let alive = true;
   const next = (tries: number, wait: number) => {
@@ -27,7 +37,7 @@ export function askForDisc(ask: () => Promise<DiscAnswer>, onDisc: (disc: Disc) 
       next(tries + 1, Math.max(AGAIN[tries], rest));
     }, wait);
   };
-  next(0, FIRST);
+  next(0, pause());
   return () => {
     alive = false;
     clearTimeout(timer);

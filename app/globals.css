@@ -15,7 +15,8 @@
 
 :root {
   /* cómo se mueve un vinilo: arranca y frena despacio, porque pesa */
-  --disc-ease: cubic-bezier(0.5, 0, 0.15, 1);
+  --disc-ease: cubic-bezier(0.3, 0, 0.1, 1);
+  --disc-ms: 650ms;
   /* --- brand ---------------------------------------------------------- */
   /* The two that carry the whole thing: the black of a sleeve and the off
      white of a printed label. Kept as raw values because everything else is
@@ -978,12 +979,12 @@ html {
 .sleeve-disc,
 .shelf-disc > * {
   position: absolute;
-  transition: transform 1000ms var(--disc-ease);
+  transition: transform var(--disc-ms) var(--disc-ease);
 }
 .sleeve-disc {
   inset: 2%;
   transform: translateX(calc((var(--peek) + 0.02) / 0.96 * 100%));
-  animation: disc-peek 1000ms var(--disc-ease) backwards;
+  animation: disc-peek var(--disc-ms) var(--disc-ease) backwards;
 }
 .sleeve-disc[data-second] {
   transform: translateX(calc((var(--peek) * 1.45 + 0.02) / 0.96 * 100%));
@@ -1293,7 +1294,7 @@ html {
   /* lo que sale el disco entero, sin que la pareja toque los bordes */
   --pull: min(calc(var(--half) * 1.28), calc((50vw - var(--half) - 28px) * 2));
   --lean: calc(var(--disc-peek, 0px) / 2);
-  transition: transform 1000ms var(--disc-ease);
+  transition: transform var(--disc-ms) var(--disc-ease);
 }
 .shelf-pair[data-open] {
   transform: translateX(calc(var(--lean) * -1));
@@ -1306,14 +1307,14 @@ html {
    todo haya vuelto a su sitio. */
 .shelf-canvas {
   transition:
-    mask-position 1000ms var(--disc-ease),
-    mask-image 0s 1000ms allow-discrete;
+    mask-position var(--disc-ms) var(--disc-ease),
+    mask-image 0s var(--disc-ms) allow-discrete;
   mask-size: 125% 100%;
   mask-repeat: no-repeat;
   mask-position: 0 0;
 }
 .shelf-pair[data-open] > .shelf-canvas {
-  transition: mask-position 1000ms var(--disc-ease);
+  transition: mask-position var(--disc-ms) var(--disc-ease);
   mask-image: linear-gradient(to right, #000 80%, transparent 99%);
   mask-position: 25% 0;
 }
@@ -1323,7 +1324,7 @@ html {
 /* el título ya está en el centro de la ventana, y los botones con él */
 .shelf-pair-centre {
   transform: translateX(var(--lean));
-  transition: transform 1000ms var(--disc-ease);
+  transition: transform var(--disc-ms) var(--disc-ease);
 }
 
 /* En la estantería la caja empieza en el canto de la funda y corta lo que
@@ -1345,10 +1346,15 @@ html {
   width: calc(var(--half) * 1.92);
   left: calc(var(--half) * -1.92);
   transform: translateX(calc(var(--half) * 0.2));
-  animation: shelf-disc-peek 1000ms var(--disc-ease) backwards;
+  animation: shelf-disc-peek var(--disc-ms) var(--disc-ease) backwards;
 }
 .shelf-disc > button {
   pointer-events: auto;
+}
+/* pintado y a la espera, detrás de una funda que aún se está abriendo */
+.shelf-disc[data-wait] > * {
+  visibility: hidden;
+  animation: none;
 }
 .shelf-disc > [data-second] {
   transform: translateX(calc(var(--half) * 0.28));
@@ -1366,7 +1372,7 @@ html {
    mismo tiempo y la misma curva, para que se muevan como una sola cosa. */
 .shelf-side {
   transition:
-    transform 1000ms var(--disc-ease),
+    transform var(--disc-ms) var(--disc-ease),
     opacity 300ms ease-out,
     visibility 300ms;
 }

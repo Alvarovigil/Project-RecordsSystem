@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 import { askForDisc } from "./ask";
 import { askDisc, type Disc } from "./find";
+import { prepareDisc, readyDisc } from "./ready";
 
 /* Todo el camino, de la petición al disco, con el catálogo y las fotos de mentira. */
 
@@ -86,7 +87,7 @@ test("sin fallos, a la primera y con una sola petición", async () => {
   replies = [ok(facts())];
   const { seen } = open();
   await pass(60_000);
-  assert.deepEqual([seen.length, seen[0].at, asked.length], [1, 500, 1]);
+  assert.deepEqual([seen.length, seen[0].at, asked.length], [1, 100, 1]);
   assert.equal(seen[0].disc.labels[0]?.src, "a-grande");
 });
 
@@ -96,7 +97,7 @@ test("una respuesta que no es JSON o la red caída: vuelve a probar y sale", asy
     replies = [bad, ok(facts())];
     const { seen } = open();
     await pass(30_000);
-    assert.deepEqual([seen.length, asked], [1, [500, 2500]]);
+    assert.deepEqual([seen.length, asked], [1, [100, 2100]]);
   }
 });
 
@@ -104,7 +105,7 @@ test("si no deja de fallar, pocas veces y espaciadas", async () => {
   replies = Array.from({ length: 4 }, () => () => new Response("", { status: 500 }));
   const { seen } = open();
   await pass(600_000);
-  assert.deepEqual([seen.length, asked], [0, [500, 2500, 8500, 28500]]);
+  assert.deepEqual([seen.length, asked], [0, [100, 2100, 8100, 28100]]);
 });
 
 test("una petición colgada también cuenta como fallo", async () => {
@@ -121,10 +122,10 @@ test("con un 429 se espera lo que pide, y ningún otro disco pregunta mientras",
   await pass(1_000);
   const second = open();
   await pass(11_000);
-  assert.deepEqual(asked, [500]);
+  assert.deepEqual(asked, [100]);
   await pass(60_000);
   assert.equal(asked.length, 3);
-  assert.ok(asked[1] >= 12_500, `a los ${asked[1]}`);
+  assert.ok(asked[1] >= 12_000, `a los ${asked[1]}`);
   assert.deepEqual([first.seen.length, second.seen.length], [1, 1]);
 });
 
@@ -140,6 +141,8 @@ test("al pasar a otro disco se deja de preguntar", async () => {
 test("lo que no es un vinilo, lleva un dibujo o no existe, no se repite ni se inventa", async () => {
   const none: Reply[] = [ok(null), ok({ ...facts(), pressings: [] }), ok(facts("", ["a"], true)), () => new Response("", { status: 404 })];
   for (const reply of none) {
+    [asked, now] = [[], 0];
+    await pass(1_000);
     [asked, now] = [[], 0];
     replies = [reply];
     const { seen } = open();
@@ -182,4 +185,38 @@ test("con todas las fotos colgadas no se espera por cada tanda", async () => {
   assert.equal(seen.length, 1);
   assert.ok(seen[0].at <= 9_000, `a los ${seen[0].at}`);
   assert.equal(loads.length, 8);
+});
+
+test("uno detrás de otro, solo se pregunta por aquel en el que se queda", async () => {
+  replies = [ok(facts("Red", ["g"]))];
+  open().close();
+  for (let i = 0; i < 5; i++) {
+    await pass(200);
+    open().close();
+  }
+  await pass(200);
+  const { seen } = open();
+  await pass(5_000);
+  assert.deepEqual([seen.length, asked.length], [1, 1]);
+});
+
+test("preparado de antemano, está listo sin volver a pedir nada", async () => {
+  replies = [ok(facts("Red", ["i"]))];
+  await Promise.all([prepareDisc(++id), prepareDisc(id)]);
+  assert.equal(readyDisc(id)?.photos.length, 1);
+  const before = loads.length;
+  const again = await prepareDisc(id);
+  assert.ok("disc" in again && again.disc === readyDisc(id));
+  assert.deepEqual([asked.length, loads.length], [1, before]);
+});
+
+test("si la foto grande no llega, no se da por preparado", async () => {
+  replies = [ok(facts("Red", ["j"]))];
+  thumbs = { "j-grande": "falla" };
+  const first = await prepareDisc(++id);
+  assert.deepEqual("disc" in first && first.disc?.photos, [null]);
+  assert.equal(readyDisc(id), null);
+  thumbs = {};
+  await prepareDisc(id);
+  assert.ok(readyDisc(id)?.photos[0]);
 });

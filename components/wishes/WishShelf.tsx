@@ -8,7 +8,8 @@ import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import type { VinylShelfHandle } from "@/components/VinylShelf3D";
 import Tracklist from "@/components/mobile/Tracklist";
 import ArtistCard from "@/components/record/ArtistCard";
-import { ShelfDisc } from "@/components/record/Disc";
+import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
+import { useDiscsAhead } from "@/hooks/useDiscsAhead";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import RecordThreads from "@/components/record/RecordThreads";
 import DiscBar, { DiscPill } from "@/components/shelf/DiscBar";
@@ -75,6 +76,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable }: ShelfProps) {
     [vinyls, onAt],
   );
   const front = vinyls[active];
+  useDiscsAhead(front);
   const name = `${front.title}, de ${artistText(front.artist)}`;
 
   return (
@@ -117,6 +119,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
   const [active, setActive] = useState(start);
   const [travel, setTravel] = useState(0);
   const [ready, setReady] = useState(false);
+  const [discShown, setDiscShown] = useState(false);
   const [specs, setSpecs] = useState(false);
   const [discOut, setDiscOut] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -126,6 +129,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
   /** un disco de un rack ajeno, abierto desde la ficha */
   const [passing, setPassing] = useState<Vinyl | null>(null);
   const front = vinyls[active];
+  useDiscsAhead(front);
   const alone = vinyls.length === 1;
   const isOpen = Boolean(open);
   const real = Boolean(open && deeds.real(front));
@@ -191,9 +195,16 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
     setMenuAt(null);
   }, [active, shifted, isOpen]);
   useEffect(() => {
-    if (!isOpen) return setReady(false);
+    if (!isOpen) {
+      setDiscShown(false);
+      return setReady(false);
+    }
+    const disc = setTimeout(() => setDiscShown(true), DISC_AT + travel);
     const t = setTimeout(() => setReady(true), OPEN_MS + travel);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(disc);
+      clearTimeout(t);
+    };
   }, [isOpen, travel]);
 
   /** abierto con el teclado: el foco va a los botones y, al cerrar, vuelve al título */
@@ -299,8 +310,9 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
           {isOpen && !alone && <div aria-hidden className="absolute inset-0 z-10" onClick={() => !menuAt && close()} />}
 
           <AnimatePresence>
-            {open && ready && open.discogsId && (
+            {open && open.discogsId && (
               <ShelfDisc
+                shown={discShown}
                 key={`disc-${open.id}`}
                 discogsId={open.discogsId}
                 cover={coverFor(open)}

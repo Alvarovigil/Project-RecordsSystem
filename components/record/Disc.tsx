@@ -101,19 +101,27 @@ export function SmallSleeve({ discs, children }: { discs: OneDisc[]; children: R
   );
 }
 
+/** Milisegundos desde que se abre la funda hasta que asoma el disco: su canto
+ *  derecho ya está en su sitio, y los dos acaban de llegar a la vez. */
+export const DISC_AT = 1250;
+
 /**
  * Lo mismo para la estantería de escritorio, donde la funda es 3D: el disco va
  * por encima del lienzo, recortado justo en el canto derecho de la funda para
  * que parezca salir de ella.
  */
 export function ShelfDisc({
+  shown,
   out,
   onToggle,
   onPeek,
   ...of
-}: DiscOf & { out: boolean; onToggle: () => void; /** cuánto asoma, en partes de media funda */ onPeek: (share: number) => void }) {
+}: DiscOf & {
+  /** la funda ya está casi de cara: antes, el disco se pinta sin que se vea */
+  shown: boolean;
+  out: boolean; onToggle: () => void; /** cuánto asoma, en partes de media funda */ onPeek: (share: number) => void }) {
   const discs = useDisc(of);
-  const many = discs?.length ?? 0;
+  const many = shown ? (discs?.length ?? 0) : 0;
   useEffect(() => {
     if (!many) return;
     onPeek(many > 1 ? 0.28 : 0.2);
@@ -123,12 +131,12 @@ export function ShelfDisc({
   const [present, gone] = usePresence();
   useEffect(() => {
     if (present) return;
-    const t = setTimeout(gone, discs ? 380 : 0);
+    const t = setTimeout(gone, many ? 380 : 0);
     return () => clearTimeout(t);
-  }, [present, gone, discs]);
+  }, [present, gone, many]);
   if (!discs) return null;
   return (
-    <div className="shelf-disc" data-out={(present && out) || undefined} data-gone={present ? undefined : out ? "out" : ""} inert={!present}>
+    <div className="shelf-disc" data-out={(present && out) || undefined} data-gone={present ? undefined : out ? "out" : ""} data-wait={shown ? undefined : ""} inert={!present || !shown}>
       {discs
         .map((d, i) =>
           i === 0 ? (

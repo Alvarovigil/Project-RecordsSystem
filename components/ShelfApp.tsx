@@ -18,7 +18,7 @@ import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
 import CoverPicker from "@/components/record/CoverPicker";
 import EditionsSheet from "@/components/record/EditionsSheet";
-import { ShelfDisc } from "@/components/record/Disc";
+import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
 import DemoNotice from "@/components/DemoNotice";
 import { setAuthenticated, type ListWithRecord } from "@/lib/data";
@@ -56,6 +56,7 @@ import { useAcquiring } from "@/hooks/useAcquiring";
 import { openRecordAfter } from "@/lib/open-record";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
+import { useDiscsAhead } from "@/hooks/useDiscsAhead";
 import Loading from "@/components/ui/Loading";
 import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
 import { useSearchOwner, type SearchMode } from "@/lib/search-door";
@@ -661,19 +662,26 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const out = useAcquiring(vinilos, activeCollectionId, (v) => handleAcquire(v));
   const onShelf = leaving && leaving.from === activeCollectionId ? leaving.list : out.list;
   const [discOut, setDiscOut] = useState(false); // el vinilo, fuera de su funda
+  const [discShown, setDiscShown] = useState(false); // la funda ya casi de cara: asoma el vinilo
   const [fullyOpen, setFullyOpen] = useState(false); // true after the open animation finishes
   const [active, setActive] = useState<Vinyl | null>(allVinilos[0] ?? null);
 
   /* lo que tarda en llegar al centro el disco que se acaba de tocar */
   const [trip, setTrip] = useState<{ id: string; ms: number } | null>(null);
   const travel = trip && open?.id === trip.id ? trip.ms : 0;
+  useDiscsAhead(active, view === "shelf");
 
   // delay the edit overlay until the open animation is done (~1600ms in shelf)
   useEffect(() => {
     if (open) {
+      const disc = setTimeout(() => setDiscShown(true), DISC_AT + travel);
       const t = setTimeout(() => setFullyOpen(true), 1600 + travel);
-      return () => clearTimeout(t);
+      return () => {
+        clearTimeout(disc);
+        clearTimeout(t);
+      };
     }
+    setDiscShown(false);
     setFullyOpen(false);
   }, [open, travel]);
 
@@ -1471,8 +1479,9 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
 
       <AnimatePresence>
-      {open && fullyOpen && view === "shelf" && (
+      {open && view === "shelf" && (
         <ShelfDisc
+          shown={discShown}
           key={`disc-${open.id}`}
           discogsId={open.discogsId}
           cover={coverFor(open)}

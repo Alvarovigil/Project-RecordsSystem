@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { loadLabel } from "@/hooks/useDisc";
 import { cleanArtist } from "@/lib/artist";
 import { largeCover, realCover } from "@/lib/cover";
 import { loadImage as load, sharperCover } from "@/lib/cover-sharper";
@@ -9,6 +8,7 @@ import type { Vinyl } from "@/lib/types";
 import { discFor, labelsOf } from "@/lib/vinyl/find";
 import { labelCanvas, paperInks } from "@/lib/vinyl/paper";
 import { seedOf, tintOf } from "@/lib/vinyl/paint";
+import { loadLabel } from "@/lib/vinyl/ready";
 import { faceAt, facesOf, printOf } from "@/lib/vinyl/print";
 import { inksFrom, NEUTRAL } from "@/lib/visuals/color";
 import { CUT } from "@/lib/visuals/label";

@@ -1,13 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { soon } from "@/lib/soon";
 import { askForDisc } from "@/lib/vinyl/ask";
-import { askDisc, type Disc, type LabelShot } from "@/lib/vinyl/find";
-import { paperInks, type LabelPhoto } from "@/lib/vinyl/paper";
 import { seedOf, tintOf, type Dressing } from "@/lib/vinyl/paint";
+import { paperInks } from "@/lib/vinyl/paper";
 import { printOf } from "@/lib/vinyl/print";
-import { inksFrom, NEUTRAL } from "@/lib/visuals/color";
+import { discKey, prepareDisc, prepareInks, readyDisc, readyInks, type ReadyDisc } from "@/lib/vinyl/ready";
 import type { RGB } from "@/lib/visuals/types";
 
 export type DiscOf = {
@@ -20,25 +18,29 @@ export type DiscOf = {
   artist?: string | null;
 };
 
-/** el disco que se está mirando, listo para pintar; nada mientras no se sepa */
+/**
+ * El disco que se está mirando, listo para pintar; nada mientras no se sepa. Si
+ * ya se había preparado (useDiscsAhead, o porque se ha visto antes), sale desde
+ * la primera vez que se pinta.
+ */
 export function useDisc({ discogsId, album = false, cover, title, artist }: DiscOf): Dressing[] | null {
-  const key = `${discogsId}:${album}`;
-  const [found, setFound] = useState<{ key: string; disc: Disc; photos: (LabelPhoto | null)[] } | null>(null);
-  const [inks, setInks] = useState<RGB[] | null>(null);
-  const here = found?.key === key ? found : null;
+  const key = discogsId ? discKey(discogsId, album) : "";
+  const [found, setFound] = useState<{ key: string; ready: ReadyDisc } | null>(null);
+  const [inks, setInks] = useState<{ key: string; of: RGB[] } | null>(null);
+  if (discogsId && found?.key !== key) {
+    const ready = readyDisc(discogsId, album);
+    if (ready) setFound({ key, ready });
+  }
+  const here = found?.key === key ? found.ready : null;
+  const waiting = !here;
 
   useEffect(() => {
-    if (!discogsId) return;
-    let alive = true;
-    const stop = askForDisc(() => askDisc(discogsId, album), async (disc) => {
-      const photos = await Promise.all(disc.labels.slice(0, 2).map((l) => l && loadLabel(l)));
-      if (alive) setFound({ key, disc, photos });
-    });
-    return () => {
-      alive = false;
-      stop();
-    };
-  }, [key, discogsId, album]);
+    if (!discogsId || !waiting) return;
+    return askForDisc(
+      () => prepareDisc(discogsId, album),
+      (ready) => setFound({ key, ready }),
+    );
+  }, [key, discogsId, album, waiting]);
 
   /* Los colores van aparte: cuando la portada buena sustituye a la miniatura, el
      disco sigue donde estaba. */
@@ -46,38 +48,22 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
   useEffect(() => {
     if (!composed) return;
     let alive = true;
-    // la portada que no llega tampoco se ve: sin sus colores, pero con disco
-    void soon(inksFrom(cover), PHOTO_MS, NEUTRAL).then((i) => alive && setInks(i));
+    void prepareInks(cover).then((i) => alive && setInks({ key, of: i }));
     return () => {
       alive = false;
     };
-  }, [composed, cover]);
+  }, [composed, cover, key]);
+  const paper = (inks?.key === key ? inks.of : null) ?? (composed ? readyInks(cover) : null);
 
   return useMemo(() => {
-    if (!here || (composed && !inks)) return null;
+    if (!here || (composed && !paper)) return null;
     const { disc, photos } = here;
     return disc.discs.slice(0, 2).map((d, i) => ({
       ...d,
       photo: photos[i],
-      inks: photos[i] ? [] : paperInks(inks!, tintOf(d.look)),
+      inks: photos[i] ? [] : paperInks(paper!, tintOf(d.look)),
       print: printOf({ title, artist }, disc.facts),
       seed: seedOf(String(discogsId)) + i * 11,
     }));
-  }, [here, composed, inks, title, artist, discogsId]);
-}
-
-/** lo que se espera a una foto grande antes de seguir sin ella */
-const PHOTO_MS = 5_000;
-
-/** la foto de una galleta, si da para `across` puntos: más pequeña, la compuesta se ve mejor que un borrón */
-export async function loadLabel({ src, at }: LabelShot, across = 90): Promise<LabelPhoto | null> {
-  try {
-    const image = new Image();
-    image.src = src;
-    if (!(await soon(image.decode().then(() => true), PHOTO_MS, false))) return null;
-    const own = at.r * 2 * Math.min(image.naturalWidth, image.naturalHeight);
-    return own < across ? null : { image, x: at.x, y: at.y, r: at.r };
-  } catch {
-    return null;
-  }
+  }, [here, composed, paper, title, artist, discogsId]);
 }
