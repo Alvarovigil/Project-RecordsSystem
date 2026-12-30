@@ -8,7 +8,7 @@ import { nameLines, nameWidth } from "@/lib/wish-reveal";
 
 /**
  * La miniatura de una lista de deseos: la misma tarjeta que se ve al abrirla,
- * con sus fundas pasando por detrás. En el centro, porque algunos chats la
+ * con sus fundas alrededor. En el centro, porque algunos chats la
  * recortan a un cuadrado.
  */
 const CARD = 490;
@@ -16,16 +16,18 @@ const PAD = 40;
 const LEFT = (OG_SIZE.width - CARD) / 2;
 const TOP = (OG_SIZE.height - CARD) / 2;
 
-/** por dónde pasan, del más antiguo al último, y cuánto se ha apagado cada uno */
-const SLEEVE = 300;
-const TRAIL = [
-  { x: -120, y: 250, dark: 0.7 },
-  { x: 40, y: 330, dark: 0.45 },
-  { x: 190, y: 190, dark: 0.2 },
-  { x: 400, y: 80, dark: 0.35 },
-  { x: 590, y: 270, dark: 0.2 },
-  { x: 740, y: 130, dark: 0.1 },
-  { x: 930, y: 20, dark: 0 },
+/**
+ * Dónde va cada funda: dos a cada lado, sin pisarse y en espejo respecto a la
+ * tarjeta. La quinta queda entera debajo: solo le da color al cristal.
+ * En este orden, con dos o tres discos no se repite ninguno en el mismo lado.
+ */
+const SLEEVE = 250;
+const SPOTS = [
+  { x: 1010, y: 50 },
+  { x: 735, y: 290 },
+  { x: 215, y: 90 },
+  { x: -60, y: 330 },
+  { x: 475, y: 190 },
 ];
 
 /** el color de quien no tiene foto, como en Avatar */
@@ -52,7 +54,7 @@ const paint = async (body: React.ReactElement) =>
 
 export async function wishesCard(wishes: SharedWishes): Promise<Response> {
   const { name, avatar, records } = wishes;
-  const wanted = records.flatMap((r) => r.cover ?? []).slice(0, TRAIL.length);
+  const wanted = records.flatMap((r) => r.cover ?? []).slice(0, SPOTS.length);
   const [logo, face, ...pulled] = await Promise.all([
     readFile(join(process.cwd(), "public/logo.svg"), "base64"),
     avatar ? pullFace(avatar) : null,
@@ -66,12 +68,11 @@ export async function wishesCard(wishes: SharedWishes): Promise<Response> {
   const behind = await paint(
     <div style={{ display: "flex", width: "100%", height: "100%", background: "#0a0a0a" }}>
       {covers.length > 0 &&
-        TRAIL.map(({ x, y, dark }, i) => (
+        SPOTS.map(({ x, y }, i) => (
           <div key={i} style={{ display: "flex", position: "absolute", left: x, top: y, width: SLEEVE, height: SLEEVE }}>
             {/* con menos discos que sitios, se repiten, como en la página */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={covers[i % covers.length]} alt="" width={SLEEVE} height={SLEEVE} style={{ objectFit: "cover" }} />
-            <div style={{ position: "absolute", inset: 0, background: `rgba(10,10,10,${dark})` }} />
           </div>
         ))}
     </div>,
