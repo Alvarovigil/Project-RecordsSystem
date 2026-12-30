@@ -9,11 +9,12 @@ import AboutProject from "./landing/AboutProject";
 import AppDoor from "./landing/AppDoor";
 import Grain from "./landing/Grain";
 import { MotionConfig } from "framer-motion";
-import Manifesto from "./landing/Manifesto";
-import CoverMarquee from "./landing/CoverMarquee";
+import Islands from "./landing/Islands";
+import Hop from "./landing/Hop";
 import CollectSheet from "./landing/CollectSheet";
 import WishDrift from "./landing/WishDrift";
 import PeopleSheet from "./landing/PeopleSheet";
+import Together from "./landing/Together";
 import ClubActivity from "./landing/ClubActivity";
 import Closing from "./landing/Closing";
 import useOverLight from "./landing/useOverLight";
@@ -143,16 +144,18 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
       </section>
 
       {/* ------------------------------------------------- below the hero
-          F11: 108.supply's structure under our own cover — the manifesto, a
-          strip of sleeves, two light sheets with the galaxy of wishes between
-          them, the club, the close and the foot. */}
+          De la pregunta a la respuesta, y luego por partes: por qué existe,
+          probarlo saltando de disco en disco, meter los tuyos, los que te
+          faltan, la gente, juntar dos colecciones, la actividad y la puerta.
+          La forma sigue siendo la de F11: negro, con dos hojas claras. */}
       <MotionConfig reducedMotion="user">
         <div className="landing-hides relative z-10 bg-ink">
-          <Manifesto />
-          <CoverMarquee />
+          <Islands />
+          <Hop />
           <CollectSheet />
           <WishDrift />
           <PeopleSheet />
+          <Together />
           <ClubActivity />
           <Closing />
         </div>

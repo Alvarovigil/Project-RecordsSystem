@@ -7,7 +7,7 @@ import { Face } from "./Screens";
 import useDragMarquee from "./useDragMarquee";
 
 /**
- * R6 · Así se ve el club, where 108 has «Kind words.»
+ * R7 · La actividad, where 108 has «Kind words.»
  *
  * Never testimonials, figures or laurels we do not have: what the feed looks
  * like once you are in, with real records and sample people, each card marked
@@ -16,22 +16,17 @@ import useDragMarquee from "./useDragMarquee";
  * swipe, the next card showing.
  */
 const ITEMS: { initials: string; who: string; parts: (string | { record: string })[]; cover: string }[] = [
-  { initials: "LA", who: "Luci Arroyo", parts: ["Añadió ", { record: "Rumours" }, " a Cara B"], cover: COVERS.rumours },
+  { initials: "LA", who: "Luci Arroyo", parts: ["Ha añadido ", { record: "Rumours" }, " a Cara B"], cover: COVERS.rumours },
+  { initials: "BS", who: "Bruno Sáez", parts: ["Te recomienda ", { record: "At Last!" }], cover: COVERS.etta },
   {
-    initials: "BS",
-    who: "Bruno Sáez",
-    parts: ["Tiene ", { record: "At Last!" }, ", que está en tu lista de deseos"],
-    cover: COVERS.etta,
+    initials: "IC",
+    who: "Inés Camarena",
+    parts: ["Ha publicado el rack ", { record: "Sonido de sótano" }],
+    cover: COVERS.demon,
   },
-  { initials: "IC", who: "Inés Camarena", parts: ["Empezó a seguirte"], cover: COVERS.pulp },
-  { initials: "LA", who: "Luci Arroyo", parts: ["Compartió la colección Cara B"], cover: COVERS.zeppelin },
-  { initials: "BS", who: "Bruno Sáez", parts: ["Guardó la colección Sonido de sótano"], cover: COVERS.arms },
-  {
-    initials: "TÚ",
-    who: "Tú",
-    parts: [{ record: "Dune: Part Two" }, " pasó de tu lista de deseos a tu colección"],
-    cover: COVERS.dune,
-  },
+  { initials: "TV", who: "Teo Vidal", parts: ["Te ha mandado su lista de deseos"], cover: COVERS.motomami },
+  { initials: "LA", who: "Luci Arroyo", parts: ["Ha guardado tu rack ", { record: "Para el coche" }], cover: COVERS.arms },
+  { initials: "IC", who: "Inés Camarena", parts: ["Ha añadido ", { record: "Currents" }, " a Con los ojos cerrados"], cover: COVERS.currents },
 ];
 
 export default function ClubActivity() {
@@ -43,8 +38,8 @@ export default function ClubActivity() {
           id="club-title"
           className="text-land-h3"
           lines={[
-            { text: "Así se ve el club." },
-            { text: "Gente de ejemplo, con discos de verdad.", className: "text-[var(--land-muted)]" },
+            { text: "Mira crecer las colecciones que sigues." },
+            { text: "Cada disco que añaden es una pista para la tuya.", className: "text-[var(--land-muted)]" },
           ]}
         />
         <ul className="flex gap-8 text-sub">

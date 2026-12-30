@@ -215,8 +215,8 @@ export default function WishDrift() {
             id="proyecta-title"
             className="text-land-h2"
             lines={[
-              { text: "Los que quieres, a mano." },
-              { text: "Tu lista de deseos va contigo, también a la tienda.", className: "text-[var(--land-muted)]" },
+              { text: "Los que te faltan, en una lista." },
+              { text: "Manda el enlace y acertarán.", className: "text-[var(--land-muted)]" },
             ]}
           />
           <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
@@ -224,15 +224,8 @@ export default function WishDrift() {
               href="/entrar"
               className="pressable inline-flex h-12 select-none items-center rounded-full bg-paper px-5 text-body font-medium text-ink transition-colors hover:bg-paper/85"
             >
-              Entrar gratis
+              Empezar la mía
             </Link>
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent("rackr:about"))}
-              className="pressable inline-flex h-12 items-center rounded-full bg-surface-pill px-5 text-body text-paper transition-colors duration-base ease-out hover:bg-paper hover:text-ink"
-            >
-              Sobre el proyecto
-            </button>
           </div>
           {/* a wish, crossing over to the collection; held in its own room so nothing moves */}
           <div className="mt-8 flex h-11 items-center justify-center">

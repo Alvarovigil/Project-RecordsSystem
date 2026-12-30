@@ -11,7 +11,7 @@ import useParallax from "./useParallax";
 import cierre from "@/public/landing/09-cierre.webp";
 
 /**
- * R7 · the close (108's «One payment. Own it all.»), and the foot under it.
+ * R8 · the close (108's «One payment. Own it all.»), and the foot under it.
  *
  * The brand's line, huge, and a glass card that bites its baseline with what
  * Rackr does and what it costs: nothing. As in 108, the line stays put and the
@@ -25,13 +25,12 @@ import cierre from "@/public/landing/09-cierre.webp";
  * reduced motion nothing falls.
  */
 const DOES = [
-  "Escanea el código de barras y añade el disco",
-  "Canciones, año, sello y edición de cada uno",
-  "Busca y ordena tus vinilos",
-  "Tu lista de deseos, siempre a mano",
-  "Sigue a tus amigos y a otros coleccionistas",
-  "Mira quién tiene el disco que buscas",
-  "Comparte tus colecciones",
+  "Escanea tus discos por el código de barras",
+  "Mira de qué color es el vinilo y qué canciones trae",
+  "Encuentra en qué racks está un disco",
+  "Descubre quién tiene tus mismos discos",
+  "Comparte tu colección con quien vives",
+  "Manda tu lista de deseos con un enlace",
 ];
 
 const FALLING = [
