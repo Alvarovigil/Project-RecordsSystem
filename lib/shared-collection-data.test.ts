@@ -112,8 +112,12 @@ test("aceptar compartiendo ya: se dice por qué, y la invitación sigue ahí", a
   });
   const repo = createSupabaseRepository(db.client);
   db.rpcs.accept_collection_invite = () => "busy";
-  await assert.rejects(repo.respondToInvite(uuid(70), true), /Ya compartes/);
+  await assert.rejects(repo.respondToInvite(uuid(70), true), { name: "InviteError", message: /Ya compartes/ });
   assert.equal(db.rows("notifications")[0].actionable, true);
+  // un fallo de red no es un motivo que enseñar
+  db.failOn((t) => t === "accept_collection_invite");
+  await assert.rejects(repo.respondToInvite(uuid(70), true), (e: Error) => e.name !== "InviteError");
+  db.failOn(() => false);
   db.rpcs.accept_collection_invite = () => "gone";
   assert.equal(await repo.respondToInvite(uuid(70), true), "gone");
   // y la que ya no tiene ni aviso
@@ -184,5 +188,5 @@ test("sin cuenta: una invitación espera, y nadie comparte dos veces", async () 
   assert.equal(me.role, "owner");
   assert.equal(waiting.pending, true);
   await repo.respondToInvite(invite.id, true);
-  await assert.rejects(repo.respondToInvite(invite.id, true), /Ya compartes/);
+  await assert.rejects(repo.respondToInvite(invite.id, true), { name: "InviteError", message: /Ya compartes/ });
 });

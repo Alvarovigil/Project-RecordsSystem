@@ -8,6 +8,7 @@
 import data from "@/data/vinilos.json";
 import { albumKey, NO_THREADS, weave } from "@/lib/threads";
 import type { Vinyl } from "@/lib/types";
+import { InviteError } from "./types";
 import { readLocalCopies, writeLocalCopy } from "@/lib/copy";
 import {
   type Collection,
@@ -983,7 +984,7 @@ export function createLocalRepository(): LibraryRepository {
       const n = all.find((x) => x.id === notificationId);
       const together = n?.listKind === "collection";
       if (together && accept && loadShared().people.length)
-        throw new Error("Ya compartes tu colección. Para aceptar esta, deja antes de compartirla.");
+        throw new InviteError("Ya compartes tu colección. Para aceptar esta, deja antes de compartirla.");
       // Answering removes the fork: an invitation you already accepted must not
       // keep asking, and one you declined must not linger as a reproach.
       saveNotifications(

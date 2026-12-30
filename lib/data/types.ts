@@ -520,8 +520,8 @@ export interface LibraryRepository {
   setMutedNotifications(kinds: MutableKind[]): Promise<void>;
   /**
    * `gone`: quien invitaba la ha retirado, así que ya no hay a qué entrar.
-   * Si no se puede (ya compartes tu colección), lanza: `message` es para enseñarlo
-   * tal cual, y la invitación sigue esperando.
+   * Si no se puede (ya compartes tu colección), lanza un `InviteError`: su
+   * `message` es para enseñarlo tal cual, y la invitación sigue esperando.
    */
   respondToInvite(notificationId: string, accept: boolean): Promise<"ok" | "gone">;
 
@@ -591,4 +591,9 @@ export interface LibraryRepository {
   stopImport(importId: string): Promise<ImportStatus>;
   /** Deseos se queda en privado: volver a enseñarlo lo decide la persona */
   undoImport(importId: string): Promise<ImportUndo>;
+}
+
+/** No se puede aceptar una invitación, y `message` dice por qué. Se reconoce por `name`. */
+export class InviteError extends Error {
+  override name = "InviteError";
 }

@@ -36,7 +36,7 @@ import type {
   Outcome,
   RecommendationSubject,
 } from "./types";
-import { RECOMMENDATION_NOTE_MAX } from "./types";
+import { InviteError, RECOMMENDATION_NOTE_MAX } from "./types";
 
 /**
  * Every embed of `profiles` names its foreign key, and has to.
@@ -1798,7 +1798,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         const said = await call<string>("accept_collection_invite", { inviter: sharedBy });
         gone = said === "gone";
         if (said !== "ok" && !gone)
-          throw new Error(
+          throw new InviteError(
             said === "busy"
               ? "Ya compartes tu colección. Para aceptar esta, deja antes de compartirla."
               : said === "full"
