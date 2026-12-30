@@ -25,6 +25,15 @@ export type List = {
    * collaborative mark on the crate reads.
    */
   sharedBy?: { id: string; username: string; displayName: string };
+  /**
+   * Con quién compartes tu colección. Solo sale en la tuya, sin ti, y solo con
+   * quien ha aceptado; sin compartir, no está.
+   *
+   * Compartida, lo que se lee de ella (`listItems`, `itemCount`…) ya son los
+   * discos de todos, sin repetir. No aparece la colección de otra persona como
+   * lista aparte: eso es `sharedBy`, que se queda para los racks de antes.
+   */
+  sharedWith?: ShallowProfile[];
   title: string;
   slug: string;
   description: string;
@@ -203,6 +212,8 @@ export type Notification = {
   listId?: string;
   listTitle?: string;
   listSlug?: string;
+  /** en `invite`: `collection` es compartir la colección; `custom`, un rack de antes */
+  listKind?: ListKind;
   release?: { slug: string; title: string; artist: string; cover: string | null };
   /** requires an answer (accept / decline), not just an acknowledgement */
   actionable?: boolean;
@@ -479,11 +490,23 @@ export interface LibraryRepository {
   duplicateList(listId: string, title?: string): Promise<List>;
 
   // ---- collaboration ------------------------------------------------------
+  /**
+   * Con el id de tu colección: todos los que la comparten, tú el primero como
+   * `owner`, y las invitaciones sin contestar (`pending`), las mande quien las
+   * mande. Con el de un rack de antes: su dueño y quienes lo editan.
+   */
   collaboratorsOf(listId: string): Promise<Collaborator[]>;
-  /** returns a plain reason on failure; the UI needs to say why, not just fail */
+  /**
+   * Solo con el id de tu colección: a un rack ya no se invita a nadie.
+   * returns a plain reason on failure; the UI needs to say why, not just fail
+   */
   inviteCollaborator(listId: string, username: string): Promise<{ ok: boolean; error?: string }>;
+  /**
+   * Compartiendo la colección, todos son iguales: cualquiera invita, retira una
+   * invitación o deja fuera a otra persona. Quien sale conserva sus discos.
+   */
   removeCollaborator(listId: string, profileId: string): Promise<void>;
-  /** leave a list you collaborate on but do not own */
+  /** dejar de compartir tu colección (con su id), o salir de un rack que no es tuyo */
   leaveList(listId: string): Promise<void>;
   /** who put this record in this list — attribution inside a shared list */
   addedBy(listId: string, releaseId: string): Promise<Pick<Profile, "id" | "username" | "displayName"> | null>;
@@ -495,7 +518,11 @@ export interface LibraryRepository {
   /** los tipos que has apagado; `null` si aquí no se puede elegir */
   mutedNotifications(): Promise<MutableKind[] | null>;
   setMutedNotifications(kinds: MutableKind[]): Promise<void>;
-  /** `gone`: quien invitaba la ha retirado, así que ya no hay a qué entrar */
+  /**
+   * `gone`: quien invitaba la ha retirado, así que ya no hay a qué entrar.
+   * Si no se puede (ya compartes tu colección), lanza: `message` es para enseñarlo
+   * tal cual, y la invitación sigue esperando.
+   */
   respondToInvite(notificationId: string, accept: boolean): Promise<"ok" | "gone">;
 
   // ---- follow graph -------------------------------------------------------
