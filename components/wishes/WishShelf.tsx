@@ -353,8 +353,10 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }
                 exit={{ opacity: 0, transition: { duration: 0.18 } }}
                 className="pointer-events-none absolute inset-0 z-10"
               >
-                <Facts side="left" facts={left} hidden={tight.left} />
-                <Facts side="right" facts={right} hidden={tight.right || pulled} />
+                <div data-wish="late">
+                  <Facts side="left" facts={left} hidden={tight.left} />
+                  <Facts side="right" facts={right} hidden={tight.right || pulled} />
+                </div>
               </motion.div>
             )}
           </AnimatePresence>
@@ -423,7 +425,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }
                 transform: `translate(${shifted ? `calc(${PANEL} / -2)` : "0px"}, -100%)`,
               }}
             >
-              <div className="mx-auto" style={{ maxWidth: shifted ? `calc(100vw - ${PANEL} - 3rem)` : "44vw" }}>
+              <div data-wish="late" className="mx-auto" style={{ maxWidth: shifted ? `calc(100vw - ${PANEL} - 3rem)` : "44vw" }}>
                 <h2 className="truncate text-2xl font-medium leading-tight md:text-3xl md:leading-tight">{front.title}</h2>
                 <p className="mt-1 truncate text-sub text-content-secondary">{artist}</p>
               </div>
@@ -438,6 +440,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }
             className="pointer-events-none absolute inset-x-0 top-[18%] z-10 flex justify-center px-6"
           >
             <button
+              data-wish="late"
               ref={(el) => {
                 if (!el || !byKey.current) return;
                 byKey.current = false;
@@ -467,17 +470,19 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }
         className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-ink via-ink/60 to-transparent ${open ? "h-20" : "h-48"}`}
       />
       {!silent && (
-        <Transport
-          left={shifted ? `calc(50% - ${PANEL} / 2)` : "50%"}
-          playing={playing}
-          disabled={!nowPlaying && !audio.canPlay(front)}
-          onToggle={() => (nowPlaying ? audio.toggleCurrent() : audio.toggle(front))}
-          onPrev={() => skip(-1)}
-          onNext={() => skip(1)}
-          elsewhere={apart}
-          front={front}
-          onPlayFront={() => audio.play(front)}
-        />
+        <div data-wish="late" className="pointer-events-none absolute inset-0 z-20">
+          <Transport
+            left={shifted ? `calc(50% - ${PANEL} / 2)` : "50%"}
+            playing={playing}
+            disabled={!nowPlaying && !audio.canPlay(front)}
+            onToggle={() => (nowPlaying ? audio.toggleCurrent() : audio.toggle(front))}
+            onPrev={() => skip(-1)}
+            onNext={() => skip(1)}
+            elsewhere={apart}
+            front={front}
+            onPlayFront={() => audio.play(front)}
+          />
+        </div>
       )}
       {!shifted && (
         <NowPlaying

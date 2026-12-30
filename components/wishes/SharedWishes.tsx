@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import EmptyFan from "@/components/ui/EmptyFan";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import MiniPlayer from "@/components/app/MiniPlayer";
 import TopNav from "@/components/app/TopNav";
 import RecordSheet from "@/components/mobile/RecordSheet";
@@ -22,6 +22,7 @@ import { JoinPill, Logo, MakeYours } from "./MakeYours";
 import WishReveal from "./WishReveal";
 import WishSheet, { CopyName } from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
+import { nameLines, nameWidth } from "@/lib/wish-reveal";
 import { HOME_HREF, WISHES_HREF } from "./hrefs";
 import { useWishDeeds } from "./useWishDeeds";
 
@@ -112,7 +113,7 @@ function Wishlist({ code, wishes, member }: Props) {
     <div className={`relative flex flex-col bg-ink text-paper ${shelf ? "h-screen-d overflow-hidden" : "min-h-screen-d"}`}>
       <WishReveal code={code} wishes={wishes} at={first} ready={drawn || no3d} />
       {member && (
-        <div className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
+        <div data-wish="nav" className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
           <TopNav transparent={shelf} right={switcher} typeToSearch={!open} />
         </div>
       )}
@@ -133,7 +134,7 @@ function Wishlist({ code, wishes, member }: Props) {
             <Logo landing={!low} className="h-[26px]" />
           </Link>
         )}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-5">
+        <div data-wish="late" className="pointer-events-auto flex shrink-0 items-center gap-5">
           {isPhone && measured ? (
             !no3d && <ViewButton view={view} onChange={change} />
           ) : (
@@ -210,7 +211,9 @@ function Wishlist({ code, wishes, member }: Props) {
           style={{ bottom: "var(--player-h)" }}
         >
           {low && (
-            <Link href={HOME_HREF} className="hit pointer-events-auto transition-opacity hover:opacity-80"
+            <Link
+              href={HOME_HREF}
+              className="hit pointer-events-auto transition-opacity hover:opacity-80"
               style={{ animation: "wish-fade var(--d-slow) ease-out backwards" }}
             >
               <Logo landing className="h-[22px]" />
@@ -242,7 +245,9 @@ function Wishlist({ code, wishes, member }: Props) {
                 {ASK}
               </p>
             </div>
-            <JoinPill {...deeds.join} />
+            <span data-wish="late" className="flex shrink-0">
+              <JoinPill {...deeds.join} />
+            </span>
           </div>
         </footer>
       )}
@@ -298,6 +303,13 @@ function Ask({ onClick }: { onClick: () => void }) {
 function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean }) {
   const { name, avatar, records, username, mine } = wishes;
   const linked = member && username && !mine;
+  const lines = nameLines(name);
+  const split = lines.map((line, i) => (
+    <span key={i} data-wish={`name-${i}`} className="block w-fit">
+      {line}
+      {i < lines.length - 1 && " "}
+    </span>
+  ));
   return (
     <div className="flex min-w-0 max-w-full items-center gap-3 md:max-w-[36vw] md:gap-4">
       <span data-wish="avatar" className="flex shrink-0">
@@ -310,21 +322,23 @@ function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean })
       </span>
       <div className="min-w-0">
         <h1
-          data-wish="name"
-          className={`line-clamp-2 w-fit pb-[0.12em] font-medium [overflow-wrap:anywhere] ${name.length > 18 ? "text-heading md:text-title" : "text-title md:text-display"}`}
-          style={{ lineHeight: 1.08, letterSpacing: "-0.02em" }}
+          data-lines={lines.length > 1 ? lines.length : undefined}
+          className="wish-name w-fit whitespace-nowrap font-medium"
+          style={{ "--n": nameWidth(lines) } as CSSProperties}
         >
           <span className="sr-only">Lista de deseos de </span>
           {linked ? (
             <Link href={`/u/${username}`} className="pointer-events-auto underline-offset-4 hover:underline">
-              {name}
+              {split}
             </Link>
           ) : (
-            name
+            split
           )}
         </h1>
-        <p className="mt-0.5 text-sub leading-snug text-content-secondary md:text-body">
-          <span data-wish="sub">Lista de deseos</span>
+        <p className="mt-1 text-sub leading-snug text-content-secondary md:text-body md:leading-snug">
+          <span data-wish="sub" className="inline-block">
+            Lista de deseos
+          </span>
           {records.length > 0 && <span data-wish="rest" className="whitespace-nowrap"> · {discsWord(records.length)}</span>}
         </p>
         {mine && (
