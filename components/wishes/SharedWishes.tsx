@@ -19,9 +19,10 @@ import { recordIdOf } from "@/lib/track-sound";
 import { stepsIn } from "@/lib/steps";
 import { hasWebGL } from "@/lib/webgl";
 import { ASK, type SharedRecord, type SharedWishes as Wishes, discsWord } from "@/lib/wish-link";
+import { BuyButton } from "@/components/record/BuySheet";
 import { JoinPill, Logo, MakeYours } from "./MakeYours";
 import WishReveal from "./WishReveal";
-import WishSheet, { CopyName } from "./WishSheet";
+import WishSheet from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
 import { nameLines, nameWidth } from "@/lib/wish-reveal";
 import { HOME_HREF, ownerHref, WISHES_HREF } from "./hrefs";
@@ -269,7 +270,7 @@ function Wishlist({ code, wishes, member }: Props) {
         }
         save={mine ? null : guest && open ? { label: WANT, onClick: () => deeds.want(open) } : undefined}
         coach={false}
-        extra={open && <CopyName key={open.id} record={open} variant="ghost" />}
+        extra={open && <BuyButton key={open.id} record={open} variant="ghost" />}
       />
       <PlainSheet record={sheet && !real ? deeds.known : null} onClose={() => setOpen(null)} />
     </div>

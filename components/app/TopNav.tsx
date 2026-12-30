@@ -7,6 +7,7 @@ import { usePathname } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useSession } from "@/hooks/useSession";
 import NotificationBell from "@/components/notifications/NotificationBell";
+import { ShelfBarSlot, useShelfBar } from "./ShelfBar";
 import { useDevice } from "@/hooks/useDevice";
 import { openSearch } from "@/lib/search-door";
 import { holdTyping, startsTyping } from "@/lib/type-ahead";
@@ -30,24 +31,16 @@ const isTyping = (el: Element | null) =>
 export default function TopNav({
   transparent = false,
   right,
-  onSearch,
   typeToSearch = true,
 }: {
+  /** flota sobre lo que hay debajo, sin fondo: la estantería */
   transparent?: boolean;
   /** surface-specific controls, sharing the row instead of stacking bars */
   right?: React.ReactNode;
-  /**
-   * The shelf mounts the search itself (it can turn to the record you pick);
-   * everywhere else `SearchHost` does. Either way the control is in the same corner of the
-   * same bar on every screen, which is the only reason anyone learns it is
-   * there. It used to appear only on screens that had nothing else to put in
-   * that corner — so the shelf had a search and the rest of the app looked
-   * like it had none.
-   */
-  onSearch?: () => void;
   /** falso mientras la pantalla tiene algo encima y las teclas son suyas */
   typeToSearch?: boolean;
 }) {
+  const { quiet, hidden, onSearch } = useShelfBar();
   const pathname = usePathname();
   const { available, loading, user } = useSession();
   // A tablet gets this bar, not the phone's tab bar — but it drives it with a
@@ -86,7 +79,7 @@ export default function TopNav({
   // — except while you are typing, where a slash is a slash.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (hidden || e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       if (isTyping(document.activeElement) || document.body.dataset.sheetOpen) return;
       e.preventDefault();
       search();
@@ -101,7 +94,7 @@ export default function TopNav({
    * En cualquier pantalla: el buscador sale encima, así que una tecla suelta
    * ya no te saca de donde estás.
    */
-  const typeable = typeToSearch && pathname !== "/entrar";
+  const typeable = typeToSearch && !quiet && !hidden && pathname !== "/entrar";
   useEffect(() => {
     if (!typeable) return;
     const onKey = (e: KeyboardEvent) => {
@@ -133,6 +126,7 @@ export default function TopNav({
 
   return (
     <nav
+      hidden={hidden}
       className={`${
         transparent
           ? "absolute inset-x-0 top-0"
@@ -190,6 +184,7 @@ export default function TopNav({
             al llegar y empujaba la página entera (F8). */}
         <div className="flex min-h-8 shrink-0 items-center gap-5">
           {right}
+          <ShelfBarSlot />
           <button
             onClick={search}
             style={touch ? { paddingBlock: 12, marginBlock: -12 } : undefined}

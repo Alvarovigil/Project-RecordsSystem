@@ -52,10 +52,11 @@ export default function AppShell({
   // a reload (or a restored PWA) with a sheet open leaves its mark behind
   useEffect(() => settleLayers(), []);
 
-  // The shelf is its own world — a 3D canvas edge to edge — so it draws its own
-  // header over the artwork. It still gets the tab bar: leaving is not
-  // something a screen should be allowed to take away from you.
-  const ownsHeader = bare || pathname.startsWith("/coleccion") || pathname.startsWith("/demo");
+  // The shelf is its own world — a 3D canvas edge to edge — so the same bar
+  // floats over the artwork instead of sitting above it, with the shelf's
+  // controls in it (ShelfBar). It is never a second bar: that one arrived empty
+  // and filled itself in, and going to Colección looked like a page load.
+  const shelf = pathname.startsWith("/coleccion") || pathname.startsWith("/demo");
 
   /**
    * Before the device is measured, both bars — and CSS picks.
@@ -67,21 +68,21 @@ export default function AppShell({
    * JavaScript; once the measurement exists it decides, as before (it knows
    * about pointers and a phone lying on its side, which a width cannot).
    */
-  const showTop = !ownsHeader && (!measured || !isPhone);
+  const showTop = !bare && (!measured || !isPhone);
   const showTabs = !measured || isPhone;
 
   return (
     <>
       {showTop && (
         <div className={measured ? "contents" : "hidden md:contents"}>
-          <TopNav />
+          <TopNav transparent={shelf} />
         </div>
       )}
       {/* The shelf is a 3D canvas edge to edge; blurring it on arrival would
           be a full-screen filter over a live scene, which is the one place a
           phone cannot afford one. It has its own way in — the sleeves fold up
           as their covers decode — so it is left alone. */}
-      {ownsHeader ? children : <PageFade key={pathname} path={pathname}>{children}</PageFade>}
+      {bare || shelf ? children : <PageFade key={pathname} path={pathname}>{children}</PageFade>}
       {showTabs && (
         <div className={measured ? "contents" : "contents md:hidden"}>
           <TabBar />

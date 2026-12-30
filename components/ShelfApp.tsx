@@ -8,7 +8,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
-import type { MenuAt } from "@/components/VinylEditOverlay";
 import DiscBar from "@/components/shelf/DiscBar";
 import NowPlaying from "@/components/shelf/NowPlaying";
 import Transport from "@/components/shelf/Transport";
@@ -18,6 +17,7 @@ import { RecordSpecsContent } from "@/components/RecordSpecsCard";
 import CopyCard from "@/components/record/CopyCard";
 import CoverPicker from "@/components/record/CoverPicker";
 import EditionsSheet from "@/components/record/EditionsSheet";
+import { BuyPill } from "@/components/record/BuySheet";
 import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
 import DemoNotice from "@/components/DemoNotice";
@@ -30,7 +30,7 @@ import { namesOf } from "@/lib/shared-collection";
 import { CollaboratorFaces } from "@/components/community/CollaboratorsSheet";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
-import TopNav from "@/components/app/TopNav";
+import ShelfBar from "@/components/app/ShelfBar";
 import EmptyState from "@/components/ui/EmptyState";
 import { useSocial } from "@/hooks/useSocial";
 import type { Vinyl } from "@/lib/types";
@@ -618,18 +618,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** el disco abierto es tuyo: ni de un rack guardado, ni del de alguien que compartes */
   const openIsYours = Boolean(!foreign && open && lib.own.some((v) => v.id === open.id));
   const [sharing, setSharing] = useState(false);
-  const [menuAt, setMenuAt] = useState<MenuAt | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const barMenu = useRef<HTMLButtonElement>(null);
   /* pulsar fuera con el menú abierto cierra el menú, no el disco de detrás. Se
      apunta al bajar el dedo: cuando llega el clic, el menú ya no está */
   const menuWasOpen = useRef(false);
   useEffect(() => {
     const down = () => {
-      menuWasOpen.current = menuAt !== null;
+      menuWasOpen.current = menuOpen;
     };
     window.addEventListener("pointerdown", down, true);
     return () => window.removeEventListener("pointerdown", down, true);
-  }, [menuAt]);
+  }, [menuOpen]);
   const [importing, setImporting] = useState(false);
   const { features } = useSocial();
   /** la hoja de compartir los deseos */
@@ -866,7 +866,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    */
   useEffect(() => {
     setSpecsOpen(false);
-    setMenuAt(null);
+    setMenuOpen(false);
   }, [open?.id]);
   const nothingOpen = !open;
   useEffect(() => {
@@ -987,6 +987,28 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     [vinilos, leaving],
   );
 
+  /* Un solo disco en deseos: no hay por dónde pasar, y de canto no se ve nada.
+     Se abre solo, y así se queda mientras sea el único. */
+  const alone =
+    measured && !isPhone && onWishes && view === "shelf" && !leaving && !onStage && vinilos.length === 1
+      ? vinilos[0].id
+      : null;
+  const openAlone = useRef(handleVinylClick);
+  openAlone.current = handleVinylClick;
+  const lone = useRef(vinilos);
+  lone.current = vinilos;
+  const isAloneOpen = open?.id === alone;
+  useEffect(() => {
+    if (!alone || isAloneOpen) return;
+    // la estantería puede no estar montada todavía
+    const t = setInterval(() => {
+      if (!shelfRef.current || !lone.current[0]) return;
+      clearInterval(t);
+      openAlone.current(lone.current[0]);
+    }, 60);
+    return () => clearInterval(t);
+  }, [alone, isAloneOpen]);
+
   /* un disco abierto desde la cuadrícula se cierra en la cuadrícula, donde
      estaba y con el filtro que tenía */
   const fromGridRef = useRef(false);
@@ -1093,7 +1115,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       // it takes back the half of the window, and the record stays open.
       if (e.key === "Escape" && !searchOpen) {
         if (specsOpen) setSpecsOpen(false);
-        else handleClose();
+        else if (!alone) handleClose();
       }
       if ((e.key === "/" || ((e.metaKey || e.ctrlKey) && e.key === "k")) && !searchOpen) {
         const tag = (e.target as HTMLElement)?.tagName;
@@ -1123,7 +1145,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [handleClose, searchOpen, collectionsOpen, open, specsOpen]);
+  }, [handleClose, searchOpen, collectionsOpen, open, specsOpen, alone]);
 
   // Paused and you keep browsing? Then the paused record stops being "yours":
   // the transport re-syncs with the shelf, so Play always means the one in
@@ -1363,11 +1385,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   // en lugar de la estantería y no encima: puede estar horas puesta, y dibujar
   // en 3D lo que no se ve es calor y batería
-  if (onStage) return <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} onLeave={stepOut} />;
+  if (onStage)
+    return (
+      <>
+        <ShelfBar hidden />
+        <Sonando vinyl={onStage} vinilos={vinilos} onClose={leaveStage} onLeave={stepOut} />
+      </>
+    );
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-ink text-paper">
-      {/* loading card — fades out when hydrated */}
+      {/* loading card — fades out when hydrated. Por debajo de la barra (z-40): esa ya está */}
       <div
         /**
          * Out of focus on the way out, like everything else.
@@ -1377,7 +1405,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
          * same half-second. Blurring it as it leaves makes the hand-off read
          * as one movement: the wait dissolves and the room comes into focus.
          */
-        className={`absolute inset-0 z-50 flex items-center justify-center bg-ink transition-[opacity,filter] duration-700 ease-out ${
+        className={`absolute inset-0 z-[39] flex items-center justify-center bg-ink transition-[opacity,filter] duration-700 ease-out ${
           hydrated ? "pointer-events-none opacity-0 blur-md" : "opacity-100 blur-0"
         }`}
       >
@@ -1476,7 +1504,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       {/* invisible backdrop while opened — click anywhere outside the vinyl closes */}
       {open && view === "shelf" && (
         <div
-          onClick={() => !menuWasOpen.current && handleClose()}
+          onClick={() => !menuWasOpen.current && !alone && handleClose()}
           className="absolute inset-0 z-10"
           aria-hidden
         />
@@ -1573,19 +1601,21 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               onShare={() => setSharing(true)}
               menu={{
                 button: barMenu,
-                open: menuAt === "bar",
-                onToggle: () => setMenuAt((at) => (at === "bar" ? null : "bar")),
+                open: menuOpen,
+                onToggle: () => setMenuOpen((v) => !v),
                 label: `Opciones de ${open.title}`,
               }}
-              onClose={handleClose}
-            />
+              onClose={alone ? undefined : handleClose}
+            >
+              {onWishes && <BuyPill key={open.id} record={open} />}
+            </DiscBar>
           )}
 
           {fullyOpen && (
             <VinylEditOverlay
               vinyl={open}
-              menuAt={menuAt}
-              onMenu={setMenuAt}
+              menuOpen={menuOpen}
+              onMenuClose={() => setMenuOpen(false)}
               barButton={barMenu}
               collections={resolvedCollections}
               activeCollectionId={foreign ? "" : activeCollectionId}
@@ -1724,51 +1754,41 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <div className="pointer-events-none absolute inset-x-0 top-0 z-30 h-24 bg-gradient-to-b from-ink via-ink/85 to-transparent" />
       )}
 
-      {/* the shared bar, with the shelf's own controls in the same row */}
-      <TopNav
-        transparent
-        // Scanning used to sit here as its own control, and search as a second
-        // button in this row. Search is now the bar's own, in the same corner
-        // on every screen; the shelf only says what search means here.
-        onSearch={() => openSearch()}
-        typeToSearch={hydrated && !searchOpen && !collectionsOpen}
-        right={
-          <div className="flex items-center gap-5">
-          {/* view switch: 3D shelf ↔ grid */}
-          <ViewSwitch
-            view={view}
-            onChange={(v) => {
-              // leaving the rack leaves the record: the grid is a way of
-              // looking at the whole list, not a backdrop for one sleeve
-              fromGridRef.current = false;
-              setReveal(null);
-              if (v !== view) handleClose();
-              setView(v);
-            }}
-          >
-            {LISTENING && vinilos.length > 0 && (
-              <Tooltip label="Sonando">
-                <button
-                  onClick={() => {
-                    const pick =
-                      vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
-                    audio.stop();
-                    handleClose();
-                    setOnStage(pick);
-                  }}
-                  aria-label="Sonando"
-                  className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
-                >
-                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
-                    <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
-                  </svg>
-                </button>
-              </Tooltip>
-            )}
-          </ViewSwitch>
-          </div>
-        }
-      />
+      {/* sus controles, en la barra de todas las pantallas (AppShell) */}
+      <ShelfBar quiet={!hydrated || searchOpen || collectionsOpen} onSearch={() => openSearch()}>
+        {/* view switch: 3D shelf ↔ grid */}
+        <ViewSwitch
+          view={view}
+          onChange={(v) => {
+            // leaving the rack leaves the record: the grid is a way of
+            // looking at the whole list, not a backdrop for one sleeve
+            fromGridRef.current = false;
+            setReveal(null);
+            if (v !== view) handleClose();
+            setView(v);
+          }}
+        >
+          {LISTENING && vinilos.length > 0 && (
+            <Tooltip label="Sonando">
+              <button
+                onClick={() => {
+                  const pick =
+                    vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
+                  audio.stop();
+                  handleClose();
+                  setOnStage(pick);
+                }}
+                aria-label="Sonando"
+                className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
+              >
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                  <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
+                </svg>
+              </button>
+            </Tooltip>
+          )}
+        </ViewSwitch>
+      </ShelfBar>
 
       {/* El título, en dos sitios: grande sobre la estantería, y apoyado en la
           funda con el disco abierto. No viaja de uno a otro, porque la funda

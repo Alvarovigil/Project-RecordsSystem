@@ -10,6 +10,7 @@ import Tracklist from "@/components/mobile/Tracklist";
 import ArtistCard from "@/components/record/ArtistCard";
 import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
 import { useDiscsAhead } from "@/hooks/useDiscsAhead";
+import { BuyPill } from "@/components/record/BuySheet";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import RecordThreads from "@/components/record/RecordThreads";
 import DiscBar, { DiscPill } from "@/components/shelf/DiscBar";
@@ -25,7 +26,6 @@ import { usePlaybackContext } from "@/lib/playback-context";
 import { artistText, labelText } from "@/lib/record-text";
 import { recordIdOf } from "@/lib/track-sound";
 import type { Vinyl } from "@/lib/types";
-import { useCopyName } from "./WishSheet";
 import type { WishDeeds } from "./useWishDeeds";
 
 // el motor pesa: se baja cuando la cabecera ya se lee
@@ -145,7 +145,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
   const [specs, setSpecs] = useState(false);
   const [discOut, setDiscOut] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [menuAt, setMenuAt] = useState<"cover" | "bar" | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const barMenu = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState<Vinyl | null>(null);
   /** un disco de un rack ajeno, abierto desde la ficha */
@@ -214,7 +214,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
   }, [active]);
   useEffect(() => {
     setDiscOut(false);
-    setMenuAt(null);
+    setMenuOpen(false);
   }, [active, shifted, isOpen]);
   useEffect(() => {
     if (!isOpen) {
@@ -273,7 +273,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
     const on = e.target as HTMLElement;
     if (on.matches("input,textarea,select,[contenteditable]")) return;
     if (e.key === "Escape" && isOpen) {
-      if (menuAt) return;
+      if (menuOpen) return;
       if (shifted) setSpecs(false);
       else close();
     } else if (e.key === "ArrowRight" && isOpen) shelf.current?.next();
@@ -330,7 +330,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
           </div>
 
           {/* cualquier sitio de fuera cierra, como en la app */}
-          {isOpen && !alone && <div aria-hidden className="absolute inset-0 z-10" onClick={() => !menuAt && close()} />}
+          {isOpen && !alone && <div aria-hidden className="absolute inset-0 z-10" onClick={() => !menuOpen && close()} />}
 
           <AnimatePresence>
             {open && open.discogsId && (
@@ -374,8 +374,8 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
                   real && !deeds.guest && !deeds.mine
                     ? {
                         button: barMenu,
-                        open: menuAt === "bar",
-                        onToggle: () => setMenuAt((at) => (at === "bar" ? null : "bar")),
+                        open: menuOpen,
+                        onToggle: () => setMenuOpen((v) => !v),
                         label: `Opciones de ${front.title}`,
                       }
                     : undefined
@@ -385,7 +385,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
                   if (byKey.current) el?.focus({ preventScroll: true });
                 }}
               >
-                <CopyPill key={front.id} vinyl={front} />
+                <BuyPill key={front.id} record={front} />
                 {real && !deeds.mine && (
                   <DiscPill onClick={() => deeds.want(front)} disabled={place !== null}>
                     {place === "wished" ? "En tus deseos" : place === "owned" ? "Ya lo tienes" : WANT}
@@ -395,8 +395,8 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
               {real && !deeds.guest && !deeds.mine && (
                 <VinylEditOverlay
                   vinyl={open}
-                  menuAt={menuAt}
-                  onMenu={setMenuAt}
+                  menuOpen={menuOpen}
+                  onMenuClose={() => setMenuOpen(false)}
                   barButton={barMenu}
                   collections={deeds.record.collections}
                   activeCollectionId=""
@@ -538,15 +538,6 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
 }
 
 export const WANT = "Yo también lo quiero";
-
-function CopyPill({ vinyl }: { vinyl: Vinyl }) {
-  const { says, run } = useCopyName(vinyl);
-  return (
-    <DiscPill onClick={run}>
-      <span aria-live="polite">{says}</span>
-    </DiscPill>
-  );
-}
 
 /** los datos junto a la funda; el que no se sabe no sale */
 function Facts({
