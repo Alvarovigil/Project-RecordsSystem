@@ -669,7 +669,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /* lo que tarda en llegar al centro el disco que se acaba de tocar */
   const [trip, setTrip] = useState<{ id: string; ms: number } | null>(null);
   const travel = trip && open?.id === trip.id ? trip.ms : 0;
-  useDiscsAhead(active, view === "shelf");
+  useDiscsAhead(active, onShelf, view === "shelf");
 
   // delay the edit overlay until the open animation is done (~1600ms in shelf)
   useEffect(() => {

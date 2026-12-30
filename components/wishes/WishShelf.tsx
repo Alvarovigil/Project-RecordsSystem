@@ -76,7 +76,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable }: ShelfProps) {
     [vinyls, onAt],
   );
   const front = vinyls[active];
-  useDiscsAhead(front);
+  useDiscsAhead(front, vinyls);
   const name = `${front.title}, de ${artistText(front.artist)}`;
 
   return (
@@ -129,7 +129,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable }: ShelfPr
   /** un disco de un rack ajeno, abierto desde la ficha */
   const [passing, setPassing] = useState<Vinyl | null>(null);
   const front = vinyls[active];
-  useDiscsAhead(front);
+  useDiscsAhead(front, vinyls);
   const alone = vinyls.length === 1;
   const isOpen = Boolean(open);
   const real = Boolean(open && deeds.real(front));

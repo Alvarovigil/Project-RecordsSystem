@@ -119,7 +119,7 @@ export function useStage(vinyl: Vinyl | null, song: number, on: boolean): OnStag
           : [];
       // tantas fotos como caras: van en orden. Si no cuadran, la primera
       const shot = all.length === faces.length ? all[face] : disc ? disc.labels[nth] : all[0];
-      const photo = shot ? await loadLabel(shot, 200) : null;
+      const photo = shot ? await loadLabel(shot.whole ?? shot, 200) : null;
       if (!alive) return;
       if (!disc && !photo) return show(quick());
       const print = printOf(who, own, face);
