@@ -14,6 +14,7 @@ export const hasSessionCookie = cache(async () => {
   if (FAKE_SESSION) return true;
   const name = authTokenName(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
   if (!name) return false;
-  const jar = (await cookies()).getAll();
+  // vacía es la que proxy.ts acaba de borrar
+  const jar = (await cookies()).getAll().filter((c) => c.value);
   return storedSessionIn(name, jar.map((c) => `${c.name}=`).join("; "), null);
 });

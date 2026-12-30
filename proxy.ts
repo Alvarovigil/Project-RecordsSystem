@@ -1,0 +1,36 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { FAKE_SESSION } from "@/lib/dev-session";
+import { EDIT_PARAM } from "@/lib/site";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { refreshSession } from "@/lib/supabase/refresh";
+
+/**
+ * Lo que pasa antes de cualquier página: la sesión al día, y a cada cual su
+ * casa. Con sesión, la portada es tu colección; sin ella, la colección es la
+ * portada. Se decide aquí para no pintar una pantalla que no se va a ver, y en
+ * un solo sitio: con dos, una sesión dudosa rebotaría entre las dos.
+ */
+export async function proxy(req: NextRequest) {
+  const { signedIn, send } = await refreshSession(req);
+  const to = elsewhere(req, signedIn);
+  if (!to) return send(NextResponse.next({ request: { headers: req.headers } }));
+  const away = NextResponse.redirect(new URL(to, req.url));
+  away.headers.set("Cache-Control", "private, no-store");
+  return send(away);
+}
+
+function elsewhere({ nextUrl }: NextRequest, signedIn: boolean): string | null {
+  if (signedIn) return nextUrl.pathname === "/" ? "/coleccion" : null;
+  // sin cuentas en este sitio, la estantería es de quien la abre
+  if (nextUrl.pathname !== "/coleccion" || !isSupabaseConfigured || FAKE_SESSION) return null;
+  // quien venía a editar un rack concreto entra y sigue; quien venía sin más, a la portada
+  const rack = nextUrl.searchParams.get(EDIT_PARAM);
+  return rack ? `/entrar?next=${encodeURIComponent(`/coleccion?${EDIT_PARAM}=${encodeURIComponent(rack)}`)}` : "/";
+}
+
+export const config = {
+  // las páginas; ni la API, que guarda sus cookies ella misma, ni los ficheros
+  matcher: [
+    "/((?!api/|auth/|_next/|.*\\.(?:png|jpe?g|webp|avif|gif|svg|ico|txt|xml|json|js|css|map|woff2?|mp3|mp4|glb|hdr|webmanifest)$).*)",
+  ],
+};

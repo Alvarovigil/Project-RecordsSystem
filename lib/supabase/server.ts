@@ -14,8 +14,8 @@ export async function getSupabaseServerClient() {
         try {
           list.forEach(({ name, value, options }) => store.set({ name, value, ...options }));
         } catch {
-          // Server Components can't write cookies; the session is refreshed by
-          // the route handlers instead, so this is safe to ignore.
+          // Server Components can't write cookies; the session is refreshed
+          // before them (proxy.ts), so this is safe to ignore.
         }
       },
     },
