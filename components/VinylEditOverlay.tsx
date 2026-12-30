@@ -11,6 +11,7 @@ import Popover from "@/components/ui/Popover";
 import { SheetRow } from "@/components/ui/Sheet";
 import { analyseCover, type Tone } from "@/lib/palette";
 import { coverFor } from "@/lib/cover";
+import { alsoGoneFor } from "@/lib/shared-collection";
 import type { Vinyl } from "@/lib/types";
 import type { Collection } from "@/lib/collections";
 
@@ -249,6 +250,7 @@ function RecordMenu({
         </p>
         <p className="mt-1 text-caption text-content-muted">
           {vinyl.title} saldrá de tu colección{alsoRacks}.
+          {alsoGoneFor(collections.find((c) => c.kind === "collection")?.sharedWith)}
         </p>
         <div className="mt-4 flex gap-2">
           <Button autoFocus size="sm" variant="ghost" block onClick={() => setAsking(null)}>

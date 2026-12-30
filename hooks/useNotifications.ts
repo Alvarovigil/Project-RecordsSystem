@@ -130,10 +130,12 @@ export function useNotifications() {
       let answer: "ok" | "gone";
       try {
         answer = await repo.respondToInvite(id, accept);
-      } catch {
+      } catch (e) {
         // la pregunta sigue sin contestar: vuelve a estar delante
         mark(true);
-        toast.show("No se ha enviado tu respuesta. Inténtalo otra vez.", { tone: "error" });
+        // si no se puede (ya compartes la tuya), el porqué viene escrito; si ha fallado, no
+        const why = e instanceof Error && e.name === "InviteError" ? e.message : null;
+        toast.show(why ?? "No se ha enviado tu respuesta. Inténtalo otra vez.", { tone: "error" });
         return;
       }
       refresh();
@@ -143,6 +145,10 @@ export function useNotifications() {
         return toast.show(`${invite?.actor.displayName ?? "Quien te invitó"} ha retirado la invitación`);
       // ya es uno de tus racks: la biblioteca se relee con él
       window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
+      if (invite?.listKind === "collection")
+        return toast.show(`Ya compartes la colección con ${invite.actor.displayName}`, {
+          action: { label: "Ver", onClick: () => leaveLayers(() => router.push("/coleccion")) },
+        });
       const listId = invite?.listId;
       toast.show(`Ya puedes editar ${rack}`, {
         action: listId

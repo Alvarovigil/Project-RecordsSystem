@@ -17,6 +17,7 @@ export const collectionsOf = (lists: List[], idsOf: (id: string) => string[]): C
     kind: l.kind,
     visibility: l.visibility,
     sharedBy: l.sharedBy,
+    sharedWith: l.sharedWith,
   }));
 
 /**

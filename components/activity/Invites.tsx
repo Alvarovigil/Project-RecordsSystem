@@ -17,8 +17,10 @@ import type { Notification } from "@/lib/data/types";
  * Así que arriba va lo que hace falta saber de un vistazo: **cuántas hay y de
  * quién**, en un renglón con las caras. Dentro se responden todas seguidas, en
  * una hoja alta, que es donde una tarea repetida se hace cómoda. Nada de
- * «aceptar todas»: aceptar es ponerse a editar la lista de otra persona, y eso
- * se decide una por una.
+ * «aceptar todas»: aceptar es juntar tu colección con la de otra persona, y eso
+ * se decide una por una, sabiendo qué se junta y qué no.
+ *
+ * Las invitaciones a un rack son de antes; las que quedan se contestan igual.
  */
 export default function Invites({
   invites,
@@ -32,6 +34,7 @@ export default function Invites({
 
   const n = invites.length;
   const first = invites[0];
+  const both = first.listKind === "collection";
 
   return (
     <>
@@ -52,13 +55,16 @@ export default function Invites({
           ))}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-body text-paper">
+          <span className="block text-pretty text-body leading-snug text-paper">
             {n === 1
-              ? `${first.actor.displayName} te invita a editar un rack`
-              : `${n} invitaciones a racks`}
+              ? both
+                ? `${first.actor.displayName} quiere compartir su colección contigo`
+                : `${first.actor.displayName} te invita a editar un rack`
+              : `${n} invitaciones`}
           </span>
-          <span className="block truncate text-caption text-content-muted">
-            {n === 1 ? (first.listTitle ?? "Un rack privado") : `${first.actor.displayName} y ${n - 1} más`}
+          {/* en el teléfono la frase ya ocupa tres líneas, y esto se lee dentro */}
+          <span className={`mt-0.5 text-pretty text-caption text-content-muted ${n === 1 && both ? "hidden sm:block" : "block"}`}>
+            {n === 1 ? (both ? "Si aceptas, las dos se juntan en una" : (first.listTitle ?? "Un rack privado")) : `${first.actor.displayName} y ${n - 1} más`}
           </span>
         </span>
         <span className="shrink-0 rounded-full bg-paper px-3.5 py-1.5 text-caption font-medium text-ink">
@@ -70,14 +76,10 @@ export default function Invites({
         open={open}
         onClose={() => setOpen(false)}
         title="Invitaciones"
-        subtitle={n === 1 ? "Un rack al que te han invitado" : `${n} racks a los que te han invitado`}
         size="tall"
         width={440}
         done
       >
-        <p className="px-5 pt-3 text-caption leading-relaxed text-content-muted">
-          Si aceptas, el rack sale en tu colección y puedes añadir discos. Puedes salirte cuando quieras.
-        </p>
         <ul className="px-3 pb-5 pt-1">
           {invites.map((i) => (
             <li key={i.id} className="border-b border-line last:border-b-0">
@@ -98,7 +100,15 @@ export default function Invites({
                   />
                 </LayerLink>
                 <span className="min-w-0 flex-1 basis-32">
-                  {i.listSlug && i.listOwner ? (
+                  {i.listKind === "collection" ? (
+                    <LayerLink
+                      href={`/u/${i.actor.username}`}
+                      onNavigate={() => setOpen(false)}
+                      className="block truncate text-body text-paper hover:underline"
+                    >
+                      {i.actor.displayName}
+                    </LayerLink>
+                  ) : i.listSlug && i.listOwner ? (
                     <LayerLink
                       href={`/u/${i.listOwner}/${i.listSlug}`}
                       onNavigate={() => setOpen(false)}
@@ -110,12 +120,24 @@ export default function Invites({
                     <span className="block truncate text-body text-paper">{i.listTitle ?? "Un rack privado"}</span>
                   )}
                   <span className="block truncate text-caption text-content-muted">
-                    de{" "}
-                    <LayerLink href={`/u/${i.actor.username}`} onNavigate={() => setOpen(false)} className="hover:text-paper hover:underline">
-                      {i.actor.displayName}
-                    </LayerLink>
+                    {i.listKind === "collection" ? (
+                      "Quiere compartir su colección contigo"
+                    ) : (
+                      <>
+                        de{" "}
+                        <LayerLink href={`/u/${i.actor.username}`} onNavigate={() => setOpen(false)} className="hover:text-paper hover:underline">
+                          {i.actor.displayName}
+                        </LayerLink>
+                      </>
+                    )}
                   </span>
                 </span>
+                {/* antes que los botones: es lo que se está aceptando */}
+                <p className="w-full text-caption leading-relaxed text-content-muted">
+                  {i.listKind === "collection"
+                    ? "Si aceptas, vuestras dos colecciones se juntan en una, y cualquiera añade y quita discos. Los repetidos salen una vez. Tus deseos y tus racks siguen siendo solo tuyos. Puedes dejarlo cuando quieras y te quedas con tus discos."
+                    : "Si aceptas, el rack sale en tu estantería y puedes añadir discos. Puedes salirte cuando quieras."}
+                </p>
                 <span className="flex shrink-0 gap-2">
                   <button
                     onClick={() => onRespond(i.id, true)}

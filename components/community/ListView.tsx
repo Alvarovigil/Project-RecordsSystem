@@ -19,6 +19,7 @@ import RackMenu from "./RackMenu";
 import SaveListButton from "./SaveListButton";
 import FollowButton from "./FollowButton";
 import ListMetrics from "./ListMetrics";
+import { namesOf } from "@/lib/shared-collection";
 import CollaboratorsSheet, { CollaboratorFaces } from "./CollaboratorsSheet";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import Crate from "@/components/ui/Crate";
@@ -52,7 +53,7 @@ import RetryImg from "@/components/ui/RetryImg";
  *
  * What changes by ownership is which controls appear, never the shape:
  *
- * | you own it        | Editar · ⋯ (compartir, renombrar, invitar, eliminar) |
+ * | you own it        | Editar · ⋯ (compartir, renombrar, eliminar)          |
  * | someone else's    | Guardar · ⋯ (duplicar, compartir, ver perfil)   |
  * | you collaborate   | Editar · ⋯ (compartir, quién lo edita, salir)   |
  *
@@ -80,7 +81,7 @@ export default function ListView({
   const [failed, setFailed] = useState(false);
   /** ya no existe, o no es para ti */
   const [missing, setMissing] = useState(false);
-  /** quién lo edita: con más de una persona, salen sus caras */
+  /** en un rack de antes, quién lo edita: con más de una persona, salen sus caras */
   const [people, setPeople] = useState<Collaborator[]>([]);
   const [attribution, setAttribution] = useState<Record<string, string>>({});
   const [sharing, setSharing] = useState(false);
@@ -126,8 +127,10 @@ export default function ListView({
 
     // Who put each record here — only worth asking on a shared list, where the
     // answer is the difference between "our list" and "a pile".
+    // En una colección no: compartida es de todos, y no se firma disco a disco.
+    if (found.kind !== "custom") return;
     const people = await repo.collaboratorsOf(found.id);
-    setPeople(people.filter((p) => !p.pending));
+    setPeople(people);
     const editors = people.filter((p) => !p.pending && p.role === "editor");
     const me = editors.length ? await repo.getCurrentProfile() : null;
     setHelping(Boolean(me && editors.some((p) => p.profile.id === me.id)));
@@ -185,12 +188,22 @@ export default function ListView({
   const count = items?.length ?? list?.itemCount ?? 0;
   const description = list?.description ?? initial?.description;
   const helps = isOwner || helping;
+  const editors = people.filter((p) => !p.pending).map((p) => p.profile);
+  /** con quién compartes esta colección, si es la tuya */
+  const mine = isOwner && list?.kind === "collection";
+  const mates = (mine && lib.lists.find((l) => l.id === list.id)?.sharedWith) || [];
 
   /* lo mismo en las dos cabeceras, la del teléfono y la de escritorio */
   const figures = list && (
     <>
       <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
-      <CollaboratorFaces people={people} onOpen={() => setSharing(true)} />
+      {/* una sola persona no es compartirlo */}
+      {editors.length > 1 && (
+        <CollaboratorFaces people={editors} label={`${editors.length} personas`} onOpen={() => setSharing(true)} />
+      )}
+      {mates.length > 0 && (
+        <CollaboratorFaces people={mates} label={`Con ${namesOf(mates)}`} onOpen={() => setSharing(true)} />
+      )}
     </>
   );
   const menu = (look: string) =>
@@ -214,9 +227,11 @@ export default function ListView({
             ? (name) => void lib.renameList(list.id, name).then((ok) => ok && setList({ ...list, title: name }))
             : undefined
         }
-        // tu colección y tus deseos son solo tuyos: no se editan con nadie
-        onPeople={list.kind === "custom" ? () => setSharing(true) : undefined}
-        peopleLabel={isOwner ? undefined : "Quién lo edita"}
+        what={list.kind === "collection" ? "colección" : undefined}
+        shareLabel={mine ? "Compartir enlace" : undefined}
+        // se comparte la colección; en un rack, solo se ve quién quedaba dentro
+        onPeople={mine || (list.kind === "custom" && people.length > 1) ? () => setSharing(true) : undefined}
+        peopleLabel={mine ? (mates.length ? "Con quién la compartes" : "Compartir con alguien") : undefined}
         onDelete={
           isOwner && list.kind === "custom"
             ? () =>
@@ -500,6 +515,7 @@ export default function ListView({
           }}
           listId={list.id}
           listTitle={list.title}
+          kind={list.kind}
           isOwner={isOwner}
         />
       )}

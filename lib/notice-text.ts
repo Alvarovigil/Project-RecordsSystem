@@ -8,7 +8,7 @@ import { wishPath } from "@/lib/wish-link";
  * el móvil, así que lo escriben los dos desde aquí. Quién lo ha hecho va
  * delante, en negrita, y lo pone cada uno.
  */
-type Notice = Pick<Notification, "kind" | "listTitle" | "listSlug" | "listOwner" | "wishCode"> & {
+type Notice = Pick<Notification, "kind" | "listTitle" | "listSlug" | "listOwner" | "listKind" | "wishCode"> & {
   actor: { username: string };
   release?: { slug: string; title: string; artist: string };
 };
@@ -21,7 +21,7 @@ export type NoticePart = string | { what: "rack" | "record" | "artist" | "wishes
  * rack, el disco a su ficha. Lo que ya no se puede abrir (un rack que han
  * hecho privado) llega sin dirección, y se queda en texto.
  */
-export function noticeParts({ kind, listTitle, listSlug, listOwner, release, wishCode }: Notice): NoticePart[] {
+export function noticeParts({ kind, listTitle, listSlug, listOwner, listKind, release, wishCode }: Notice): NoticePart[] {
   const rack = (without: string, before = ""): NoticePart[] =>
     listTitle
       ? [
@@ -40,9 +40,10 @@ export function noticeParts({ kind, listTitle, listSlug, listOwner, release, wis
     case "follow":
       return ["ha empezado a seguirte"];
     case "invite":
+      if (listKind === "collection") return ["quiere compartir su colección contigo"];
       return ["te invita a editar ", ...rack("un rack")];
     case "added-to-list":
-      return ["ha añadido ", ...(record ? [...record, ","] : ["un disco"]), " a ", ...rack("un rack que compartís")];
+      return ["ha añadido ", ...(record ? [...record, ","] : ["un disco"]), " a ", ...(listKind === "collection" ? ["vuestra colección"] : rack("un rack que compartís"))];
     case "saved-list":
       return ["se ha guardado ", ...rack("uno de tus racks")];
     case "liked-list":

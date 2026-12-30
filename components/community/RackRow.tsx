@@ -97,7 +97,7 @@ export default function RackRow({
         )}
         {rack.sharedWith && (
           <span className="shrink-0 text-content-faint">
-            <SharedMark title={`Compartido con ${rack.sharedWith}`} />
+            <SharedMark title={`Con ${rack.sharedWith}`} />
           </span>
         )}
         {/* con un control a la derecha, el número solo se lee en voz alta: ahí
@@ -152,7 +152,7 @@ export default function RackRow({
           <span className={`${cut} text-body text-paper`}>{rack.title}</span>
           {rack.sharedWith && (
             <span className="shrink-0 text-content-faint">
-              <SharedMark title={`Compartida con ${rack.sharedWith}`} />
+              <SharedMark title={`Con ${rack.sharedWith}`} />
             </span>
           )}
           {rack.locked && (

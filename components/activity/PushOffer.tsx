@@ -31,7 +31,7 @@ export default function PushOffer() {
     <section className="mb-6 rounded-lg bg-fill-subtle p-4">
       <h2 className="text-body font-medium text-paper">Que Rackr te avise</h2>
       <p className="mt-1 text-sub text-content-secondary [text-wrap:pretty]">
-        Verás un número en el icono cuando alguien te siga, te invite a un rack o se guarde uno tuyo.
+        Verás un número en el icono cuando alguien te siga, se guarde un rack tuyo o quiera compartir su colección contigo.
       </p>
       <div className="mt-4 flex gap-2">
         <Button variant="primary" loading={push.busy} onClick={() => void push.turnOn()}>

@@ -14,12 +14,14 @@ export type RackActions = {
   /** en una lista de racks: ir a editarlo */
   onEdit?: () => void;
   onShare?: () => void;
+  /** «Compartir enlace» donde también se comparte con alguien */
+  shareLabel?: string;
   /** ya tiene un enlace dado, y se puede retirar */
   onStopSharing?: () => void;
   /** solo lo ves tú: antes de dar un enlace hay que dejar que se abra */
   onOpenUp?: () => Promise<unknown>;
   onRename?: (name: string) => void;
-  /** quién más lo edita, o invitar a alguien */
+  /** en la colección, compartirla con alguien; en un rack de antes, quién lo edita */
   onPeople?: () => void;
   peopleLabel?: string;
   onDelete?: () => void;
@@ -45,11 +47,12 @@ export default function RackMenu({
   className = "",
   onEdit,
   onShare,
+  shareLabel = "Compartir",
   onStopSharing,
   onOpenUp,
   onRename,
   onPeople,
-  peopleLabel = "Invitar a editar",
+  peopleLabel = "Quién lo edita",
   onDelete,
   onForget,
   canLeave = false,
@@ -114,7 +117,7 @@ export default function RackMenu({
   ) : (
     <div className={isPhone ? "py-1" : "py-1.5"}>
       {onEdit && <SheetRow label={`Editar ${what}`} onClick={go(onEdit)} />}
-      {onShare && <SheetRow label="Compartir" onClick={go(() => (onOpenUp ? setAsking("open") : onShare()))} />}
+      {onShare && <SheetRow label={shareLabel} onClick={go(() => (onOpenUp ? setAsking("open") : onShare()))} />}
       {onStopSharing && <SheetRow label="Dejar de compartir" onClick={go(onStopSharing)} />}
       {onRename && <SheetRow label="Renombrar" onClick={() => setRenaming(true)} />}
       {onPeople && <SheetRow label={peopleLabel} onClick={go(onPeople)} />}

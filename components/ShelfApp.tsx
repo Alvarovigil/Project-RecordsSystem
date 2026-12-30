@@ -26,6 +26,8 @@ import { useRepository } from "@/hooks/useRepository";
 import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
 import { EDIT_PARAM } from "@/lib/site";
 import { useLibrary } from "@/hooks/useLibrary";
+import { namesOf } from "@/lib/shared-collection";
+import { CollaboratorFaces } from "@/components/community/CollaboratorsSheet";
 import { useLibrarySaves } from "@/hooks/useLibrarySaves";
 import { usePlaybackContext } from "@/lib/playback-context";
 import TopNav from "@/components/app/TopNav";
@@ -265,6 +267,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const readOnly = Boolean(foreign);
   /** lo que hay delante es tu colección, no un rack */
   const onWishes = !foreign && activeCollection?.kind === "wishlist";
+  /** con quién se comparte lo que hay delante, si es la colección */
+  const mates = (!foreign && activeCollection?.sharedWith) || [];
   const onCollection = !foreign && findCollection(resolvedCollections)?.id === activeCollectionId;
   /** un rack tuyo que se puede llenar con lo que ya tienes */
   const canFill = !readOnly && !onCollection && !onWishes && mineAll.length > 0;
@@ -1888,6 +1892,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               {vinilos.length} {vinilos.length === 1 ? "disco" : "discos"}
             </span>
           </span>
+          {mates.length > 0 && (
+            <span className="ml-3">
+              <CollaboratorFaces people={mates} label={`Con ${namesOf(mates)}`} />
+            </span>
+          )}
         </button>
       </div>
 

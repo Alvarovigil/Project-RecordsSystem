@@ -124,7 +124,7 @@ export default function NotificationSettings({
             ))}
           </ul>
           <p className={`text-caption text-content-muted ${dense ? "px-3 pt-2" : "mt-3 leading-relaxed"}`}>
-            Las invitaciones a editar un rack llegan siempre, porque esperan tu respuesta.
+            Las invitaciones a compartir la colección llegan siempre, porque esperan tu respuesta.
           </p>
         </section>
       )}

@@ -11,6 +11,7 @@ import { RACK_NAME_MAX, SORT_OPTIONS, sortedVinylIds, type Collection, type Sort
 import { coverFor } from "@/lib/cover";
 import type { ListVisibility } from "@/lib/data/types";
 import { genreLabel } from "@/lib/doors";
+import { alsoGoneFor } from "@/lib/shared-collection";
 import type { Vinyl } from "@/lib/types";
 
 const plain = (t: string) =>
@@ -181,11 +182,19 @@ export default function RackEditor({
                 />
               </PanelFact>
             )}
-            {!primary && (
+            {isLibrary && (
+              <PanelFact label="Con quién la compartes" tall>
+                <button type="button" onClick={onPeople} aria-haspopup="dialog" className={PANEL_PILL}>
+                  {people || "Con nadie"}
+                </button>
+              </PanelFact>
+            )}
+            {/* de cuando se invitaba a un rack: se ve quién quedó dentro */}
+            {!primary && people && (
               <PanelFact label="Quién lo edita" tall>
                 <button type="button" onClick={onPeople} aria-haspopup="dialog" className={PANEL_PILL}>
                   {people}
-                  {people ? (rack.sharedBy ? "Ver" : "Gestionar") : "Invitar"}
+                  {rack.sharedBy ? "Ver" : "Gestionar"}
                 </button>
               </PanelFact>
             )}
@@ -393,7 +402,7 @@ export default function RackEditor({
         open={Boolean(leaving)}
         onClose={() => setLeaving(null)}
         title="Saldrá de tu colección"
-        body={`${leaving?.title ?? ""} saldrá también de todos tus racks.`}
+        body={`${leaving?.title ?? ""} saldrá también de todos tus racks.${alsoGoneFor(rack.sharedWith)}`}
         confirmLabel="Eliminar"
         onConfirm={() => {
           if (leaving) onDeleteVinyl(leaving.id);

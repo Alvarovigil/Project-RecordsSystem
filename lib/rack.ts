@@ -1,3 +1,4 @@
+import { namesOf } from "@/lib/shared-collection";
 import type { Collection } from "@/lib/collections";
 import { genreLabel } from "@/lib/doors";
 import type { Vinyl } from "@/lib/types";
@@ -34,6 +35,8 @@ export type RackView = {
   note?: string;
   /** compartida con otra persona: se dice en la firma, no con una insignia */
   sharedWith?: string;
+  /** es tu colección compartida, no un rack de otra persona */
+  together?: boolean;
   /** la colección y los deseos no se pueden borrar ni renombrar */
   locked?: boolean;
 };
@@ -54,7 +57,7 @@ export function records(n: number) {
 export function rackCaption(rack: RackView, opts: { owner?: boolean } = {}) {
   const parts: string[] = [];
   if (opts.owner && rack.owner) parts.push(`de ${rack.owner.displayName}`);
-  if (rack.sharedWith) parts.push(`de ${rack.sharedWith} y tú`);
+  if (rack.sharedWith) parts.push(rack.together ? `con ${rack.sharedWith}` : `de ${rack.sharedWith} y tú`);
   parts.push(rack.count === 0 ? "Vacío" : records(rack.count));
   if (rack.note) parts.push(rack.note);
   return parts.join(" · ");
@@ -72,7 +75,8 @@ export function rackOfCollection(
     cover: coverOf ? (c.vinylIds.map(coverOf).filter(Boolean).pop() ?? null) : null,
     owner: null,
     count: c.vinylIds.length,
-    sharedWith: c.sharedBy?.displayName,
+    sharedWith: c.sharedWith?.length ? namesOf(c.sharedWith) : c.sharedBy?.displayName,
+    together: Boolean(c.sharedWith?.length),
     ...extra,
   };
 }

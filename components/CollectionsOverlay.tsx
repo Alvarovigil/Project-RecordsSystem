@@ -259,9 +259,10 @@ export default function CollectionsOverlay({
   /** quien lo comparte contigo, o con quien lo compartes tú */
   const people: Person[] = [
     ...(active?.sharedBy ? [active.sharedBy] : []),
-    ...sharedWith
-      .filter((c) => !active?.sharedBy || c.profile.id !== myId)
-      .map((c) => ({ ...c.profile, pending: c.pending })),
+    ...(shared?.listId === activeId
+      ? sharedWith.filter((c) => c.profile.id !== myId).map((c) => ({ ...c.profile, pending: c.pending }))
+      : // la colección ya dice con quién se comparte, antes de preguntar por los pendientes
+        (active?.sharedWith ?? [])),
   ];
   const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   // la colección y los deseos, siempre arriba y en ese orden; luego, los tuyos
@@ -293,17 +294,20 @@ export default function CollectionsOverlay({
     const wishes = c.kind === "wishlist";
     const seen = visibilityOf(c.id);
     const link = !wishes && c.vinylIds.length > 0 && linkOf(c.id) && (own || seen === "public");
+    const library = c.kind === "collection";
+    // a un rack ya no se invita; si es de antes, se ve quién quedaba dentro
     const several = Boolean(c.sharedBy) || (c.id === activeId && sharedWith.length > 0);
     return {
       id: c.id,
       name: c.name,
       what: whatIs(c.kind),
       onShare: wishes ? (c.vinylIds.length > 0 ? onShareWishes : undefined) : link ? () => void share(c.name, linkOf(c.id)) : undefined,
+      shareLabel: library ? "Compartir enlace" : undefined,
       onOpenUp: link && own && seen === "private" ? () => onSetVisibility(c.id, "unlisted") : undefined,
       onStopSharing: wishes && onStopWishes ? () => setStopping(true) : undefined,
       onRename: own && custom ? (name: string) => onRename(c.id, name) : undefined,
-      onPeople: !preview && custom ? () => setSharingId(c.id) : undefined,
-      peopleLabel: several ? "Quién lo edita" : undefined,
+      onPeople: !preview && (library || (custom && several)) ? () => setSharingId(c.id) : undefined,
+      peopleLabel: library ? (c.sharedWith?.length ? "Con quién la compartes" : "Compartir con alguien") : undefined,
       onDelete:
         !preview && own && custom
           ? () => {
@@ -477,7 +481,17 @@ export default function CollectionsOverlay({
                   name={active.name}
                   summary={facts.summary}
                   facts={facts}
-                  who={active.sharedBy ? "Compartido por" : people.length ? "Compartido con" : "Quién lo ve"}
+                  who={
+                    active.sharedBy
+                      ? "Compartido por"
+                      : !people.length
+                        ? "Quién lo ve"
+                        : active.kind !== "collection"
+                          ? "Compartido con"
+                          : active.sharedWith?.length
+                            ? "Compartida con"
+                            : "Invitación a"
+                  }
                   value={people.length ? <Faces people={people} /> : AUDIENCE[visibilityOf(active.id)]}
                 >
                   <button type="button" onClick={() => setEditId(active.id)} className={MAIN}>
@@ -602,6 +616,7 @@ export default function CollectionsOverlay({
         onClose={() => setSharingId(null)}
         listId={sharingId ?? ""}
         listTitle={collections.find((c) => c.id === sharingId)?.name ?? ""}
+        kind={collections.find((c) => c.id === sharingId)?.kind}
         isOwner={!collections.find((c) => c.id === sharingId)?.sharedBy}
         myId={myId}
       />

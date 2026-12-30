@@ -34,6 +34,7 @@ test("cada aviso dice qué ha pasado y lleva a su sitio", () => {
   const all = [
     [{ kind: "follow", actor: vera }, "ha empezado a seguirte", "/u/vera"],
     [{ kind: "invite", actor: vera, ...rack }, "te invita a editar «Noche»", "/actividad"],
+    [{ kind: "invite", actor: vera, ...rack, listKind: "collection" }, "quiere compartir su colección contigo", "/actividad"],
     [{ kind: "added-to-list", actor: vera, ...rack, release }, "ha añadido Tusk, de Fleetwood Mac, a «Noche»", "/u/yo/noche"],
     [{ kind: "recommendation", actor: vera, release }, "te recomienda Tusk, de Fleetwood Mac", "/disco/tusk"],
     [{ kind: "saved-list", actor: vera }, "se ha guardado uno de tus racks", "/actividad"],

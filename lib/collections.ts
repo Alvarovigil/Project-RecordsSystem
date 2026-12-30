@@ -1,4 +1,5 @@
 import { DEMO_LISTS, DEMO_WISHLIST } from "@/lib/demo";
+import type { ShallowProfile } from "@/lib/data/types";
 
 export type SortMode =
   | "custom"
@@ -49,6 +50,8 @@ export type Collection = {
   visibility?: "public" | "unlisted" | "private";
   /** somebody else's list that you have been invited to edit */
   sharedBy?: { id: string; username: string; displayName: string };
+  /** tu colección, si la compartes: con quién (sin ti) */
+  sharedWith?: ShallowProfile[];
 };
 
 const KEY = "vinilos.collections.v1";

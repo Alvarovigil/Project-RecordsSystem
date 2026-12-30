@@ -434,7 +434,7 @@ export function useLibrary() {
   const nameOf = (listId: string) => {
     const list = stateRef.current.lists.find((l) => l.id === listId);
     if (list?.kind === "wishlist") return "tu lista de deseos";
-    if (list?.kind === "collection" || listId === DEFAULT_ID) return "tu colección";
+    if (list?.kind === "collection" || listId === DEFAULT_ID) return list?.sharedWith?.length ? "vuestra colección" : "tu colección";
     return list?.title ?? "el rack";
   };
   /** de dónde sale un disco que se quita del todo: un deseo no estaba en la colección */

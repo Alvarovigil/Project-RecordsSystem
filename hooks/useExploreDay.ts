@@ -141,7 +141,9 @@ export function useExploreDay({
     const edited = new Set(lib.lists.filter((l) => l.sharedBy).map((l) => l.id));
     const others = (l: HeldRack) => l.ownerId !== me && !(me && edited.has(l.id));
     const racks = read.racks.filter(others);
-    const collections = read.collections.filter(others);
+    // la de quien comparte la suya contigo es la misma que la tuya
+    const mates = new Set(lib.lists.flatMap((l) => l.sharedWith ?? []).map((p) => p.id));
+    const collections = read.collections.filter((l) => others(l) && !mates.has(l.ownerId));
     const saved = new Set(read.saved);
     const following = new Set(read.following);
     const lists = [...racks, ...collections];

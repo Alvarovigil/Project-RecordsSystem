@@ -64,7 +64,7 @@ function Notices({
     return (
       <Quiet
         title="No tienes notificaciones"
-        body="Te avisaremos cuando alguien te siga, te invite a un rack o guarde uno tuyo."
+        body="Te avisaremos cuando alguien te siga, guarde un rack tuyo o quiera compartir su colección contigo."
         action={{
           label: "Buscar gente",
           onClick: () => {
@@ -189,6 +189,11 @@ function Item({
           })}
         </p>
         {n.note && <span className="mt-0.5 line-clamp-2 text-caption text-content-faint">«{n.note}»</span>}
+        {asking && n.listKind === "collection" && (
+          <span className="mt-0.5 text-caption text-content-faint [text-wrap:pretty]">
+            Si aceptas, las dos se juntan en una. Los deseos y los racks, no.
+          </span>
+        )}
         {asking && (
           <span className="mt-2 flex gap-1.5 max-md:mt-3 max-md:gap-2">
             <Button size="sm" variant="primary" className={SMALL} onClick={() => answer(true)}>
