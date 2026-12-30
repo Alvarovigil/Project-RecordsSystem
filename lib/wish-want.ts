@@ -1,8 +1,8 @@
 /**
  * «Yo también lo quiero», mientras se entra.
  *
- * Quien lo pulsa sin cuenta sale a Google y vuelve a la misma lista. El disco
- * se recuerda en esta pestaña y no en la dirección: así un enlace no puede
+ * Quien lo pulsa sin cuenta sale a la portada. Si entra y vuelve a esta lista,
+ * el disco se le guarda. Se recuerda en esta pestaña y no en la dirección: así un enlace no puede
  * apuntarle un disco a quien lo abra.
  */
 const KEY = "rackr.quiero";

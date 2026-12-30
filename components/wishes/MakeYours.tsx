@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useSession } from "@/hooks/useSession";
 import { SITE_NAME } from "@/lib/site";
 import { ASK } from "@/lib/wish-link";
-import { LIST_HREF, WISHES_HREF } from "./hrefs";
+import { HOME_HREF, WISHES_HREF } from "./hrefs";
 
 /** «Crea la tuya», la única llamada de la página. Siempre pequeña y siempre en el mismo sitio. */
-export function JoinPill({ href, onClick }: { href: string; onClick?: () => void }) {
+export function JoinPill({ onClick }: { onClick?: () => void }) {
   return (
     <Link
-      href={href}
+      href={HOME_HREF}
       onClick={onClick}
       className="pressable hit pointer-events-auto inline-flex h-8 shrink-0 select-none items-center whitespace-nowrap rounded-full bg-paper px-3.5 text-sub font-medium text-ink transition-colors hover:bg-paper/85"
     >
@@ -27,7 +27,7 @@ export function Logo({ className = "" }: { className?: string }) {
 }
 
 /** El pie de una lista que no tiene nada que enseñar: vacía, apagada o con un fallo. */
-export function MakeYours({ href = LIST_HREF }: { href?: string }) {
+export function MakeYours() {
   const { available, loading, user } = useSession();
   return (
     <footer
@@ -41,7 +41,7 @@ export function MakeYours({ href = LIST_HREF }: { href?: string }) {
       ) : (
         <>
           <p className="text-sub text-content-secondary">{ASK}</p>
-          <JoinPill href={href} />
+          <JoinPill />
           <Logo className="mt-3 opacity-60" />
         </>
       )}

@@ -11,12 +11,10 @@ import { useIsVisitor } from "@/hooks/useSession";
 import { findWishlist, isWished } from "@/lib/collections";
 import { artistText } from "@/lib/record-text";
 import type { Vinyl } from "@/lib/types";
-import { type SharedRecord, type SharedWishes, wishPath } from "@/lib/wish-link";
+import { type SharedRecord, type SharedWishes } from "@/lib/wish-link";
 import { dropWant, keepWant, takeWant } from "@/lib/wish-want";
+import { HOME_HREF } from "./hrefs";
 import { sleeveOf } from "./sleeve";
-
-/** a crear la cuenta, y de vuelta a esta misma lista */
-export const joinHref = (code: string) => `/entrar?next=${encodeURIComponent(wishPath(code))}`;
 
 /** el de la lista, con la forma que entienden la estantería, la ficha y el reproductor */
 const asVinyl = (r: SharedRecord, i: number): Vinyl => ({
@@ -91,16 +89,16 @@ export function useWishDeeds(code: string, wishes: SharedWishes, member: boolean
     return collections.some((c) => !c.sharedBy && c.vinylIds.includes(v.id)) ? "owned" : null;
   };
 
-  /** «Yo también lo quiero»: a tus deseos o, sin cuenta, a crearla y volver aquí */
+  /** «Yo también lo quiero»: a tus deseos o, sin cuenta, a la portada */
   const want = (v: Vinyl) => {
     if (guest) {
       keepWant(code, v.id);
       // sin el disco abierto por medio: «atrás» vuelve a la lista
-      leaveLayers(() => router.push(joinHref(code)));
+      leaveLayers(() => router.push(HOME_HREF));
     } else if (wishlist) void record.onAddTo(wishlist, v);
   };
 
-  /* De vuelta con la cuenta puesta: el que se quería pasa a sus deseos, con el
+  /* Si vuelve a la lista con la cuenta puesta: el que se quería pasa a sus deseos, con el
      aviso y el «Deshacer» de siempre. Si ya lo tiene o ya lo quería, no se toca. */
   const settle = (id: string) => {
     const v = vinyls.find((x) => x.id === id);
@@ -133,8 +131,8 @@ export function useWishDeeds(code: string, wishes: SharedWishes, member: boolean
     record,
     placeOf,
     want,
-    /** la puerta de «Crea la tuya»: a crear la cuenta, sin apuntar ningún disco */
-    join: { href: joinHref(code), onClick: () => dropWant() },
+    /** la puerta de «Crea la tuya»: a la portada, sin apuntar ningún disco */
+    join: { onClick: () => dropWant() },
   };
 }
 

@@ -21,7 +21,7 @@ import { ASK, type SharedRecord, type SharedWishes as Wishes, discsWord } from "
 import { JoinPill, Logo, MakeYours } from "./MakeYours";
 import WishSheet, { CopyName } from "./WishSheet";
 import WishShelf, { ShelfWait, WANT, WishPile } from "./WishShelf";
-import { WISHES_HREF } from "./hrefs";
+import { HOME_HREF, WISHES_HREF } from "./hrefs";
 import { useWishDeeds } from "./useWishDeeds";
 
 /**
@@ -192,7 +192,7 @@ function Wishlist({ code, wishes, member }: Props) {
           } ${measured ? (isPhone ? "hidden" : "flex") : "hidden md:flex"}`}
           style={{ bottom: "var(--player-h)" }}
         >
-          <Link href="/" className="hit pointer-events-auto opacity-70 transition-opacity hover:opacity-100">
+          <Link href={HOME_HREF} className="hit pointer-events-auto opacity-70 transition-opacity hover:opacity-100">
             <Logo />
           </Link>
           <div
@@ -253,12 +253,12 @@ function PlainSheet({ record, onClose }: { record: SharedRecord | null; onClose:
 }
 
 /** el cierre, para quien ha llegado hasta el final. La píldora sigue arriba: esto solo es un enlace. */
-function Ask({ href, onClick }: { href: string; onClick: () => void }) {
+function Ask({ onClick }: { onClick: () => void }) {
   return (
     <p className="text-sub text-content-secondary">
       {ASK}{" "}
       <Link
-        href={href}
+        href={HOME_HREF}
         onClick={onClick}
         className="hit text-paper underline decoration-paper/30 underline-offset-4 transition-colors hover:decoration-paper"
       >
