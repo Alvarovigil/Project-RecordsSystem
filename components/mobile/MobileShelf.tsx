@@ -22,7 +22,7 @@ import { useTileSound } from "@/hooks/useRecordTiles";
 import Loading from "@/components/ui/Loading";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useCanScan } from "@/components/BarcodeScanner";
-import { Cover } from "@/components/ui/Avatar";
+import Avatar, { Cover } from "@/components/ui/Avatar";
 import dynamic from "next/dynamic";
 
 /**
@@ -45,6 +45,7 @@ import { useAcquiring } from "@/hooks/useAcquiring";
 import { RoundButton, ViewButton, viewWord } from "@/components/shelf/ViewSwitch";
 import NewRackSheet from "./NewRackSheet";
 import RackInfoSheet from "./RackInfoSheet";
+import { namesOf } from "@/lib/shared-collection";
 import RackMenu from "@/components/community/RackMenu";
 import CollaboratorsSheet from "@/components/community/CollaboratorsSheet";
 import Confirm from "@/components/ui/Confirm";
@@ -385,8 +386,9 @@ export default function MobileShelf({
   };
   const editing = collections.find((c) => c.id === editingId) ?? null;
   const active = collections.find((c) => c.id === activeListId);
-  const customRack = Boolean(active) && (active?.kind ?? "custom") === "custom";
-  const ownRack = customRack && !active?.sharedBy;
+  /** con quién compartes la colección, si es lo que hay delante */
+  const mates = (isCollection && active?.sharedWith) || [];
+  const ownRack = Boolean(active) && (active?.kind ?? "custom") === "custom" && !active?.sharedBy;
   const renameActive = async (id: string, name: string) => {
     if (await onRenameList(id, name)) toast.show("Rack renombrado", { media: { icon: ToastIcon.list } });
   };
@@ -479,6 +481,9 @@ export default function MobileShelf({
     return () => (visibilityOf(c.id) === "private" ? ask("open", c) : void shareMine(c.id));
   };
   const editingWishes = editing?.kind === "wishlist";
+  /** de lo que se está mirando: con quién la compartes, o quién lo edita */
+  const looking = editing ?? (infoOpen && !readOnly ? active : undefined);
+  const peopleLabel = usePeopleLabel(looking, asking);
   /** los deseos se quedaron a cero con el enlace dado; al abrir sus opciones se vuelve a preguntar */
   const stopWishes = useWishLinkLeft(canGiveWishes && !loading && wishCount === 0, editingWishes || (infoOpen && isWishlist));
   const askStop = stopWishes && (() => setAsking("stop"));
@@ -540,7 +545,7 @@ export default function MobileShelf({
             <button
               onClick={() => setSwitching(true)}
               data-coach="rack-switch"
-              aria-label={`Viendo ${activeName}, ${vinilos.length === 1 ? "1 disco" : `${vinilos.length} discos`}. Cambiar de rack`}
+              aria-label={`Viendo ${activeName}${mates.length ? `, con ${namesOf(mates)}` : ""}, ${vinilos.length === 1 ? "1 disco" : `${vinilos.length} discos`}. Cambiar de rack`}
               /**
                * A ceiling, or the marquee never runs.
                *
@@ -551,10 +556,10 @@ export default function MobileShelf({
                * read at a glance starts moving instead of being cut.
                */
               className={`pressable flex h-tap-lg min-w-0 items-center gap-[6px] rounded-full bg-ink/72 text-paper/90 ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl ${
-                fit === 2 ? "px-[var(--chrome-pad-tight)]" : "px-[var(--chrome-pad)]"
+                fit === 2 && !mates.length ? "px-[var(--chrome-pad-tight)]" : "px-[var(--chrome-pad)]"
               }`}
             >
-              {fit === 2 ? (
+              {fit === 2 && !mates.length ? (
                 /* no cabe en una línea pero sí en dos: quieto y entero, y el
                    número se queda para quien escucha (está en la etiqueta) */
                 <span aria-hidden className="line-clamp-2 min-w-0 break-words text-center text-sub font-medium leading-tight">
@@ -569,9 +574,26 @@ export default function MobileShelf({
                 <MarqueeText className="min-w-0 max-w-full text-sub font-medium leading-tight">
                   {activeName}
                 </MarqueeText>
-                <span aria-hidden className="shrink-0 text-caption leading-tight text-content-secondary">
-                  {vinilos.length}
-                </span>
+                {mates.length > 0 ? (
+                  /* compartida: debajo, con quién; su cara y el nombre de pila, que es lo que cabe */
+                  <span aria-hidden className="flex w-full min-w-0 items-center justify-center gap-1 text-caption leading-tight text-content-secondary">
+                    <span className="flex shrink-0 -space-x-1.5">
+                      {mates.slice(0, 2).map((p) => (
+                        <span key={p.id} className="rounded-full ring-1 ring-ink">
+                          <Avatar name={p.displayName} handle={p.username} src={p.avatarUrl} size="xxs" />
+                        </span>
+                      ))}
+                    </span>
+                    <span className="min-w-0 truncate">
+                      {namesOf(mates.map((p) => ({ displayName: p.displayName.trim().split(/\s+/)[0] })))}
+                    </span>
+                    <span className="shrink-0">· {vinilos.length}</span>
+                  </span>
+                ) : (
+                  <span aria-hidden className="shrink-0 text-caption leading-tight text-content-secondary">
+                    {vinilos.length}
+                  </span>
+                )}
               </span>
               )}
               <svg
@@ -924,8 +946,8 @@ export default function MobileShelf({
               onShare={shareOf(active)}
               onStopSharing={isWishlist ? askStop : undefined}
               onRename={ownRack ? (name) => void renameActive(active.id, name) : undefined}
-              onPeople={customRack ? () => ask("people", active) : undefined}
-              peopleLabel={active.sharedBy ? "Quién lo edita" : undefined}
+              onPeople={peopleLabel ? () => ask("people", active) : undefined}
+              peopleLabel={peopleLabel}
               onDelete={
                 ownRack
                   ? () => {
@@ -1064,6 +1086,7 @@ export default function MobileShelf({
         ownLink={editing?.kind === "wishlist" && canGiveWishes}
         onStopSharing={editingWishes ? askStop : undefined}
         onShare={shareOf(editing)}
+        peopleLabel={peopleLabel}
         onPeople={() => editing && ask("people", editing)}
       />
 
@@ -1073,6 +1096,7 @@ export default function MobileShelf({
           onClose={() => setAsking(null)}
           listId={about.id}
           listTitle={about.name}
+          kind={about.kind}
           isOwner={!about.sharedBy}
           myId={myId}
         />
@@ -1110,6 +1134,35 @@ export default function MobileShelf({
       )}
     </main>
   );
+}
+
+/**
+ * Cómo se llama la fila de las personas, si la hay.
+ *
+ * Se comparte la colección. A un rack ya no se invita a nadie, pero en los de
+ * antes puede quedar gente dentro: solo entonces se enseña quién lo edita.
+ * `again`: al cambiar, vuelve a preguntar.
+ */
+function usePeopleLabel(c: Collection | undefined, again: unknown) {
+  const repo = useRepository();
+  const [shared, setShared] = useState<string | null>(null);
+  const kind = c?.kind ?? "custom";
+  const mine = c && kind === "custom" && !c.sharedBy && isRealId(c.id) ? c.id : null;
+  useEffect(() => {
+    if (!mine) return;
+    let alive = true;
+    repo.collaboratorsOf(mine).then(
+      (all) => alive && setShared(all.length > 1 ? mine : null),
+      () => {}, // sin conexión: se vuelve a preguntar al abrirlo
+    );
+    return () => {
+      alive = false;
+    };
+  }, [repo, mine, again]);
+  if (!c || kind === "wishlist") return undefined;
+  if (kind === "collection")
+    return isRealId(c.id) ? (c.sharedWith?.length ? "Con quién la compartes" : "Compartir con alguien") : undefined;
+  return c.sharedBy || shared === c.id ? "Quién lo edita" : undefined;
 }
 
 /**

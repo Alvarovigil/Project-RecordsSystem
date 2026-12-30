@@ -11,6 +11,7 @@ import { SORT_OPTIONS, type SortMode, type Collection, RACK_NAME_MAX } from "@/l
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { isTaken } from "./rack-name";
 import { VISIBILITY } from "@/lib/visibility";
+import { alsoGoneFor, namesOf } from "@/lib/shared-collection";
 import { coverFor } from "@/lib/cover";
 import type { Vinyl } from "@/lib/types";
 import type { ListVisibility } from "@/lib/data/types";
@@ -53,6 +54,7 @@ export default function ListEditSheet({
   onFind,
   onShare,
   onStopSharing,
+  peopleLabel,
   onPeople,
   ownLink = false,
 }: {
@@ -87,7 +89,8 @@ export default function ListEditSheet({
   onShare?: (listId: string) => void;
   /** está vacía pero su enlace sigue abriendo: quitarlo */
   onStopSharing?: () => void;
-  /** quién más lo edita, o invitar a alguien */
+  /** con quién compartes la colección, o quién edita un rack de antes; sin él, la fila no sale */
+  peopleLabel?: string;
   onPeople: (listId: string) => void;
   /** tiene su propio enlace (los deseos): «Con enlace» sería otro distinto */
   ownLink?: boolean;
@@ -240,9 +243,7 @@ export default function ListEditSheet({
                 />
               )}
               {onStopSharing && <SheetRow label="Dejar de compartir" onClick={onStopSharing} />}
-              {!isPrimary && (
-                <SheetRow label={theirs ? "Quién lo edita" : "Invitar a editar"} onClick={() => onPeople(list.id)} />
-              )}
+              {peopleLabel && <SheetRow label={peopleLabel} onClick={() => onPeople(list.id)} />}
             </div>
 
             {!isPrimary && (
@@ -327,7 +328,9 @@ export default function ListEditSheet({
             )}
             <p className="mx-2 mt-1 border-t border-line px-3 pb-3.5 pt-3 text-caption leading-relaxed text-content-muted">
               {isCollection
-                ? "Quitar un disco de aquí lo saca también de todos tus racks."
+                ? list.sharedWith?.length
+                  ? `Compartes la colección: quitar un disco de aquí lo quita también para ${namesOf(list.sharedWith)}.`
+                  : "Quitar un disco de aquí lo saca también de todos tus racks."
                 : theirs
                   ? "Solo puedes quitar los discos que hayas puesto tú."
                   : isPrimary
@@ -433,7 +436,7 @@ export default function ListEditSheet({
         open={Boolean(dropping)}
         onClose={() => setDropping(null)}
         title="Saldrá de tu colección"
-        body={`${dropping?.title ?? ""} saldrá también de todos tus racks.`}
+        body={`${dropping?.title ?? ""} saldrá también de todos tus racks.${alsoGoneFor(list.sharedWith)}`}
         confirmLabel="Eliminar"
         onConfirm={() => {
           if (dropping) onDeleteRecord(dropping.id);

@@ -36,6 +36,7 @@ import Acquired from "@/components/record/Acquired";
 import { useToast } from "@/components/ui/Toast";
 import { useRepository } from "@/hooks/useRepository";
 import { coverFor } from "@/lib/cover";
+import { alsoGoneFor } from "@/lib/shared-collection";
 import { artistHref, cleanArtist } from "@/lib/artist";
 import { warmArtist } from "@/lib/artist-cache";
 import type { Vinyl } from "@/lib/types";
@@ -731,7 +732,7 @@ export default function RecordSheet({
           racksHolding > 0
             ? ` y de ${racksHolding} ${racksHolding === 1 ? "rack" : "racks"}`
             : ""
-        }. Un disco o lo tienes o lo quieres: no puede estar en los dos sitios.`}
+        }. Un disco o lo tienes o lo quieres: no puede estar en los dos sitios.${alsoGoneFor(mine?.sharedWith)}`}
         confirmLabel="Mover a deseos"
         danger={false}
         onConfirm={() => {
@@ -803,7 +804,7 @@ export default function RecordSheet({
         open={deleting}
         onClose={() => setDeleting(false)}
         title={wished ? "Saldrá de tus deseos" : "Saldrá de tu colección"}
-        body={wished ? undefined : `${vinyl.title} saldrá también de todos tus racks.`}
+        body={wished ? undefined : `${vinyl.title} saldrá también de todos tus racks.${alsoGoneFor(mine?.sharedWith)}`}
         confirmLabel={wished ? "Quitar" : "Eliminar"}
         onConfirm={() => {
           onDelete(vinyl);
