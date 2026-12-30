@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { discFor, type Disc, type LabelShot } from "@/lib/vinyl/find";
+import { soon } from "@/lib/soon";
+import { askForDisc } from "@/lib/vinyl/ask";
+import { askDisc, type Disc, type LabelShot } from "@/lib/vinyl/find";
 import { paperInks, type LabelPhoto } from "@/lib/vinyl/paper";
 import { seedOf, tintOf, type Dressing } from "@/lib/vinyl/paint";
 import { printOf } from "@/lib/vinyl/print";
-import { inksFrom } from "@/lib/visuals/color";
+import { inksFrom, NEUTRAL } from "@/lib/visuals/color";
 import type { RGB } from "@/lib/visuals/types";
 
 export type DiscOf = {
@@ -28,17 +30,13 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
   useEffect(() => {
     if (!discogsId) return;
     let alive = true;
-    /* Medio segundo de espera: quien pasa discos deprisa no pregunta por todos,
-       y la pantalla se abre sin nada compitiendo con ella. */
-    const wait = setTimeout(async () => {
-      const disc = await discFor(discogsId, album);
-      if (!alive || !disc) return;
+    const stop = askForDisc(() => askDisc(discogsId, album), async (disc) => {
       const photos = await Promise.all(disc.labels.slice(0, 2).map((l) => l && loadLabel(l)));
       if (alive) setFound({ key, disc, photos });
-    }, 500);
+    });
     return () => {
       alive = false;
-      clearTimeout(wait);
+      stop();
     };
   }, [key, discogsId, album]);
 
@@ -48,7 +46,8 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
   useEffect(() => {
     if (!composed) return;
     let alive = true;
-    void inksFrom(cover).then((i) => alive && setInks(i));
+    // la portada que no llega tampoco se ve: sin sus colores, pero con disco
+    void soon(inksFrom(cover), PHOTO_MS, NEUTRAL).then((i) => alive && setInks(i));
     return () => {
       alive = false;
     };
@@ -67,12 +66,15 @@ export function useDisc({ discogsId, album = false, cover, title, artist }: Disc
   }, [here, composed, inks, title, artist, discogsId]);
 }
 
+/** lo que se espera a una foto grande antes de seguir sin ella */
+const PHOTO_MS = 5_000;
+
 /** la foto de una galleta, si da para `across` puntos: más pequeña, la compuesta se ve mejor que un borrón */
 export async function loadLabel({ src, at }: LabelShot, across = 90): Promise<LabelPhoto | null> {
   try {
     const image = new Image();
     image.src = src;
-    await image.decode();
+    if (!(await soon(image.decode().then(() => true), PHOTO_MS, false))) return null;
     const own = at.r * 2 * Math.min(image.naturalWidth, image.naturalHeight);
     return own < across ? null : { image, x: at.x, y: at.y, r: at.r };
   } catch {

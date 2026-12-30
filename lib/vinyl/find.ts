@@ -1,3 +1,4 @@
+import { soon } from "@/lib/soon";
 import { loadDisc } from "@/lib/specs-client";
 import type { DiscFacts } from "@/lib/types";
 import { readLabelPhoto, type LabelPhoto, type Pixels } from "./label";
@@ -15,9 +16,17 @@ export type Disc = {
   labels: (LabelShot | null)[];
   /** se sabe que son discos distintos: los apuntan uno a uno o se ven en las fotos */
   apart?: boolean;
+  /** alguna foto no ha llegado: vale para ahora, pero no para toda la visita */
+  partial?: boolean;
 };
 
+/** `null`: no es un vinilo o no se sabe dibujar. `failed`: no se ha podido saber, y se puede repetir */
+export type DiscAnswer = { disc: Disc | null } | { failed: true; wait?: number };
+
 const BATCH = 4;
+/** lo que se espera a una miniatura, con su lectura, y a todas las de un disco */
+const LOOK_MS = 4_000;
+const ALL_MS = 8_000;
 
 let worker: Worker | null | undefined;
 let asked = 0;
@@ -47,15 +56,22 @@ function read(pixels: Pixels): Promise<LabelPhoto | null> {
   });
 }
 
-const looked = new Map<string, Promise<LabelPhoto | null>>();
-/** cada foto se mira una vez por visita */
-function look(thumb: string): Promise<LabelPhoto | null> {
+/** `null`: se ha mirado y no hay galleta. `undefined`: no ha llegado, o no a tiempo */
+type Looked = LabelPhoto | null | undefined;
+
+const looked = new Map<string, Promise<Looked>>();
+/** cada foto se mira una vez por visita; la que no ha llegado, otra vez */
+function look(thumb: string): Promise<Looked> {
   let found = looked.get(thumb);
-  if (!found) looked.set(thumb, (found = lookOnce(thumb)));
+  if (!found) {
+    found = soon(lookOnce(thumb), LOOK_MS, undefined);
+    looked.set(thumb, found);
+    void found.then((at) => at === undefined && looked.delete(thumb));
+  }
   return found;
 }
 
-async function lookOnce(thumb: string): Promise<LabelPhoto | null> {
+async function lookOnce(thumb: string): Promise<Looked> {
   try {
     const img = new Image();
     // `probe`: son para mirarlas y tirarlas, no para el cajón de las portadas (sw.js)
@@ -71,7 +87,7 @@ async function lookOnce(thumb: string): Promise<LabelPhoto | null> {
     const { data, width, height } = g.getImageData(0, 0, canvas.width, canvas.height);
     return await read({ data, width, height });
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -83,18 +99,34 @@ async function lookOnce(thumb: string): Promise<LabelPhoto | null> {
 async function shotsIn(photos: DiscFacts["photos"], enough: (labels: LabelShot[], whole: LabelShot[]) => boolean) {
   const labels: LabelShot[] = [];
   const whole: LabelShot[] = [];
+  let missed = false;
+  const until = Date.now() + ALL_MS;
   for (let i = 0; i < photos.length && !enough(labels, whole); i += BATCH) {
+    if (Date.now() >= until) {
+      missed = true;
+      break;
+    }
     const some = photos.slice(i, i + BATCH);
     const read = await Promise.all(some.map((p) => look(p.thumb)));
+    missed ||= read.includes(undefined);
     read.forEach((at, n) => at && (at.kind === "label" ? labels : whole).push({ src: some[n].full, at }));
   }
-  return { labels, whole };
+  return { labels, whole, missed: missed && !enough(labels, whole) };
 }
 
-async function find(id: number, album: boolean): Promise<Disc | null> {
-  const facts = await loadDisc(id, album);
+async function find(id: number, album: boolean): Promise<DiscAnswer> {
+  const answer = await loadDisc(id, album);
+  if ("failed" in answer) return answer;
+  const { disc, missed } = answer.disc ? await drawn(answer.disc) : { disc: null, missed: false };
+  // el color solo podía verse en una foto que no ha llegado
+  if (!disc && missed) return { failed: true };
+  return { disc: disc && missed ? { ...disc, partial: true } : disc };
+}
+
+/** el disco que sale de la ficha y sus fotos; `missed`, si faltó alguna que podía cambiarlo */
+async function drawn(facts: DiscFacts): Promise<{ disc: Disc | null; missed: boolean }> {
   // no es un vinilo, o lleva un dibujo impreso que no tenemos: mejor no inventarlo
-  if (!facts?.pressings?.length || facts.pressings[0].picture) return null;
+  if (!facts.pressings?.length || facts.pressings[0].picture) return { disc: null, missed: false };
   let discs = discsOf(facts.pressings);
   const unsure = [PLAIN, UNKNOWN].includes(discs[0].look);
   /* Con discos distintos, la galleta de uno no vale para otro: cuentan las fotos
@@ -107,21 +139,22 @@ async function find(id: number, album: boolean): Promise<Disc | null> {
     const own = (whole: LabelShot[]) =>
       several.map((_, i) => whole.find((s) => s.at.vinyl && discInPhoto(several, s.at.vinyl) === i) ?? null);
     const verdict = (shots: LabelShot[]) => apartInPhotos(several, shots.flatMap((s) => (s.at.around ? [s.at.around] : [])));
-    const { labels, whole } = await shotsIn(facts.photos, (l, w) => own(w).every(Boolean) && (!guess || verdict([...l, ...w]) === true));
+    const { labels, whole, missed } = await shotsIn(facts.photos, (l, w) => own(w).every(Boolean) && (!guess || verdict([...l, ...w]) === true));
     const apart = guess ? verdict([...labels, ...whole]) : listed(facts.pressings);
     if (apart !== false || !guess) {
       const sides = labels.length === several.length * 2 ? inOrder(facts, labels) : [];
       const dressed = several
         .map((disc, i) => ({ disc, label: own(whole)[i] ?? sides[i * 2] ?? null }))
         .filter((d) => d.disc.look !== UNKNOWN);
-      if (!dressed.length) return null;
-      return { discs: dressed.map((d) => d.disc), facts, labels: dressed.map((d) => d.label), apart: apart === true };
+      if (!dressed.length) return { disc: null, missed };
+      const disc = { discs: dressed.map((d) => d.disc), facts, labels: dressed.map((d) => d.label), apart: apart === true };
+      return { disc, missed };
     }
     // en cada disco se ven todos: es el mismo aspecto en todos ellos
     discs = discsOf(facts.pressings, false);
   }
   // con la galleta basta, salvo que falte el color y pueda verse en otra foto
-  const { labels, whole } = await shotsIn(facts.photos, (l, w) => l.length > 0 && (w.length > 0 || !unsure));
+  const { labels, whole, missed } = await shotsIn(facts.photos, (l, w) => l.length > 0 && (w.length > 0 || !unsure));
   const seen = whole.find((s) => s.at.vinyl)?.at.vinyl;
   if (unsure && seen) {
     const look = lookFromPhoto(seen);
@@ -129,12 +162,13 @@ async function find(id: number, album: boolean): Promise<Disc | null> {
   }
   // «de color», sin decir cuál ni verse en una foto
   discs = discs.filter((d) => d.look !== UNKNOWN);
-  return discs.length ? { discs, facts, labels: [labels[0] ?? whole[0] ?? null] } : null;
+  return { disc: discs.length ? { discs, facts, labels: [labels[0] ?? whole[0] ?? null] } : null, missed };
 }
 
 /** todas las galletas que hay en las fotos: puede haber una por cara */
 export async function labelsOf(id: number): Promise<LabelShot[]> {
-  const facts = await loadDisc(id);
+  const answer = await loadDisc(id);
+  const facts = "disc" in answer ? answer.disc : null;
   if (!facts?.photos) return [];
   return inOrder(facts, (await shotsIn(facts.photos, () => false)).labels);
 }
@@ -145,16 +179,25 @@ function inOrder(facts: DiscFacts, shots: LabelShot[]): LabelShot[] {
   return [...shots].sort((a, b) => place(a) - place(b));
 }
 
-const known = new Map<string, Promise<Disc | null>>();
+const known = new Map<string, Promise<DiscAnswer>>();
 
-export function discFor(id: number, album = false): Promise<Disc | null> {
+export function askDisc(id: number, album = false): Promise<DiscAnswer> {
   const key = `${id}${album}`;
-  let disc = known.get(key);
-  if (!disc) {
-    disc = find(id, album);
-    known.set(key, disc);
-    // sin respuesta no se guarda: al volver a abrirlo se prueba otra vez
-    void disc.then((d) => d ?? known.delete(key));
+  let answer = known.get(key);
+  if (!answer) {
+    answer = find(id, album);
+    known.set(key, answer);
+    // lo que falló, o salió sin alguna foto, no se guarda: la próxima vez se mira otra vez
+    void answer.then(
+      (a) => ("failed" in a || a.disc?.partial) && known.delete(key),
+      () => known.delete(key),
+    );
   }
-  return disc;
+  return answer;
+}
+
+/** el disco, o nada si no lo hay o ahora no se puede saber */
+export async function discFor(id: number, album = false): Promise<Disc | null> {
+  const answer = await askDisc(id, album);
+  return "disc" in answer ? answer.disc : null;
 }

@@ -1,3 +1,4 @@
+import { soon } from "@/lib/soon";
 import type { DiscFacts, RecordSpecs } from "@/lib/types";
 
 /**
@@ -18,7 +19,10 @@ export function loadSpecs(discogsId: number, album = false): Promise<SpecsAnswer
   if (known) return known;
   const p: Promise<SpecsAnswer> = fetch(`/api/discogs/specs?id=${key}`)
     .then(async (r) => {
-      if (r.status === 429) return { error: "limit" } as const;
+      if (r.status === 429) {
+        hold(r);
+        return { error: "limit" } as const;
+      }
       if (!r.ok) return { error: "error" } as const;
       const { specs } = await r.json();
       return { specs: specs as RecordSpecs };
@@ -32,33 +36,59 @@ export function loadSpecs(discogsId: number, album = false): Promise<SpecsAnswer
   return p;
 }
 
-/** tras un «demasiadas», no se insiste hasta que pase el minuto */
+/** tras un «demasiadas», nadie insiste hasta que pase lo que pide el catálogo */
 let discsWait = 0;
-const discs = new Map<string, Promise<DiscFacts | null>>();
+function hold(r: Response) {
+  const seconds = Number(r.headers.get("Retry-After"));
+  discsWait = Date.now() + (seconds > 0 ? seconds : 60) * 1_000;
+}
+
+/**
+ * `disc: null` es una respuesta: de esa edición no se sabe el disco, y volver a
+ * preguntar no cambia nada. `failed` no lo es; con `wait`, los milisegundos que
+ * hay que esperar antes de repetir.
+ */
+export type FactsAnswer = { disc: DiscFacts | null } | { failed: true; wait?: number };
+
+/** ni la petición ni la ficha entera pueden dejar el disco esperando para siempre */
+const ASK_MS = 15_000;
+const discs = new Map<string, Promise<FactsAnswer>>();
 
 /**
  * De qué está hecho el disco de una edición. Si alguien ya ha pedido la ficha
  * entera en esta visita, sale de ahí; si no, se pregunta solo por el disco, que
- * casi siempre está guardado y no gasta consultas del catálogo. Es un adorno:
- * si no se puede, no pasa nada y se prueba otra vez más tarde.
+ * casi siempre está guardado y no gasta consultas del catálogo. Un fallo no se
+ * guarda; cuándo repetir lo decide quien pregunta (lib/vinyl/ask).
  */
-export async function loadDisc(discogsId: number, album = false): Promise<DiscFacts | null> {
+export async function loadDisc(discogsId: number, album = false): Promise<FactsAnswer> {
   const key = `${discogsId}${album ? "&album=1" : ""}`;
-  const whole = await asked.get(key);
-  if (whole && "specs" in whole) return whole.specs.disc ?? null;
+  const whole = asked.get(key);
+  const answer = whole && (await soon(whole, ASK_MS, null));
+  if (answer && "specs" in answer) return { disc: answer.specs.disc ?? null };
   const known = discs.get(key);
   if (known) return known;
-  if (Date.now() < discsWait) return null;
-  const p = fetch(`/api/discogs/specs?id=${key}&disc=1`)
-    .then(async (r) => {
-      if (r.status === 429) discsWait = Date.now() + 60_000;
-      return r.ok ? (((await r.json()).disc as DiscFacts) ?? null) : null;
-    })
-    .catch(() => null)
-    .then((facts) => {
-      if (!facts) discs.delete(key);
-      return facts;
-    });
+  const wait = discsWait - Date.now();
+  if (wait > 0) return { failed: true, wait };
+  const p = soon(askFacts(key), ASK_MS, { failed: true } as const).then((facts) => {
+    if ("failed" in facts) discs.delete(key);
+    return facts;
+  });
   discs.set(key, p);
   return p;
+}
+
+async function askFacts(key: string): Promise<FactsAnswer> {
+  try {
+    const r = await fetch(`/api/discogs/specs?id=${key}&disc=1`);
+    if (r.status === 429) {
+      hold(r);
+      return { failed: true, wait: discsWait - Date.now() };
+    }
+    // no existe, o no es un número: repetirlo da lo mismo
+    if (r.status === 404 || r.status === 400) return { disc: null };
+    if (!r.ok) return { failed: true };
+    return { disc: ((await r.json()).disc as DiscFacts) ?? null };
+  } catch {
+    return { failed: true };
+  }
 }
