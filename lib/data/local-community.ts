@@ -14,12 +14,13 @@
  * between two visits must degrade to "empty", never to a crash on boot.
  */
 
-import type { Collaborator, MutableKind, Notification, ProfilePatch } from "./types";
+import type { Collaborator, MutableKind, Notification, ProfilePatch, ShallowProfile } from "./types";
 
 const KEYS = {
   saved: "vinilos.saved-lists.v1",
   liked: "vinilos.liked-lists.v1",
   collab: "vinilos.collaborators.v1",
+  shared: "vinilos.shared-collection.v1",
   addedBy: "vinilos.added-by.v1",
   notifs: "vinilos.notifications.v1",
   muted: "vinilos.notifications.muted.v1",
@@ -96,6 +97,17 @@ export function listsIveJoined(myId: string): string[] {
     )
     .map(([listId]) => listId);
 }
+
+// ---------------------------------------------------- la colección compartida
+/** con quién, y qué discos suyos se han quitado */
+export type SharedCollection = { people: ShallowProfile[]; gone: string[] };
+
+export const loadShared = (): SharedCollection =>
+  read<SharedCollection>(KEYS.shared, { people: [], gone: [] });
+
+/** sin nadie, no queda nada que recordar: lo quitado era de esa vez */
+export const saveShared = (next: SharedCollection) =>
+  write(KEYS.shared, next.people.length ? next : { people: [], gone: [] });
 
 // -------------------------------------------------------------- attribution
 type AddedByMap = Record<string, { id: string; username: string; displayName: string }>;

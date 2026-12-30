@@ -52,6 +52,8 @@ import {
   isLiked,
   isSaved,
   loadLiked,
+  loadShared,
+  saveShared,
   setLiked,
   listsIveJoined,
   loadNotifications,
@@ -151,6 +153,26 @@ function collectionsOf(): Collection[] {
   return loadCollections(readReleases().map((v) => v.id));
 }
 
+/** los deseos, que no están en la colección */
+const wishedIn = (cols: Collection[]) => new Set(cols.find((c) => c.id === WISHLIST_ID)?.vinylIds ?? []);
+
+/** lo que pone cada persona con quien compartes: lo suyo, y algo que tú deseas */
+function partnerRecords(releases: Vinyl[], wished: Set<string>) {
+  const { people, gone } = loadShared();
+  const ids = releases.map((v) => v.id);
+  const out = new Map<string, (typeof people)[number]>();
+  for (const p of people)
+    for (const id of [...[...wished].slice(0, 3), ...listsOfUser(p.id, ids).flatMap((l) => l.vinylIds)])
+      if (ids.includes(id) && !gone.includes(id) && !out.has(id)) out.set(id, p);
+  return out;
+}
+
+/** Tu colección: la biblioteca menos los deseos y, si la compartes, lo de los demás. */
+function collectionIds(releases: Vinyl[], wished: Set<string>): string[] {
+  const own = releases.map((v) => v.id).filter((id) => !wished.has(id));
+  return [...new Set([...own, ...partnerRecords(releases, wished).keys()])];
+}
+
 function toList(
   c: Collection,
   index: number,
@@ -159,11 +181,10 @@ function toList(
 ): List {
   const kind = c.id === DEFAULT_ID ? "collection" : c.id === WISHLIST_ID ? "wishlist" : "custom";
   // Mi Colección is derived, never stored: the library minus what is wished
-  const ids =
-    kind === "collection"
-      ? releases.map((v) => v.id).filter((id) => !wished.has(id))
-      : c.vinylIds;
+  const ids = kind === "collection" ? collectionIds(releases, wished) : c.vinylIds;
+  const people = kind === "collection" ? loadShared().people : [];
   return {
+    ...(people.length ? { sharedWith: people } : {}),
     id: c.id,
     ownerId: LOCAL_PROFILE.id,
     title: c.name,
@@ -230,7 +251,7 @@ function ownLists(releases: Vinyl[]): ListWithRecord[] {
     .filter((c) => c.id !== WISHLIST_ID && (c.visibility ?? "public") === "public")
     .map((c, i) => {
       const base = toList(c, i, releases, wished);
-      const ids = c.id === DEFAULT_ID ? releases.map((v) => v.id).filter((id) => !wished.has(id)) : c.vinylIds;
+      const ids = c.id === DEFAULT_ID ? collectionIds(releases, wished) : c.vinylIds;
       return {
         ...base,
         description: DEMO_LISTS.find((d) => d.id === c.id)?.description ?? base.description,
@@ -254,10 +275,7 @@ export function createLocalRepository(): LibraryRepository {
   /** the derived collection is computed, every other list is stored */
   const idsOf = (listId: string): string[] => {
     const cols = collectionsOf();
-    if (listId === DEFAULT_ID) {
-      const wished = new Set(cols.find((c) => c.id === WISHLIST_ID)?.vinylIds ?? []);
-      return readReleases().map((v) => v.id).filter((id) => !wished.has(id));
-    }
+    if (listId === DEFAULT_ID) return collectionIds(readReleases(), wishedIn(cols));
     return cols.find((c) => c.id === listId)?.vinylIds ?? [];
   };
 
@@ -327,6 +345,10 @@ export function createLocalRepository(): LibraryRepository {
 
     async addToList(listId, releaseId) {
       const toWishlist = listId === WISHLIST_ID;
+      const shared = loadShared();
+      // lo quitaste de la compartida: vuelve, y tus deseos siguen como estaban
+      if (listId === DEFAULT_ID && shared.gone.includes(releaseId))
+        return saveShared({ ...shared, gone: shared.gone.filter((id) => id !== releaseId) });
       mutate((cols) =>
         cols.map((c) => {
           // the derived collection stores nothing: joining it just means
@@ -351,6 +373,9 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async removeFromList(listId, releaseId) {
+      const shared = loadShared();
+      if (listId === DEFAULT_ID && shared.people.length)
+        saveShared({ ...shared, gone: [...new Set([...shared.gone, releaseId])] });
       mutate((cols) =>
         cols.map((c) =>
           c.id === listId
@@ -724,7 +749,7 @@ export function createLocalRepository(): LibraryRepository {
         const wished = new Set(cols.find((c) => c.id === WISHLIST_ID)?.vinylIds ?? []);
         const follows = loadFollows();
         return {
-          records: ids.filter((id) => !wished.has(id)).length,
+          records: collectionIds(readReleases(), wished).length,
           // the wishlist is yours alone and is not a "list" you publish
           lists: cols.filter((c) => c.id !== WISHLIST_ID && c.id !== DEFAULT_ID).length,
           followers: communityUsers().slice(0, 5).length,
@@ -866,18 +891,24 @@ export function createLocalRepository(): LibraryRepository {
       };
       // the owner is always first and can never be removed, so the interface
       // never has to special-case an empty list of people
-      return [ownerRow, ...stored.filter((c) => c.role !== "owner")];
+      const partners: Collaborator[] =
+        listId === DEFAULT_ID
+          ? loadShared().people.map((profile) => ({ profile, role: "editor", since: new Date(0).toISOString() }))
+          : [];
+      return [ownerRow, ...partners, ...stored.filter((c) => c.role !== "owner")];
     },
 
     async inviteCollaborator(listId, username) {
       const clean = username.trim().replace(/^@/, "").toLowerCase();
       if (!clean) return { ok: false, error: "Escribe un nombre de usuario." };
+      if (listId !== DEFAULT_ID) return { ok: false, error: "Solo se puede compartir la colección." };
       const user = communityUsers().find((u) => u.handle === clean);
       if (!user) return { ok: false, error: `No encontramos a @${clean}.` };
+      if (loadShared().people.some((p) => p.username === clean))
+        return { ok: false, error: `Ya compartes la colección con @${clean}.` };
       const current = readCollaborators(listId);
-      if (current.some((c) => c.profile.username === clean)) {
-        return { ok: false, error: `@${clean} ya está en este rack.` };
-      }
+      if (current.some((c) => c.profile.username === clean))
+        return { ok: false, error: `@${clean} ya tiene la invitación y aún no ha contestado.` };
       setCollaborators(listId, [
         ...current,
         {
@@ -894,6 +925,10 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async removeCollaborator(listId, profileId) {
+      if (listId === DEFAULT_ID) {
+        const shared = loadShared();
+        saveShared({ ...shared, people: shared.people.filter((p) => p.id !== profileId) });
+      }
       setCollaborators(
         listId,
         readCollaborators(listId).filter((c) => c.profile.id !== profileId),
@@ -901,6 +936,7 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async leaveList(listId) {
+      if (listId === DEFAULT_ID) return saveShared({ people: [], gone: [] });
       setCollaborators(
         listId,
         readCollaborators(listId).filter((c) => c.profile.id !== LOCAL_PROFILE.id),
@@ -910,6 +946,14 @@ export function createLocalRepository(): LibraryRepository {
     },
 
     async addedBy(listId, releaseId) {
+      if (listId === DEFAULT_ID) {
+        const releases = readReleases();
+        const wished = wishedIn(collectionsOf());
+        const theirs = partnerRecords(releases, wished).get(releaseId);
+        const mine = releases.some((v) => v.id === releaseId) && !wished.has(releaseId);
+        if (theirs && !mine)
+          return { id: theirs.id, username: theirs.username, displayName: theirs.displayName };
+      }
       const stored = getAddedBy(listId, releaseId);
       if (stored) return stored;
       // Nothing recorded means it predates attribution, which for your own
@@ -937,11 +981,18 @@ export function createLocalRepository(): LibraryRepository {
     async respondToInvite(notificationId, accept) {
       const all = loadNotifications();
       const n = all.find((x) => x.id === notificationId);
+      const together = n?.listKind === "collection";
+      if (together && accept && loadShared().people.length)
+        throw new Error("Ya compartes tu colección. Para aceptar esta, deja antes de compartirla.");
       // Answering removes the fork: an invitation you already accepted must not
       // keep asking, and one you declined must not linger as a reproach.
       saveNotifications(
         all.map((x) => (x.id === notificationId ? { ...x, read: true, actionable: false } : x)),
       );
+      if (n && together) {
+        if (accept) saveShared({ people: [n.actor], gone: [] });
+        return "ok";
+      }
       if (!n?.listId) return "ok";
       if (accept) {
         setCollaborators(n.listId, [
@@ -1017,9 +1068,8 @@ function seedNotificationsOnce() {
       read: false,
       actionable: true,
       actor: { id: marta.id, username: marta.handle, displayName: marta.name, avatarUrl: null },
-      listId: "cl-invite-demo",
-      listTitle: "Compras de Record Store Day",
-      listSlug: "compras-de-record-store-day",
+      listId: DEFAULT_ID,
+      listKind: "collection",
     });
   }
   if (teo) {

@@ -82,7 +82,9 @@ export async function restoreMembership(repo: SwapRepo, release: Vinyl, before: 
     // en las ordenadas por año o por nombre el puesto da igual
     if (at === undefined || at >= end || (ls.find((l) => l.id === id)?.sortBy ?? "custom") !== "custom") continue;
     // está devuelto, que es lo que importa: si el puesto no se guarda, va al final
-    await repo.reorderList?.(id, end, at).catch(() => {});
+    // en la colección compartida ya vuelve a su sitio, y no entra por el final
+    const from = (await repo.itemsOfLists([id]).catch(() => null))?.[id]?.indexOf(release.id) ?? -1;
+    if (from >= 0 && from !== at) await repo.reorderList?.(id, from, at).catch(() => {});
   }
 }
 

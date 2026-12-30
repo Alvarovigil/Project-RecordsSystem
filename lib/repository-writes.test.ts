@@ -243,23 +243,15 @@ test("decir que no quita la invitación, pero un aviso viejo no te saca del rack
   assert.equal(inside.rows("list_collaborators").length, 1);
 });
 
-for (const [status, ok] of [
-  [null, true],
-  ["declined", true],
-  ["pending", false],
-  ["accepted", false],
-] as const) {
-  test(`invitar a quien está ${status ?? "fuera"}: ${ok ? "le llega" : "se explica"}`, async () => {
-    const db = world();
-    db.rows("profiles").push({ id: OTHER, username: "marta" });
-    db.rows("list_collaborators").length = 0;
-    if (status) db.rows("list_collaborators").push({ list_id: RACK, user_id: OTHER, status });
-    const res = await createSupabaseRepository(db.client).inviteCollaborator(RACK, "@Marta");
-    assert.equal(res.ok, ok);
-    assert.equal(db.rows("list_collaborators").length, 1);
-    if (!ok) assert.match(res.error ?? "", /@marta/);
-  });
-}
+test("a un rack ya no se invita a nadie", async () => {
+  const db = world();
+  db.rows("profiles").push({ id: OTHER, username: "marta" });
+  db.rows("list_collaborators").length = 0;
+  const res = await createSupabaseRepository(db.client).inviteCollaborator(RACK, "@Marta");
+  assert.equal(res.ok, false);
+  assert.match(res.error ?? "", /colección/);
+  assert.equal(db.rows("list_collaborators").length, 0);
+});
 
 test("quitar de un rack compartido un disco que no puse no pasa por hecho", async () => {
   const db = world();

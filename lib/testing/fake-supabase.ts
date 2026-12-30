@@ -147,15 +147,34 @@ export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {
 
   const client = {
     from,
-    auth: { getUser: async () => ({ data: { user: { id: userId } }, error: null }) },
-    rpc: async (name: string, args: Row) => {
-      const error = failure(name, "rpc");
-      if (error) return { data: null, error };
-      if (!rpcs[name])
-        return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name}` } };
-      return { data: rpcs[name](args), error: null };
+    auth: {
+      getUser: async () => ({ data: { user: { id: userId } }, error: null }),
+      getSession: async () => ({ data: { session: { user: { id: userId } } }, error: null }),
+    },
+    rpc: (name: string, args: Row) => {
+      let span: [number, number] = [0, Infinity];
+      // una función que devuelve filas también se ordena y se lee por páginas
+      const q: any = {
+        select: () => q,
+        order: () => q,
+        range: (a: number, b: number) => ((span = [a, b]), q),
+        then: (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) =>
+          Promise.resolve()
+            .then(() => call(name, args))
+            .then((r) => (Array.isArray(r.data) ? { ...r, data: r.data.slice(span[0], span[1] + 1) } : r))
+            .then(ok, ko),
+      };
+      return q;
     },
   } as unknown as SupabaseClient;
+
+  function call(name: string, args: Row): { data: unknown; error: Err | null } {
+    const error = failure(name, "rpc");
+    if (error) return { data: null, error };
+    if (!rpcs[name])
+      return { data: null, error: { code: "PGRST202", message: `Could not find the function public.${name}` } };
+    return { data: rpcs[name](args), error: null };
+  }
 
   return {
     client,

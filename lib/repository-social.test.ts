@@ -13,7 +13,10 @@ const ME = "00000000-0000-4000-8000-000000000001";
 function db(tables: Record<string, Answer>, rpcs: Record<string, Answer> = {}) {
   const asked: string[] = [];
   const sb = {
-    auth: { getUser: async () => ({ data: { user: { id: ME } }, error: null }) },
+    auth: {
+      getUser: async () => ({ data: { user: { id: ME } }, error: null }),
+      getSession: async () => ({ data: { session: { user: { id: ME } } }, error: null }),
+    },
     rpc: async (name: string) => rpcs[name] ?? { data: null, error: { code: "PGRST202", message: "no está" } },
     from: (table: string) => {
       const answer = tables[table] ?? { data: null, error: { code: "PGRST205", message: "no está" } };

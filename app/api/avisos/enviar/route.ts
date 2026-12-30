@@ -37,7 +37,7 @@ export async function POST(req: Request) {
   const [notice, unread, devices] = await Promise.all([
     admin
       .from("notifications")
-      .select("kind, list_id, profiles!notifications_actor_id_fkey(username, display_name), lists(title, slug, profiles!lists_owner_id_fkey(username)), releases(slug, title, artist)")
+      .select("kind, list_id, profiles!notifications_actor_id_fkey(username, display_name), lists(title, slug, kind, profiles!lists_owner_id_fkey(username)), releases(slug, title, artist)")
       .eq("id", id)
       .maybeSingle(),
     admin.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", who).is("read_at", null),
@@ -64,6 +64,7 @@ export async function POST(req: Request) {
       listTitle: n.lists?.title,
       listSlug: n.lists?.slug,
       listOwner: n.lists?.profiles?.username,
+      listKind: n.lists?.kind,
       release: n.releases ?? undefined,
       wishCode: wish?.data?.wish_code ?? undefined,
     };

@@ -331,6 +331,60 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
   /** Quién mira, sin preguntarlo fuera: basta para no enseñarte lo tuyo. */
   const sessionUser = async () => (await sb.auth.getSession()).data.session?.user.id ?? null;
 
+  // ---- la colección compartida (0037) -----------------------------------
+  type Together = { list: string; count: number; people: any[] };
+  /** [slug, id, de quién es la fila, cuándo entró], en el orden en que se enseñan */
+  type SharedItem = [slug: string, releaseId: string, ownerId: string, addedAt: string];
+  /** sin esa migración, la colección es la de siempre y no se vuelve a preguntar */
+  let canShare = true;
+  /** tu colección, en cuanto se han leído tus listas */
+  let myCollection: string | undefined;
+  const asking = new Map<string, Promise<unknown>>();
+
+  /** una función de compartir; `null` si no está, o si no compartes con nadie */
+  const sharing = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T | null> => {
+    if (!canShare) return null;
+    const { data, error } = await sb.rpc(name, args);
+    if (error && missingFunction(error)) canShare = false;
+    else check({ error });
+    return error ? null : ((data ?? null) as T | null);
+  };
+  /** lecturas: quien pregunta mientras hay otra igual en camino espera a esa */
+  const readSharing = async <T>(name: string): Promise<T | null> => {
+    if (!canShare || !(await sessionUser())) return null;
+    let going = asking.get(name) as Promise<T | null> | undefined;
+    if (!going) {
+      going = sharing<T>(name).finally(() => asking.delete(name));
+      asking.set(name, going);
+    }
+    return going;
+  };
+  const together = () => readSharing<Together>("shared_collection");
+  /** los discos de todos, si entre esas listas está tu colección y la compartes */
+  const sharedItemsIn = async (listIds: string[]) => {
+    // sin saber cuál es la tuya, primero lo ligero: al mirar el rack de otra persona sobra traerla
+    const mine = myCollection ?? (await together())?.list;
+    if (!mine || !listIds.includes(mine)) return null;
+    const all = await readSharing<{ list: string; items: SharedItem[] }>("shared_collection_items");
+    return all && listIds.includes(all.list) ? all : null;
+  };
+  const isMyCollection = async (listId: string) =>
+    myCollection ? listId === myCollection : (await together())?.list === listId;
+  /** lo mismo aunque aún no la compartas: puede tener invitaciones que retirar */
+  const isMine = async (listId: string) => {
+    if (myCollection) return listId === myCollection;
+    const { data, error } = await sb.from("lists").select("id, kind, owner_id").eq("id", listId).maybeSingle();
+    check({ error });
+    const row = data as ListRow | null;
+    if (row?.kind !== "collection" || row.owner_id !== (await userOrNull())) return false;
+    myCollection = row.id;
+    return true;
+  };
+  const sharedReleases = (others_only: boolean) =>
+    allRows((from, to) =>
+      sb.rpc("shared_collection_releases", { others_only }).select("*").order("id").range(from, to),
+    );
+
   /* Con nombre, para que los métodos puedan llamarse entre ellos: superponer
      las portadas elegidas hace falta en tres sitios y escribir la consulta tres
      veces es tener tres sitios donde se olvide. */
@@ -378,7 +432,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .eq("status", "accepted");
       check({ error: unread });
       const sharedIds = ((shared ?? []) as { list_id: string }[]).map((r) => r.list_id);
-      const [{ data, error }, others] = await Promise.all([
+      const [{ data, error }, others, partners] = await Promise.all([
         own,
         sharedIds.length
           ? allRows((from, to) =>
@@ -390,12 +444,15 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
                 .range(from, to),
             )
           : { data: [], error: null },
+        // y los de quien comparte la colección contigo
+        together().then((t) => (t ? sharedReleases(true) : { data: [], error: null })),
       ]);
       // no poder leer tu estantería no es tenerla vacía
       check({ error });
       check({ error: others.error });
+      check({ error: partners.error });
       const seen = new Set<string>();
-      const rows = ([...(data ?? []), ...(others.data ?? [])] as unknown as ReleaseRow[]).filter((r) =>
+      const rows = ([...(data ?? []), ...(others.data ?? []), ...partners.data] as unknown as ReleaseRow[]).filter((r) =>
         seen.has(r.id) ? false : (seen.add(r.id), true),
       );
 
@@ -461,6 +518,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await requireUser();
       const id = await releaseIdForWrite(releaseSlug);
       if (!id) return;
+      await sharing("remove_from_shared_collection", { release: id });
       const { data: lists, error } = await sb.from("lists").select("id").eq("owner_id", userId);
       if (error) throw new Error(error.message);
       check(
@@ -484,21 +542,29 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
        * with no door. A shared list is a list you have — it just is not one
        * you own, which is what sharedBy says on the way out.
        */
-      const [own, shared] = await Promise.all([
+      const [own, shared, circle] = await Promise.all([
         sb.from("lists").select("*").eq("owner_id", userId).order("position"),
         sb
           .from("list_collaborators")
           .select("lists!inner(*, profiles!lists_owner_id_fkey!inner(id, username, display_name))")
           .eq("user_id", userId)
           .eq("status", "accepted"),
+        together(),
       ]);
 
       check(own);
       check(shared);
-      const mine = ((own.data ?? []) as ListRow[]).map(toList);
+      const mine = ((own.data ?? []) as ListRow[]).map(toList).map((l) =>
+        circle && l.id === circle.list
+          ? { ...l, itemCount: circle.count, sharedWith: circle.people.map(toShallow) }
+          : l,
+      );
+      myCollection = mine.find((l) => l.kind === "collection")?.id;
+      const partners = new Set(circle?.people.map((p) => p.id));
       const theirs = ((shared.data ?? []) as any[])
         .map((row) => row.lists)
-        .filter(Boolean)
+        // la de quien ya la comparte contigo está dentro de la tuya
+        .filter((l: any) => l && !(l.kind === "collection" && partners.has(l.owner_id)))
         .map((l: any) => ({
           ...toList(l as ListRow),
           sharedBy: {
@@ -548,6 +614,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async listItems(listId) {
+      const all = await sharedItemsIn([listId]);
+      if (all) return all.items.map(([slug]) => slug);
       const { data } = await allRows((from, to) =>
         sb
           .from("list_items")
@@ -564,22 +632,26 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async itemsOfLists(listIds) {
       if (listIds.length === 0) return {};
-      const { data, error } = await allRows((from, to) =>
-        sb
-          .from("list_items")
-          .select("list_id, position, releases!inner(slug)")
-          .in("list_id", listIds)
-          .order("position")
-          .order("release_id")
-          .order("list_id")
-          .range(from, to),
-      );
+      const [{ data, error }, all] = await Promise.all([
+        allRows((from, to) =>
+          sb
+            .from("list_items")
+            .select("list_id, position, releases!inner(slug)")
+            .in("list_id", listIds)
+            .order("position")
+            .order("release_id")
+            .order("list_id")
+            .range(from, to),
+        ),
+        sharedItemsIn(listIds),
+      ]);
       check({ error });
       const out: Record<string, string[]> = {};
       for (const id of listIds) out[id] = [];
       for (const row of (data ?? []) as any[]) {
         (out[row.list_id] ??= []).push(row.releases.slug);
       }
+      if (all) out[all.list] = all.items.map(([slug]) => slug);
       return out;
     },
 
@@ -587,6 +659,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const id = await releaseIdForWrite(releaseSlug);
       // sin la ficha en el catálogo no hay nada que guardar: eso es un fallo
       if (!id) throw new Error("El disco no está en el catálogo");
+      // compartida, entra en la tuya; y si lo acababas de quitar, vuelve donde estaba
+      if ((await isMyCollection(listId)) && (await sharing<boolean>("add_to_shared_collection", { release: id })))
+        return;
       const { count, error } = await sb
         .from("list_items")
         .select("*", { count: "exact", head: true })
@@ -607,6 +682,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async removeFromList(listId, releaseSlug) {
       const id = await releaseIdForWrite(releaseSlug);
       if (!id) return;
+      // compartida, sale de la de todos: si no, seguiría ahí
+      if ((await isMyCollection(listId)) && (await sharing<boolean>("remove_from_shared_collection", { release: id })))
+        return;
       const { data, error } = await sb
         .from("list_items")
         .delete()
@@ -627,6 +705,14 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async reorderList(listId, fromIndex, toIndex) {
+      const all = await sharedItemsIn([listId]);
+      if (all) {
+        const moved = all.items[fromIndex];
+        if (!moved) return;
+        // el orden es del grupo: el de la colección de cada uno no cambia
+        if (await sharing("move_in_shared_collection", { release: moved[1], to_place: toIndex }))
+          return check(await sb.from("lists").update({ sort_by: "custom" }).eq("id", listId));
+      }
       const { data, error } = await allRows((from, to) =>
         sb
           .from("list_items")
@@ -807,13 +893,23 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async listsOfProfile(profileId): Promise<ListWithRecord[]> {
-      const { data } = await sb
-        .from("lists")
-        .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
-        .eq("owner_id", profileId)
-        .eq("visibility", "public")
-        .order("position");
-      return ((data ?? []) as any[]).map(withOwner);
+      const [{ data }, circle] = await Promise.all([
+        sb
+          .from("lists")
+          .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
+          .eq("owner_id", profileId)
+          .eq("visibility", "public")
+          .order("position"),
+        // solo la tuya: en el perfil de otra persona se ven los suyos y nada más
+        sessionUser().then((me) => (me === profileId ? together() : null)),
+      ]);
+      return ((data ?? []) as any[])
+        .map(withOwner)
+        .map((l) =>
+          circle && l.id === circle.list
+            ? { ...l, itemCount: circle.count, sharedWith: circle.people.map(toShallow) }
+            : l,
+        );
     },
 
     async rackByLink(username, slug) {
@@ -834,6 +930,12 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         );
         check(items);
         const list = withOwner(data);
+        const circle = await sharedItemsIn([list.id]);
+        if (circle)
+          return {
+            list: { ...list, itemCount: circle.items.length },
+            releases: await api.releasesOfList(list.id),
+          };
         const chosen = await api._coversChosenBy(list.ownerId);
         return {
           list,
@@ -912,10 +1014,32 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         // One request answers both rather than the screen making two.
         if (bucket.length < 6) bucket.push(url);
       }
+      const all = await sharedItemsIn(listIds);
+      if (all) {
+        const latest = [...all.items].sort((a, b) => b[3].localeCompare(a[3])).slice(0, 12);
+        const [found, mine] = await Promise.all([
+          sb.from("releases").select("id, cover_url").in("id", latest.map(([, id]) => id)),
+          sessionUser().then((me) => (me ? api._coversChosenBy(me) : {}) as Record<string, string>),
+        ]);
+        check(found);
+        const covers = new Map(((found.data ?? []) as any[]).map((r) => [r.id, r.cover_url]));
+        out[all.list] = latest.flatMap(([, id]) => mine[id] ?? covers.get(id) ?? []).slice(0, 6);
+      }
       return out;
     },
 
     async releasesOfList(listId) {
+      const all = await sharedItemsIn([listId]);
+      if (all) {
+        const [found, me] = await Promise.all([sharedReleases(false), sessionUser()]);
+        check(found);
+        const mine = me ? await api._coversChosenBy(me) : {};
+        const byId = new Map((found.data as ReleaseRow[]).map((r) => [r.id, r]));
+        return all.items.flatMap(([, id]) => {
+          const row = byId.get(id);
+          return row ? { ...toVinyl(row), cover: mine[id] ?? row.cover_url } : [];
+        });
+      }
       const { data } = await allRows((from, to) =>
         sb
           .from("list_items")
@@ -1231,8 +1355,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .eq("owner_id", profileId)
         .eq("kind", "collection")
         .maybeSingle();
+      const circle = (await sessionUser()) === profileId ? await together() : null;
       return {
-        records: (collection?.item_count as number) ?? 0,
+        records: circle?.count ?? (collection?.item_count as number | undefined) ?? 0,
         lists: lists.count ?? 0,
         followers: followers.count ?? 0,
         following: following.count ?? 0,
@@ -1482,7 +1607,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     // ---- collaboration ----------------------------------------------------
     async collaboratorsOf(listId): Promise<Collaborator[]> {
-      const [{ data: list }, { data: rows }] = await Promise.all([
+      const [{ data: list }, { data: rows }, circle] = await Promise.all([
         sb
           .from("lists")
           .select("created_at, profiles!lists_owner_id_fkey!inner(id, username, display_name, avatar_url)")
@@ -1492,6 +1617,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .from("list_collaborators")
           .select("role, status, created_at, profiles!list_collaborators_user_id_fkey!inner(id, username, display_name, avatar_url)")
           .eq("list_id", listId),
+        isMine(listId).then((mine) => (mine ? readSharing<any[]>("collection_people") : null)),
       ]);
       const owner: Collaborator[] = list
         ? [
@@ -1504,8 +1630,14 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         : [];
       return [
         ...owner,
+        ...(circle ?? []).map((p) => ({
+          profile: toShallow(p),
+          role: "editor" as const,
+          since: p.since as string,
+          pending: Boolean(p.pending),
+        })),
         ...((rows ?? []) as any[])
-          .filter((r) => r.status !== "declined")
+          .filter((r) => r.status !== "declined" && !circle?.some((p) => p.id === r.profiles.id))
           .map((r) => ({
             profile: toShallow(r.profiles),
             role: "editor" as const,
@@ -1518,46 +1650,49 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async inviteCollaborator(listId, username) {
       const userId = await requireUser();
       const clean = username.trim().replace(/^@/, "").toLowerCase();
-      const { data: target } = await sb
-        .from("profiles")
-        .select("id")
-        .eq("username", clean)
-        .maybeSingle();
+      const [{ data: target, error: unread }, list] = await Promise.all([
+        sb.from("profiles").select("id").eq("username", clean).maybeSingle(),
+        sb.from("lists").select("kind, owner_id").eq("id", listId).maybeSingle(),
+      ]);
+      check({ error: unread });
+      check(list);
+      if (list.data?.kind !== "collection" || list.data.owner_id !== userId)
+        return { ok: false, error: "Solo se puede compartir la colección." };
       if (!target) return { ok: false, error: `No encontramos a @${clean}.` };
-      if (target.id === userId) return { ok: false, error: "Este rack ya es tuyo." };
-      const send = () =>
-        sb.from("list_collaborators").insert({ list_id: listId, user_id: target.id, invited_by: userId });
-      let { error } = await send();
-      // 23505 es la clave: ya hay una fila suya en este rack. Cuál, cambia todo
-      if (error?.code === "23505") {
-        const { data: row } = await sb
-          .from("list_collaborators")
-          .select("status")
-          .eq("list_id", listId)
-          .eq("user_id", target.id)
-          .maybeSingle();
-        if (row?.status === "accepted") return { ok: false, error: `@${clean} ya edita este rack.` };
-        if (row?.status === "pending")
-          return { ok: false, error: `@${clean} ya tiene tu invitación y aún no ha contestado.` };
-        // dijo que no hace tiempo: se le puede volver a preguntar
-        await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", target.id);
-        ({ error } = await send());
-      }
-      return error ? { ok: false, error: `No se ha podido invitar a @${clean}.` } : { ok: true };
+      if (target.id === userId) return { ok: false, error: "Esta colección ya es tuya." };
+      const said = await sharing<string>("invite_to_collection", { person: target.id });
+      if (said === "ok") return { ok: true };
+      const words: Record<string, string> = {
+        already: `Ya compartes la colección con @${clean}.`,
+        pending: `@${clean} ya tiene la invitación y aún no ha contestado.`,
+        waiting: `@${clean} ya te ha invitado a ti. Acéptalo en Actividad.`,
+        busy: `@${clean} ya comparte su colección con otra persona.`,
+        full: "Una colección la pueden compartir diez personas como mucho.",
+        limit: "Hoy ya has mandado muchas invitaciones. Prueba mañana.",
+      };
+      return { ok: false, error: said ? (words[said] ?? `No se ha podido invitar a @${clean}.`) : NOT_YET };
     },
 
     async removeCollaborator(listId, profileId) {
+      if (await isMine(listId)) await sharing("leave_collection", { person: profileId });
       check(await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", profileId));
     },
 
     async leaveList(listId) {
       const userId = await requireUser();
+      if (await isMine(listId)) return void (await sharing("leave_collection", { person: userId }));
       check(await sb.from("list_collaborators").delete().eq("list_id", listId).eq("user_id", userId));
     },
 
     async addedBy(listId, releaseSlug) {
       const releaseId = await releaseIdOf(releaseSlug);
       if (!releaseId) return null;
+      const all = await sharedItemsIn([listId]);
+      if (all) {
+        const whose = all.items.find(([, id]) => id === releaseId)?.[2];
+        const who = whose ? await api.getProfile(whose) : null;
+        return who && { id: who.id, username: who.username, displayName: who.displayName };
+      }
       const { data } = await sb
         .from("list_items")
         .select("profiles!list_items_added_by_fkey(id, username, display_name)")
@@ -1581,7 +1716,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         .select(
           "id, kind, actionable, read_at, created_at, list_id, " +
             "profiles!notifications_actor_id_fkey(id, username, display_name, avatar_url), " +
-            "lists(title, slug, profiles!lists_owner_id_fkey(username)), " +
+            "lists(title, slug, kind, profiles!lists_owner_id_fkey(username)), " +
             "releases(slug, title, artist, cover_url)" +
             (recommends ? ", recommendations(id, note)" : "") +
             (wishes ? ", wish_code" : ""),
@@ -1601,6 +1736,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         listId: r.list_id ?? undefined,
         listTitle: r.lists?.title,
         listSlug: r.lists?.slug,
+        listKind: r.lists?.kind,
         listOwner: r.lists?.profiles?.username,
         recommendationId: r.recommendations?.id,
         note: r.recommendations?.note || undefined,
@@ -1647,12 +1783,29 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await requireUser();
       const { data: n, error } = await sb
         .from("notifications")
-        .select("list_id")
+        .select("list_id, actor_id, lists(kind, owner_id)")
         .eq("id", notificationId)
         .maybeSingle();
       check({ error });
+      // al retirarla se va también su aviso
+      if (!n) return accept ? "gone" : "ok";
+      const list = n.lists as unknown as { kind: string; owner_id: string } | null;
       let gone = false;
-      if (n?.list_id && accept) {
+      // compartir la colección: el aviso apunta a la tuya, y quien invita es quien lo mandó
+      const sharedBy = list?.kind === "collection" && list.owner_id === userId ? n.actor_id : null;
+      if (sharedBy && !accept) await call("refuse_collection_invite", { inviter: sharedBy });
+      else if (sharedBy) {
+        const said = await call<string>("accept_collection_invite", { inviter: sharedBy });
+        gone = said === "gone";
+        if (said !== "ok" && !gone)
+          throw new Error(
+            said === "busy"
+              ? "Ya compartes tu colección. Para aceptar esta, deja antes de compartirla."
+              : said === "full"
+                ? "Esa colección ya la comparten diez personas, que es el máximo."
+                : "Esta invitación ya no se puede aceptar.",
+          );
+      } else if (n.list_id && accept) {
         const answered = await sb
           .from("list_collaborators")
           .update({ status: "accepted" })
@@ -1672,7 +1825,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           if (still.data) throw new Error("No se ha cambiado nada");
           gone = true;
         }
-      } else if (n?.list_id) {
+      } else if (n.list_id) {
         /* Decir que no quita la invitación entera: con ella guardada como
            «rechazada» no se te podía volver a invitar nunca. Solo la que está
            sin contestar: un aviso viejo no te saca de un rack que ya editas. */
@@ -1689,14 +1842,17 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       // invitaron dos veces al mismo rack, las dos
       const close = { actionable: false, read_at: new Date().toISOString() };
       check(await sb.from("notifications").update(close).eq("id", notificationId));
-      if (n?.list_id)
-        await sb
+      if (n.list_id) {
+        const same = sb
           .from("notifications")
           .update(close)
           .eq("user_id", userId)
           .eq("list_id", n.list_id)
           .eq("kind", "invite")
           .eq("actionable", true);
+        // a tu colección te pueden invitar varias personas: se cierra la de esta
+        await (sharedBy ? same.eq("actor_id", sharedBy) : same);
+      }
       return gone ? "gone" : "ok";
     },
 
@@ -1898,6 +2054,7 @@ const SAYS: Record<string, string> = {
   RK010: "Ya tienes una importación a medias. Termínala o párala antes de empezar otra.",
   RK011: "Este archivo no se puede traer: no tiene discos, o tiene demasiados.",
   RK012: "Esa importación ya no está.",
+  RK014: "Ese disco ya no está.",
   RK013: "Por hoy ya has empezado muchas importaciones. Mañana puedes seguir.",
 };
 

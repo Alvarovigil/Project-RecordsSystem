@@ -85,10 +85,15 @@ async function whoAsks() {
 async function ownedBy(admin: SupabaseClient, who: string, artist: string): Promise<Mine[]> {
   const word = artist.match(/[\p{L}\p{N}]+/gu)?.sort((a, b) => b.length - a.length)[0];
   if (!word) return [];
+  // si comparte la colección, los de todos; sin la 0037, los suyos
+  const { data: me } = await admin.from("collection_members").select("group_id").eq("user_id", who).maybeSingle();
+  const { data: circle } = me
+    ? await admin.from("collection_members").select("user_id").eq("group_id", me.group_id)
+    : { data: null };
   const { data } = await admin
     .from("list_items")
     .select("releases!inner(artist, title, tracklist), lists!inner(id)")
-    .eq("lists.owner_id", who)
+    .in("lists.owner_id", circle?.length ? circle.map((m) => m.user_id) : [who])
     .eq("lists.kind", "collection")
     .ilike("releases.artist", `%${word}%`)
     .abortSignal(AbortSignal.timeout(2000));
