@@ -1,30 +1,12 @@
 import { notFound } from "next/navigation";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
 import ListView from "@/components/community/ListView";
 import { getUserByHandle } from "@/lib/community";
 import { DEMO_PROFILE } from "@/lib/demo";
+import { profileByHandle, rackBySlug } from "@/lib/public-pages-server";
 import { SITE_NAME, shareCard } from "@/lib/site";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
-
-/**
- * El rack de esta dirección, para quien no lo encuentra en ninguna lista.
- *
- * Uno «solo con el enlace» no se puede listar, pero su dirección lo abre
- * (0026). Mientras esa función no exista, contesta nulo y manda la consulta de
- * siempre.
- */
-async function rackByLink(
-  supabase: NonNullable<Awaited<ReturnType<typeof getSupabaseServerClient>>>,
-  handle: string,
-  slug: string,
-) {
-  const { data } = await supabase
-    .rpc("rack_by_link", { handle, rack_slug: slug })
-    .select("id, title, kind, description, item_count")
-    .maybeSingle();
-  return data;
-}
 
 /** A shared list should arrive with its name, its owner and a cover. */
 export async function generateMetadata(
@@ -33,23 +15,9 @@ export async function generateMetadata(
   }
 ) {
   const params = await props.params;
-  const supabase = await getSupabaseServerClient();
-  if (!supabase) return { title: SITE_NAME };
-
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, username, display_name")
-    .eq("username", params.username)
-    .maybeSingle();
+  const profile = await profileByHandle(params.username);
   if (!profile) return { title: SITE_NAME };
-
-  const { data: listed } = await supabase
-    .from("lists")
-    .select("title, kind, description, item_count")
-    .eq("owner_id", profile.id)
-    .eq("slug", params.list)
-    .maybeSingle();
-  const list = listed ?? (await rackByLink(supabase, params.username, params.list));
+  const list = await rackBySlug(profile.id, params.username, params.list);
   if (!list) return { title: SITE_NAME };
 
   const owner = profile.display_name || `@${profile.username}`;
@@ -80,45 +48,30 @@ export default async function ListPage(
   }
 ) {
   const params = await props.params;
-  const supabase = await getSupabaseServerClient();
-
-  if (supabase) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, username, display_name, avatar_url")
-      .eq("username", params.username)
-      .maybeSingle();
-
-    if (profile) {
-      const { data: listed } = await supabase
-        .from("lists")
-        .select("id, title, kind, description, item_count")
-        .eq("owner_id", profile.id)
-        .eq("slug", params.list)
-        .maybeSingle();
-      const list = listed ?? (await rackByLink(supabase, params.username, params.list));
-      if (!list) notFound();
-      return (
-        <ListView
-          listId={list.id}
-          ownerId={profile.id}
-          slug={params.list}
-          initial={{
-            title: list.title,
-            // so a visitor reads «Colección de Ana» from the first paint
-            kind: list.kind,
-            description: list.description,
-            itemCount: list.item_count,
-            owner: {
-              id: profile.id,
-              username: profile.username,
-              displayName: profile.display_name,
-              avatarUrl: profile.avatar_url,
-            },
-          }}
-        />
-      );
-    }
+  const profile = await profileByHandle(params.username);
+  if (profile) {
+    const list = await rackBySlug(profile.id, params.username, params.list);
+    if (!list) notFound();
+    return (
+      <ListView
+        listId={list.id}
+        ownerId={profile.id}
+        slug={params.list}
+        initial={{
+          title: list.title,
+          // so a visitor reads «Colección de Ana» from the first paint
+          kind: list.kind,
+          description: list.description,
+          itemCount: list.item_count,
+          owner: {
+            id: profile.id,
+            username: profile.username,
+            displayName: profile.display_name,
+            avatarUrl: profile.avatar_url,
+          },
+        }}
+      />
+    );
   }
 
   // The preview collector and the placeholder community both live in the
@@ -128,7 +81,7 @@ export default async function ListPage(
   }
   // The placeholder community only exists where there is no real one: with
   // accounts behind the site, an invented person at a real address is a lie.
-  const demo = supabase ? null : getUserByHandle(params.username);
+  const demo = isSupabaseConfigured ? null : getUserByHandle(params.username);
   if (demo) return <ListView ownerId={demo.id} slug={params.list} />;
   notFound();
 }

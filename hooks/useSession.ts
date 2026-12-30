@@ -17,6 +17,9 @@ import { leaveLayers } from "@/hooks/useBackToClose";
 
 /** de quién era la sesión la última vez que se supo; sin definir, aún no */
 let lastUser: string | null | undefined;
+let lastProfile: Profile | null = null;
+/** tu perfil, si alguna pantalla ya lo ha leído: para no esperarlo otra vez al cambiar de una a otra */
+export const knownProfile = () => (FAKE_SESSION ? DEMO_PROFILE : lastProfile);
 
 /**
  * Who is using the app.
@@ -55,6 +58,7 @@ export function useSession() {
         forgetImport(); // la que estuviera en marcha era de otra persona
         resetRepository();
       }
+      if (lastProfile?.id !== who) lastProfile = null;
       lastUser = who;
     });
     return () => {
@@ -76,12 +80,13 @@ export function useSession() {
       .maybeSingle()
       .then(({ data }) => {
         if (!alive || !data) return;
-        setProfile({
+        lastProfile = {
           id: data.id,
           username: data.username,
           displayName: data.display_name,
           avatarUrl: data.avatar_url,
-        });
+        };
+        setProfile(lastProfile);
       });
     return () => {
       alive = false;
@@ -90,7 +95,10 @@ export function useSession() {
 
   // guardado desde Ajustes o desde el perfil: la cara de la barra cambia con él
   useEffect(() => {
-    const onSaved = (e: Event) => setProfile((e as CustomEvent<Profile>).detail);
+    const onSaved = (e: Event) => {
+      lastProfile = (e as CustomEvent<Profile>).detail;
+      setProfile(lastProfile);
+    };
     window.addEventListener(PROFILE_EVENT, onSaved);
     return () => window.removeEventListener(PROFILE_EVENT, onSaved);
   }, []);

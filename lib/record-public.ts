@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { cache } from "react";
 import type { PublicRecord } from "@/components/community/RecordView";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 import type { Vinyl } from "@/lib/types";
@@ -8,9 +9,9 @@ import type { Vinyl } from "@/lib/types";
  * Un disco por su slug, para su página y para la tarjeta de su enlace.
  *
  * Se lee del catálogo común (`releases`, lectura pública). Sin Supabase, o si
- * no está allí, del catálogo local.
+ * no está allí, del catálogo local. En una misma visita se pregunta una vez.
  */
-export async function loadPublicRecord(raw: string): Promise<PublicRecord | null> {
+export const loadPublicRecord = cache(async (raw: string): Promise<PublicRecord | null> => {
   let slug = raw;
   try {
     slug = decodeURIComponent(raw);
@@ -60,4 +61,4 @@ export async function loadPublicRecord(raw: string): Promise<PublicRecord | null
     /* sin catálogo local: no hay disco */
   }
   return null;
-}
+});

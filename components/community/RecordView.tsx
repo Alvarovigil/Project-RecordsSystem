@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import RecordSheet from "@/components/mobile/RecordSheet";
+import { RecordLoadingPhone } from "@/components/record/RecordLoading";
+import { useDevice } from "@/hooks/useDevice";
 import { useRecordActions } from "@/hooks/useRecordActions";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useHydrated } from "@/hooks/useHydrated";
@@ -49,6 +51,7 @@ const asVinyl = (r: PublicRecord): Vinyl => ({
  */
 export default function RecordView({ record }: { record: PublicRecord }) {
   const router = useRouter();
+  const { measured } = useDevice();
   const repo = useRepository();
   const visitor = useIsVisitor();
   // tu biblioteca sale de este dispositivo; el servidor pinta sin ella
@@ -78,17 +81,25 @@ export default function RecordView({ record }: { record: PublicRecord }) {
   const actions = useRecordActions(lib, vinyl);
 
   return (
-    <RecordSheet
-      page
-      {...actions}
-      vinyl={vinyl}
-      // hasta hidratar, lo mismo que pintó el servidor
-      canEdit={Boolean(yours)}
-      collections={hydrated ? actions.collections : []}
-      // con el enlace recién abierto no hay nada detrás
-      onClose={() => (previousPath(`/disco/${record.slug}`) ? router.back() : router.push("/explorar"))}
-      playing={audio.playing && audio.nowPlaying?.id === vinyl.id}
-      onTogglePlay={(v) => (audio.nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
-    />
+    <>
+      {/* en el teléfono la ficha no se pinta hasta medir (RecordScreen): su forma, mientras */}
+      {!measured && (
+        <div className="absolute inset-x-0 top-0 z-10 md:hidden">
+          <RecordLoadingPhone />
+        </div>
+      )}
+      <RecordSheet
+        page
+        {...actions}
+        vinyl={vinyl}
+        // hasta hidratar, lo mismo que pintó el servidor
+        canEdit={Boolean(yours)}
+        collections={hydrated ? actions.collections : []}
+        // con el enlace recién abierto no hay nada detrás
+        onClose={() => (previousPath(`/disco/${record.slug}`) ? router.back() : router.push("/explorar"))}
+        playing={audio.playing && audio.nowPlaying?.id === vinyl.id}
+        onTogglePlay={(v) => (audio.nowPlaying?.id === v.id ? audio.toggleCurrent() : audio.play(v))}
+      />
+    </>
   );
 }

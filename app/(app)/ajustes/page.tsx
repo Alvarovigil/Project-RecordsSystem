@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Avatar from "@/components/ui/Avatar";
@@ -9,10 +9,11 @@ import Sheet from "@/components/ui/Sheet";
 import EditProfileSheet from "@/components/community/EditProfileSheet";
 import { useProfileDraft } from "@/components/community/ProfileFields";
 import SettingsFrame from "@/components/settings/SettingsFrame";
+import { SettingsLoadingDesk, SettingsLoadingPhone, YouLoading } from "@/components/settings/SettingsLoading";
 import SettingsPane, { Group, LeaveConfirm, Row, SECTIONS, type SectionId } from "@/components/settings/SettingsPanes";
 import SettingsIcon from "@/components/settings/icons";
 import { useDevice } from "@/hooks/useDevice";
-import { useSession } from "@/hooks/useSession";
+import { knownProfile, useSession } from "@/hooks/useSession";
 import type { Profile } from "@/lib/data/types";
 
 /**
@@ -27,7 +28,7 @@ export default function SettingsPage() {
   const { available, loading, user, profile, signInWithGoogle } = useSession();
   const { isPhone, measured } = useDevice();
   const [saved, setSaved] = useState<Profile | null>(null);
-  const shown = saved ?? profile;
+  const shown = saved ?? profile ?? knownProfile();
 
   if (available && !loading && user && measured && !isPhone)
     return (
@@ -36,19 +37,35 @@ export default function SettingsPage() {
       </Page>
     );
 
+  // hasta saber quién eres y dónde: las dos formas, y elige el CSS
+  if (available && (loading || !measured))
+    return (
+      <>
+        <div className={measured ? (isPhone ? "hidden" : "") : "max-md:hidden"}>
+          <Page width="content">
+            <DeskBox>
+              <SettingsLoadingDesk />
+            </DeskBox>
+          </Page>
+        </div>
+        <div className={measured ? (isPhone ? "" : "hidden") : "md:hidden"}>
+          <Page width="narrow">
+            <Heading />
+            <SettingsLoadingPhone />
+          </Page>
+        </div>
+      </>
+    );
+
   return (
     <Page width="narrow" bar={{ title: "Ajustes", back: {} }}>
-      <div className="flex items-center gap-3">
-        {/* en el teléfono no hay barra de arriba: sin esto no se podía volver */}
-        <BackButton className="-ml-1 shrink-0 md:hidden" />
-        <h1 className="text-display font-medium text-paper">Ajustes</h1>
-      </div>
+      <Heading />
 
       {!available ? (
         <p className="mt-8 text-sub text-content-muted">
           Sin base de datos configurada, tu colección vive solo en este navegador.
         </p>
-      ) : loading || !measured ? null : !user ? (
+      ) : !user ? (
         <div className="mt-8">
           <p className="mb-5 text-body text-content-secondary">
             Entra para guardar tu colección y que otros puedan verla.
@@ -64,12 +81,30 @@ export default function SettingsPage() {
   );
 }
 
+function Heading() {
+  return (
+    <div className="flex items-center gap-3">
+      {/* en el teléfono no hay barra de arriba: sin esto no se podía volver */}
+      <BackButton className="-ml-1 shrink-0 md:hidden" />
+      <h1 className="text-display font-medium text-paper">Ajustes</h1>
+    </div>
+  );
+}
+
+function DeskBox({ children }: { children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-[860px] border border-line" style={{ height: "min(680px, calc(100dvh - 9rem))" }}>
+      {children}
+    </div>
+  );
+}
+
 function Desktop({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Profile) => void }) {
   const form = useProfileDraft(profile, true, onSaved);
   return (
-    <div className="mx-auto max-w-[860px] border border-line" style={{ height: "min(680px, calc(100dvh - 9rem))" }}>
+    <DeskBox>
       <SettingsFrame profile={profile} form={form} />
-    </div>
+    </DeskBox>
   );
 }
 
@@ -87,6 +122,7 @@ function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Pro
     <>
       {/* tú, antes que ninguna opción: es la respuesta a «¿de qué cuenta son
           estos ajustes?» cuando se tienen dos */}
+      {!profile && <YouLoading />}
       {profile && (
         <button
           type="button"

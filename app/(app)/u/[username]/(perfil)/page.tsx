@@ -1,24 +1,20 @@
 import { notFound } from "next/navigation";
-import { getSupabaseServerClient } from "@/lib/supabase/server";
 import ProfileView from "@/components/community/ProfileView";
 import { getUserByHandle } from "@/lib/community";
 import { DEMO_PROFILE } from "@/lib/demo";
+import { profileByHandle } from "@/lib/public-pages-server";
 import { SITE_NAME, shareCard } from "@/lib/site";
+import { isSupabaseConfigured } from "@/lib/supabase/env";
 
 export const dynamic = "force-dynamic";
 
 /** Shared links should show who they lead to. */
 export async function generateMetadata(props: { params: Promise<{ username: string }> }) {
   const params = await props.params;
-  const supabase = await getSupabaseServerClient();
-  const { data } = (await supabase
-    ?.from("profiles")
-    .select("username, display_name")
-    .eq("username", params.username)
-    .maybeSingle()) ?? { data: null };
+  const data = await profileByHandle(params.username);
 
   // nobody here: the page says so, and the tab must not name the sample person
-  if (supabase && !data && params.username !== DEMO_PROFILE.username) return { title: "Perfil" };
+  if (isSupabaseConfigured && !data && params.username !== DEMO_PROFILE.username) return { title: "Perfil" };
 
   const fallback = getUserByHandle(params.username);
   const name = data?.display_name || data?.username || (fallback?.name ?? DEMO_PROFILE.displayName);
@@ -45,27 +41,19 @@ export async function generateMetadata(props: { params: Promise<{ username: stri
  */
 export default async function ProfilePage(props: { params: Promise<{ username: string }> }) {
   const params = await props.params;
-  const supabase = await getSupabaseServerClient();
-
-  if (supabase) {
-    const { data } = await supabase
-      .from("profiles")
-      .select("id, username, display_name, avatar_url")
-      .eq("username", params.username)
-      .maybeSingle();
-    if (data) {
-      return (
-        <ProfileView
-          profileId={data.id}
-          initialProfile={{
-            id: data.id,
-            username: data.username,
-            displayName: data.display_name,
-            avatarUrl: data.avatar_url,
-          }}
-        />
-      );
-    }
+  const data = await profileByHandle(params.username);
+  if (data) {
+    return (
+      <ProfileView
+        profileId={data.id}
+        initialProfile={{
+          id: data.id,
+          username: data.username,
+          displayName: data.display_name,
+          avatarUrl: data.avatar_url,
+        }}
+      />
+    );
   }
 
   // No row: either the preview collector — who lives in the visitor's browser
@@ -76,7 +64,7 @@ export default async function ProfilePage(props: { params: Promise<{ username: s
   }
   // The placeholder community only exists where there is no real one: with
   // accounts behind the site, an invented person at a real address is a lie.
-  const demo = supabase ? null : getUserByHandle(params.username);
+  const demo = isSupabaseConfigured ? null : getUserByHandle(params.username);
   if (demo) {
     return (
       <ProfileView
