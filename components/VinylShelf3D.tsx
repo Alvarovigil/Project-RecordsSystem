@@ -137,8 +137,18 @@ const EASINGS = {
 } as const;
 type EasingName = keyof typeof EASINGS;
 
+/**
+ * Cuánto ha llegado (0–1) la funda que está a `away` discos del centro.
+ * Mientras no es 1 está más abajo y con menos luz.
+ */
+export type Arrival = { current: ((away: number) => number) | null };
+/** desde cuánto más abajo llegan: en la rueda del teléfono, menos, que se ven enteras */
+const ARRIVE_FROM = { row: 1.7, wheel: 1.2 };
+
 type Props = {
   vinilos: Vinyl[];
+  /** quien presenta la estantería lleva la entrada; sin ello, está ya puesta */
+  arrival?: Arrival;
   onOpen: (v: Vinyl) => void;
   onActiveChange?: (v: Vinyl) => void;
   /** reports how wide the centred cover actually is, so the page can keep its
@@ -563,6 +573,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
     rig,
     drift = 0.09,
     growing,
+    arrival,
     ground = BACKGROUND,
     inset,
     handleRef,
@@ -1252,6 +1263,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
             wheelLean={WHEEL_LEAN}
             drift={reduceMotion ? 0 : drift}
             growing={growing}
+            arrival={arrival}
             ground={ground}
             vinilos={vinilos}
             targetRef={target}
@@ -1440,6 +1452,7 @@ function Strip({
   wheelLean,
   drift,
   growing,
+  arrival,
   ground,
   vinilos,
   targetRef,
@@ -1480,6 +1493,7 @@ function Strip({
   wheelLean: number;
   drift: number;
   growing?: { sinking: ReadonlySet<string>; at?: string };
+  arrival?: Arrival;
   ground: string;
   vinilos: Vinyl[];
   targetRef: React.MutableRefObject<number>;
@@ -1807,6 +1821,7 @@ function Strip({
             key={`${v.id}-${c}`}
             vinyl={v}
             growing={Boolean(growing)}
+            arrival={arrival}
             firstRef={firstRef}
             sinking={growing?.sinking.has(v.id) ?? false}
             ground={ground}
@@ -1854,6 +1869,7 @@ function Strip({
 function Sleeve({
   vinyl,
   growing,
+  arrival,
   sinking,
   firstRef,
   ground,
@@ -1889,6 +1905,7 @@ function Sleeve({
 }: {
   vinyl: Vinyl;
   growing: boolean;
+  arrival?: Arrival;
   sinking: boolean;
   /** estaba ya al montar la estantería */
   firstRef: React.RefObject<boolean>;
@@ -2035,6 +2052,7 @@ function Sleeve({
   const revealRef = useRef(0);
   const revealStartRef = useRef<number | null>(null);
   const transparentRef = useRef(false);
+  const litRef = useRef(1);
   /** al llenarse: su sitio en la fila y lo que ha subido, cada uno con su muelle */
   const place = useRef<{ x: Spring; up: Spring; wait: number } | null>(null);
   useFrame((_, dt) => {
@@ -2257,6 +2275,22 @@ function Sleeve({
       meshGroupRef.current.position.y =
         lift + (up - 1) * GROW.below + leaving.up * SLEEVE_H;
       meshGroupRef.current.position.z = 0;
+    }
+    const arrived = arrival?.current ? arrival.current(Math.abs(delta)) : 1;
+    if (arrived < 1) meshGroupRef.current.position.y -= (1 - arrived) * (vertical ? ARRIVE_FROM.wheel : ARRIVE_FROM.row);
+    if (arrived !== litRef.current) {
+      litRef.current = arrived;
+      // la luz llega algo después que la funda; a oscuras es del color del fondo, y sin brillo
+      const light = arrived ** 3;
+      for (const m of materials) {
+        const full = (m.userData.full ??= m.color.clone()) as THREE.Color;
+        m.color.copy(full).multiplyScalar(light);
+        m.emissive.set(ground).multiplyScalar(1 - light);
+        if (m instanceof THREE.MeshPhysicalMaterial) {
+          m.clearcoat = 0.4 * light;
+          m.specularIntensity = light;
+        }
+      }
     }
     const s = (0.97 + reveal * 0.03) * leaving.scale;
     meshGroupRef.current.scale.set(s, s, 1);

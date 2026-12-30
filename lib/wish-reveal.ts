@@ -1,47 +1,24 @@
 /** Las cuentas de la presentación de una lista de deseos (components/wishes/WishReveal). */
 
-/** ya vista en esta pestaña */
+/** ya abierta en esta pestaña */
 export const seenKey = (code: string) => `rackr.presentacion.${code}`;
 /** `?presentacion` la repite siempre, para enseñarla */
 export const AGAIN = "presentacion";
 /** si la página no ha arrancado en este tiempo, la lista sale sin ella */
-const NO_START = 7000;
-
-export type Pose = { transform: string; shade: number };
+const NO_START = 9000;
 
 /**
- * Lo que corre antes del primer pintado: enciende la presentación una vez por
- * lista y pestaña, y la apaga si nadie la recoge. El logo no empieza a subir
- * hasta que está: con mala red aparecería de golpe a mitad.
+ * Lo que corre antes del primer pintado: pone la tarjeta, si en esta pestaña no
+ * se ha abierto ya, y la quita si la página no arranca. Apunta también si se
+ * pulsa antes de que haya nadie para atenderlo. La tarjeta no entra hasta que
+ * está el logo: con mala red aparecería a medias.
  */
 export const revealScript = (code: string) =>
   `(function(){var d=document.documentElement,k=${JSON.stringify(seenKey(code)).replace(/</g, "\\u003c")};` +
-  `try{if(sessionStorage.getItem(k)&&!/[?&]${AGAIN}\\b/.test(location.search))return;sessionStorage.setItem(k,"1")}catch(e){}` +
+  `try{if(sessionStorage.getItem(k)&&!/[?&]${AGAIN}\\b/.test(location.search))return}catch(e){}` +
   `d.dataset.wishReveal="on";var i=new Image();i.onload=i.onerror=function(){d.dataset.wishLogo=""};i.src="/logo.svg";` +
+  `d.addEventListener("click",function(e){if(e.target.closest(".wish-card"))d.dataset.wishOpen=""});` +
   `window.wishReveal=setTimeout(function(){d.dataset.wishReveal="out";setTimeout(function(){delete d.dataset.wishReveal},450)},${NO_START})})()`;
-
-/** hasta cuántas fundas a cada lado de la del centro */
-const SIDE = 5;
-/** con más de estas, la estantería da la vuelta (VinylShelf3D) */
-const LOOPS = 8;
-
-/** qué discos salen en el montón: el del centro y los que la estantería tiene a los lados */
-export function poses(count: number, at: number): { k: number; i: number }[] {
-  const out = [];
-  for (let k = -SIDE; k <= SIDE; k++) {
-    const i = at + k;
-    if (count > LOOPS) out.push({ k, i: (i + count) % count });
-    else if (i >= 0 && i < count) out.push({ k, i });
-  }
-  return out;
-}
-
-type Box = { left: number; top: number; width: number; height: number };
-
-/** la transformación (con el origen arriba a la izquierda) que lleva una caja encima de otra */
-export function flight(a: Box, b: Box, scale = b.width / a.width): string {
-  return `translate(${b.left - a.left}px, ${b.top - a.top}px) scale(${scale})`;
-}
 
 /** lo que ocupa una letra, en partes del cuerpo: lo justo para saber si una línea cabe */
 const wide = (c: string) =>
@@ -53,8 +30,7 @@ const ONE = 22;
 const TWO = 56;
 
 /**
- * El nombre, ya partido: las mismas líneas en grande y en la cabecera, para que
- * cada una vuele a la suya. Se parte donde quedan más parejas, sin dejar un
+ * El nombre, ya partido: las mismas líneas en la tarjeta y en la cabecera. Se parte donde quedan más parejas, sin dejar un
  * «de» o un «y» colgando al final.
  */
 export function nameLines(name: string): string[] {

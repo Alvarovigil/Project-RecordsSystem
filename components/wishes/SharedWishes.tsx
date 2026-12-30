@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import type { Arrival } from "@/components/VinylShelf3D";
 import EmptyFan from "@/components/ui/EmptyFan";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import MiniPlayer from "@/components/app/MiniPlayer";
@@ -76,6 +77,7 @@ function Wishlist({ code, wishes, member }: Props) {
   const [view, setView] = useState<ShelfViewMode>("shelf");
   const [failed, setFailed] = useState(false);
   const [drawn, setDrawn] = useState(false);
+  const arrival: Arrival = useRef(null);
   const onDrawn = useCallback(() => setDrawn(true), []);
   /** en qué disco va la estantería: al volver de la cuadrícula sigue ahí. Una
    *  lista corta no da la vuelta, así que se empieza por el de en medio y queda
@@ -111,7 +113,7 @@ function Wishlist({ code, wishes, member }: Props) {
 
   return (
     <div className={`relative flex flex-col bg-ink text-paper ${shelf ? "h-screen-d overflow-hidden" : "min-h-screen-d"}`}>
-      <WishReveal code={code} wishes={wishes} at={first} ready={drawn || no3d} />
+      <WishReveal code={code} wishes={wishes} arrival={arrival} ready={drawn || no3d} />
       {member && (
         <div data-wish="nav" className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
           <TopNav transparent={shelf} right={switcher} typeToSearch={!open} />
@@ -151,13 +153,13 @@ function Wishlist({ code, wishes, member }: Props) {
       </header>
 
       {shelf ? (
-        <main className="absolute inset-0">
+        <main data-alone={records.length === 1 || undefined} className="absolute inset-0">
           {measured ? (
             <ErrorBoundary onError={() => setFailed(true)}>
               {isPhone ? (
-                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} onDrawn={onDrawn} />
+                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} arrival={arrival} onDrawn={onDrawn} />
               ) : (
-                <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} onDrawn={onDrawn} />
+                <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} arrival={arrival} onDrawn={onDrawn} />
               )}
             </ErrorBoundary>
           ) : (
@@ -223,7 +225,9 @@ function Wishlist({ code, wishes, member }: Props) {
             inert={!atEnd}
             className={`transition-opacity duration-300 ${atEnd ? "pointer-events-auto" : "opacity-0"}`}
           >
-            <Ask {...deeds.join} />
+            <div data-wish="late">
+              <Ask {...deeds.join} />
+            </div>
           </div>
         </footer>
       )}
@@ -242,7 +246,7 @@ function Wishlist({ code, wishes, member }: Props) {
                 aria-hidden={!atEnd}
                 className={`absolute inset-x-0 text-sub leading-tight text-content-secondary transition-opacity duration-300 ${atEnd ? "" : "opacity-0"}`}
               >
-                {ASK}
+                <span data-wish="late">{ASK}</span>
               </p>
             </div>
             <span data-wish="late" className="flex shrink-0">
@@ -311,13 +315,13 @@ function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean })
     </span>
   ));
   return (
-    <div className="flex min-w-0 max-w-full items-center gap-3 md:max-w-[36vw] md:gap-4">
+    <div className="flex min-w-0 max-w-full items-center gap-2.5 md:max-w-[36vw] md:gap-3">
       <span data-wish="avatar" className="flex shrink-0">
         <span className="flex md:hidden">
-          <Avatar name={name} src={avatar} size="md" />
+          <Avatar name={name} src={avatar} size="sm" />
         </span>
         <span className="hidden md:flex">
-          <Avatar name={name} src={avatar} size="lg" />
+          <Avatar name={name} src={avatar} size="md" />
         </span>
       </span>
       <div className="min-w-0">
@@ -335,7 +339,7 @@ function Whose({ wishes, member = false }: { wishes: Wishes; member?: boolean })
             split
           )}
         </h1>
-        <p className="mt-1 text-sub leading-snug text-content-secondary md:text-body md:leading-snug">
+        <p className="mt-0.5 text-caption leading-snug text-content-secondary md:text-sub md:leading-snug">
           <span data-wish="sub" className="inline-block">
             Lista de deseos
           </span>

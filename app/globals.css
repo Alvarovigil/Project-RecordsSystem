@@ -2319,41 +2319,25 @@ html[data-in-app] .door-webview { display: var(--door-display, block); }
 .wish-reveal { display: none; }
 html[data-wish-reveal] .wish-reveal { display: block; }
 html[data-wish-reveal="out"] .wish-reveal { opacity: 0; pointer-events: none; transition: opacity var(--d-slow) ease-out; }
-/* lo que está volando no puede estar ya en su sitio */
+/* lo de debajo sale al abrirla */
 html[data-wish-reveal="on"] :is([data-wish]:not([data-wish="nav"]), [data-wish="nav"] > *) { opacity: 0; }
 /* los mandos y lo que acompaña: llegan los últimos, o a la vez que se salta */
 html[data-wish-reveal="out"] :is([data-wish="late"], [data-wish="rest"], [data-wish="nav"] > *) { transition: opacity var(--d-slow) ease-out; }
 /* el nombre, al tamaño en que su línea más larga (--n, en cuerpos) cabe entera */
 .wish-name { font-size: min(var(--cap), (100vw - 2 * var(--gutter) - 8.75rem) / var(--n)); line-height: 1.08; letter-spacing: -0.02em; }
-.wish-name-big { font-size: min(var(--cap), (100vw - 2 * var(--gutter)) / var(--n)); line-height: 1.08; letter-spacing: -0.02em; }
-.wish-name { --cap: var(--t-title); }
-.wish-name[data-lines] { --cap: var(--t-heading); }
-.wish-name-big { --cap: 2.75rem; }
-.wish-name-big[data-lines] { --cap: 2.25rem; }
+.wish-name { --cap: var(--t-heading); }
+.wish-name[data-lines] { --cap: var(--t-body); }
+/* en la tarjeta: lo que deja el botón */
+.wish-card { width: min(20rem, 100vw - 2 * var(--gutter)); }
+.wish-name-card { font-size: min(var(--t-title), 11.5rem / var(--n)); line-height: 1.12; letter-spacing: -0.015em; }
 @media (min-width: 768px) {
-  .wish-name { --cap: var(--t-display); font-size: min(var(--cap), (36vw - 5rem) / var(--n)); }
-  .wish-name[data-lines] { --cap: var(--t-title); }
-  .wish-name-big { --cap: min(4.5rem, 9dvh); }
-  .wish-name-big[data-lines] { --cap: min(3.25rem, 6dvh); }
+  .wish-name { --cap: var(--t-title); font-size: min(var(--cap), (36vw - 5rem) / var(--n)); }
+  .wish-name[data-lines] { --cap: var(--t-heading); }
 }
-.wish-reveal [data-part] { transform-origin: 0 0; }
-.wish-logo { width: min(78vw, 46rem); }
-.wish-logo img { animation: wish-logo 700ms var(--ease-out) 60ms backwards; }
-html:not([data-wish-logo]) .wish-logo img { animation-play-state: paused; }
-@keyframes wish-logo { from { transform: translateY(104%); } }
-.wish-spine { width: 3%; transform-origin: 0 50%; transform: translateZ(calc(var(--s) * 0.015)) rotateY(90deg); }
-.wish-sleeve img { opacity: 0; transition: opacity var(--d-base) ease-out; }
-.wish-sleeve[data-here] img { opacity: 1; }
-.wish-pile { perspective: 200vh; }
-.wish-sleeve { transform-style: preserve-3d; }
-/* el tamaño con que la estantería 3D pinta las suyas */
-.wish-sleeve { --s: 53vh; width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); }
-@media (max-width: 767px) {
-  .wish-sleeve { --s: 84.6vw; }
-  .wish-sleeve:not([data-k="-3"], [data-k="-2"], [data-k="-1"], [data-k="0"]) { display: none; }
-}
+.wish-card { animation: wish-card 1100ms cubic-bezier(0.3, 0.3, 0.1, 1) 120ms backwards; }
+html:not([data-wish-logo]) .wish-card { animation-play-state: paused; }
+@keyframes wish-card { from { opacity: 0; transform: translateY(12px); } }
 @media (prefers-reduced-motion: reduce) {
-  .wish-logo img { animation: wish-fade 400ms ease-out backwards; }
-  .wish-pile { display: none; }
+  .wish-card { animation: wish-fade 400ms ease-out backwards; }
 }
 @keyframes wish-fade { from { opacity: 0; } }

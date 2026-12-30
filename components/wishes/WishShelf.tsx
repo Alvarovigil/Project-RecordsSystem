@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import CoverGlow from "@/components/CoverGlow";
 import { RecordSpecsContent } from "@/components/RecordSpecsCard";
-import type { VinylShelfHandle } from "@/components/VinylShelf3D";
+import type { Arrival, VinylShelfHandle } from "@/components/VinylShelf3D";
 import Tracklist from "@/components/mobile/Tracklist";
 import ArtistCard from "@/components/record/ArtistCard";
 import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
@@ -69,12 +69,14 @@ type ShelfProps = {
   start: number;
   onAt: (i: number) => void;
   onUnavailable: () => void;
+  /** la presentación trae los discos a su sitio */
+  arrival: Arrival;
   /** la estantería ya ha pintado algo */
   onDrawn: () => void;
 };
 
 /** La pila del teléfono, que se pasa con el dedo. Al tocar una funda sale su ficha. */
-export function WishPile({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfProps) {
+export function WishPile({ deeds, start, onAt, onUnavailable, arrival, onDrawn }: ShelfProps) {
   const { vinyls } = deeds;
   const shelf = useRef<VinylShelfHandle | null>(null);
   const [active, setActive] = useState(start);
@@ -107,6 +109,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfPr
         onOpen={deeds.setOpen}
         onActiveChange={settle}
         onUnavailable={onUnavailable}
+        arrival={arrival}
         fallback={<UntilDrawn onDrawn={onDrawn} />}
       />
       <p className="sr-only" aria-live="polite">{`${active + 1} de ${vinyls.length}: ${name}`}</p>
@@ -128,7 +131,7 @@ export function WishPile({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfPr
  * ventana y los mandos al pie. Si solo hay un disco ya está de cara: de canto
  * sería una raya en mitad de la pantalla.
  */
-export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }: ShelfProps) {
+export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, onDrawn }: ShelfProps) {
   const { vinyls, open, setOpen } = deeds;
   const audio = usePlaybackContext();
   const { nowPlaying, playing } = audio;
@@ -321,6 +324,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, onDrawn }
               onActiveChange={settle}
               onCoverHalfWidth={setHalf}
               onUnavailable={onUnavailable}
+              arrival={arrival}
               fallback={<UntilDrawn onDrawn={onDrawn} />}
             />
           </div>
