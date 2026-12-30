@@ -19,7 +19,7 @@ export type ThreadSource = Pick<Vinyl, "title" | "artist">;
 export type HeldRack = ListWithRecord & { records: Vinyl[] };
 
 export type RecordThreads = {
-  /** de quién son esos racks, cada persona una vez */
+  /** quién lo tiene, en su colección o en un rack, cada persona una vez */
   people: ShallowProfile[];
   racks: HeldRack[];
 };
@@ -40,9 +40,9 @@ export function albumKey(v: ThreadSource): string {
 /**
  * Lo que la tarjeta necesita, a partir de las listas que tienen el disco.
  *
- * Delante, lo de la gente que sigues; después, los racks hechos a mano antes
- * que las colecciones enteras: que dos discos estén en la misma selección dice
- * mucho, y que estén en la misma colección de mil no dice casi nada.
+ * La colección de alguien no es un rack: dice que esa persona lo tiene, y nada
+ * más. Cuenta para las personas y no sale entre los racks. Delante, lo de la
+ * gente que sigues.
  */
 export function weave(
   source: ThreadSource,
@@ -52,20 +52,19 @@ export function weave(
 ): RecordThreads {
   const own = albumKey(source);
   const seen = new Set<string>();
-  const racks = held
+  const holding = held
     .filter((l) => l.ownerId !== me && l.kind !== "wishlist" && !seen.has(l.id) && seen.add(l.id))
     .sort(
       (a, b) =>
         Number(follows.has(b.ownerId)) - Number(follows.has(a.ownerId)) ||
-        Number(a.kind === "collection") - Number(b.kind === "collection") ||
         b.saves * 3 + b.likes - (a.saves * 3 + a.likes) ||
         b.updatedAt.localeCompare(a.updatedAt),
     );
   const people = new Map<string, ShallowProfile>();
-  for (const l of racks) if (!people.has(l.ownerId)) people.set(l.ownerId, l.owner);
+  for (const l of holding) if (!people.has(l.ownerId)) people.set(l.ownerId, l.owner);
 
   return {
     people: [...people.values()],
-    racks,
+    racks: holding.filter((l) => l.kind !== "collection"),
   };
 }

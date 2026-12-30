@@ -24,7 +24,7 @@ test("dos ediciones del mismo álbum son el mismo disco", () => {
 test("la gente que sigues va delante y lo tuyo no cuenta", () => {
   const t = weave(
     blonde,
-    [rack("a", "ana", "custom", [blonde], 90), rack("b", "bea", "collection", [blonde]), rack("m", "yo", "custom", [blonde])],
+    [rack("a", "ana", "custom", [blonde], 90), rack("b", "bea", "custom", [blonde]), rack("m", "yo", "custom", [blonde])],
     new Set(["bea"]),
     "yo",
   );
@@ -39,5 +39,15 @@ test("una persona sale una vez, y desearlo no es tenerlo", () => {
     new Set(),
   );
   assert.deepEqual(t.people.map((p) => p.id), ["ana"]);
-  assert.deepEqual(t.racks.map((r) => r.id), ["c"]);
+  assert.deepEqual(t.racks, []);
+});
+
+test("una colección dice quién lo tiene, pero no es un rack", () => {
+  const t = weave(
+    blonde,
+    [rack("c", "ana", "collection", [blonde], 90), rack("r", "ana", "custom", [blonde]), rack("k", "leo", "collection", [blonde])],
+    new Set(),
+  );
+  assert.deepEqual(t.racks.map((r) => r.id), ["r"]);
+  assert.deepEqual(t.people.map((p) => p.id), ["ana", "leo"]);
 });

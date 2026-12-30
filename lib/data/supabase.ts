@@ -747,14 +747,14 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         me
           ? sb.from("follows").select("following_id").eq("follower_id", me).in("following_id", owners)
           : null,
-        // lo último de cada rack: el límite va por rack, así una colección de
-        // mil no deja fuera a las demás. Sin canciones, que aquí no se leen.
+        // lo último de cada rack, sin canciones, que aquí no se leen. De las
+        // colecciones solo interesa de quién son: no salen entre los racks.
         sb
           .from("lists")
           .select(
             "id, list_items(added_at, releases!inner(id, slug, discogs_id, title, artist, year, genre, label, country, cover_url, preview_url, palette))",
           )
-          .in("id", [...lists.keys()].slice(0, 40))
+          .in("id", [...lists.values()].filter((l) => l.kind !== "collection").map((l) => l.id).slice(0, 40))
           .order("added_at", { referencedTable: "list_items", ascending: false })
           .limit(48, { referencedTable: "list_items" }),
         // la portada que eligió su dueño; sin esa tabla, la del catálogo

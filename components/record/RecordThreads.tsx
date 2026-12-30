@@ -131,13 +131,7 @@ function Rack({
   onNavigate?: () => void;
 }) {
   const { hover } = useDevice();
-  // siempre firmado: con el nombre al lado, «Colección de Ana» lo diría dos veces
-  const view = rackOfList(
-    rack,
-    rack.records[0] ? coverFor(rack.records[0]) : null,
-    false,
-    rack.kind === "collection" ? { title: "Colección" } : {},
-  );
+  const view = rackOfList(rack, rack.records[0] ? coverFor(rack.records[0]) : null, false);
   if (hover)
     return (
       <Peek rack={rack} title={view.title} own={own} onOpen={onOpen} onNavigate={onNavigate}>
