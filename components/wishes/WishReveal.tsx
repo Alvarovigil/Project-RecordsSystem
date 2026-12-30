@@ -86,6 +86,8 @@ export default function WishReveal({ code, wishes, at, ready }: Props) {
     const end = (ms: number) => {
       if (!alive) return;
       alive = false;
+      clearTimeout(giveUp);
+      off();
       // la cabecera de verdad ya está debajo: lo de encima se va
       html.dataset.wishReveal = "out";
       const gone = () => {
@@ -112,6 +114,8 @@ export default function WishReveal({ code, wishes, at, ready }: Props) {
     );
 
     const skip = (e: Event) => {
+      // terminada, el teclado vuelve a ser de la página
+      if (!alive) return;
       if (e instanceof KeyboardEvent) {
         if (e.metaKey || e.ctrlKey || e.altKey || e.key === "Shift") return;
         // Escape e Intro son de la presentación, no del disco que hay debajo
@@ -120,7 +124,6 @@ export default function WishReveal({ code, wishes, at, ready }: Props) {
         e.stopImmediatePropagation();
         if (e.repeat) return;
       }
-      if (!alive) return;
       if (pace.hurry()) for (const a of [...el.getAnimations({ subtree: true }), ...below]) a.updatePlaybackRate(HURRY);
       else end(240);
     };
