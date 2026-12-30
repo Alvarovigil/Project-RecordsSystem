@@ -187,7 +187,7 @@ export default function CollaboratorsSheet({
         onClose={onClose}
         title={together ? "Compartir colección" : "Quién lo edita"}
         subtitle={together ? "Vuestros discos, en una sola colección" : listTitle}
-        size="auto"
+        size={together ? "page" : "auto"}
         width={420}
       >
         {/* quién hay ya, antes que a quién más */}
