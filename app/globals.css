@@ -1000,10 +1000,25 @@ html {
   transform: translateX(calc((var(--pull) - 0.03) / 0.96 * 100%));
 }
 .sleeve-touch {
-  width: calc(100% * (1 + var(--peek)));
+  width: 100%;
 }
-.sleeve[data-out] .sleeve-touch {
-  width: calc(100% * (1 + var(--pull)));
+.sleeve-disc[data-touch] {
+  border-radius: 50%;
+  cursor: pointer;
+}
+/* Con dos vinilos, al pasar por el de detrás el de delante vuelve un poco a la
+   funda y lo deja ver. El de detrás no se mueve: el ratón sigue siempre encima. */
+@media (hover: hover) and (pointer: fine) {
+  .sleeve-disc[data-second][data-touch]:hover + .sleeve-disc {
+    transform: translateX(2%);
+    transition-duration: 480ms;
+  }
+  .sleeve[data-out] .sleeve-disc[data-second][data-touch]:hover + .sleeve-disc {
+    transform: translateX(calc((var(--pull) - 0.28) / 0.96 * 100%));
+  }
+  .sleeve[data-out] .sleeve-disc[data-second][data-touch]:hover .disc-body {
+    animation-play-state: running;
+  }
 }
 /* en una lista, quietos: son para comparar de qué color es cada uno */
 .sleeve-small {
@@ -1348,8 +1363,10 @@ html {
   transform: translateX(calc(var(--half) * 0.2));
   animation: shelf-disc-peek var(--disc-ms) var(--disc-ease) backwards;
 }
-.shelf-disc > button {
+.shelf-disc > button,
+.shelf-disc > [data-second] {
   pointer-events: auto;
+  cursor: pointer;
 }
 /* pintado y a la espera, detrás de una funda que aún se está abriendo */
 .shelf-disc[data-wait] > * {
@@ -1367,6 +1384,19 @@ html {
 }
 .shelf-disc[data-out] > [data-second] + button {
   transform: translateX(calc(var(--pull) - var(--half) * 0.1));
+}
+/* el mismo gesto que en `.sleeve`: el de delante se aparta para ver el de detrás */
+@media (hover: hover) and (pointer: fine) {
+  .shelf-disc:not([data-gone]) > [data-second]:hover + button {
+    transform: translateX(calc(var(--half) * 0.06));
+    transition-duration: 480ms;
+  }
+  .shelf-disc[data-out]:not([data-gone]) > [data-second]:hover + button {
+    transform: translateX(calc(var(--pull) - var(--half) * 0.56));
+  }
+  .shelf-disc[data-out]:not([data-gone]) > [data-second]:hover .disc-body {
+    animation-play-state: running;
+  }
 }
 /* Los datos de la derecha le hacen sitio al disco: el mismo recorrido, el
    mismo tiempo y la misma curva, para que se muevan como una sola cosa. */

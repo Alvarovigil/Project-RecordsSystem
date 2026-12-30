@@ -55,12 +55,14 @@ export function SleeveWithDisc({
   const out = playing ?? pulled;
   const which = `${of.discogsId}:${of.title}`;
   useEffect(() => setOut(false), [which]);
+  // el botón es la funda; al disco también se le puede dar, y así sabe si lo miras
+  const onDisc = playing === undefined ? () => setOut((v) => !v) : undefined;
 
   return (
     <div className="sleeve" data-disc={discs ? "" : undefined} data-out={(discs && out) || undefined}>
       {discs
         ?.map((d, i) => (
-          <span key={`${which}:${i}`} className="sleeve-disc" data-second={i > 0 || undefined}>
+          <span key={`${which}:${i}`} className="sleeve-disc" data-second={i > 0 || undefined} data-touch={onDisc ? "" : undefined} onClick={onDisc}>
             <Disc dress={d} spinning={out && i === 0} />
           </span>
         ))
@@ -149,8 +151,8 @@ export function ShelfDisc({
               <Disc dress={d} spinning={out} />
             </button>
           ) : (
-            // el segundo solo se ve: se saca el de delante
-            <span key={i} data-second="">
+            // al pasar por él, el de delante se aparta (globals.css); el botón es el otro
+            <span key={i} data-second="" onClick={onToggle}>
               <Disc dress={d} />
             </span>
           ),
