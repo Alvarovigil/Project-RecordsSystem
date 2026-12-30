@@ -1,5 +1,6 @@
 import { soon } from "@/lib/soon";
 import type { DiscFacts, RecordSpecs } from "@/lib/types";
+import type { Dressed } from "@/lib/vinyl/found";
 
 /**
  * La ficha técnica de una edición, pedida una sola vez por visita.
@@ -9,7 +10,7 @@ import type { DiscFacts, RecordSpecs } from "@/lib/types";
  * la respuesta de la primera en vez de volver a preguntar al catálogo. Un
  * fallo no se guarda, para que se pueda reintentar.
  */
-export type SpecsAnswer = { specs: RecordSpecs } | { error: "limit" | "error" };
+export type SpecsAnswer = { specs: RecordSpecs; found?: Dressed } | { error: "limit" | "error" };
 
 const asked = new Map<string, Promise<SpecsAnswer>>();
 
@@ -24,8 +25,8 @@ export function loadSpecs(discogsId: number, album = false): Promise<SpecsAnswer
         return { error: "limit" } as const;
       }
       if (!r.ok) return { error: "error" } as const;
-      const { specs } = await r.json();
-      return { specs: specs as RecordSpecs };
+      const { specs, found } = await r.json();
+      return { specs: specs as RecordSpecs, found: found as Dressed | undefined };
     })
     .catch(() => ({ error: "error" }) as const)
     .then((answer) => {
@@ -47,8 +48,11 @@ function hold(r: Response) {
  * `disc: null` es una respuesta: de esa edición no se sabe el disco, y volver a
  * preguntar no cambia nada. `failed` no lo es; con `wait`, los milisegundos que
  * hay que esperar antes de repetir.
+ *
+ * `found` es el disco que el servidor ya ha sacado de esa ficha y sus fotos. Si
+ * no viene, aún no lo sabe y toca mirar las fotos aquí.
  */
-export type FactsAnswer = { disc: DiscFacts | null } | { failed: true; wait?: number };
+export type FactsAnswer = { disc: DiscFacts | null; found?: Dressed } | { failed: true; wait?: number };
 
 /** ni la petición ni la ficha entera pueden dejar el disco esperando para siempre */
 const ASK_MS = 15_000;
@@ -64,7 +68,7 @@ export async function loadDisc(discogsId: number, album = false): Promise<FactsA
   const key = `${discogsId}${album ? "&album=1" : ""}`;
   const whole = asked.get(key);
   const answer = whole && (await soon(whole, ASK_MS, null));
-  if (answer && "specs" in answer) return { disc: answer.specs.disc ?? null };
+  if (answer && "specs" in answer) return { disc: answer.specs.disc ?? null, found: answer.found };
   const known = discs.get(key);
   if (known) return known;
   const wait = discsWait - Date.now();
@@ -87,7 +91,8 @@ async function askFacts(key: string): Promise<FactsAnswer> {
     // no existe, o no es un número: repetirlo da lo mismo
     if (r.status === 404 || r.status === 400) return { disc: null };
     if (!r.ok) return { failed: true };
-    return { disc: ((await r.json()).disc as DiscFacts) ?? null };
+    const { disc, found } = (await r.json()) as { disc?: DiscFacts | null; found?: Dressed };
+    return { disc: disc ?? null, found };
   } catch {
     return { failed: true };
   }

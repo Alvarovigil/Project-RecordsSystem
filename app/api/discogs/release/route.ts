@@ -5,6 +5,9 @@ import type { Vinyl } from "@/lib/types";
 import { vinylFromRelease } from "@/lib/catalogue-release";
 import { onVinyl } from "@/lib/on-vinyl";
 import { storeRelease } from "@/lib/catalogue-store";
+import { later } from "@/lib/later";
+import { discFactsOf } from "@/lib/vinyl/facts";
+import { resolveDisc } from "@/lib/vinyl/found-server";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 import { catalogueFor, rateLimitedResponse, type CatalogueFetch } from "@/lib/discogs-budget";
 
@@ -105,6 +108,11 @@ export async function POST(req: NextRequest) {
       await writeFile(DATA_PATH, JSON.stringify(list, null, 2) + "\n");
     }
   } catch {}
+
+  /* Se va a abrir enseguida, y con la ficha en la mano mirar el disco no gasta
+     otra consulta. Después de contestar: guardar no espera a las fotos. */
+  const admin = getSupabaseAdminClient();
+  if (admin) later(() => resolveDisc(admin, pick.id, false, discFactsOf(pick.release)));
 
   return Response.json({ vinyl: await stored(vinyl) });
 }

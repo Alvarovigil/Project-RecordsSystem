@@ -3,6 +3,10 @@ import { vinylFromRelease } from "@/lib/catalogue-release";
 import { saveRelease } from "@/lib/catalogue-store";
 import type { ImportStatus } from "@/lib/data/types";
 import { bulkCallWait, catalogueFetch } from "@/lib/discogs-budget";
+import { later } from "@/lib/later";
+import type { DiscFacts } from "@/lib/types";
+import { discFactsOf } from "@/lib/vinyl/facts";
+import { resolveDisc } from "@/lib/vinyl/found-server";
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -70,6 +74,7 @@ async function fetchSome(sb: SupabaseClient, admin: SupabaseClient, userId: stri
   let stored = 0; // los que han cambiado algo: guardados o descartados
   let retryAfter = 0;
   let broken = false;
+  const fresh: { id: number; facts: DiscFacts }[] = [];
   while (ids.length > 0 && Date.now() < until) {
     retryAfter = bulkCallWait();
     if (retryAfter > 0) break;
@@ -108,8 +113,14 @@ async function fetchSome(sb: SupabaseClient, admin: SupabaseClient, userId: stri
       broken = true;
       break;
     }
+    // con la ficha en la mano, mirar el disco no gasta otra consulta
+    if (r.kind === "ok" && read?.kind === "ok") fresh.push({ id, facts: discFactsOf(r.data) });
     stored++;
   }
+  // de uno en uno y con la respuesta ya dada: la importación no espera a las fotos
+  later(async () => {
+    for (const { id, facts } of fresh) await resolveDisc(admin, id, false, facts);
+  });
   if (ids.length > 0) await sb.rpc("unclaim_import_items", { target: importId, ids });
   return { stored, retryAfter, broken };
 }

@@ -1,13 +1,15 @@
-import { pressingsOf } from "@/lib/editions";
 import { NextRequest } from "next/server";
 import { DAY_MS, readCatalogueCache, writeCatalogueCache } from "@/lib/catalogue-cache";
 import { throughOurCover } from "@/lib/cover";
 import { discogsToken } from "@/lib/discogs";
-import { catalogueFor, rateLimitedResponse } from "@/lib/discogs-budget";
+import { catalogueFor, clientKey, createSlidingLimiter, rateLimitedResponse } from "@/lib/discogs-budget";
+import { later } from "@/lib/later";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 import { tracksOf } from "@/lib/tracklist";
 import { onVinyl } from "@/lib/on-vinyl";
 import type { DiscFacts, RecordSpecs } from "@/lib/types";
+import { bareName, discFactsOf } from "@/lib/vinyl/facts";
+import { readFound, resolveDisc, resolveSoon } from "@/lib/vinyl/found-server";
 
 /**
  * The technical sheet of one pressing.
@@ -26,9 +28,6 @@ import type { DiscFacts, RecordSpecs } from "@/lib/types";
  * few hours stale about how many people own a record is not a problem anyone
  * has.
  */
-
-/** Drop Discogs' "(2)" disambiguators — they are database bookkeeping. */
-const clean = (s: string) => s.replace(/\s\(\d+\)/g, "").trim();
 
 /**
  * The credits worth printing.
@@ -89,37 +88,8 @@ function notes(raw: unknown): string | null {
   return text.length > 320 ? `${kept.slice(0, 2).join("\n")}…` : text;
 }
 
-/**
- * De qué está hecho el disco: la nota de cada vinilo, donde se dice su color, y
- * las fotos que podrían ser su galleta. El catálogo no dice cuál es cuál, así
- * que van todas las cuadradas y la reconoce el navegador (lib/vinyl/label).
- */
-function discOf(release: any): DiscFacts {
-  const pressings = pressingsOf(release.formats);
-  const square = (release.images ?? []).map((i: any, n: number) => ({ ...i, n })).filter((i: any) => {
-    const shape = (i.width ?? 0) / (i.height || 1);
-    return typeof i.uri === "string" && shape > 0.85 && shape < 1.18;
-  });
-  // la portada, la última: casi nunca es la galleta, pero en un maxi sin funda sí
-  const last = (i: any) => (i.type === "primary" ? 1 : 0);
-  const photos = square
-    .sort((a: any, b: any) => last(a) - last(b))
-    .slice(0, 24)
-    .map((i: any) => ({
-      thumb: `/api/cover?url=${encodeURIComponent(i.uri150 || i.uri)}`,
-      full: `/api/cover?url=${encodeURIComponent(i.uri)}`,
-      n: i.n,
-    }));
-  const label = release.labels?.[0];
-  return {
-    pressings,
-    photos: pressings.length ? photos : [],
-    label: label?.name ? clean(label.name) : null,
-    catno: label?.catno && !/^none$/i.test(label.catno) ? label.catno : null,
-    year: /^\d{4}/.exec(release.released ?? "")?.[0] ?? null,
-    tracks: pressings.length ? tracksOf(release) : [],
-  };
-}
+/** mirar las fotos no gasta catálogo, pero sí trabajo nuestro: pasadas estas por minuto, las mira su navegador */
+const looks = createSlidingLimiter(30);
 
 export async function GET(req: NextRequest) {
   const id = req.nextUrl.searchParams.get("id")?.trim();
@@ -135,29 +105,41 @@ export async function GET(req: NextRequest) {
      guardado para no gastar una consulta del catálogo por mirar. */
   const onlyDisc = req.nextUrl.searchParams.get("disc") === "1";
   const discKey = `disc:v3:${id}${album ? ":album" : ""}`;
+  const found = await readFound(sb, id, album);
+  const catalogue = catalogueFor(onlyDisc ? "disc" : "specs", req.headers);
+  /* El disco ya mirado, si lo hay. Si no, se mira ahora y queda para todos; y si
+     tarda, sale la ficha sola, el navegador mira las fotos por su cuenta y esto
+     se termina de guardar por detrás. */
+  const answerDisc = async (disc: DiscFacts) => {
+    const tired = looks.take(clientKey(req.headers)) > 0;
+    return Response.json(tired ? { disc } : { disc, found: await resolveSoon(sb, id, album, disc) });
+  };
   if (onlyDisc) {
+    if (found) return Response.json({ disc: found.facts, found: found.disc, cached: true });
     const disc = await readCatalogueCache<DiscFacts>(sb, discKey, 90 * DAY_MS);
-    if (disc) return Response.json({ disc, cached: true });
+    if (disc) return answerDisc(disc);
   }
 
   const known = await readCatalogueCache<RecordSpecs>(sb, key, DAY_MS);
-  if (known) return Response.json(onlyDisc ? { disc: known.disc } : { specs: known, cached: true });
+  if (known) {
+    if (onlyDisc) return known.disc ? answerDisc(known.disc) : Response.json({ disc: null });
+    return Response.json({ specs: known, found: found?.disc, cached: true });
+  }
 
   if (!discogsToken()) return Response.json({ error: "sin-token" }, { status: 503 });
 
-  const catalogue = catalogueFor(onlyDisc ? "disc" : "specs", req.headers);
-  const found = await catalogue.get(`/releases/${id}`, 86400);
+  const asked = await catalogue.get(`/releases/${id}`, 86400);
   // 429 travels as itself, so the card can say it is a rate limit rather
   // than inventing a generic failure
-  if (found.kind === "rate_limited") return rateLimitedResponse(found.retryAfter);
-  if (found.kind !== "ok")
-    return Response.json({ error: "catalogue" }, { status: found.status ?? 502 });
-  const pick = album ? await onVinyl(catalogue, Number(id), found.data) : null;
+  if (asked.kind === "rate_limited") return rateLimitedResponse(asked.retryAfter);
+  if (asked.kind !== "ok")
+    return Response.json({ error: "catalogue" }, { status: asked.status ?? 502 });
+  const pick = album ? await onVinyl(catalogue, Number(id), asked.data) : null;
   if (pick?.failed)
     return pick.failed.kind === "rate_limited"
       ? rateLimitedResponse(pick.failed.retryAfter)
       : Response.json({ error: "catalogue" }, { status: pick.failed.status ?? 502 });
-  const release = (pick?.release ?? found.data) as any;
+  const release = (pick?.release ?? asked.data) as any;
 
   const identifier = (type: RegExp) =>
     (release.identifiers ?? []).find((i: any) => type.test(i.type ?? ""));
@@ -202,7 +184,7 @@ export async function GET(req: NextRequest) {
   const credits = ROLES.map(({ match, label: role }) => {
     const names = (release.extraartists ?? [])
       .filter((a: any) => match.test(a.role ?? ""))
-      .map((a: any) => clean(a.name ?? ""))
+      .map((a: any) => bareName(a.name ?? ""))
       .filter(Boolean);
     // the same person credited twice under two spellings of one role is
     // noise, not information
@@ -228,11 +210,12 @@ export async function GET(req: NextRequest) {
   // most credited first: the person who made most of the record leads
   people.sort((a, b) => b.roles.length - a.roles.length);
 
+  const disc = discFactsOf(release);
   const specs: RecordSpecs = {
-    label: label?.name ? clean(label.name) : null,
+    label: label?.name ? bareName(label.name) : null,
     catno: label?.catno || null,
     formats,
-    disc: discOf(release),
+    disc,
     country: release.country ?? null,
     released: release.released_formatted || release.released || null,
     genres: release.genres ?? [],
@@ -240,7 +223,7 @@ export async function GET(req: NextRequest) {
     pressedBy:
       (release.companies ?? [])
         .filter((c: any) => /pressed by|manufactured by/i.test(c.entity_type_name ?? ""))
-        .map((c: any) => clean(c.name))[0] ?? null,
+        .map((c: any) => bareName(c.name))[0] ?? null,
     barcode: identifier(/barcode/i)?.value ?? null,
     matrix: identifier(/matrix/i)?.value ?? null,
     credits,
@@ -260,7 +243,10 @@ export async function GET(req: NextRequest) {
 
   await Promise.all([
     writeCatalogueCache(sb, key, specs),
-    writeCatalogueCache(sb, discKey, specs.disc),
+    writeCatalogueCache(sb, discKey, disc),
   ]);
-  return Response.json(onlyDisc ? { disc: specs.disc } : { specs });
+  if (onlyDisc) return answerDisc(disc);
+  // la ficha no espera a las fotos: quien ha abierto el disco las está mirando ya
+  if (!found) later(() => resolveDisc(sb, id, album, disc));
+  return Response.json({ specs, found: found?.disc });
 }

@@ -1,4 +1,10 @@
 import { NextRequest } from "next/server";
+import { permittedCover, pullCover } from "@/lib/cover-source";
+import { readCut, type LabelCut } from "@/lib/vinyl/found";
+import { cutPhoto } from "@/lib/vinyl/pixels-server";
+
+// covers never change: cache hard, at the edge and in the browser
+const FOREVER = "public, max-age=31536000, immutable";
 
 /**
  * Streams a Discogs cover through our own origin.
@@ -6,21 +12,6 @@ import { NextRequest } from "next/server";
  * On a read-only filesystem (Vercel) we can't keep a local copy, and Discogs
  * blocks hotlinking from other sites — so the image has to come from here.
  */
-const ALLOWED_HOSTS = ["i.discogs.com", "img.discogs.com", "st.discogs.com"];
-
-/**
- * Apple's artwork host, which is five numbered mirrors rather than one name.
- *
- * Album covers now come from iTunes where they can be matched — see the
- * release route — and they arrive from whichever of is1…is5 Apple happens to
- * hand out. They are not hotlink-protected the way Discogs is, but they come
- * through here anyway: it is what gives them the same year-long cache, the
- * same service-worker entry, and — the part that matters — the same origin, so
- * a canvas can read their pixels for the colours this app lights its screens
- * with.
- */
-const MZSTATIC = /^is\d+-ssl\.mzstatic\.com$/;
-
 /**
  * Never nothing.
  *
@@ -35,45 +26,39 @@ const MZSTATIC = /^is\d+-ssl\.mzstatic\.com$/;
  * — at which point `coverFor` still draws the sleeve from the record's own
  * palette, and there is still no empty square.
  */
-async function pull(url: string) {
-  try {
-    const r = await fetch(url, {
-      headers: { "User-Agent": "RackrClub/1.0 +https://rackr.club" },
-    });
-    return r.ok ? r : null;
-  } catch {
-    return null;
-  }
-}
-
-function permitted(raw: string | null): URL | null {
-  if (!raw) return null;
-  let target: URL;
-  try {
-    target = new URL(raw);
-  } catch {
-    return null;
-  }
-  const allowed =
-    ALLOWED_HOSTS.includes(target.hostname) || MZSTATIC.test(target.hostname);
-  return target.protocol === "https:" && allowed ? target : null;
-}
-
 export async function GET(req: NextRequest) {
-  const target = permitted(req.nextUrl.searchParams.get("url"));
+  const asked = req.nextUrl.searchParams;
+  const target = permittedCover(asked.get("url"));
   if (!target) return new Response("bad url", { status: 400 });
 
-  const alt = permitted(req.nextUrl.searchParams.get("alt"));
+  // solo la galleta, a la medida a la que se pinta (lib/vinyl/found, `cutLabel`)
+  const label = asked.get("label");
+  if (label !== null) {
+    const cut = readCut(label);
+    return cut ? labelPhoto(target, cut) : new Response("bad label", { status: 400 });
+  }
 
-  const upstream = (await pull(target.toString())) ?? (alt ? await pull(alt.toString()) : null);
+  const alt = permittedCover(asked.get("alt"));
+
+  const upstream = (await pullCover(target.toString())) ?? (alt ? await pullCover(alt.toString()) : null);
   if (!upstream) return new Response("upstream error", { status: 502 });
 
   return new Response(upstream.body, {
     status: 200,
     headers: {
       "Content-Type": upstream.headers.get("content-type") ?? "image/jpeg",
-      // covers never change: cache hard, at the edge and in the browser
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": FOREVER,
     },
   });
+}
+
+async function labelPhoto(target: URL, cut: LabelCut) {
+  const upstream = await pullCover(target.toString());
+  if (!upstream) return new Response("upstream error", { status: 502 });
+  try {
+    const body = await cutPhoto(Buffer.from(await upstream.arrayBuffer()), cut);
+    return new Response(new Uint8Array(body), { headers: { "Content-Type": "image/webp", "Cache-Control": FOREVER } });
+  } catch {
+    return new Response("not an image", { status: 502 });
+  }
 }
