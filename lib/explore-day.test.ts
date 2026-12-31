@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { communityToday, isYours, nameOf, onePlacePerRecord, rowsForToday, sectionsToday, type CommunityInput, type SectionsInput } from "./explore-day";
+import { communityToday, isYours, nameOf, onePlacePerRecord, rowsForToday, sectionsToday, wholeRows, type CommunityInput, type SectionsInput } from "./explore-day";
 import { bandOf, pick, type Candidate } from "./explore-pick";
 import { EXPLORE_KEY, forgetExplore, settled } from "./explore-memory";
 import { COUNTRY_SECTIONS, DECADE_SECTIONS, LABEL_SECTIONS, SOUND_SECTIONS, openSections } from "./catalogue-sections";
+import { OFFICIAL_ID } from "./official";
 import { NO_TASTE, affinity, buildTaste } from "./taste";
 import type { SuggestedProfile } from "./data/types";
 import type { HeldRack } from "./threads";
@@ -159,6 +160,23 @@ test("rack de hoy: de los que llenan su sitio, y ninguno si no hay", () => {
   const empty = exploreDay(world({ racks: [], collections: [], people: [] }));
   assert.deepEqual([empty.today.ids, empty.racks.ids, empty.finds.ids, empty.people.ids], [[], [], [], []]);
   assert.equal(empty.sections.length, 4);
+});
+
+test("Rackr Club: sus racks van aparte, y los de la gente se quedan solos", () => {
+  const ours = Array.from({ length: 14 }, (_, i) => list(`casa${i}`, OFFICIAL_ID, some(10, GENRES[i % 4], 900 + i * 10)));
+  const racks = [...world().racks, ...ours, list("casa-corto", OFFICIAL_ID, some(3, "Jazz", 2000))];
+  const days = [0, 1, 2, 3].map((d) => communityToday(world({ racks, day: 20_815 + d })));
+  for (const e of days) {
+    assert.ok(e.racks.ids.length > 0 && e.racks.ids.every((id) => !id.startsWith("casa")));
+    assert.equal(e.house.ids.length, 7);
+    assert.ok(e.house.ids.every((id) => id.startsWith("casa") && id !== "casa-corto"));
+  }
+  assert.ok(new Set(days.map((e) => [...e.house.ids].sort().join())).size > 1, "van cambiando");
+  assert.deepEqual(communityToday(world()).house.ids, []);
+});
+
+test("Rackr Club: se enseñan filas enteras de tres", () => {
+  assert.deepEqual([0, 1, 2, 3, 5, 6, 7].map((n) => wholeRows(Array(n).fill(0)).length), [0, 1, 2, 3, 3, 6, 6]);
 });
 
 test("secciones: cuatro distintas, y «porque tienes» solo si es verdad", () => {

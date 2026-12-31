@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRepository } from "./useRepository";
 import { repositoryKey } from "@/lib/data";
 import { FAKE_SESSION } from "@/lib/dev-session";
+import { isOfficial } from "@/lib/official";
 import type { Features, LibraryRepository, ShallowProfile } from "@/lib/data/types";
 
 /** una respuesta por backend y sesión: qué sabe hacer no cambia mientras se mira */
@@ -55,7 +56,8 @@ const blockedBy = new WeakMap<LibraryRepository, { at: number; people: Promise<S
 function blockedOf(repo: LibraryRepository) {
   const had = blockedBy.get(repo);
   if (had && Date.now() - had.at < 60_000) return had.people;
-  const people = repo.blockedProfiles();
+  // un bloqueo de antes a la cuenta de la casa no cuenta: ya no se la puede bloquear
+  const people = repo.blockedProfiles().then((all) => all.filter((p) => !isOfficial(p.id)));
   blockedBy.set(repo, { at: Date.now(), people });
   people.catch(() => blockedBy.delete(repo));
   return people;

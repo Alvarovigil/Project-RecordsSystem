@@ -7,7 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Page, Section } from "@/components/app/AppShell";
 
 import EmptyState from "@/components/ui/EmptyState";
-import { Hold, SkeletonFindRail, SkeletonPersonRail, SkeletonRackRail } from "@/components/ui/Skeleton";
+import { Hold, HOUSE_ITEM, HOUSE_RAIL, SkeletonFindRail, SkeletonHouseRail, SkeletonPersonRail, SkeletonRackRail } from "@/components/ui/Skeleton";
 
 import { isCatalogueGenre } from "@/lib/doors";
 
@@ -32,8 +32,9 @@ import { useToast } from "@/components/ui/Toast";
 
 import type { Vinyl } from "@/lib/types";
 
-import { OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
+import { HOUSE, OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
 import { openSearch } from "@/lib/search-door";
+import { RACKS_MIN, wholeRows } from "@/lib/explore-day";
 import Rail from "@/components/ui/Rail";
 
 const NONE: Vinyl[] = [];
@@ -170,11 +171,15 @@ export default function ExploreView() {
 
   const me = session.user?.id ?? null;
   const { community, sections, rowsOf } = useExploreDay({ lib, me, known: !session.loading, read });
-  const { today = null, racks: lists = [], finds = [], people = [] } = community ?? {};
+  const { today = null, racks: lists = [], house = [], finds = [], people = [] } = community ?? {};
   /** contestado y elegido: antes de lo segundo, el esqueleto sigue */
   const listsSettled = answered && (read === null || community?.of === read);
   /** el de hoy ya sale arriba, en grande */
-  const otherRacks = todayGone ? lists : lists.filter((l) => l.id !== today?.id);
+  const apart = (all: typeof lists) => (todayGone ? all : all.filter((l) => l.id !== today?.id));
+  const otherRacks = apart(lists);
+  const houseRacks = wholeRows(apart(house));
+  /** ha llegado algún rack, de quien sea */
+  const anyRacks = lists.length + house.length > 0;
 
   /** Los discos de otros llegan sin canciones: se leen al abrirlos. */
   const openFind = (v: Vinyl) => {
@@ -315,12 +320,12 @@ export default function ExploreView() {
    * cierran enteras, sin título (F8). Tres avisos iguales, uno por sección,
    * hacían dudar de cuál tocar y parecía que lo demás sí había cargado.
    */
-  const listsFailed = (offline || failed) && lists.length === 0;
+  const listsFailed = (offline || failed) && !anyRacks;
   /** algo de la portada no ha llegado: el aviso único lo dice */
   const homeDown = listsFailed || peopleFailed;
   /** …y algo sí: entonces es «parte de Explorar», no Explorar entero */
   const somethingLoaded =
-    lists.length > 0 || people.length > 0 || wantedRows > 0;
+    anyRacks || people.length > 0 || wantedRows > 0;
   const others = visitor ? OTHERS.visitor : OTHERS.member;
   const othersTitle = others.title;
 
@@ -405,19 +410,19 @@ export default function ExploreView() {
               <EmptySlot
                 title={othersTitle}
                 note={
-                  lists.length === 0
+                  !anyRacks
                     ? "Todavía no hay racks de otros que mirar."
                     : visitor
                       ? "Ahora mismo no hay discos que enseñar aquí."
                       : "Ahora mismo no hay nada en esos racks que no tengas ya."
                 }
                 action={
-                  lists.length > 0
+                  houseRacks.length > 0 || otherRacks.length >= RACKS_MIN
                     ? {
                         label: "Ver racks",
                         onClick: () =>
                           document
-                            .getElementById("racks")
+                            .querySelector("#racks-rackr, #racks")
                             ?.scrollIntoView({ behavior: "smooth", block: "start" }),
                       }
                     : undefined
@@ -448,12 +453,30 @@ export default function ExploreView() {
           {/* Sin red el esqueleto latía para siempre. Ahora, si la lectura
               cae, la sección se va y lo dice el aviso de arriba; al volver
               la conexión se vuelve a pedir sola. */}
-          {/* si el único es el de hoy, ya está arriba: un título sin nada, no */}
-          <Closing open={!listsFailed && !(lists.length > 0 && otherRacks.length === 0)}>
+          {/* Los de la casa, en su sitio: mezclados llenaban «Racks de la
+              comunidad», que es de la gente. Abiertos, que se vea qué hay. */}
+          <Closing open={!listsFailed && !(community && houseRacks.length === 0)}>
+          <Section id="racks-rackr" title={HOUSE.title} note={HOUSE.note}>
+            {houseRacks.length === 0 ? (
+              <SkeletonHouseRail />
+            ) : (
+              <Rail label="Racks de Rackr Club" arrowTop="4rem" className={HOUSE_RAIL}>
+                {houseRacks.map((l) => (
+                  <li key={l.id} className={HOUSE_ITEM}>
+                    <ListCard look="spread" list={l} covers={l.records.flatMap((r) => r.cover ?? [])} />
+                  </li>
+                ))}
+              </Rail>
+            )}
+          </Section>
+          </Closing>
+
+          {/* con unos pocos no hay comunidad que enseñar: se cierra entera */}
+          <Closing open={!listsFailed && !(community && anyRacks && otherRacks.length < RACKS_MIN)}>
           <Section id="racks" title={RACKS.title} note={RACKS.note}>
-            {(loading || !listsSettled) && lists.length === 0 ? (
+            {(loading || !listsSettled) && !anyRacks ? (
               <SkeletonRackRail n={5} />
-            ) : lists.length === 0 ? (
+            ) : !anyRacks ? (
               /* A heading with nothing under it is the worst of both: it does
                  not say "there is nothing here" and it does not say "something
                  went wrong" — it just looks like the page stopped loading. */

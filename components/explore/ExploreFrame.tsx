@@ -1,7 +1,7 @@
 import InlineScript from "@/components/ui/InlineScript";
 import { Page, Section } from "@/components/app/AppShell";
 import { TodayRackShape } from "@/components/explore/TodayRack";
-import { SkeletonFindRail, SkeletonRackRail } from "@/components/ui/Skeleton";
+import { SkeletonFindRail, SkeletonHouseRail, SkeletonRackRail } from "@/components/ui/Skeleton";
 import { SUPABASE_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { authTokenName, storedSessionIn } from "@/lib/auth-cookie";
 import { FAKE_SESSION } from "@/lib/dev-session";
@@ -27,6 +27,11 @@ export const OTHERS = {
     note: "Toca uno para ver en qué racks está.",
   },
   visitor: { title: "Discos de otras colecciones", note: "Toca uno para ver en qué racks está." },
+} as const;
+
+export const HOUSE = {
+  title: "Racks de Rackr Club",
+  note: "Discos reunidos por un motivo.",
 } as const;
 
 export const RACKS = {
@@ -108,6 +113,11 @@ export function ExploreShell() {
                 <SkeletonFindRail />
               </Section>
             </div>
+          </div>
+          <div className="mt-12">
+            <Section title={HOUSE.title} note={HOUSE.note}>
+              <SkeletonHouseRail />
+            </Section>
           </div>
           <div className="mt-12">
             <Section title={RACKS.title} note={RACKS.note}>

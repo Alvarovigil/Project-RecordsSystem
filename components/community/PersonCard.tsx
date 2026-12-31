@@ -8,6 +8,7 @@ import Verified from "@/components/ui/Verified";
 import type { SuggestedProfile } from "@/lib/data/types";
 
 import { whyPerson } from "@/lib/why-person";
+import { isOfficial } from "@/lib/official";
 import RetryImg from "@/components/ui/RetryImg";
 /** The sleeve that stands for a record nobody has chosen yet. */
 const EMPTY_SLEEVE = "/sleeve-vacio.jpg";
@@ -142,7 +143,7 @@ export default function PersonCard({
                 <span className="truncate text-sub font-medium text-paper">
                   {profile.displayName}
                 </span>
-                {profile.verified && (
+                {(profile.verified || isOfficial(profile.id)) && (
                   <span className="text-accent">
                     <Verified size={12} />
                   </span>

@@ -9,6 +9,7 @@ import {
   type CatalogueSection,
 } from "@/lib/catalogue-sections";
 import { bandOf, chance, pick, turnOf, type Candidate, type Mix } from "@/lib/explore-pick";
+import { isOfficial } from "@/lib/official";
 import { affinity, affinityOfAll, type Taste } from "@/lib/taste";
 import { albumKey, type HeldRack } from "@/lib/threads";
 import { TODAY_MIN } from "@/lib/today-rack";
@@ -53,7 +54,10 @@ export type Slot = { name: string; turn: number };
 export type SectionToday = CatalogueSection & { slot: Slot };
 export type CommunityToday = {
   today: { slot: Slot; ids: string[] };
+  /** los de la gente; los de Rackr Club van aparte, en `house` */
   racks: { slot: Slot; ids: string[] };
+  /** los de Rackr Club, con uno de más por si el de hoy es suyo */
+  house: { slot: Slot; ids: string[] };
   /** ids de disco; de qué rack sale cada uno, en `from` */
   finds: { slot: Slot; ids: string[]; from: Map<string, HeldRack> };
   people: { slot: Slot; ids: string[] };
@@ -69,6 +73,13 @@ const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(ma
 /** Con pocos no se enseñan todos: los que quedan son lo que cambiará mañana. */
 const someOf = (pool: number, share: number, min: number, max: number) =>
   clamp(Math.ceil(pool * share), Math.min(min, pool), max);
+/** los que se enseñan de Rackr Club: dos filas de tres */
+export const HOUSE_ROWS = 6;
+/** con menos racks de la gente, su sección no sale: un título para uno solo no es una comunidad */
+export const RACKS_MIN = 3;
+/** Filas enteras de tres. Con menos de una, los que haya. */
+export const wholeRows = <T,>(all: T[]): T[] =>
+  all.length < 3 ? all : all.slice(0, Math.min(HOUSE_ROWS, all.length - (all.length % 3)));
 /* Cada sección es una sola al día: con el reparto de siempre, a quien solo
    tiene jazz le tocaba rock demasiadas veces. */
 const CLOSER: Mix = { near: 0.75, next: 0.2, far: 0.05 };
@@ -92,7 +103,12 @@ export function communityToday(input: CommunityInput): CommunityToday {
     const less = saved.has(l.id) ? 0.4 : 1;
     return { id: l.id, item: l.id, affinity: less * affinityOfAll(taste, l.records), general: less * liked(l), owner: l.ownerId };
   };
-  const racks = input.racks.map(rackOf);
+  // cada uno en su sección; el de hoy y los discos salen de los dos
+  const racks = input.racks.filter((l) => !isOfficial(l.ownerId)).map(rackOf);
+  // se enseñan abiertos: sin cinco portadas, la tarjeta queda a medias
+  const ours = input.racks
+    .filter((l) => isOfficial(l.ownerId) && l.records.filter((r) => r.cover).length >= TODAY_MIN)
+    .map(rackOf);
 
   const todaySlot = slot("rack-de-hoy", 1);
   const able = input.racks.filter((l) => l.itemCount >= TODAY_MIN && l.records.some((r) => r.cover)).map(rackOf);
@@ -101,6 +117,10 @@ export function communityToday(input: CommunityInput): CommunityToday {
   const rackCount = someOf(racks.length, 0.6, 6, 12);
   const racksSlot = slot("racks", rhythm(racks.length, rackCount));
   const rackIds = pick(racks, { ...options(racksSlot), count: rackCount, max: { owner: 4 } });
+
+  // descolocado de los de la gente, para que no cambien el mismo día
+  const houseSlot = slot("casa", rhythm(ours.length, HOUSE_ROWS), 1);
+  const house = pick(ours, { ...options(houseSlot), count: Math.min(HOUSE_ROWS + 1, ours.length) });
 
   const findsSlot = slot("discos", 1);
   const { candidates, from } = findCandidates(input, today[0]);
@@ -134,6 +154,7 @@ export function communityToday(input: CommunityInput): CommunityToday {
   return {
     today: { slot: todaySlot, ids: today },
     racks: { slot: racksSlot, ids: rackIds },
+    house: { slot: houseSlot, ids: house },
     finds: { slot: findsSlot, ids: finds, from },
     people: { slot: peopleSlot, ids: people },
   };

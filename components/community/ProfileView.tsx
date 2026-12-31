@@ -5,8 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Link from "next/link";
+import Button from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Avatar";
 import { useDevice } from "@/hooks/useDevice";
+import { isOfficial } from "@/lib/official";
 import { openSearch } from "@/lib/search-door";
 import SplitButton, { ShareTail, SPLIT_TAIL } from "@/components/ui/SplitButton";
 import Sheet from "@/components/ui/Sheet";
@@ -346,6 +348,7 @@ export default function ProfileView({
       <header className="mb-4 sm:mb-6">
         <ProfileHero
           profile={{
+            id: profileId,
             displayName: profile?.displayName ?? "",
             username: profile?.username ?? "",
             avatarUrl: profile?.avatarUrl ?? null,
@@ -369,6 +372,11 @@ export default function ProfileView({
               <SplitButton variant="secondary" onClick={() => void unblock()} tail={more}>
                 Desbloquear
               </SplitButton>
+            ) : isOfficial(profileId) ? (
+              // no se sigue ni se bloquea: queda compartirlo
+              <Button variant="secondary" onClick={() => setSharing(true)}>
+                Compartir
+              </Button>
             ) : (
               <FollowButton profileId={profileId} displayName={profile?.displayName ?? ""} block tail={more} />
             )

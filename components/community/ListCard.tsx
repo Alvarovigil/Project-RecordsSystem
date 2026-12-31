@@ -2,9 +2,15 @@
 
 import LayerLink from "@/components/ui/LayerLink";
 import Crate from "@/components/ui/Crate";
+import RetryImg from "@/components/ui/RetryImg";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
 import ListMetrics from "./ListMetrics";
+
+/** las portadas que enseña un rack abierto */
+export const SPREAD = 5;
+/** el despliegue de «El rack de hoy» (globals.css), a la medida de una tarjeta */
+export const SPREAD_SIZE = { "--n": SPREAD, "--s": "38%" } as React.CSSProperties;
 
 /**
  * Someone's list, as an object you can recognise across the app.
@@ -24,6 +30,7 @@ export default function ListCard({
   mine = false,
   href,
   canLike = true,
+  look = "crate",
 }: {
   list: Pick<ListWithRecord, "id" | "title" | "description" | "itemCount" | "slug" | "kind"> & {
     owner?: ListWithRecord["owner"];
@@ -36,6 +43,8 @@ export default function ListCard({
   href?: string;
   /** falso en los racks de alguien a quien has bloqueado */
   canLike?: boolean;
+  /** `spread`: sus portadas abiertas a lo ancho, para ver qué hay dentro sin entrar */
+  look?: "crate" | "spread";
 }) {
   const to = href ?? (list.owner ? `/u/${list.owner.username}/${list.slug}` : `/coleccion`);
 
@@ -48,10 +57,10 @@ export default function ListCard({
         {/* A crate with the last three records in it, rather than a grid of four
             thumbnails. The grid told you a list had images in it; this tells you
             it is a stack of records, which is what it is. */}
-        <Crate covers={covers} />
+        {look === "spread" ? <Spread covers={covers} /> : <Crate covers={covers} />}
 
         <span className="mt-2.5 block">
-          <span className="block truncate text-body font-medium text-paper">
+          <span className={`text-body font-medium text-paper ${look === "spread" ? "line-clamp-2 text-pretty" : "block truncate"}`}>
             {listTitleFor(list, mine)}
           </span>
           <span className="mt-1 flex items-center gap-1.5 text-sub text-content-muted">
@@ -82,5 +91,25 @@ export default function ListCard({
         <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} />
       </div>
     </div>
+  );
+}
+
+function Spread({ covers }: { covers: string[] }) {
+  const shown = covers.slice(0, SPREAD);
+  return (
+    <ul aria-hidden className="today-sleeves" style={SPREAD_SIZE}>
+      {shown.map((src, i) => (
+        <li key={`${src}-${i}`} style={{ zIndex: SPREAD - i, animationDelay: `${i * 40}ms` }}>
+          <RetryImg
+            src={src}
+            alt=""
+            loading="lazy"
+            draggable={false}
+            className="aspect-square w-full rounded-[3px] bg-fill object-cover"
+            style={{ boxShadow: "6px 0 18px rgb(0 0 0 / 0.5)" }}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }

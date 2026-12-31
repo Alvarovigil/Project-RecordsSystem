@@ -10,4 +10,11 @@
  */
 export const OFFICIAL_ID = "d2b6968d-8742-40bc-9f69-7f43ed8b9d86";
 
+/**
+ * Lo que dice su perfil, en su cabecera y al compartir el enlace.
+ * Borrador, pendiente del visto bueno de Álvaro: se cambia solo aquí.
+ */
+export const OFFICIAL_ABOUT =
+  "El perfil oficial de Rackr. Aquí están los racks de la casa: discos reunidos por un motivo, para que siempre tengas por dónde empezar.";
+
 export const isOfficial = (profileId: string | null | undefined): boolean => profileId === OFFICIAL_ID;

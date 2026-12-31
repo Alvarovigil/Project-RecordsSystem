@@ -892,6 +892,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
             username: data.username,
             displayName: data.display_name,
             avatarUrl: data.avatar_url,
+            verified: Boolean(data.verified),
           }
         : null;
     },

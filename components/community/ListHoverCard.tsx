@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Dots from "@/components/ui/Dots";
 import Link from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
+import Verified from "@/components/ui/Verified";
 import FollowButton from "./FollowButton";
 
 import { useLikes, useSaves } from "@/hooks/useListFlags";
@@ -12,6 +13,7 @@ import { useImagesReady } from "@/hooks/useImagesReady";
 import { useToast } from "@/components/ui/Toast";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
+import { isOfficial } from "@/lib/official";
 
 import RetryImg from "@/components/ui/RetryImg";
 import { publicUrl, share as shareNative } from "@/lib/platform";
@@ -214,9 +216,12 @@ export default function ListHoverCard({
             interactive
           />
           <span className="min-w-0">
-            <span className="block truncate text-sub text-paper">{list.owner.displayName}</span>
+            <span className="flex items-center gap-1">
+              <span className="truncate text-sub text-paper">{list.owner.displayName}</span>
+              {isOfficial(list.owner.id) && <Verified size={12} className="text-accent" />}
+            </span>
             <span className="block truncate text-caption text-content-muted">
-              @{list.owner.username}
+              {isOfficial(list.owner.id) ? "Cuenta oficial" : `@${list.owner.username}`}
             </span>
           </span>
         </Link>

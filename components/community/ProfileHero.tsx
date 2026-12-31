@@ -9,6 +9,7 @@ import type { Highlights } from "@/lib/collection-portrait";
 import type { Vinyl } from "@/lib/types";
 import { tellPerson, voice } from "@/lib/telling";
 import { dayNumber } from "@/lib/today-rack";
+import { OFFICIAL_ABOUT, isOfficial } from "@/lib/official";
 import { FACTS, many, Told } from "./Facts";
 
 /** lo que se cuenta de una colección, y a dónde lleva cada cosa */
@@ -41,7 +42,7 @@ export default function ProfileHero({
   primary,
   views,
 }: {
-  profile: Pick<Profile, "displayName" | "username" | "avatarUrl" | "verified">;
+  profile: Pick<Profile, "id" | "displayName" | "username" | "avatarUrl" | "verified">;
   backdrop: string | null;
   stats: ProfileStats | null;
   /** dentro del formulario: una columna, y el nombre no es el título de nada */
@@ -63,6 +64,7 @@ export default function ProfileHero({
   /** las secciones, en la fila de abajo */
   views?: React.ReactNode;
 }) {
+  const official = isOfficial(profile.id);
   const Name = preview ? "p" : "h1";
   return (
     <div className={`relative ${preview ? "px-6 pt-6" : ""}`}>
@@ -86,7 +88,7 @@ export default function ProfileHero({
             <div className="min-w-0 flex-1">
               <Name className="flex min-w-0 items-center gap-1.5 text-body font-medium leading-tight text-paper">
                 <span className="truncate">{profile.displayName || "…"}</span>
-                {profile.verified && (
+                {(profile.verified || official) && (
                   <span className="shrink-0 text-accent">
                     <Verified size={15} />
                   </span>
@@ -95,7 +97,7 @@ export default function ProfileHero({
               {/* en el teléfono la gente baja a su propia línea */}
               <div className="flex flex-wrap gap-x-3 text-sub text-content-muted">
                 <span className="max-w-full truncate">@{profile.username}</span>
-                {stats && stats.followers + stats.following > 0 && (
+                {!official && stats && stats.followers + stats.following > 0 && (
                   <span className="flex gap-x-3">
                     {stats.followers > 0 && (
                       <People onClick={onPeople && (() => onPeople("followers"))}>
@@ -115,7 +117,11 @@ export default function ProfileHero({
           </div>
 
           <div className="mt-5 max-w-[60rem] sm:mt-7">
-            <Intro who={profile.username} preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
+            {official ? (
+              <p className={`${FACTS} text-pretty !text-paper ${preview ? "" : "lg:text-display"}`}>{OFFICIAL_ABOUT}</p>
+            ) : (
+              <Intro who={profile.username} preview={preview} stats={stats} racks={racks} taste={taste} mine={mine} onView={onView} />
+            )}
             {primary && <div className="mt-5 sm:hidden">{primary}</div>}
           </div>
         </div>

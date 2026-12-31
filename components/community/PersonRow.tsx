@@ -4,6 +4,7 @@ import LayerLink from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
 import FollowButton, { FollowsYouBadge } from "./FollowButton";
 import Verified from "@/components/ui/Verified";
+import { isOfficial } from "@/lib/official";
 import type { Profile } from "@/lib/data/types";
 
 /**
@@ -75,6 +76,7 @@ export default function PersonRow({
     );
   }
 
+  const official = isOfficial(profile.id);
   return (
     <div className="relative flex items-center gap-3">
       {/* the group is the link, not the row: the follow button sits in the same
@@ -102,21 +104,21 @@ export default function PersonRow({
             <span className="truncate text-body font-medium text-paper">
               {profile.displayName}
             </span>
-            {profile.verified && (
+            {(profile.verified || official) && (
               <span className="text-accent">
                 <Verified size={13} />
               </span>
             )}
           </span>
           <span className="mt-0.5 flex items-center gap-1.5 text-sub text-content-muted">
-            <span className="truncate">{subtitle ?? `@${profile.username}`}</span>
+            <span className="truncate">{subtitle ?? (official ? "Cuenta oficial" : `@${profile.username}`)}</span>
             <FollowsYouBadge profileId={profile.id} />
           </span>
         </span>
       </LayerLink>
       {trailing ? (
         <div className="relative z-10 shrink-0">{trailing}</div>
-      ) : action && (
+      ) : action && !official && (
         <div className="relative z-10 shrink-0">
           <FollowButton icon profileId={profile.id} displayName={profile.displayName} size="sm" />
         </div>

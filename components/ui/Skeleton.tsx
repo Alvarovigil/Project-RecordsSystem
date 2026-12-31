@@ -150,6 +150,33 @@ export function SkeletonRackRail({ n = 5 }: { n?: number }) {
 }
 
 /**
+ * Los racks de Rackr Club — Explorar: abiertos, tres por fila; en el teléfono, en
+ * carril. Las clases del carril y de cada pieza son las que usa la sección.
+ */
+export const HOUSE_RAIL = "flex gap-5 pb-2 md:grid md:grid-cols-3 md:gap-x-8 md:gap-y-9 md:!mr-0 md:!pr-0 lg:gap-x-10";
+export const HOUSE_ITEM = "w-[76vw] min-w-0 shrink-0 snap-start sm:w-[320px] md:w-auto";
+export function SkeletonHouseRail({ n = 6 }: { n?: number }) {
+  return (
+    <ul aria-hidden className={`rail rail-page ${HOUSE_RAIL} overflow-hidden`}>
+      {Array.from({ length: n }).map((_, i) => (
+        <li key={i} className={HOUSE_ITEM}>
+          <ul className="today-sleeves" style={{ "--n": 5, "--s": "38%" } as React.CSSProperties}>
+            {Array.from({ length: 5 }).map((_, k) => (
+              <li key={k} style={{ zIndex: 5 - k }}>
+                <Skeleton className="aspect-square w-full ring-1 ring-ink" radius={3} />
+              </li>
+            ))}
+          </ul>
+          <SkeletonLine className="mt-2.5 text-body" w="72%" />
+          <SkeletonLine className="mt-1 text-sub" w="48%" />
+          <SkeletonLine className="mt-1.5 text-caption" w="34%" />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * «Lo tienen ellos, tú no» — Explorar.
  *
  * La misma fila que `FromOthersRail`: el mismo ancho por funda, el mismo hueco,

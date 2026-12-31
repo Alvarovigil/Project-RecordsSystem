@@ -133,7 +133,7 @@ function Preview({
 
   return (
     <section aria-label="Vista previa de tu página" className="min-w-0 overflow-hidden border-l border-line pb-8">
-      <ProfileHero profile={{ ...draft, verified: profile.verified }} backdrop={backdrop} stats={stats} taste={null} mine preview />
+      <ProfileHero profile={{ ...draft, id: profile.id, verified: profile.verified }} backdrop={backdrop} stats={stats} taste={null} mine preview />
       <p className="mt-7 px-6 text-center text-caption text-content-faint">Así se verá tu página</p>
     </section>
   );

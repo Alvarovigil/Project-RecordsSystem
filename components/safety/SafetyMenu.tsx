@@ -11,6 +11,7 @@ import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { resetRepository } from "@/lib/data";
 import { useEntryGate } from "@/hooks/useSession";
 import { useSocial } from "@/hooks/useSocial";
+import { isOfficial } from "@/lib/official";
 import type { ReportTarget, ShallowProfile } from "@/lib/data/types";
 
 /** Desbloquear, desde estos tres puntos o desde el botón de una cabecera. */
@@ -82,7 +83,8 @@ export default function SafetyMenu({
   const what =
     target === "profile" ? "este perfil" : target === "list" ? "este rack" : "esta recomendación";
 
-  if (!features?.safety) return null;
+  // a la cuenta de la casa ni se la bloquea ni se la denuncia
+  if (!features?.safety || isOfficial(person.id)) return null;
 
   const rows = (
     <>

@@ -11,7 +11,7 @@ export const profileByHandle = cache(async (username: string) => {
   const supabase = await getSupabaseServerClient();
   const { data } = (await supabase
     ?.from("profiles")
-    .select("id, username, display_name, avatar_url")
+    .select("id, username, display_name, avatar_url, verified")
     // la pestaña Perfil enlaza por id hasta que sabe tu nombre
     .eq(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(username) ? "id" : "username", username)
     .maybeSingle()) ?? { data: null };

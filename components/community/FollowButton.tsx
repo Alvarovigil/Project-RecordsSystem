@@ -10,6 +10,7 @@ import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import Tooltip from "@/components/ui/Tooltip";
+import { isOfficial } from "@/lib/official";
 
 /**
  * Seguir / Siguiendo, and the small decisions inside it.
@@ -71,6 +72,9 @@ export default function FollowButton({
   const visitor = useIsVisitor();
   const gate = useEntryGate();
   const [blocked] = useBlocked(profileId);
+
+  // está para todo el mundo: ni se sigue ni se deja de seguir
+  if (isOfficial(profileId)) return null;
 
   // con un bloqueo tuyo por medio no se puede seguir: el servidor diría que no
   if (blocked) return null;

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Avatar from "@/components/ui/Avatar";
 import Crate from "@/components/ui/Crate";
+import Verified from "@/components/ui/Verified";
+import { isOfficial } from "@/lib/official";
 import type { ShallowProfile } from "@/lib/data/types";
 import { FACTS } from "./Facts";
 
@@ -46,9 +48,10 @@ export default function RackHero({
           {owner && (
             <Link
               href={`/u/${owner.username}`}
-              className="block w-fit max-w-full truncate text-body font-medium leading-tight text-paper transition-opacity hover:opacity-70"
+              className="flex w-fit max-w-full items-center gap-1.5 text-body font-medium leading-tight text-paper transition-opacity hover:opacity-70"
             >
-              {owner.displayName}
+              <span className="truncate">{owner.displayName}</span>
+              {isOfficial(owner.id) && <Verified size={14} className="text-accent" />}
             </Link>
           )}
           <div className="flex h-5 items-center gap-x-3 text-sub text-content-muted">{facts}</div>

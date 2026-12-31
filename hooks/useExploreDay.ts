@@ -5,6 +5,7 @@ import type { useLibrary } from "@/hooks/useLibrary";
 import { artistFromCatalogueTitle, albumFromCatalogueTitle } from "@/lib/artist";
 import { communityToday, nameOf, onePlacePerRecord, rowsForToday, sectionsToday, type SectionToday } from "@/lib/explore-day";
 import { settled } from "@/lib/explore-memory";
+import { isOfficial } from "@/lib/official";
 import { NO_TASTE, buildTaste, type TasteInput } from "@/lib/taste";
 import { albumKey, type HeldRack } from "@/lib/threads";
 import { dayNumber } from "@/lib/today-rack";
@@ -27,7 +28,10 @@ export type Community = {
   /** de qué lectura ha salido */
   of: ExploreRead;
   today: HeldRack | null;
+  /** los de la gente */
   racks: HeldRack[];
+  /** los de Rackr Club, sin quitar todavía el de hoy */
+  house: HeldRack[];
   finds: Find[];
   people: SuggestedProfile[];
 };
@@ -159,7 +163,7 @@ export function useExploreDay({
 
     const ids = new Set(mine.map((v) => v.id));
     const names = new Set(mine.map(albumKey));
-    const { today: hero, racks: some, finds, people } = communityToday({
+    const { today: hero, racks: some, house, finds, people } = communityToday({
       person,
       day: today(),
       taste,
@@ -172,6 +176,8 @@ export function useExploreDay({
     });
 
     const lookup = byId(racks);
+    const theirs = byId(racks.filter((l) => !isOfficial(l.ownerId)));
+    const ours = byId(racks.filter((l) => isOfficial(l.ownerId)));
     const faces = byId(read.people);
     const records = byId([...finds.from].map(([id, l]) => l.records.find((r) => r.id === id)!));
     const rack = lookup.from(keep(person, hero.slot, hero.ids, lookup.has))[0] ?? null;
@@ -179,7 +185,8 @@ export function useExploreDay({
     setCommunity({
       of: read,
       today: rack,
-      racks: lookup.from(keep(person, some.slot, some.ids, lookup.has)),
+      racks: theirs.from(keep(person, some.slot, some.ids, theirs.has)),
+      house: ours.from(keep(person, house.slot, house.ids, ours.has)),
       finds: records
         .from(keep(person, finds.slot, finds.ids, records.has))
         .map((vinyl) => ({ vinyl, from: finds.from.get(vinyl.id)! })),

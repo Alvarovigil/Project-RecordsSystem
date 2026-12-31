@@ -8,6 +8,8 @@ import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import Avatar from "@/components/ui/Avatar";
+import Button from "@/components/ui/Button";
+import Verified from "@/components/ui/Verified";
 import { IconButton } from "@/components/record/RecordHero";
 import EmptyState from "@/components/ui/EmptyState";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
@@ -38,6 +40,7 @@ import { useBackTo } from "@/hooks/useBackTo";
 import type { Collaborator, ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 import { listTitleFor } from "@/lib/list-title";
+import { isOfficial } from "@/lib/official";
 import { shareOfRack } from "@/lib/share-rack";
 
 import Skeleton from "@/components/ui/Skeleton";
@@ -270,8 +273,16 @@ export default function ListView({
         Desbloquear
       </SplitButton>
     ) : list.kind === "collection" ? (
-      /* la colección de alguien no se guarda: se le sigue */
+      /* la colección de alguien no se guarda: se le sigue; a la casa, ni eso */
+      isOfficial(owner.id) ? (
+        count > 0 && (
+          <Button variant="secondary" onClick={share}>
+            Compartir
+          </Button>
+        )
+      ) : (
       <FollowButton profileId={owner.id} displayName={owner.displayName} tail={tail} />
+      )
     ) : (
       <SaveListButton listId={list.id} ownerName={owner.displayName} tail={tail} />
     ));
@@ -338,6 +349,7 @@ export default function ListView({
                   size="sm"
                 />
                 {owner.displayName}
+                {isOfficial(owner.id) && <Verified size={13} className="text-accent" />}
               </Link>
             )}
             <span aria-hidden className="text-content-faint">·</span>
