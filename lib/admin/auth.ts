@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { OFFICIAL_ID } from "@/lib/official";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -67,7 +68,7 @@ export async function isAdminRequest() {
  * as undefined and stayed that way.
  */
 export function adminUserId() {
-  return process.env.ADMIN_USER_ID ?? "d2b6968d-8742-40bc-9f69-7f43ed8b9d86";
+  return process.env.ADMIN_USER_ID ?? OFFICIAL_ID;
 }
 
 /**

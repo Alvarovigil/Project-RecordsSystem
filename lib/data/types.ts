@@ -157,6 +157,7 @@ export type Relationship = {
 export type ProfileStats = {
   records: number;
   lists: number;
+  /** 0 en la de Rackr Club, que no se sigue: ahí no se enseña (`isOfficial`) */
   followers: number;
   following: number;
 };

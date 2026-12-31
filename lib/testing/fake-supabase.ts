@@ -132,6 +132,7 @@ export function fakeSupabase(userId: string, tables: Record<string, Row[]>) {
         return write("upsert", v);
       },
       eq: (c: string, v: unknown) => (typed(c, v), filters.push((r) => r[c] === v), q),
+      neq: (c: string, v: unknown) => (typed(c, v), filters.push((r) => r[c] !== v), q),
       is: (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), q),
       in: (c: string, vs: unknown[]) => (vs.forEach((v) => typed(c, v)), filters.push((r) => vs.includes(r[c])), q),
       order: (c: string) => (order.push(c), q),

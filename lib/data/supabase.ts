@@ -15,6 +15,7 @@ import { CatalogueBusyError } from "@/lib/catalogue-busy";
 import { toReleaseRow } from "@/lib/catalogue-store";
 import type { Vinyl } from "@/lib/types";
 import { wishPath } from "@/lib/wish-link";
+import { OFFICIAL_ID, isOfficial } from "@/lib/official";
 import type { SortMode } from "@/lib/collections";
 import type {
   Collaborator,
@@ -786,7 +787,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const id = await releaseIdOf(releaseSlug);
       if (!id) return [];
       const { data } = await sb.rpc("friends_with_release", { target_release: id });
-      return ((data ?? []) as any[]).map((r) => ({
+      return ((data ?? []) as any[]).filter((r) => !isOfficial(r.user_id)).map((r) => ({
         user: {
           id: r.user_id,
           username: r.username,
@@ -863,7 +864,9 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       return weave(
         record,
         [...lists.values()].map((l) => ({ ...l, records: records.get(l.id) ?? [] })),
-        new Set(((mine?.data ?? []) as { following_id: string }[]).map((f) => f.following_id)),
+        new Set(
+          ((mine?.data ?? []) as { following_id: string }[]).map((f) => f.following_id).filter((id) => !isOfficial(id)),
+        ),
         me,
       );
     },
@@ -1215,7 +1218,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       if (error) throw error;
       // a quien has bloqueado no se te propone
       const blocked = new Set((await api.blockedProfiles().catch(() => [])).map((p) => p.id));
-      return ((data ?? []) as any[]).filter((r) => !blocked.has(r.id)).map((r) => ({
+      return ((data ?? []) as any[]).filter((r) => !blocked.has(r.id) && !isOfficial(r.id)).map((r) => ({
         id: r.id,
         username: r.username,
         displayName: r.display_name,
@@ -1239,7 +1242,10 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       return ((data ?? []) as any[]).map((row) => withOwner(row.lists));
     },
 
+    /* Rackr Club no es alguien a quien seguir: ni sale en estas listas ni suma.
+       Con la 0038 no hay filas suyas; estos filtros son para antes de ponerla. */
     async followersOf(profileId) {
+      if (isOfficial(profileId)) return [];
       const { data } = await sb
         .from("follows")
         .select("profiles!follows_follower_id_fkey(id, username, display_name, avatar_url)")
@@ -1251,7 +1257,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const { data } = await sb
         .from("follows")
         .select("profiles!follows_following_id_fkey(id, username, display_name, avatar_url)")
-        .eq("follower_id", profileId);
+        .eq("follower_id", profileId)
+        .neq("following_id", OFFICIAL_ID);
       return ((data ?? []) as any[]).map((r) => toProfile(r.profiles));
     },
 
@@ -1281,6 +1288,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async follow(kind, id) {
       const userId = await requireUser();
+      if (kind === "profile" && isOfficial(id)) return;
       const { error } =
         kind === "profile"
           ? await sb.from("follows").insert({ follower_id: userId, following_id: id })
@@ -1291,6 +1299,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async unfollow(kind, id) {
       const userId = await requireUser();
+      if (kind === "profile" && isOfficial(id)) return;
       check(
         kind === "profile"
           ? await sb.from("follows").delete().eq("follower_id", userId).eq("following_id", id)
@@ -1302,7 +1311,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       const userId = await userOrNull();
       if (!userId) return { profiles: [], lists: [] };
       const [{ data: profiles }, { data: lists }] = await Promise.all([
-        sb.from("follows").select("following_id").eq("follower_id", userId),
+        sb.from("follows").select("following_id").eq("follower_id", userId).neq("following_id", OFFICIAL_ID),
         sb.from("list_follows").select("list_id").eq("user_id", userId),
       ]);
       return {
@@ -1315,6 +1324,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     async relationship(profileId): Promise<Relationship> {
       const userId = await requireUser();
       if (userId === profileId) return { following: false, followsYou: false, isYou: true };
+      if (isOfficial(profileId)) return { following: false, followsYou: false, isYou: false };
       // both directions in one round trip: the button and the badge next to it
       // must never disagree, and two requests can land out of order
       const { data } = await sb
@@ -1347,7 +1357,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         sb
           .from("follows")
           .select("following_id", { count: "exact", head: true })
-          .eq("follower_id", profileId),
+          .eq("follower_id", profileId)
+          .neq("following_id", OFFICIAL_ID),
       ]);
       const { data: collection } = await sb
         .from("lists")
@@ -1359,7 +1370,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       return {
         records: circle?.count ?? (collection?.item_count as number | undefined) ?? 0,
         lists: lists.count ?? 0,
-        followers: followers.count ?? 0,
+        followers: isOfficial(profileId) ? 0 : (followers.count ?? 0),
         following: following.count ?? 0,
       };
     },
@@ -1871,6 +1882,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     // ---- bloquear y denunciar ---------------------------------------------
     async blockProfile(profileId) {
+      if (isOfficial(profileId)) throw new Error(SAYS.RK015);
       await call("block_user", { target: profileId });
     },
 
@@ -2054,6 +2066,7 @@ const SAYS: Record<string, string> = {
   RK010: "Ya tienes una importación a medias. Termínala o párala antes de empezar otra.",
   RK011: "Este archivo no se puede traer: no tiene discos, o tiene demasiados.",
   RK012: "Esa importación ya no está.",
+  RK015: "A Rackr Club no se le puede bloquear.",
   RK014: "Ese disco ya no está.",
   RK013: "Por hoy ya has empezado muchas importaciones. Mañana puedes seguir.",
 };

@@ -49,6 +49,7 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0035_compartir_deseos.sql` | La lista de deseos, con un enlace que se abre sin cuenta y sin dejar de ser privada, y mandársela a quien te sigue. Necesita 0034. |
 | `0036_deseos_con_ficha.sql` | Con ese enlace, además, escuchar cada disco, abrir su ficha y guardárselo. Necesita 0035. |
 | `0037_coleccion_compartida.sql` | Compartir la colección: varias personas ven una sola, y cada una guarda sus discos en la suya. A un rack ya no se invita a nadie. Necesita 0034. |
+| `0038_cuenta_oficial.sql` | Rackr Club no se sigue ni se bloquea: lo suyo llega a todo el mundo y no cuenta como persona. Necesita 0034. |
 
 Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 
