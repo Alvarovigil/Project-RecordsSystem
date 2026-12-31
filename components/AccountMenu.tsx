@@ -8,6 +8,7 @@ import Popover, { MENU_ROW, MenuRule } from "@/components/ui/Popover";
 import RetryImg from "@/components/ui/RetryImg";
 import SettingsIcon, { type IconName } from "@/components/settings/icons";
 import { useInstall } from "@/hooks/useInstall";
+import { WISHES_HREF } from "@/lib/shelf-address";
 import { TOUR_EVENT } from "@/lib/site";
 
 // solo los baja quien los abre
@@ -111,7 +112,7 @@ export default function AccountMenu() {
           {/* Only what is not already in the bar two centimetres to the left:
               repeating Actividad or Explorar here made this a second
               navigation that could disagree with the first. */}
-          <Item icon="deseos" href="/coleccion?lista=deseos" onPress={close}>
+          <Item icon="deseos" href={WISHES_HREF} onPress={close}>
             Lista de deseos
           </Item>
           <Item icon="ajustes" onPress={() => show("settings")}>

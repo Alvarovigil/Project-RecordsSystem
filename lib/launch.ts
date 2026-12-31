@@ -1,5 +1,7 @@
 "use client";
 
+import { SHELF_HREF, isShelf } from "@/lib/shelf-address";
+
 /**
  * Which screen this launch began on.
  *
@@ -11,20 +13,23 @@
  * is before any soft navigation can have happened.
  */
 
+/** todas las listas de la estantería son la misma pantalla, con otra dirección */
+const screenOf = (pathname: string) => (isShelf(pathname) ? SHELF_HREF : pathname);
+
 let entry: string | null = null;
 /** the app has already moved off the screen it was opened on */
 let moved = false;
 
 /** Called at module scope by the shell, the first code that runs on the client. */
 export function noteEntry() {
-  if (entry === null && typeof window !== "undefined") entry = window.location.pathname;
+  if (entry === null && typeof window !== "undefined") entry = screenOf(window.location.pathname);
 }
 
 /** True when the document was opened on the screen that is asking. */
 export function isColdEntry(): boolean {
   if (typeof window === "undefined") return false;
   noteEntry();
-  return entry === window.location.pathname;
+  return entry === screenOf(window.location.pathname);
 }
 
 /**
@@ -34,7 +39,7 @@ export function isColdEntry(): boolean {
  */
 export function noteScreen(pathname: string) {
   noteEntry();
-  if (entry !== null && pathname !== entry) moved = true;
+  if (entry !== null && screenOf(pathname) !== entry) moved = true;
 }
 
 /**
@@ -50,5 +55,27 @@ export function noteScreen(pathname: string) {
 export function isColdStartOn(pathname: string): boolean {
   if (typeof window === "undefined") return true;
   noteEntry();
-  return !moved && entry === pathname;
+  return !moved && entry === screenOf(pathname);
 }
+
+/**
+ * La espera del arranque: la pone el servidor, y la quita la estantería una
+ * vez, cuando lo que hay detrás está terminado. Vive aquí, fuera de React, para
+ * que no se repita por mucho que la estantería se vuelva a montar.
+ */
+let lifted = false;
+const waiting = new Set<() => void>();
+
+export function liftBoot() {
+  if (lifted) return;
+  lifted = true;
+  waiting.forEach((tell) => tell());
+}
+
+export const onBootLifted = (tell: () => void) => {
+  waiting.add(tell);
+  return () => void waiting.delete(tell);
+};
+
+/** Hay una espera delante: el arranque ha sido en esta pantalla y no se ha levantado. */
+export const isBooting = (pathname: string) => !lifted && isColdStartOn(pathname);

@@ -212,6 +212,8 @@ type Props = {
    * was. Without it the shelf simply draws `fallback`.
    */
   onUnavailable?: () => void;
+  /** la estantería ya ha pintado: lo que la tapaba puede irse */
+  onDrawn?: () => void;
   /** what stands where the canvas would have been; the bare ground if omitted */
   fallback?: ReactNode;
 };
@@ -220,7 +222,7 @@ type Props = {
 type ShelfPlace = { at: number; open: boolean };
 const START: ShelfPlace = { at: 0, open: false };
 
-type SceneProps = Omit<Props, "onUnavailable" | "fallback"> & {
+type SceneProps = Omit<Props, "onUnavailable" | "onDrawn" | "fallback"> & {
   /** se ha perdido el contexto: dónde estaba el estante, para volver ahí */
   onContextLost: (at: ShelfPlace) => void;
   /** dónde arranca: el principio, o donde estaba el lienzo que se perdió */
@@ -1325,7 +1327,7 @@ const VinylShelf3D = forwardRef<VinylShelfHandle, SceneProps>(function VinylShel
  * (`onUnavailable`) so it can show the records another way.
  */
 const SafeShelf = forwardRef<VinylShelfHandle, Props>(function SafeShelf(
-  { onUnavailable, fallback, ...props },
+  { onUnavailable, onDrawn, fallback, ...props },
   ref,
 ) {
   // the component is only ever loaded in the browser (next/dynamic, ssr:false)
@@ -1355,7 +1357,14 @@ const SafeShelf = forwardRef<VinylShelfHandle, Props>(function SafeShelf(
    * la tira de discos ha pintado de verdad.
    */
   const [drawn, setDrawn] = useState(false);
-  const onFirstFrame = useCallback(() => setDrawn(true), []);
+  const drawnRef = useRef(onDrawn);
+  useEffect(() => {
+    drawnRef.current = onDrawn;
+  });
+  const onFirstFrame = useCallback(() => {
+    setDrawn(true);
+    drawnRef.current?.();
+  }, []);
 
   /**
    * Un contexto perdido de verdad se intenta recuperar una vez.

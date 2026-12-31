@@ -19,7 +19,7 @@ import Coachmark from "@/components/ui/Coachmark";
 import CollectionDoors, { useGenreFilter } from "./CollectionDoors";
 import RecordGrid, { RecordTile, SkeletonRecordGrid } from "@/components/record/RecordGrid";
 import { useTileSound } from "@/hooks/useRecordTiles";
-import Loading from "@/components/ui/Loading";
+import { ShelfWait } from "@/components/mobile/BootScreen";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useCanScan } from "@/components/BarcodeScanner";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -142,6 +142,7 @@ export default function MobileShelf({
   onSonando,
   shelfRef,
   onLone,
+  onDrawn,
   paused = false,
   loading = false,
   readOnly = false,
@@ -193,6 +194,8 @@ export default function MobileShelf({
   shelfRef?: { current: VinylShelfHandle | null };
   /** el único deseo, con la estantería puesta: su ficha va en la pantalla */
   onLone?: (vinylId: string | null) => void;
+  /** ya hay algo pintado: la espera del arranque puede irse */
+  onDrawn?: () => void;
   /** hay algo que la tapa entera, quizá horas: el estante en 3D no se dibuja */
   paused?: boolean;
   /** the library has not answered yet: draw the shape of it, not a void */
@@ -224,6 +227,11 @@ export default function MobileShelf({
     }
   };
   const [switching, setSwitching] = useState(false);
+  // la estantería avisa sola, cuando pinta; lo demás está en cuanto se monta
+  const plain = !loading && (view === "grid" || vinilos.length === 0);
+  useEffect(() => {
+    if (plain) onDrawn?.();
+  }, [plain, onDrawn]);
   const lone = isWishlist && view === "shelf" && !loading && !paused && vinilos.length === 1 ? vinilos[0].id : null;
   useEffect(() => {
     onLone?.(lone);
@@ -755,6 +763,7 @@ export default function MobileShelf({
               vinilos={vinilos}
               onOpen={onOpen}
               onUnavailable={toGrid}
+              onDrawn={onDrawn}
               fallback={<ShelfWait />}
             />
           )}
@@ -1252,11 +1261,3 @@ function CoverGrid({
   );
 }
 
-/** The ground of the shelf with the mark turning on it: never a black room. */
-function ShelfWait() {
-  return (
-    <div className="flex h-full w-full items-center justify-center bg-ink">
-      <Loading size={44} label="Cargando la estantería" />
-    </div>
-  );
-}

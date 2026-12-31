@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -10,6 +10,7 @@ import NotificationBell from "@/components/notifications/NotificationBell";
 import { ShelfBarSlot, useShelfBar } from "./ShelfBar";
 import { useDevice } from "@/hooks/useDevice";
 import { openSearch } from "@/lib/search-door";
+import { isBooting, onBootLifted } from "@/lib/launch";
 import { holdTyping, startsTyping } from "@/lib/type-ahead";
 
 const isTyping = (el: Element | null) =>
@@ -42,6 +43,10 @@ export default function TopNav({
 }) {
   const { quiet, hidden, onSearch } = useShelfBar();
   const pathname = usePathname();
+  /* mientras dura la espera del arranque, los controles se están montando: se
+     ven a la vez que la estantería, y no uno a uno empujándose */
+  const lifting = useSyncExternalStore(onBootLifted, () => isBooting(pathname), () => true);
+  const booting = transparent && lifting;
   const { available, loading, user } = useSession();
   // A tablet gets this bar, not the phone's tab bar — but it drives it with a
   // finger, and 15px of text with no padding is a 20px-tall target. The ink
@@ -182,7 +187,11 @@ export default function TopNav({
         {/* `min-h-8`: la cuenta (el avatar o «Entrar», 32 px) no existe hasta
             que se lee la sesión, y sin su alto reservado la barra crecía 9 px
             al llegar y empujaba la página entera (F8). */}
-        <div className="flex min-h-8 shrink-0 items-center gap-5">
+        <div
+          className={`flex min-h-8 shrink-0 items-center gap-5 transition-opacity duration-500 ${
+            booting ? "pointer-events-none opacity-0" : ""
+          }`}
+        >
           {right}
           <ShelfBarSlot />
           <button

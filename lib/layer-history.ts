@@ -216,6 +216,8 @@ export function createLayerHistory(env: LayerEnv) {
       const run = thens;
       thens = [];
       for (const fn of run) fn();
+      // lo que se acaba de escribir es la página de debajo de lo que se vuelva a poner
+      reconcile();
     }
 
     while (pending.length) {
@@ -292,6 +294,27 @@ export function createLayerHistory(env: LayerEnv) {
         pushed = [];
       }
       thens.push(navigate);
+      schedule();
+    },
+
+    /**
+     * Otra dirección para la misma pantalla (elegir otro rack), sin cerrar lo
+     * que haya abierto encima: sus entradas salen, se escribe la dirección, y
+     * vuelven a ponerse sobre ella. «Atrás» cierra la capa y, después, lleva al
+     * rack de antes.
+     */
+    move(write: () => void) {
+      if (pushed.length) {
+        const base = Math.min(...pushed.map((l) => l.mine ?? 1)) - 1;
+        floor = floor === null ? base : Math.min(floor, base);
+        for (const l of pushed) {
+          l.state = "pending";
+          l.mine = null;
+        }
+        pending = [...pushed, ...pending];
+        pushed = [];
+      }
+      thens.push(write);
       schedule();
     },
 

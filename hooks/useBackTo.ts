@@ -30,7 +30,9 @@ export type BackTo = { href: string; label: string };
 const KNOWN: { test: RegExp; label: string; href?: string }[] = [
   { test: /^\/explorar/, label: "Explorar" },
   { test: /^\/actividad/, label: "Actividad" },
-  { test: /^\/coleccion/, label: "Mi colección" },
+  { test: /^\/coleccion$/, label: "Mi colección" },
+  { test: /^\/coleccion\/deseos$/, label: "Mi lista de deseos" },
+  { test: /^\/coleccion\//, label: "Mis racks" },
   { test: /^\/feed/, label: "Actividad", href: "/actividad" },
   // a profile: the handle IS in the URL, so it can name the person it goes
   // back to rather than describing the kind of page

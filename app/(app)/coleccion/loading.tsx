@@ -1,13 +1,12 @@
 import { ShelfLoading } from "@/components/mobile/BootScreen";
 
 /**
- * While the server answers: the opening screen on a cold start — not a black
- * page — and the shelf's own dark ground on a navigation, never the mark.
+ * While the server answers: the shelf's own dark ground, and nothing else.
  *
- * Without this the route had nothing to paint until the session check and
- * the page's own code had both arrived. On a cold start it is the same
- * drawing the shelf lifts, so the two hand over without a cut.
+ * On a cold start the opening screen is already in front of it, from the
+ * route's layout; on a navigation there is no opening screen, and there must
+ * not be one.
  */
 export default function Loading() {
-  return <ShelfLoading path="/coleccion" />;
+  return <ShelfLoading />;
 }

@@ -8,6 +8,7 @@ import Segmented from "@/components/ui/Segmented";
 import { useRouter } from "next/navigation";
 import { leaveLayers } from "@/hooks/useBackToClose";
 import { useImport } from "@/hooks/useImport";
+import { SHELF_HREF, WISHES_HREF } from "@/lib/shelf-address";
 import { readCollectionFile, type CollectionFile } from "@/lib/import-csv";
 import { runImport, stopImport, undoImport } from "@/lib/import-runner";
 import { doneText, incoming, previewRows, startLabel, stopText, timeText, undoneText } from "@/lib/import-text";
@@ -112,7 +113,7 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
 
   const see = () => {
     onClose();
-    leaveLayers(() => router.push(status?.target === "wishlist" ? "/coleccion?lista=deseos" : "/coleccion"));
+    leaveLayers(() => router.push(status?.target === "wishlist" ? WISHES_HREF : SHELF_HREF));
   };
 
   return (

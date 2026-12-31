@@ -5,7 +5,7 @@ import { stepsIn } from "@/lib/steps";
 import { countryLabel, genreLabel } from "@/lib/doors";
 import Link from "next/link";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import DiscBar from "@/components/shelf/DiscBar";
@@ -40,6 +40,7 @@ import { artistHref, artistSlug, cleanArtist } from "@/lib/artist";
 import {
   findCollection,
   isWished,
+  DEFAULT_ID,
   sortedVinylIds,
   type Collection,
   type SortMode,
@@ -59,23 +60,16 @@ import { openRecordAfter } from "@/lib/open-record";
 import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import { useDiscsAhead } from "@/hooks/useDiscsAhead";
-import Loading from "@/components/ui/Loading";
 import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
 import { useSearchOwner, type SearchMode } from "@/lib/search-door";
 import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
 import { usePathname, useSearchParams } from "next/navigation";
-/**
- * The opening screen, in the first chunk rather than behind its own.
- *
- * It was `dynamic(..., { ssr: false })`, which meant the thing meant to cover
- * the wait had to be downloaded during the wait — and what covered *that*
- * was a black screen. Forty lines of markup; it ships with the page and is
- * painted from the server's HTML.
- */
-import BootScreen, { ShelfLoading } from "@/components/mobile/BootScreen";
-import { isColdStartOn } from "@/lib/launch";
+import { ShelfLoading, ShelfWait } from "@/components/mobile/BootScreen";
+import { isBooting, liftBoot, onBootLifted } from "@/lib/launch";
+import { isShelf } from "@/lib/shelf-address";
+import { useShelfPlace } from "@/hooks/useShelfPlace";
 
 import RetryImg from "@/components/ui/RetryImg";
 import Tooltip from "@/components/ui/Tooltip";
@@ -91,7 +85,8 @@ import Tooltip from "@/components/ui/Tooltip";
  *
  * `ssr: false` because it needs a WebGL context, which the server does not have.
  */
-const VinylShelf = dynamic(() => import("@/components/VinylShelf3D"), { ssr: false });
+const shelfCode = () => import("@/components/VinylShelf3D");
+const VinylShelf = dynamic(shelfCode, { ssr: false });
 /** la pantalla para dejar puesta mientras suena un disco */
 const Sonando = dynamic<SonandoProps>(
   // PROVISIONAL: en desarrollo, con música de prueba (components/sonando/Prueba.tsx)
@@ -99,15 +94,17 @@ const Sonando = dynamic<SonandoProps>(
   { ssr: false },
 );
 
-/**
- * Whether this launch has already shown its opening screen.
- *
- * Outside React on purpose: it has to survive every mount and unmount of this
- * component, because the thing it prevents is the loader playing again every
- * time somebody comes back to their collection from another tab. A ref would
- * be reset by exactly the remount it exists to ignore.
- */
-let bootedThisLaunch = false;
+const NOTHING: Vinyl[] = [];
+
+/** la vista que se dejó puesta; la misma clave que en el teléfono */
+const VIEW_KEY = "vinilos:view";
+const readView = (): "shelf" | "grid" => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "shelf";
+  } catch {
+    return "shelf";
+  }
+};
 
 /**
  * Two interfaces, two downloads.
@@ -127,7 +124,8 @@ let bootedThisLaunch = false;
 const ImportSheet = dynamic(() => import("@/components/import/ImportSheet"), { ssr: false });
 const ShareSheet = dynamic(() => import("@/components/ShareSheet"), { ssr: false });
 const ShareWishes = dynamic(() => import("@/components/ShareWishes"), { ssr: false });
-const VinylGrid = dynamic(() => import("@/components/VinylGrid"), { ssr: false });
+const gridCode = () => import("@/components/VinylGrid");
+const VinylGrid = dynamic(gridCode, { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
@@ -147,7 +145,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const lib = useLibrary();
   const toast = useToast();
   const allVinilos = lib.releases;
-  const activeCollectionId = lib.activeListId;
   const {
     libRef,
     collections: resolvedCollections,
@@ -174,40 +171,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** escritorio: la hoja de ediciones del disco abierto */
   const [editionsFor, setEditionsFor] = useState<Vinyl | null>(null);
   const [coversFor, setCoversFor] = useState<Vinyl | null>(null);
-  const [foreign, setForeign] = useState<{ list: SavedList; items: Vinyl[]; loading?: boolean } | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(false);
   const { isPhone, measured } = useDevice();
   /* la pantalla que se está montando, no la de la barra de direcciones: al
      navegar, el primer render llega antes de que cambie la dirección (F8) */
   const here = usePathname();
-  const [hydrated, setHydrated] = useState(false);
-  /**
-   * The phone's opening screen: once per launch, never on navigation — and
-   * only when the launch began here. Opening the app on Explorar and then
-   * tapping Colección is moving inside a running app, not starting one.
-   */
-  const [booted, setBooted] = useState(() => {
-    // en el servidor no hay lanzamiento que apuntar: el módulo vive entre
-    // peticiones y marcarlo aquí lo dejaría marcado para todas
-    if (typeof window === "undefined") return true;
-    if (!bootedThisLaunch && !isColdStartOn(here)) bootedThisLaunch = true;
-    return bootedThisLaunch;
-  });
-  /**
-   * Kept mounted through its own exit.
-   *
-   * Unmounting it the moment the app is ready would be a cut, and the point of
-   * the screen is that the app appears finished — so it dissolves, and only
-   * then leaves the tree.
-   */
-  const [bootVisible, setBootVisible] = useState(() => !bootedThisLaunch);
-  useEffect(() => {
-    if (!booted || !bootVisible) return;
-    const t = setTimeout(() => setBootVisible(false), 760);
-    return () => clearTimeout(t);
-  }, [booted, bootVisible]);
-  const [collectionFading, setCollectionFading] = useState(false);
-  const [view, setView] = useState<"shelf" | "grid">("shelf");
+  /** no hay ninguna espera delante: ya se ha levantado, o se llega desde otra pantalla */
+  const lifted = useSyncExternalStore(onBootLifted, () => !isBooting(here), () => false);
+  // leída ya, no en un efecto: quien usa la cuadrícula veía antes la estantería
+  const [view, setView] = useState<"shelf" | "grid">(readView);
   /**
    * Whether the technical sheet has taken over the right-hand column.
    *
@@ -223,33 +195,134 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const [passing, setPassing] = useState<Vinyl | null>(null);
 
   // remember the last used view
-  /* hasta leer la guardada, la vista es el «shelf» por defecto: escribirla
-     entonces pisaba la elegida (también la del móvil, que usa la misma clave) */
-  const [viewRead, setViewRead] = useState(false);
   useEffect(() => {
     try {
-      const v = localStorage.getItem("vinilos:view");
-      if (v === "grid" || v === "shelf") setView(v);
+      localStorage.setItem(VIEW_KEY, view);
     } catch {}
-    setViewRead(true);
-  }, []);
-  useEffect(() => {
-    if (!viewRead) return;
-    try {
-      localStorage.setItem("vinilos:view", view);
-    } catch {}
-  }, [view, viewRead]);
+  }, [view]);
 
-  // fade everything when the active collection changes
+  // lists made by other people that you follow: shown apart in the panel
+  const repo = useRepository();
+  const [followed, setFollowed] = useState<ListWithRecord[]>([]);
+  // the covers that let a kept list wear the same row as one of your own
+  const [followedCovers, setFollowedCovers] = useState<Record<string, string[]>>({});
+  const loadFollowed = useCallback(() => {
+    repo
+      .followedLists()
+      .then((all) => {
+        setFollowed(all);
+        if (all.length) {
+          repo
+            .coversOfLists(all.map((l) => l.id))
+            .then(setFollowedCovers)
+            .catch(() => {});
+        }
+      })
+      .catch(() => setFollowed([]));
+  }, [repo]);
+  useEffect(loadFollowed, [loadFollowed]);
+  // following happens elsewhere (a record's bridge, a list page), so refresh
+  // whenever the panel is opened rather than trusting a stale snapshot
   useEffect(() => {
-    setCollectionFading(true);
-    const t = setTimeout(() => setCollectionFading(false), 380);
+    if (collectionsOpen) loadFollowed();
+  }, [collectionsOpen, loadFollowed]);
+
+  const [saved, setSaved] = useState<SavedList[]>([]);
+  const readKept = useCallback(() => repo.savedLists().then(setSaved), [repo]);
+  useEffect(() => void readKept().catch(() => setSaved([])), [readKept]);
+
+  /**
+   * Which list is in front, and the address that says so.
+   *
+   * `/coleccion` is your collection, whatever you were looking at last; every
+   * other list has its own (lib/shelf-address). Everything below is derived
+   * from it, so the shelf never shows one list on its way to another.
+   */
+  const kept = useMemo(
+    () => [...saved, ...followed.filter((l) => !saved.some((s) => s.id === l.id))],
+    [saved, followed],
+  );
+  const place = useShelfPlace({
+    lists: lib.lists,
+    settled: lib.settled,
+    kept,
+    readKept,
+    onLost: (why) =>
+      toast.show(
+        why === "gone" ? "Ese rack ya no está en tu estantería." : "No hemos podido abrir ese rack. Inténtalo otra vez.",
+        { tone: "error" },
+      ),
+  });
+  const { activate: remember } = lib;
+  const activeCollectionId =
+    place.mine?.id ?? (findCollection(resolvedCollections) ?? resolvedCollections[0])?.id ?? DEFAULT_ID;
+  // Explorar guarda en la última lista que se miró aquí
+  const mineId = place.mine?.id;
+  useEffect(() => {
+    if (mineId) remember(mineId);
+  }, [mineId, remember]);
+
+  /**
+   * A list you kept that somebody else made, opened here rather than sent away.
+   *
+   * It used to be a link out to the owner's page: you saved a list into your
+   * collection and then had to leave your collection to look at it. Which is
+   * the wrong shape — you kept it, so it lives here, and it should arrive as
+   * the same shelf everything else arrives as, in 3D or in the grid.
+   *
+   * What changes is only what it is not: it is not yours, so nothing in it can
+   * be edited, and the corner says whose it is instead of offering to rename
+   * it.
+   */
+  const guestList = place.kept;
+  const guestId = guestList?.id;
+  const [guest, setGuest] = useState<{ id: string; items: Vinyl[] } | null>(null);
+  const foreign = useMemo(
+    () =>
+      guestList && {
+        list: guestList,
+        items: guest?.id === guestList.id ? guest.items : NOTHING,
+        loading: guest?.id !== guestList.id,
+      },
+    [guestList, guest],
+  );
+  const { home } = place;
+  useEffect(() => {
+    if (!guestId) return;
+    let alive = true;
+    repo.releasesOfList(guestId).then(
+      (items) => alive && setGuest({ id: guestId, items }),
+      () => {
+        // no poder leerlo no es que esté vacío: se vuelve a lo tuyo y se dice
+        if (!alive) return;
+        toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
+        home();
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [guestId, repo, toast, home]);
+
+  /** hay una lista que enseñar, con sus discos: antes, el suelo de la estantería */
+  const shown = lib.ready && place.known && !foreign?.loading;
+  /* Al cambiar de lista, la de antes se quita y la nueva entra. Se decide
+     mientras se pinta: en un efecto, la nueva se veía, se apagaba y volvía. */
+  const front = shown ? (guestId ?? activeCollectionId) : null;
+  const [was, setWas] = useState(front);
+  const [collectionFading, setCollectionFading] = useState(false);
+  if (front && front !== was) {
+    setWas(front);
+    if (was) setCollectionFading(true);
+  }
+  useEffect(() => {
+    if (!collectionFading) return;
+    const t = setTimeout(() => setCollectionFading(false), 160);
     return () => clearTimeout(t);
-  }, [activeCollectionId]);
+  }, [collectionFading, was]);
 
   // The overlays speak the older Collection shape; adapting here keeps them
   // untouched while the data underneath moves to the repository.
-  const { fromCache: libFromCache } = lib;
   const activeCollection =
     resolvedCollections.find((c) => c.id === activeCollectionId) ?? null;
   const activeListKind = activeCollection?.kind ?? "custom";
@@ -259,7 +332,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         ? sortedVinylIds(activeCollection, allVinilos)
             .map((id) => allVinilos.find((v) => v.id === id))
             .filter((v): v is Vinyl => !!v)
-        : allVinilos,
+        : NOTHING,
     [activeCollection, allVinilos],
   );
   // one shelf, two sources: yours, or the one you kept
@@ -273,108 +346,54 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   /** un rack tuyo que se puede llenar con lo que ya tienes */
   const canFill = !readOnly && !onCollection && !onWishes && mineAll.length > 0;
 
-  // Hold the loading card until the first covers have actually decoded, so the
-  // shelf never appears as a row of empty sleeves. Floors at 420ms (a card that
-  // blinks feels broken) and caps at 3.5s (a slow network shouldn't block).
-  const bootedRef = useRef(false);
-  useEffect(() => {
-    if (bootedRef.current || !lib.ready) return;
-    bootedRef.current = true;
-
-    /**
-     * The ceremony is for a cold start, not for coming back.
-     *
-     * This waits for the first covers to decode and holds a card over the
-     * shelf for at least 420ms — right the first time somebody opens the app,
-     * and wrong every time after. Navigating to Explorar and back remounts
-     * this component, so the loader played again over records that were
-     * already in memory and already decoded: half a second of curtain between
-     * two taps, which is exactly what made moving around feel like loading
-     * pages. If the library came from the snapshot, the shelf is already
-     * correct — show it.
-     */
-    if (libFromCache) {
-      setHydrated(true);
-      return;
-    }
-    const started = performance.now();
-    let settled = false;
-    const reveal = () => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(cap);
-      const wait = Math.max(0, 420 - (performance.now() - started));
-      setTimeout(() => setHydrated(true), wait);
-    };
-    const cap = setTimeout(reveal, 3500);
-    const urls = vinilos.slice(0, 10).map(coverFor);
-    let left = urls.length;
-    if (!left) return reveal();
-    urls.forEach((u) => {
-      const img = new Image();
-      const tick = () => {
-        if (--left === 0) reveal();
-      };
-      img.onload = tick;
-      img.onerror = tick;
-      img.src = u;
-    });
-  }, [lib.ready, libFromCache, vinilos]);
-
   /**
-   * How long the opening screen stays: until the app is finished, and a beat
-   * longer.
+   * The opening screen lifts once, onto something finished.
    *
-   * Four conditions, and the point of all of them is that what appears when it
-   * lifts is a shelf rather than a shelf being built — the library read, the
-   * typefaces loaded so nothing reflows underneath, and the first covers
-   * decoded so the sleeves are printed rather than blank.
-   *
-   * A floor of 400ms because an opening screen that flashes reads as a
-   * stutter — and no more than that, because every millisecond past it is
-   * the app making somebody wait for its own entrance — and a ceiling of six seconds because a bad connection must delay
-   * somebody, never trap them: past that the app appears half-built, which is
-   * worse than waiting but far better than a wall.
+   * What it waits for: the library and the list the address names, the code
+   * and the first frame of the view that was left on, the typefaces (so
+   * nothing reflows underneath) and the first covers (so the sleeves are
+   * printed rather than blank). Three and a half seconds at most once there is
+   * something to show: a bad connection must delay somebody, never trap them. The screen
+   * has its own limit for when nothing arrives at all.
    */
+  const [printed, setPrinted] = useState(false);
+  const [drawn, setDrawn] = useState(false);
+  const onDrawn = useCallback(() => setDrawn(true), []);
+  const first = useRef(vinilos);
+  first.current = vinilos;
   useEffect(() => {
-    if (!isPhone || booted) return;
-    const started = performance.now();
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      clearTimeout(cap);
-      const wait = Math.max(0, 400 - (performance.now() - started));
-      setTimeout(() => {
-        bootedThisLaunch = true;
-        setBooted(true);
-      }, wait);
-    };
-    const cap = setTimeout(finish, 6000);
-
-    if (!lib.ready) return () => clearTimeout(cap);
-
-    const fonts =
-      typeof document !== "undefined" && document.fonts
-        ? document.fonts.ready
-        : Promise.resolve();
-
-    const covers = vinilos.slice(0, 8).map(coverFor);
-    const decoded = Promise.all(
-      covers.map(
-        (u) =>
-          new Promise<void>((res) => {
-            const img = new Image();
-            img.onload = () => res();
-            img.onerror = () => res();
-            img.src = u;
-          }),
-      ),
+    if (lifted || !measured || !shown) return;
+    const cap = setTimeout(liftBoot, 3500);
+    const covers = first.current.slice(0, isPhone ? 8 : 10).map(
+      (v) =>
+        new Promise<void>((done) => {
+          const img = new Image();
+          img.onload = img.onerror = () => done();
+          img.src = coverFor(v);
+        }),
     );
-
-    void Promise.all([fonts, decoded]).then(finish);
+    void Promise.all([document.fonts?.ready, ...covers]).then(() => setPrinted(true));
     return () => clearTimeout(cap);
-  }, [isPhone, booted, lib.ready, vinilos]);
+  }, [lifted, measured, isPhone, shown]);
+  // en el ordenador, la cuadrícula o la lista vacía no avisan de que han pintado
+  const plain = measured && !isPhone && shown && (view === "grid" || vinilos.length === 0);
+  useEffect(() => {
+    if (lifted || !plain) return;
+    let alive = true;
+    void (first.current.length ? gridCode() : Promise.resolve()).then(() =>
+      requestAnimationFrame(() => requestAnimationFrame(() => alive && setDrawn(true))),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [lifted, plain]);
+  // la estantería pesa: se pide ya, sin esperar a saber qué discos lleva
+  useEffect(() => {
+    if (measured && readView() === "shelf") void shelfCode();
+  }, [measured]);
+  useEffect(() => {
+    if (shown && printed && drawn) liftBoot();
+  }, [shown, printed, drawn]);
 
   // The side info must never sit on the cover. The shelf measures how wide the
   // centred sleeve really is (it depends on fov, camera distance and viewport)
@@ -440,65 +459,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   );
   useEffect(() => () => clearTimeout(peekGone.current), []);
 
-  // lists made by other people that you follow: shown apart in the panel
-  const repo = useRepository();
-  const [followed, setFollowed] = useState<ListWithRecord[]>([]);
-  // the covers that let a kept list wear the same row as one of your own
-  const [followedCovers, setFollowedCovers] = useState<Record<string, string[]>>({});
-  const loadFollowed = useCallback(() => {
-    repo
-      .followedLists()
-      .then((all) => {
-        setFollowed(all);
-        if (all.length) {
-          repo
-            .coversOfLists(all.map((l) => l.id))
-            .then(setFollowedCovers)
-            .catch(() => {});
-        }
-      })
-      .catch(() => setFollowed([]));
-  }, [repo]);
-  useEffect(loadFollowed, [loadFollowed]);
-  // following happens elsewhere (a record's bridge, a list page), so refresh
-  // whenever the panel is opened rather than trusting a stale snapshot
-  useEffect(() => {
-    if (collectionsOpen) loadFollowed();
-  }, [collectionsOpen, loadFollowed]);
-
-  const [saved, setSaved] = useState<SavedList[]>([]);
-  // ?lista=<id> opens one straight away, which is what the toast's "Ver" and
-  // any shared link need in order to land somewhere rather than near it
-  const params = useSearchParams();
-  const wanted = params.get("lista");
-  useEffect(() => {
-    if (!wanted) return;
-    let alive = true;
-    (async () => {
-      const all = await repo.savedLists();
-      const found = all.find((l) => l.id === wanted);
-      if (!alive || wanted === "deseos") return;
-      if (!found) return void toast.show("Ese rack ya no está entre los que guardas.", { tone: "error" });
-      const items = await repo.releasesOfList(found.id);
-      if (alive) setForeign({ list: found, items });
-    })().catch(() => {
-      if (alive) toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
-    });
-    return () => {
-      alive = false;
-    };
-  }, [wanted, repo, toast]);
-  // ?lista=deseos: de una importación de deseos se sale a verlos, no a la colección
-  const wishes = wanted === "deseos" && lib.ready ? lib.lists.find((l) => l.kind === "wishlist")?.id : undefined;
-  const openList = lib.activate;
-
   /* ?editar=<id>: «Editar» en la página de un rack llega aquí con ese rack
      delante y su edición abierta — el panel en escritorio, la hoja en el
      teléfono. Se espera a que la biblioteca lo tenga: al aceptar una
      invitación llega un momento después. */
+  const params = useSearchParams();
   const askedToEdit = params.get(EDIT_PARAM);
   const [editAsk, setEditAsk] = useState<string | null>(null);
   const editable = Boolean(askedToEdit && measured && lib.ready && lib.lists.some((l) => l.id === askedToEdit));
+  const { addressFor } = place;
+  const addressAsked = useRef<string | null>(null);
+  addressAsked.current = editable && askedToEdit ? addressFor(askedToEdit) : null;
   const arriveEditing = useRef((_id: string) => {});
   arriveEditing.current = (id) => {
     handleActivateCollection(id);
@@ -511,6 +482,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       leaveLayers(() => {
         const url = new URL(window.location.href);
         url.searchParams.delete(EDIT_PARAM);
+        // y se queda en la del rack que se edita
+        if (isShelf(url.pathname) && addressAsked.current) url.pathname = addressAsked.current;
         window.history.replaceState(null, "", url.pathname + url.search + url.hash);
         then();
       });
@@ -522,31 +495,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     );
     return () => clearTimeout(t);
   }, [askedToEdit, editable, toast]);
-  useEffect(() => {
-    if (wishes) openList(wishes);
-    // solo al llegar: después manda lo que se elija en la estantería
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [wishes]);
-
-  /** el rack ajeno que se quiere ver ahora: saltando de uno a otro, los demás llegan tarde */
-  const wantedGuest = useRef<string | null>(null);
-  const openForeign = useCallback(
-    async (list: SavedList) => {
-      wantedGuest.current = list.id;
-      setForeign({ list, items: [], loading: true });
-      try {
-        const items = await repo.releasesOfList(list.id);
-        setForeign((cur) => (cur?.list.id === list.id ? { list, items } : cur));
-      } catch {
-        // no poder leerlo no es que esté vacío: se vuelve a lo tuyo y se dice
-        // de uno que ya se ha dejado atrás no se dice nada
-        if (wantedGuest.current !== list.id) return;
-        setForeign((cur) => (cur?.list.id === list.id ? null : cur));
-        toast.show("No hemos podido abrir ese rack. Inténtalo otra vez.", { tone: "error" });
-      }
-    },
-    [repo, toast],
-  );
 
   const [myProfileId, setMyProfileId] = useState("");
   const [myUsername, setMyUsername] = useState("");
@@ -559,13 +507,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       })
       .catch(() => {});
   }, [repo]);
-  useEffect(() => {
-    repo
-      .savedLists()
-      .then(setSaved)
-      .catch(() => setSaved([]));
-  }, [repo]);
-
   const [searchOpen, setSearchOpen] = useState(false);
   // scanning is its own errand — you arrive with a sleeve in your hand, not
   // with something to type — so the shelf opens the camera directly
@@ -757,13 +698,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   };
 
   const handleActivateCollection = (id: string) => {
-    // choosing one of yours is how you come back from somebody else's
-    wantedGuest.current = null;
-    setForeign(null);
     // close any open vinyl when switching list so the detail view doesn't
     // linger over a vinyl that no longer exists in the new collection
     if (open) handleClose();
-    lib.activate(id);
+    place.go(id);
   };
 
   // el aviso, con su «Deshacer», sale de useLibrary en todas las escrituras
@@ -771,6 +709,18 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     const release = allVinilos.find((v) => v.id === vinylId);
     if (release) void handleSaveToList(release, colId);
   };
+
+  /* «Atrás» también cambia de lista: el disco abierto era de la de antes */
+  const closeOpen = useRef(() => {});
+  closeOpen.current = () => {
+    if (open) handleClose();
+  };
+  const frontWas = useRef(front);
+  useEffect(() => {
+    if (!front || front === frontWas.current) return;
+    if (frontWas.current) closeOpen.current();
+    frontWas.current = front;
+  }, [front]);
 
   const coverOf = (id: string) => {
     const v = allVinilos.find((x) => x.id === id);
@@ -1278,23 +1228,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    * branch for one frame would fetch the desktop chunk on a phone, and then
    * the phone chunk immediately after.
    *
-   * What fills that frame is the opening screen, not a bare `main`: the bare
-   * one was black, and on a slow phone the "one frame" lasted a second. It is
-   * the same screen the server painted, wrapped so that it is the very element
-   * the phone branch keeps on screen — the mark does not restart its turn.
+   * What fills that frame is the shelf's own ground; on a cold start the
+   * opening screen is in front of it (see the route's layout).
    */
-  // Y solo en frío: al llegar desde otra pestaña, el fondo sin la marca, como
-  // en `loading.tsx` (F8). En frío sigue siendo el mismo elemento de antes.
   if (!measured)
-    return isColdStartOn(here) ? <><BootScreen /></> : <ShelfLoading path={here} />;
+    return <ShelfLoading />;
 
   if (isPhone) {
     return (
       <>
-        {/* The app builds behind this and the screen lifts onto a finished
-            shelf. Rendered last so it covers everything, and only until the
-            first launch of the session has settled — see BootScreen. */}
-        {bootVisible && <BootScreen leaving={booted} />}
         {/* tapada pero montada: al cerrar «Sonando» todo sigue donde estaba */}
         <div inert={onStage !== null}>
         <MobileShelf
@@ -1329,14 +1271,15 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           myId={myProfileId}
           // the handler already confirms it, with the same undo a swipe deserves
           onRemoveFromList={(v) => handleRemoveVinylFrom(activeCollectionId, v.id)}
-          onOpenSaved={(l) => void openForeign(l)}
+          onOpenSaved={(l) => handleActivateCollection(l.id)}
+          onDrawn={onDrawn}
           onRemoveRecordFromList={(listId, vinylId) => void lib.removeFromList(listId, vinylId)}
           onDeleteRecord={(vinylId) => void handleDeleteVinylPermanently(vinylId)}
           onAddRecord={(listId, v) => void handleSaveToList(v, listId)}
           // un rack nuevo con sus discos: lo dice una vez el del rack
           onAddRecordToList={(listId, v) => handleSaveToList(v, listId, { quiet: true })}
           onAcquire={handleAcquire}
-          loading={!lib.ready || Boolean(foreign?.loading)}
+          loading={!shown}
           readOnly={readOnly}
           onUnsaveList={(id) => void handleForgetList(id)}
         />
@@ -1408,33 +1351,19 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
 
   return (
     <main className="relative h-screen w-screen overflow-hidden bg-ink text-paper">
-      {/* loading card — fades out when hydrated. Por debajo de la barra (z-40): esa ya está */}
-      <div
-        /**
-         * Out of focus on the way out, like everything else.
-         *
-         * The loader used to cross-fade on opacity alone while the shelf
-         * behind it was already sharp — two different vocabularies for the
-         * same half-second. Blurring it as it leaves makes the hand-off read
-         * as one movement: the wait dissolves and the room comes into focus.
-         */
-        className={`absolute inset-0 z-[39] flex items-center justify-center bg-ink transition-[opacity,filter] duration-700 ease-out ${
-          hydrated ? "pointer-events-none opacity-0 blur-md" : "opacity-100 blur-0"
-        }`}
-      >
-        {/* The mark, turning. This used to be a 320px card with a fake
-            system readout in it — "Sistema · v0.1", "Cargando ficheros", a
-            progress bar measuring nothing. It was set dressing pretending to
-            be information, and it was the first thing anybody saw. */}
-        <Loading size={64} label="Cargando la colección" />
-      </div>
+      {/* ya dentro de la app, el suelo; la marca, solo si tarda */}
+      {!shown && lifted && (
+        <div className="absolute inset-0">
+          <ShelfWait />
+        </div>
+      )}
 
-      {/* everything else fades IN when hydrated, and fades briefly on
-          collection change for a smooth swap */}
+      {/* todo lo demás entra a la vez que se va la espera, y al cambiar de lista.
+          Se quita de golpe y vuelve despacio: así nunca se ve apagarse */}
       <div
-        className={`transition-opacity duration-500 ${
-          !hydrated || collectionFading ? "opacity-0" : "opacity-100"
-        }`}
+        className={
+          !shown || !lifted || collectionFading ? "opacity-0" : "opacity-100 transition-opacity duration-500"
+        }
       >
       {/* the light the open record throws on the room. Outside the stage: a
           lamp belongs to the ceiling, not to the thing under it, so it stays
@@ -1473,6 +1402,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           onOpen={handleVinylClick}
           onActiveChange={setActive}
           onCoverHalfWidth={handleCoverHalfWidth}
+          onDrawn={onDrawn}
           // no 3D on this machine: the same records, in the grid
           onUnavailable={() => setView("grid")}
         />
@@ -1768,7 +1698,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
 
       {/* sus controles, en la barra de todas las pantallas (AppShell) */}
-      <ShelfBar quiet={!hydrated || searchOpen || collectionsOpen} onSearch={() => openSearch()}>
+      <ShelfBar quiet={!shown || !lifted || searchOpen || collectionsOpen} onSearch={() => openSearch()}>
         {/* view switch: 3D shelf ↔ grid */}
         <ViewSwitch
           view={view}
@@ -1975,7 +1905,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       />
 
       {/* vacío: solo cuando no queda nada abierto ni yéndose */}
-      {onShelf.length === 0 && !open && lib.ready && !foreign?.loading && (
+      {onShelf.length === 0 && !open && shown && (
         <motion.div
           key={`empty-${activeCollectionId}`}
           initial={{ opacity: 0 }}
@@ -2110,9 +2040,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         followedCovers={followedCovers}
         guest={foreign}
         onOpenFollowed={(l: ListWithRecord) => {
-          // como al pasar a uno tuyo: el disco abierto era del rack de antes
-          if (open) handleClose();
-          void openForeign(l as SavedList);
+          handleActivateCollection(l.id);
         }}
         onUnfollowList={(id) => void handleForgetList(id)}
         allVinilos={allVinilos}

@@ -17,7 +17,7 @@ export const metadata = {
  */
 export default function ShelfPage() {
   return (
-    <Suspense fallback={<ShelfLoading path="/coleccion" />}>
+    <Suspense fallback={<ShelfLoading />}>
       {/* the fake session browses the placeholder shelf, not a Supabase one */}
       <ShelfApp authenticated={isSupabaseConfigured && !FAKE_SESSION} />
     </Suspense>

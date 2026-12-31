@@ -55,6 +55,18 @@ const nextConfig = {
   },
 
   /**
+   * Cada lista de tu estantería tiene su dirección (lib/shelf-address), y todas
+   * son la misma página. Así, y no con un trozo variable en la ruta, cambiar de
+   * lista o volver con «atrás» no vuelve a montar la estantería.
+   */
+  async rewrites() {
+    return [
+      { source: "/coleccion/:rack", destination: "/coleccion" },
+      { source: "/coleccion/:persona/:rack", destination: "/coleccion" },
+    ];
+  },
+
+  /**
    * One canonical origin, always.
    *
    * With www and the apex both serving the app, the same person can be on two

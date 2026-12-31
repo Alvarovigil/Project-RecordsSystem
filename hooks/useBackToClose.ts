@@ -97,6 +97,12 @@ export function leaveLayers(navigate: () => void) {
   layers().leave(navigate);
 }
 
+/** Cambiar la dirección de la pantalla con lo que haya abierto encima en su sitio. */
+export function moveUnderLayers(write: () => void) {
+  if (typeof window === "undefined") return;
+  layers().move(write);
+}
+
 /** A layer is open, or its entry is still on its way out. */
 export function layersBusy(): boolean {
   return typeof window !== "undefined" && layers().busy();

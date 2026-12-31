@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { FAKE_SESSION } from "@/lib/dev-session";
+import { LIST_PARAM, SHELF_HREF, isShelf } from "@/lib/shelf-address";
 import { EDIT_PARAM } from "@/lib/site";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { refreshSession } from "@/lib/supabase/refresh";
@@ -22,10 +23,10 @@ export async function proxy(req: NextRequest) {
 function elsewhere({ nextUrl }: NextRequest, signedIn: boolean): string | null {
   if (signedIn) return nextUrl.pathname === "/" ? "/coleccion" : null;
   // sin cuentas en este sitio, la estantería es de quien la abre
-  if (nextUrl.pathname !== "/coleccion" || !isSupabaseConfigured || FAKE_SESSION) return null;
-  // quien venía a editar un rack concreto entra y sigue; quien venía sin más, a la portada
-  const rack = nextUrl.searchParams.get(EDIT_PARAM);
-  return rack ? `/entrar?next=${encodeURIComponent(`/coleccion?${EDIT_PARAM}=${encodeURIComponent(rack)}`)}` : "/";
+  if (!isShelf(nextUrl.pathname) || !isSupabaseConfigured || FAKE_SESSION) return null;
+  // quien venía a un rack concreto, a verlo o a editarlo, entra y sigue; quien venía sin más, a la portada
+  const asked = nextUrl.pathname !== SHELF_HREF || [EDIT_PARAM, LIST_PARAM].some((p) => nextUrl.searchParams.has(p));
+  return asked ? `/entrar?next=${encodeURIComponent(nextUrl.pathname + nextUrl.search)}` : "/";
 }
 
 export const config = {

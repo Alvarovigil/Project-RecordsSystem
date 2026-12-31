@@ -96,6 +96,8 @@ function withAdded(s: LibState, release: Vinyl, listId: string): LibState {
   return { ...s, releases, items };
 }
 
+const sameData = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /** un disco fuera de la biblioteca y de todas las listas */
 const withoutRecord = (s: LibState, id: string): LibState => ({
   ...s,
@@ -159,6 +161,8 @@ export function useLibrary() {
    * made moving between screens feel like page loads.
    */
   const [ready, setReady] = useState(Boolean(seed));
+  /** el repositorio que ya ha contestado, bien o mal */
+  const [answered, setAnswered] = useState<typeof repo | null>(null);
 
   const toast = useToast();
   const toastRef = useRef(toast);
@@ -167,6 +171,8 @@ export function useLibrary() {
   const [attempt, setAttempt] = useState(0);
   /** de qué repositorio se ha leído ya el contenido de los racks */
   const loadedFor = useRef<typeof repo | null>(null);
+  /** los racks de los que ya se ha pedido el contenido */
+  const itemsFor = useRef(seed?.lists.map((l) => l.id).join(",") ?? "");
   /** cuándo se leyó por última vez */
   const readAt = useRef(0);
 
@@ -174,16 +180,25 @@ export function useLibrary() {
     let alive = true;
     readAt.current = Date.now();
     const load = async () => {
-      const [r, l] = await Promise.all([repo.listReleases(), repo.listLists()]);
+      /* Los racks y lo que llevan dentro, a la vez que los discos, y todo en un
+         solo cambio: enseñar los racks antes que su contenido era enseñar una
+         colección vacía durante un viaje. */
+      const [r, [l, items]] = await Promise.all([
+        repo.listReleases(),
+        repo.listLists().then(async (l) => [l, await repo.itemsOfLists(l.map((x) => x.id))] as const),
+      ]);
       if (!alive) return;
-      setReleases(r);
-      setLists(l);
+      itemsFor.current = l.map((x) => x.id).join(",");
+      // lo que no ha cambiado se queda como está: la estantería no se rehace
+      // porque la red confirme lo que este aparato ya sabía
+      setReleases((was) => (sameData(was, r) ? was : r));
+      setLists((was) => (sameData(was, l) ? was : l));
+      setItemsByList((was) => (sameData(was, items) ? was : items));
       const saved = loadActiveId();
-      setActiveListId(l.some((x) => x.id === saved) ? saved : (l[0]?.id ?? DEFAULT_ID));
+      const home = l.find((x) => x.kind === "collection" && !x.sharedBy) ?? l[0];
+      setActiveListId(l.some((x) => x.id === saved) ? saved : (home?.id ?? DEFAULT_ID));
       setReady(true);
-      const items = await repo.itemsOfLists(l.map((x) => x.id));
-      if (!alive) return;
-      setItemsByList(items);
+      setAnswered(repo);
       stateRef.current = { releases: r, lists: l, items };
       // sin ninguna lista es que la sesión aún no ha llegado: nadie tiene cero
       if (l.length) loadedFor.current = repo;
@@ -194,6 +209,7 @@ export function useLibrary() {
       // se queda lo que este aparato ya sabía; una estantería vacía sin decir
       // nada parecería que has perdido los discos
       setReady(true);
+      setAnswered(repo);
       toastRef.current.show("No hemos podido cargar tu colección.", {
         tone: "error",
         action: { label: "Reintentar", onClick: () => setAttempt((n) => n + 1) },
@@ -229,7 +245,8 @@ export function useLibrary() {
   useEffect(() => {
     // the mount above already fetched these once; this effect exists for the
     // times the set of lists changes underneath us
-    if (!listKey) return;
+    if (!listKey || itemsFor.current === listKey) return;
+    itemsFor.current = listKey;
     let alive = true;
     (async () => {
       /**
@@ -445,8 +462,8 @@ export function useLibrary() {
 
   return {
     ready,
-    /** the first paint came from the snapshot, not from the network */
-    fromCache: Boolean(seed),
+    /** la red ya ha contestado: lo que no esté en `lists`, no está */
+    settled: answered === repo,
     releases,
     own,
     owned,

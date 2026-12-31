@@ -519,3 +519,33 @@ test("recargar con el enlace de un disco puesto se queda en su página", () => {
   assert.equal(t.current(), "/coleccion#0");
   assert.equal(homeOf(t.history.state), null);
 });
+
+test("elegir otro rack con el panel abierto: el panel sigue, y «atrás» lo cierra antes de volver al rack de antes", () => {
+  const t = setup();
+  let closed = 0;
+  t.coord.open(() => void closed++);
+  t.settle();
+  t.coord.move(() => t.navigate("/coleccion/prueba"));
+  t.settle();
+  assert.equal(closed, 0);
+  assert.equal(t.current(), "/coleccion/prueba#1");
+  t.back();
+  assert.equal(closed, 1);
+  assert.equal(t.current(), "/coleccion/prueba#0");
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+});
+
+test("elegir otro rack desde una hoja que se cierra en el mismo toque: no deja su entrada", () => {
+  const t = setup();
+  let closed = 0;
+  const sheet = t.coord.open(() => void closed++);
+  t.settle();
+  t.coord.move(() => t.navigate("/coleccion/prueba"));
+  sheet.close();
+  t.settle();
+  assert.equal(t.current(), "/coleccion/prueba#0");
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+  assert.equal(closed, 0);
+});
