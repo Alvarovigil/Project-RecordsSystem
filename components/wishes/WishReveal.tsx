@@ -43,6 +43,8 @@ type Props = {
   arrival: Arrival;
   /** lo de debajo ya se puede enseñar */
   ready: boolean;
+  /** ya no tapa nada: se ha visto entera, se ha saltado o no ha llegado a salir */
+  onDone: () => void;
 };
 
 /**
@@ -58,8 +60,11 @@ type Props = {
  * sin JavaScript, o si ya se ha abierto en esta pestaña, no llega a salir. Si la
  * página no arranca, el mismo guion la quita.
  */
-export default function WishReveal({ code, wishes, arrival, ready }: Props) {
+export default function WishReveal({ code, wishes, arrival, ready, onDone }: Props) {
   const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (done) onDone();
+  }, [done, onDone]);
   /** las fundas de detrás no van en el HTML: con mala red, antes la tarjeta */
   const [train, setTrain] = useState(false);
   const [waiting, setWaiting] = useState(false);

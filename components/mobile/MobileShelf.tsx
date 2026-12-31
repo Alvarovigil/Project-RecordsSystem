@@ -141,6 +141,7 @@ export default function MobileShelf({
   onAcquire,
   onSonando,
   shelfRef,
+  onLone,
   paused = false,
   loading = false,
   readOnly = false,
@@ -190,6 +191,8 @@ export default function MobileShelf({
   onSonando: (front: Vinyl | null) => void;
   /** para dejar la estantería en un disco desde fuera */
   shelfRef?: { current: VinylShelfHandle | null };
+  /** el único deseo, con la estantería puesta: su ficha va en la pantalla */
+  onLone?: (vinylId: string | null) => void;
   /** hay algo que la tapa entera, quizá horas: el estante en 3D no se dibuja */
   paused?: boolean;
   /** the library has not answered yet: draw the shape of it, not a void */
@@ -221,6 +224,12 @@ export default function MobileShelf({
     }
   };
   const [switching, setSwitching] = useState(false);
+  const lone = isWishlist && view === "shelf" && !loading && !paused && vinilos.length === 1 ? vinilos[0].id : null;
+  useEffect(() => {
+    onLone?.(lone);
+    // solo cuando cambia
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lone]);
 
   /**
    * Where the shelf goes when this phone cannot draw it.

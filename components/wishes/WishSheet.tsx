@@ -4,6 +4,7 @@ import { BuyButton } from "@/components/record/BuySheet";
 import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
 import Sheet from "@/components/ui/Sheet";
+import RecordInPlace from "@/components/mobile/RecordInPlace";
 import { largeCover } from "@/lib/cover";
 import { countryLabel } from "@/lib/doors";
 import { artistText, labelText } from "@/lib/record-text";
@@ -15,13 +16,28 @@ export default function WishSheet({
   record,
   open,
   onClose,
+  inPlace = null,
 }: {
   record: SharedRecord | null;
   open: boolean;
   onClose: () => void;
+  /** el único de la lista: puesto en la pantalla, bajo una cabecera de este alto */
+  inPlace?: string | null;
 }) {
+  const label = record ? `${record.title}, de ${artistText(record.artist)}` : "Disco";
+  if (inPlace)
+    return (
+      open &&
+      record && (
+        <RecordInPlace label={label} top={inPlace}>
+          <div className="mx-auto max-w-[440px]" style={{ paddingTop: `calc(var(--safe-top) + ${inPlace})` }}>
+            <Wish record={record} />
+          </div>
+        </RecordInPlace>
+      )
+    );
   return (
-    <Sheet open={open} onClose={onClose} size="auto" width={400} bare label={record ? `${record.title}, de ${artistText(record.artist)}` : "Disco"}>
+    <Sheet open={open} onClose={onClose} size="auto" width={400} bare label={label}>
       {record && <Wish record={record} onClose={onClose} />}
     </Sheet>
   );
@@ -35,14 +51,14 @@ export const factsOf = (r: SharedRecord) =>
     { label: "País", value: countryLabel(r.country) },
   ].filter((f) => f.value);
 
-function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }) {
+function Wish({ record, onClose }: { record: SharedRecord; onClose?: () => void }) {
   const cover = sleeveOf(record);
   const artist = artistText(record.artist);
   const facts = factsOf(record);
 
   return (
     <div className="px-5 pb-5 pt-2.5 md:pt-5">
-      <span className="sheet-grabber mx-auto mb-3.5 block md:hidden" aria-hidden />
+      {onClose && <span className="sheet-grabber mx-auto mb-3.5 block md:hidden" aria-hidden />}
       {/* debajo, la pequeña, que ya está descargada; y si no llega ninguna, la funda lisa */}
       <div
         className="mx-auto aspect-square max-w-[min(100%,46svh)] bg-cover"
@@ -69,9 +85,11 @@ function Wish({ record, onClose }: { record: SharedRecord; onClose: () => void }
       )}
       <div className="mt-5 flex items-center justify-between gap-2">
         <BuyButton key={`${artist} ${record.title}`} record={record} />
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Cerrar
-        </Button>
+        {onClose && (
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Cerrar
+          </Button>
+        )}
       </div>
     </div>
   );

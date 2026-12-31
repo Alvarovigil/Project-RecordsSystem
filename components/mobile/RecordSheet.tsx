@@ -16,6 +16,7 @@ import {
   RecordGround,
   RecordHero,
 } from "@/components/record/RecordHero";
+import RecordInPlace from "./RecordInPlace";
 import RecordScreen, {
   RecordTopBar,
   useScrolledPast,
@@ -64,8 +65,9 @@ const SAVE_WAIT_MS = 2500;
  * lose records.
  */
 export default function RecordSheet({
-  vinyl: root,
-  onClose,
+  vinyl: given,
+  onClose: closeGiven,
+  inPlace = null,
   collections,
   activeListId,
   playing: rootPlaying,
@@ -86,6 +88,11 @@ export default function RecordSheet({
   extra,
   coach = true,
 }: {
+  /**
+   * Es el único de la lista y está puesto en la pantalla, no abierto encima: lo
+   * que ocupa la cabecera de esa pantalla. Sin esto, la ficha de siempre.
+   */
+  inPlace?: string | null;
   /** la ayudita de «…» es para tus discos en lo tuyo: en la lista de otra persona, no */
   coach?: boolean;
   /**
@@ -143,6 +150,13 @@ export default function RecordSheet({
    * corregir o borrar se queda en el disco que se abrió.
    */
   const [trail, setTrail] = useState<Vinyl[]>([]);
+  /* puesto en la pantalla, al conseguirlo sale de la lista en el acto: se
+     guarda aquí lo que dura la celebración */
+  const [kept, setKept] = useState<{ vinyl: Vinyl; top: string } | null>(null);
+  const root = given ?? kept?.vinyl ?? null;
+  const top = given ? inPlace : (kept?.top ?? null);
+  /** el que está puesto no se cierra: de ahí solo se deshace el camino */
+  const onClose = top ? () => setTrail([]) : closeGiven;
   const rootId = root?.id;
   useEffect(() => setTrail([]), [rootId]);
   const walked = trail.at(-1) ?? null;
@@ -158,6 +172,8 @@ export default function RecordSheet({
       .catch(() => {});
   };
   const before = trail.at(-2) ?? root;
+  /** los que se abren desde él sí van encima, como siempre */
+  const placed = walked ? null : top;
   const back =
     walked && before
       ? { title: before.title, onBack: () => setTrail((t) => t.slice(0, -1)) }
@@ -214,6 +230,7 @@ export default function RecordSheet({
     party.current.forEach(clearTimeout);
     party.current = [];
     setCelebrating(null);
+    setKept(null);
   };
   // otro disco delante, o ninguno: la celebración era del de antes
   useEffect(() => () => stopParty(), [vinyl?.id]);
@@ -221,6 +238,7 @@ export default function RecordSheet({
     if (party.current.length) return;
     const leaves = isPhone && !page && findWishlist(collections)?.id === activeListId;
     const later = (ms: number, then: () => void) => party.current.push(setTimeout(then, wait + ms));
+    if (leaves && placed) setKept({ vinyl: v, top: placed });
     // la vibración la da quien guarda, cuando se ha guardado (useLibrary)
     later(0, () => setCelebrating(v.id));
     const mineNow = party.current;
@@ -236,8 +254,10 @@ export default function RecordSheet({
     await seen;
     if (party.current !== mineNow) return;
     // con «Deshacer» a tiempo vuelve a ser un deseo, y la ficha es la suya
-    if (leaves && !stillWished.current) closeRef.current();
-    else stopParty();
+    if (leaves && !stillWished.current) {
+      closeRef.current();
+      setKept(null);
+    } else stopParty();
   };
   /* Sin sesión no hay racks propios: lo «tuyo» es la estantería de ejemplo,
      que no es de nadie. Guardar lleva a entrar, y la hoja nunca dice que el
@@ -263,7 +283,7 @@ export default function RecordSheet({
   if (!vinyl) return null;
 
   // en su página no hay nada que cerrar al irse a otra
-  const onLeave = page ? undefined : onClose;
+  const onLeave = page || placed ? undefined : onClose;
 
   const wished = isWished(collections, vinyl.id);
   /**
@@ -335,6 +355,30 @@ export default function RecordSheet({
     </>
   );
 
+  // sin nada que editar ni portada que guardar, el menú saldría vacío
+  const hasMenu = Boolean(canEdit || onChangeCover);
+  const label = `${vinyl.title}, de ${vinyl.artist}`;
+
+  /** puesta en la pantalla, o encima de ella */
+  const surface = (ficha: React.ReactNode) =>
+    placed ? (
+      <RecordInPlace label={label} recordId={vinyl.id} top={placed}>
+        {ficha}
+      </RecordInPlace>
+    ) : (
+      <RecordScreen
+        open
+        onClose={onClose}
+        recordId={vinyl.id}
+        address={`/disco/${encodeURIComponent(vinyl.id)}`}
+        page={page}
+        steps={steps}
+        label={label}
+      >
+        {ficha}
+      </RecordScreen>
+    );
+
   return (
     <>
       {/**
@@ -351,16 +395,8 @@ export default function RecordSheet({
        * is a button in the corner rather than a gesture that competes with
        * reading a tracklist.
        */}
-      <RecordScreen
-        open={Boolean(vinyl)}
-        onClose={onClose}
-        recordId={vinyl.id}
-        address={`/disco/${encodeURIComponent(vinyl.id)}`}
-        page={page}
-        steps={steps}
-        label={vinyl ? `${vinyl.title}, de ${vinyl.artist}` : undefined}
-      >
-        <RecordTopBar
+      {surface(<>
+        {!placed && <RecordTopBar
           onClose={onClose}
           back={back}
           steps={steps}
@@ -368,8 +404,7 @@ export default function RecordSheet({
           title={vinyl.title}
           artist={cleanArtist(vinyl.artist)}
           scrolled={scrolled}
-          // sin nada que editar ni portada que guardar, el menú saldría vacío
-          onMenu={canEdit || onChangeCover ? () => setMenuOpen(true) : undefined}
+          onMenu={hasMenu ? () => setMenuOpen(true) : undefined}
           trailing={
             <button
               onClick={() => onTogglePlay(vinyl)}
@@ -389,9 +424,9 @@ export default function RecordSheet({
               )}
             </button>
           }
-        />
+        />}
 
-        <div className="relative -mt-16 pb-10">
+        <div className={`relative pb-10 ${placed ? "" : "-mt-16"}`}>
           {/* The sleeve behind the sleeve. It costs nothing — the image is
               already downloaded — and it is what stops a black page with a
               square in the middle from looking like a file browser. */}
@@ -401,7 +436,10 @@ export default function RecordSheet({
               lives in is pulled up under the header — so the content puts the
               header's height back, or the sleeve would begin under the back
               button. */}
-          <div className="relative mx-auto w-full max-w-[440px] px-5 pt-16">
+          <div
+            className="relative mx-auto w-full max-w-[440px] px-5 pt-16"
+            style={placed ? { paddingTop: `calc(var(--safe-top) + ${placed})` } : undefined}
+          >
             <RecordHero
               discogsId={vinyl.discogsId}
               cover={coverFor(vinyl)}
@@ -438,7 +476,7 @@ export default function RecordSheet({
              * The label survives for anyone not looking at it, and it says
              * what will happen rather than what the button is.
              */}
-            <div className={`mt-6 flex items-center gap-3 ${save === null ? "justify-center" : ""}`}>
+            <div className={`mt-6 flex items-center ${placed ? "gap-3 max-[374px]:gap-2" : "gap-3"} ${save === null ? "justify-center" : ""}`}>
               <button
                 onClick={() => onTogglePlay(vinyl)}
                 disabled={!audio.canPlay(vinyl)}
@@ -495,7 +533,7 @@ export default function RecordSheet({
                       ? `Guardado: ${savedLabel}. Cambiar.`
                       : "Guardar en un rack"
                 }
-                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors ${save ? "max-[359px]:px-2" : ""} ${
+                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors ${save ? "max-[359px]:px-2" : placed ? "max-[374px]:px-1" : ""} ${
                   savedLabel
                     ? "bg-fill text-paper hover:bg-fill-strong"
                     : "border border-line-strong text-content hover:border-line-focus"
@@ -505,7 +543,7 @@ export default function RecordSheet({
                     resto de la aplicación para decir «guardado». */}
                 {/* la llave cambia al guardarse aquí: el icono vuelve a
                     montarse y da su golpe (globals.css, saved-settle) */}
-                <span key={settle} className={`flex ${save ? "max-[359px]:hidden" : ""} ${settle > 0 ? "animate-saved" : ""}`}>
+                <span key={settle} className={`flex ${save ? "max-[359px]:hidden" : placed ? "max-[374px]:hidden" : ""} ${settle > 0 ? "animate-saved" : ""}`}>
                   <CrateIcon />
                 </span>
                 <span className="truncate">
@@ -530,6 +568,14 @@ export default function RecordSheet({
                 />
               </IconButton>
 
+              {/* sin barra propia, lo que se le hace a la ficha va con lo demás */}
+              {placed && hasMenu && (
+                <IconButton label="Más opciones" onClick={() => setMenuOpen(true)}>
+                  <circle cx="3.4" cy="8" r="1.25" fill="currentColor" />
+                  <circle cx="8" cy="8" r="1.25" fill="currentColor" />
+                  <circle cx="12.6" cy="8" r="1.25" fill="currentColor" />
+                </IconButton>
+              )}
             </div>
 
             {extra && <div className="mt-3 flex justify-center">{extra}</div>}
@@ -608,7 +654,7 @@ export default function RecordSheet({
           </div>
         </div>
 
-      </RecordScreen>
+      </>)}
 
       {/**
        * The secondary verbs, and only the ones that are not already on screen.

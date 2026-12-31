@@ -1009,6 +1009,17 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
     return () => clearInterval(t);
   }, [alone, isAloneOpen]);
 
+  /* Lo mismo en el teléfono. Allí la ficha tapa la pantalla, así que la del
+     único deseo no se abre encima: va puesta en ella, sin nada que cerrar. */
+  const [loneId, setLoneId] = useState<string | null>(null);
+  const lonely = isPhone && onWishes && !leaving && !onStage && vinilos.length === 1 && vinilos[0].id === loneId ? vinilos[0] : null;
+  const onSheet = open && open.id !== lonely?.id ? open : lonely;
+  const sheetIsYours = Boolean(!foreign && onSheet && lib.own.some((v) => v.id === onSheet.id));
+  useEffect(() => {
+    // si no, al llegar el segundo deseo se quedaría abierta encima
+    if (lonely && open?.id === lonely.id) setOpen(null);
+  }, [lonely, open]);
+
   /* un disco abierto desde la cuadrícula se cierra en la cuadrícula, donde
      estaba y con el filtro que tenía */
   const fromGridRef = useRef(false);
@@ -1289,6 +1300,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         <MobileShelf
           paused={onStage !== null}
           shelfRef={shelfRef}
+          onLone={setLoneId}
           onSonando={(front) => {
             audio.stop();
             setOnStage(vinilos.find((v) => v.id === soundingId) ?? front ?? vinilos[0]);
@@ -1338,11 +1350,12 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         )}
 
         <RecordSheet
-          vinyl={open}
+          vinyl={onSheet}
+          inPlace={onSheet === lonely ? "4rem" : null}
           onClose={() => setOpen(null)}
           collections={resolvedCollections}
           activeListId={activeCollectionId}
-          playing={playing && soundingId === open?.id}
+          playing={playing && soundingId === onSheet?.id}
           onTogglePlay={(v) => (soundingId === v.id ? audio.toggleCurrent() : playPreview(v))}
           onAddTo={(listId, v) => handleSaveToList(v, listId)}
           onRemoveFromList={(listId, v) => void lib.removeFromList(listId, v.id)}
@@ -1350,10 +1363,10 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           // the save sheet draws each rack with a record from inside it
           coverOf={coverOf}
           onDelete={(v) => letGo(v, () => handleDeleteVinylPermanently(v.id))}
-          pickOnOpen={pickOnOpen}
-          canEdit={openIsYours}
-          onSwapEdition={openIsYours ? handleSwapEdition : undefined}
-          onChangeCover={openIsYours ? handleChangeCover : undefined}
+          pickOnOpen={pickOnOpen && onSheet !== lonely}
+          canEdit={sheetIsYours}
+          onSwapEdition={sheetIsYours ? handleSwapEdition : undefined}
+          onChangeCover={sheetIsYours ? handleChangeCover : undefined}
         />
 
         <MobileSearch

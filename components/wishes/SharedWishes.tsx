@@ -43,6 +43,9 @@ const FEW: Record<number, { width: string; grid: string }> = {
 /** hasta aquí la estantería tiene principio y final; con más, da la vuelta (VinylShelf3D) */
 const SHORT = 8;
 
+/** el alto de la cabecera de esta página en un teléfono */
+const HEAD = "6rem";
+
 type Props = {
   code: string;
   wishes: Wishes;
@@ -80,6 +83,8 @@ function Wishlist({ code, wishes, member }: Props) {
   const [drawn, setDrawn] = useState(false);
   const arrival: Arrival = useRef(null);
   const onDrawn = useCallback(() => setDrawn(true), []);
+  const [revealed, setRevealed] = useState(false);
+  const onRevealed = useCallback(() => setRevealed(true), []);
   /** en qué disco va la estantería: al volver de la cuadrícula sigue ahí. Una
    *  lista corta no da la vuelta, así que se empieza por el de en medio y queda
    *  centrada */
@@ -88,6 +93,17 @@ function Wishlist({ code, wishes, member }: Props) {
   const no3d = failed || (measured && !hasWebGL());
   const shelf = view === "shelf" && !no3d;
   const desk = shelf && measured && !isPhone;
+
+  /* Un solo disco en el teléfono: su ficha va puesta en la pantalla, cuando ya ha
+     subido. No se abre encima: no hay lista a la que volver. */
+  const lone = shelf && measured && isPhone && records.length === 1;
+  const place = lone ? HEAD : null;
+  const only = vinyls[0];
+  useEffect(() => {
+    if (lone && revealed && !open) setOpen(only);
+    // `setOpen` es otra en cada pintada
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lone, revealed, open, only]);
 
   // con un disco de cara no cabe la marca encima de su título: baja a la esquina
   const low = shelf && !isPhone && (records.length === 1 || Boolean(open));
@@ -102,6 +118,11 @@ function Wishlist({ code, wishes, member }: Props) {
   }, [shelf]);
   const atEnd = shelf ? at === records.length - 1 : bottom;
 
+  /** sin 3D se pasa a la cuadrícula, y ahí la ficha sí iría encima */
+  const lost = () => {
+    setFailed(true);
+    if (lone) setOpen(null);
+  };
   const change = (v: ShelfViewMode) => {
     setOpen(null);
     setView(v);
@@ -114,7 +135,7 @@ function Wishlist({ code, wishes, member }: Props) {
 
   return (
     <div className={`relative flex flex-col bg-ink text-paper ${shelf ? "h-screen-d overflow-hidden" : "min-h-screen-d"}`}>
-      <WishReveal code={code} wishes={wishes} arrival={arrival} ready={drawn || no3d} />
+      <WishReveal code={code} wishes={wishes} arrival={arrival} ready={drawn || no3d} onDone={onRevealed} />
       {member && (
         <div data-wish="nav" className={!measured ? "hidden md:contents" : isPhone ? "hidden" : "contents"}>
           <TopNav transparent={shelf} right={switcher} typeToSearch={!open} />
@@ -156,9 +177,9 @@ function Wishlist({ code, wishes, member }: Props) {
       {shelf ? (
         <main data-alone={records.length === 1 || undefined} className="absolute inset-0">
           {measured ? (
-            <ErrorBoundary onError={() => setFailed(true)}>
+            <ErrorBoundary onError={lost}>
               {isPhone ? (
-                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} arrival={arrival} onDrawn={onDrawn} />
+                <WishPile deeds={deeds} start={at} onAt={setAt} onUnavailable={lost} arrival={arrival} onDrawn={onDrawn} />
               ) : (
                 <WishShelf deeds={deeds} start={at} onAt={setAt} onUnavailable={() => setFailed(true)} arrival={arrival} onDrawn={onDrawn} />
               )}
@@ -262,6 +283,7 @@ function Wishlist({ code, wishes, member }: Props) {
         {...deeds.record}
         {...(mine && { canEdit: false, onChangeCover: undefined })}
         vinyl={real && sheet ? deeds.record.vinyl : null}
+        inPlace={place}
         steps={stepsIn(vinyls, open?.id, setOpen)}
         onClose={() => setOpen(null)}
         playing={audio.playing && Boolean(open) && audio.nowPlaying?.id === open?.id}
@@ -272,17 +294,17 @@ function Wishlist({ code, wishes, member }: Props) {
         coach={false}
         extra={open && <BuyButton key={open.id} record={open} variant="ghost" />}
       />
-      <PlainSheet record={sheet && !real ? deeds.known : null} onClose={() => setOpen(null)} />
+      <PlainSheet inPlace={place} record={sheet && !real ? deeds.known : null} onClose={() => setOpen(null)} />
     </div>
   );
 }
 
 /** el disco del que el enlace no dice cuál es: solo sus datos, para buscarlo */
-function PlainSheet({ record, onClose }: { record: SharedRecord | null; onClose: () => void }) {
+function PlainSheet({ record, onClose, inPlace }: { record: SharedRecord | null; onClose: () => void; inPlace: string | null }) {
   // se queda puesto al cerrar: la hoja lo sigue enseñando mientras se va
   const [shown, setShown] = useState(record);
   if (record && record !== shown) setShown(record);
-  return <WishSheet record={shown} open={Boolean(record)} onClose={onClose} />;
+  return <WishSheet inPlace={inPlace} record={shown} open={Boolean(record)} onClose={onClose} />;
 }
 
 /** el cierre, para quien ha llegado hasta el final. La píldora sigue arriba: esto solo es un enlace. */
