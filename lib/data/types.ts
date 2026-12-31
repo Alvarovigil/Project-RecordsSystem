@@ -481,6 +481,10 @@ export interface LibraryRepository {
   unlikeList(listId: string): Promise<void>;
   /** los ids de las listas a las que has dado me gusta */
   likedLists(): Promise<string[]>;
+  /** esos mismos racks, el último like primero; los que ya no puedes ver no salen */
+  likedRacks(): Promise<ListWithRecord[]>;
+  /** quién le ha dado like, lo último primero; sin quien tengas bloqueado */
+  likersOf(listId: string): Promise<Profile[]>;
   /**
    * Copy someone's list into one of your own.
    *

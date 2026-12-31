@@ -114,7 +114,7 @@ export function SkeletonRecordGrid({ n = 10, width }: { n?: number; width?: Grid
  * The crate is square — `Crate` pads to 100% of its own width — and the three
  * lines below it are what `ListCard` prints, in the order it prints them.
  */
-function RackCardShape() {
+export function RackCardShape() {
   return (
     <div>
       <Skeleton className="aspect-square w-full" radius={3} />

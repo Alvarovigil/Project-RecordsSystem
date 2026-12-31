@@ -6,6 +6,7 @@
  * the real backend is a one-line change in lib/data/index.ts.
  */
 import data from "@/data/vinilos.json";
+import { withoutMoves } from "@/lib/like-ledger";
 import { albumKey, NO_THREADS, weave } from "@/lib/threads";
 import type { Vinyl } from "@/lib/types";
 import { InviteError } from "./types";
@@ -232,8 +233,8 @@ function toCommunityList(
     updatedAt: l.updated,
     // lo que la gente de mentira ya había hecho, más lo tuyo: si guardas o
     // das me gusta a una lista, el número que ves tiene que moverse
-    saves: l.saves + (isSaved(l.id) ? 1 : 0),
-    likes: l.likes + (isLiked(l.id) ? 1 : 0),
+    saves: withoutMoves("saves", l.id, l.saves + (isSaved(l.id) ? 1 : 0)),
+    likes: withoutMoves("likes", l.id, l.likes + (isLiked(l.id) ? 1 : 0)),
     vinylIds: l.vinylIds,
     owner: {
       id: ownerId,
@@ -850,6 +851,24 @@ export function createLocalRepository(): LibraryRepository {
 
     async likedLists() {
       return loadLiked();
+    },
+
+    async likedRacks() {
+      return loadLiked()
+        .map(getGeneratedList)
+        .filter((l): l is NonNullable<typeof l> => !!l)
+        .map((l) => toCommunityList(l, l.ownerId));
+    },
+
+    async likersOf(listId) {
+      // gente de ejemplo, siempre la misma para el mismo rack
+      const l = getGeneratedList(listId);
+      if (!l) return [];
+      const at = listId.length % 3;
+      return communityUsers()
+        .filter((u) => u.id !== l.ownerId)
+        .slice(at, at + Math.min(6, l.likes))
+        .map((u) => ({ id: u.id, username: u.handle, displayName: u.name, avatarUrl: null }));
     },
 
     async saveList(listId) {

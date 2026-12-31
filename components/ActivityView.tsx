@@ -3,6 +3,7 @@
 import { openSearch } from "@/lib/search-door";
 import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
@@ -15,12 +16,25 @@ import { groupActivity, type ActivityGroup } from "@/lib/activity";
 import PushOffer from "@/components/activity/PushOffer";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import { useDevice } from "@/hooks/useDevice";
+import LikedRacks from "@/components/activity/LikedRacks";
 import Invites from "@/components/activity/Invites";
 import ReceivedRecommendations from "@/components/recommend/ReceivedRecommendations";
 import { ago } from "@/lib/ago";
 import type { ActivityEvent, Notification } from "@/lib/data/types";
 
 import RetryImg from "@/components/ui/RetryImg";
+
+/** maneras de mirar esta pantalla; en la dirección, `?ver=` */
+type Lens = "todo" | "mine" | "records" | "racks" | "likes";
+const LENSES: [Lens, string][] = [
+  ["todo", "Todo"],
+  // la segunda: en el teléfono, las demás se salen por la derecha
+  ["likes", "Likes"],
+  ["mine", "Sobre ti"],
+  ["records", "Discos"],
+  ["racks", "Racks y gente"],
+];
+
 /**
  * Actividad: what is moving around your collection.
  *
@@ -55,8 +69,14 @@ export default function ActivityView() {
    * convierte una pantalla social en una que se deja de abrir. «Sobre ti» es
    * el cuarto, y es el que la mayoría abre primero: lo que implica a alguien
    * es lo que le trae.
+   *
+   * «Likes» no filtra el río: son los racks que te han gustado a ti. Por eso
+   * está siempre, también sin actividad de nadie. Y va en la dirección, para
+   * que abrir uno y volver te deje donde estabas.
    */
-  const [lens, setLens] = useState<"todo" | "mine" | "records" | "racks">("todo");
+  const asked = useSearchParams().get("ver");
+  const setLens = (to: Lens) =>
+    window.history.replaceState(null, "", to === "todo" ? "/actividad" : `/actividad?ver=${to}`);
 
   useEffect(() => {
     let alive = true;
@@ -81,6 +101,9 @@ export default function ActivityView() {
   };
 
   const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
+  /** filtrar menos de ocho cosas es más trabajo que leerlas */
+  const shown = LENSES.filter(([value]) => value === "todo" || value === "likes" || all.length >= 8);
+  const lens = shown.find(([value]) => value === asked)?.[0] ?? "todo";
   const groups = all.filter((g) =>
     lens === "todo"
       ? true
@@ -90,7 +113,7 @@ export default function ActivityView() {
           ? g.kind === "added"
           : g.kind !== "added",
   );
-  const counts = {
+  const counts: Partial<Record<Lens, number>> = {
     todo: all.length,
     mine: all.filter((g) => g.mine).length,
     records: all.filter((g) => g.kind === "added").length,
@@ -140,43 +163,35 @@ export default function ActivityView() {
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
       <PushOffer />
 
-      {/* Las cuatro maneras de mirar lo mismo. Sale cuando hay bastante que
-          mirar: por debajo de ocho grupos, filtrar es más trabajo que leer. */}
-      {all.length >= 8 && (
-        <div className="rail bleed-pad mb-6 flex gap-2 sm:mx-0 sm:px-0">
-          {(
-            [
-              ["todo", "Todo"],
-              ["mine", "Sobre ti"],
-              ["records", "Discos"],
-              ["racks", "Racks y gente"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              onClick={() => setLens(value)}
-              disabled={counts[value] === 0}
-              className={`pressable shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sub transition-colors disabled:opacity-35 ${
-                lens === value
-                  ? "bg-paper text-ink"
-                  : "bg-fill text-content-secondary hover:bg-fill-strong"
-              }`}
-            >
-              {label}
-              {counts[value] > 0 && (
-                <span
-                  className={`ml-1.5 text-caption ${lens === value ? "text-ink/50" : "text-content-faint"}`}
-                  style={{ fontVariantNumeric: "tabular-nums" }}
-                >
-                  {counts[value]}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="rail bleed-pad mb-6 flex gap-2 sm:mx-0 sm:px-0">
+        {shown.map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => setLens(value)}
+            aria-pressed={lens === value}
+            disabled={value !== "todo" && counts[value] === 0}
+            className={`pressable shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sub transition-colors disabled:opacity-35 ${
+              lens === value
+                ? "bg-paper text-ink"
+                : "bg-fill text-content-secondary hover:bg-fill-strong"
+            }`}
+          >
+            {label}
+            {Boolean(counts[value]) && (
+              <span
+                className={`ml-1.5 text-caption ${lens === value ? "text-ink/50" : "text-content-faint"}`}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {counts[value]}
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
 
-      {failed && events === null ? (
+      {lens === "likes" ? (
+        <LikedRacks round={round} />
+      ) : failed && events === null ? (
         <EmptyState
           title="No hemos podido cargar la actividad"
           body="Comprueba la conexión e inténtalo otra vez."

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import ActivityView from "@/components/ActivityView";
 
 export const metadata = {
@@ -6,5 +7,10 @@ export const metadata = {
 };
 
 export default function ActivityPage() {
-  return <ActivityView />;
+  // el filtro va en la dirección, y eso pide un límite para seguir siendo estática
+  return (
+    <Suspense>
+      <ActivityView />
+    </Suspense>
+  );
 }

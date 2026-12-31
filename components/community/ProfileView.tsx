@@ -18,7 +18,7 @@ import ShareSheet from "@/components/ShareSheet";
 import { PROFILE_EVENT, SITE_NAME, SITE_URL } from "@/lib/site";
 import SafetyMenu, { useUnblock } from "@/components/safety/SafetyMenu";
 import { useBlocked, useSocial } from "@/hooks/useSocial";
-import PersonRow from "./PersonRow";
+import PeopleSheet from "./PeopleSheet";
 import RackStrip, { SkeletonRackStrips } from "./RackStrip";
 import EditProfileSheet from "./EditProfileSheet";
 import { useToast } from "@/components/ui/Toast";
@@ -530,11 +530,22 @@ export default function ProfileView({
         />
       )}
 
+      {/* una por pregunta: al cerrarse, su título no cambia al de la otra */}
       <PeopleSheet
-        which={people}
-        profileId={profileId}
-        displayName={profile?.displayName ?? ""}
+        open={people === "followers"}
         onClose={() => setPeople(null)}
+        title="Seguidores"
+        subtitle={profile?.displayName}
+        load={() => repo.followersOf(profileId)}
+        empty="Todavía no le sigue nadie."
+      />
+      <PeopleSheet
+        open={people === "following"}
+        onClose={() => setPeople(null)}
+        title="Siguiendo"
+        subtitle={profile?.displayName}
+        load={() => repo.followingOf(profileId)}
+        empty="Todavía no sigue a nadie."
       />
 
       {isYou && profile && (
@@ -629,66 +640,5 @@ function RackList({
         </li>
       ))}
     </ul>
-  );
-}
-
-/**
- * Followers and following, in a sheet.
- *
- * Loaded when it opens rather than with the page: two lists of people nobody
- * asked for is a lot of requests for a screen whose job is the collection.
- */
-function PeopleSheet({
-  which,
-  profileId,
-  displayName,
-  onClose,
-}: {
-  which: "followers" | "following" | null;
-  profileId: string;
-  displayName: string;
-  onClose: () => void;
-}) {
-  const repo = useRepository();
-  const [rows, setRows] = useState<Profile[] | null>(null);
-
-  useEffect(() => {
-    if (!which) return;
-    setRows(null);
-    const p = which === "followers" ? repo.followersOf(profileId) : repo.followingOf(profileId);
-    p.then(setRows).catch(() => setRows([]));
-  }, [which, repo, profileId]);
-
-  return (
-    <Sheet
-      open={Boolean(which)}
-      onClose={onClose}
-      title={which === "followers" ? "Seguidores" : "Siguiendo"}
-      subtitle={displayName}
-      size="tall"
-      width={420}
-    >
-      <div className="px-5 py-1">
-        {rows === null && (
-          <div className="flex justify-center py-8">
-            <Loading size={40} />
-          </div>
-        )}
-        {rows?.length === 0 && (
-          <p className="py-6 text-sub text-content-muted">
-            {which === "followers"
-              ? "Todavía no le sigue nadie."
-              : "Todavía no sigue a nadie."}
-          </p>
-        )}
-        <ul>
-          {(rows ?? []).map((p) => (
-            <li key={p.id}>
-              <PersonRow profile={p} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Sheet>
   );
 }

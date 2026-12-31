@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { getRepository, repositoryKey, subscribeRepository } from "@/lib/data";
+import { countMove, forgetMoves } from "@/lib/like-ledger";
 import type { LibraryRepository } from "@/lib/data/types";
 
 /**
@@ -26,11 +27,12 @@ import type { LibraryRepository } from "@/lib/data/types";
  */
 
 type Flag = {
+  kind: "likes" | "saves";
   read: (repo: LibraryRepository) => Promise<string[]>;
   write: (repo: LibraryRepository, listId: string, on: boolean) => Promise<void>;
 };
 
-function createFlagStore({ read, write }: Flag) {
+function createFlagStore({ kind, read, write }: Flag) {
   let ids: Set<string> | null = null;
   /** lo que sabía el servidor cuando cargamos; un toggle no lo toca */
   let baseline = new Set<string>();
@@ -61,6 +63,7 @@ function createFlagStore({ read, write }: Flag) {
       .then((all) => {
         ids = new Set(all);
         baseline = new Set(all);
+        forgetMoves(kind);
         publish();
       })
       .catch(() => {
@@ -96,6 +99,7 @@ function createFlagStore({ read, write }: Flag) {
       publish();
       try {
         await write(getRepository(), listId, on);
+        countMove(kind, listId, on);
         return on;
       } catch (e) {
         ids = new Set(ids);
@@ -119,11 +123,13 @@ function createFlagStore({ read, write }: Flag) {
 }
 
 export const useLikes = createFlagStore({
+  kind: "likes",
   read: (repo) => repo.likedLists(),
   write: (repo, id, on) => (on ? repo.likeList(id) : repo.unlikeList(id)),
 });
 
 export const useSaves = createFlagStore({
+  kind: "saves",
   read: (repo) => repo.savedLists().then((ls) => ls.map((l) => l.id)),
   write: (repo, id, on) => (on ? repo.saveList(id) : repo.unsaveList(id)),
 });

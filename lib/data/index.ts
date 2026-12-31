@@ -100,6 +100,7 @@ function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBr
     listsOfProfile: (id) => pick(id).listsOfProfile(id),
     followersOf: (id) => pick(id).followersOf(id),
     followingOf: (id) => pick(id).followingOf(id),
+    likersOf: (id) => pick(id).likersOf(id),
     picksOf: (id) => pick(id).picksOf(id),
     relationship: async (id) =>
       isRealId(id) ? { following: false, followsYou: false, isYou: false } : local.relationship(id),

@@ -6,6 +6,7 @@ import Link from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
 import FollowButton from "./FollowButton";
 
+import { useLikes, useSaves } from "@/hooks/useListFlags";
 import { useRepository } from "@/hooks/useRepository";
 import { useImagesReady } from "@/hooks/useImagesReady";
 import { useToast } from "@/components/ui/Toast";
@@ -56,6 +57,8 @@ export default function ListHoverCard({
 }) {
   const repo = useRepository();
   const toast = useToast();
+  const likes = list.likes + useLikes().delta(list.id);
+  const saves = list.saves + useSaves().delta(list.id);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const [covers, setCovers] = useState<string[] | null>(null);
   const [menu, setMenu] = useState(false);
@@ -172,8 +175,8 @@ export default function ListHoverCard({
           {/* las dos medidas también aquí: la tarjeta flotante es donde se
               decide si merece la pena abrir la lista, y ese es exactamente el
               momento en que saber cuánta gente se la quedó sirve de algo */}
-          {list.saves > 0 && ` · ${list.saves} ${list.saves === 1 ? "guardado" : "guardados"}`}
-          {list.likes > 0 && ` · ${list.likes} me gusta`}
+          {saves > 0 && ` · ${saves} ${saves === 1 ? "guardado" : "guardados"}`}
+          {likes > 0 && ` · ${likes} ${likes === 1 ? "like" : "likes"}`}
         </p>
       </div>
 

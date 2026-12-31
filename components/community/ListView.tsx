@@ -196,7 +196,11 @@ export default function ListView({
   /* lo mismo en las dos cabeceras, la del teléfono y la de escritorio */
   const figures = list && (
     <>
-      <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md" canLike={!blocked} />
+      <ListMetrics listId={list.id} saves={list.saves} likes={list.likes} size="md"
+        canLike={!blocked}
+        // con enlace, el servidor solo dice quién a quien lo tiene a mano
+        people={list.visibility !== "unlisted" || isOwner || helping}
+      />
       {/* una sola persona no es compartirlo */}
       {editors.length > 1 && (
         <CollaboratorFaces people={editors} label={`${editors.length} personas`} onOpen={() => setSharing(true)} />

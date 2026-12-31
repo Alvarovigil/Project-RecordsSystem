@@ -6,6 +6,7 @@
  * checks, no wishlist-exclusivity bookkeeping. Those live in RLS and triggers
  * (see supabase/migrations), where a bug in this file can't defeat them.
  */
+import { withoutMoves } from "@/lib/like-ledger";
 import { albumKey, NO_THREADS, weave } from "@/lib/threads";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isAuthSessionMissingError } from "@supabase/supabase-js";
@@ -132,8 +133,8 @@ const toList = (r: ListRow): List => ({
   position: r.position,
   itemCount: r.item_count,
   updatedAt: r.updated_at,
-  saves: Number(r.save_count ?? 0),
-  likes: Number(r.like_count ?? 0),
+  saves: withoutMoves("saves", r.id, Number(r.save_count ?? 0)),
+  likes: withoutMoves("likes", r.id, Number(r.like_count ?? 0)),
 });
 
 const toProfile = (p: any): Profile => ({
@@ -772,8 +773,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         position: 0,
         itemCount: r.item_count,
         updatedAt: r.updated_at,
-        saves: Number(r.saves ?? 0),
-        likes: Number(r.likes ?? 0),
+        saves: withoutMoves("saves", r.list_id, Number(r.saves ?? 0)),
+        likes: withoutMoves("likes", r.list_id, Number(r.likes ?? 0)),
         owner: {
           id: r.owner_id,
           username: r.owner_handle,
@@ -1284,6 +1285,35 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
       if (!auth.user) return [];
       const { data } = await sb.from("list_likes").select("list_id").eq("user_id", auth.user.id);
       return ((data ?? []) as any[]).map((r) => r.list_id as string);
+    },
+
+    async likedRacks() {
+      const userId = await userOrNull();
+      if (!userId) return [];
+      // `!inner`: uno borrado o que ya no puedes ver se cae solo, sin error
+      const { data, error } = await sb
+        .from("list_likes")
+        .select("created_at, lists!inner(*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url))")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (error) throw error;
+      return ((data ?? []) as any[]).map((r) => withOwner(r.lists));
+    },
+
+    async likersOf(listId) {
+      const [{ data, error }, blocked] = await Promise.all([
+        sb
+          .from("list_likes")
+          .select("created_at, profiles!list_likes_user_id_fkey!inner(id, username, display_name, avatar_url)")
+          .eq("list_id", listId)
+          .order("created_at", { ascending: false })
+          .limit(200),
+        api.blockedProfiles().catch(() => []),
+      ]);
+      if (error) throw error;
+      const out = new Set(blocked.map((p) => p.id));
+      return ((data ?? []) as any[]).map((r) => toProfile(r.profiles)).filter((p) => !out.has(p.id));
     },
 
     async follow(kind, id) {

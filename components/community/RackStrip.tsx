@@ -50,7 +50,7 @@ export default function RackStrip({
           </p>
         </div>
         <div className="relative z-10 mt-3">
-          <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} />
+          <ListMetrics listId={list.id} saves={list.saves ?? 0} likes={list.likes ?? 0} canLike={canLike} people={mine || list.visibility !== "unlisted"} />
         </div>
       </div>
       <Covers covers={covers} count={list.itemCount} />

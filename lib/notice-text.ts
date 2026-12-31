@@ -47,7 +47,7 @@ export function noticeParts({ kind, listTitle, listSlug, listOwner, listKind, re
     case "saved-list":
       return ["se ha guardado ", ...rack("uno de tus racks")];
     case "liked-list":
-      return ["le ha dado a me gusta en ", ...rack("uno de tus racks")];
+      return ["le ha dado like a ", ...rack("uno de tus racks")];
     case "recommendation":
       return ["te recomienda ", ...(record ?? rack("algo", "el rack "))];
     case "shared-wishlist":

@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { useLikes, useSaves } from "@/hooks/useListFlags";
+import { useRepository } from "@/hooks/useRepository";
+import PeopleSheet from "./PeopleSheet";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useToast } from "@/components/ui/Toast";
 import Tooltip from "@/components/ui/Tooltip";
@@ -30,12 +33,18 @@ export function LikeButton({
   listId,
   count,
   size = "sm",
+  people = true,
 }: {
   listId: string;
   /** lo que dice el backend; el botón le suma tu gesto mientras viaja */
   count: number;
   size?: "sm" | "md";
+  /** falso donde el servidor no deja leer quién: el número no se pulsa */
+  people?: boolean;
 }) {
+  const repo = useRepository();
+  /** null: nunca se ha abierto, y no hay hoja que montar en cada tarjeta */
+  const [who, setWho] = useState<boolean | null>(null);
   const { has, delta, toggle } = useLikes();
   const toast = useToast();
   const gate = useEntryGate();
@@ -57,30 +66,72 @@ export function LikeButton({
       // sin el motivo del servidor: puede ser un bloqueo, y no se cuenta
       toast.show(
         liked
-          ? "No se ha podido quitar tu me gusta. Inténtalo otra vez."
-          : "No se ha podido guardar tu me gusta. Inténtalo otra vez.",
+          ? "No se ha podido quitar tu like. Inténtalo otra vez."
+          : "No se ha podido guardar tu like. Inténtalo otra vez.",
         { tone: "error" },
       );
     }
   };
 
+  /* los tuyos se cuentan aquí: el que acabas de dar puede ir aún de camino */
+  const readLikers = async () => {
+    const [all, me] = await Promise.all([
+      repo.likersOf(listId),
+      visitor ? null : repo.getCurrentProfile().catch(() => null),
+    ]);
+    if (!me) return all;
+    const rest = all.filter((p) => p.id !== me.id);
+    return liked ? [me, ...rest] : rest;
+  };
+
   const px = size === "md" ? 16 : 13;
+  const text = `tabular-nums ${size === "md" ? "text-sub" : "text-caption"}`;
+  const tone = liked ? "text-accent" : "text-content-muted hover:text-paper";
+  /* dos zonas que se tocan sin pisarse: el corazón crece hacia la izquierda y
+     el número hacia la derecha. Con el dedo, las dos rondan los 40 px */
+  const zone =
+    "pressable relative py-1 transition-colors after:absolute after:top-1/2 after:h-[max(100%,var(--tap))] after:-translate-y-1/2";
 
   return (
-    <button
-      onClick={press}
-      aria-pressed={liked}
-      aria-label={liked ? "Quitar me gusta" : "Me gusta"}
-      className={`pressable hit -my-1 -ml-1 flex items-center gap-1.5 rounded-full px-1 py-1 transition-colors ${
-        liked ? "text-accent" : "text-content-muted hover:text-paper"
-      }`}
-    >
-      <Heart size={px} filled={liked} />
-      <span className={`tabular-nums ${size === "md" ? "text-sub" : "text-caption"}`}>
-        {/* un cero no dice nada; el hueco de ancho cero guarda el alto */}
-        {shown > 0 ? fmt(shown) : "\u200b"}
-      </span>
-    </button>
+    <span className="-my-1 flex items-center">
+      <button
+        onClick={press}
+        aria-pressed={liked}
+        aria-label={liked ? "Quitar like" : "Dar like"}
+        className={`${zone} ${tone} pr-1.5 after:-left-2 after:right-0 [@media(pointer:coarse)]:after:-left-5`}
+      >
+        <Heart size={px} filled={liked} />
+      </button>
+      {shown > 0 && people ? (
+        <button
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setWho(true);
+          }}
+          aria-haspopup="dialog"
+          aria-label={`${shown} ${shown === 1 ? "like" : "likes"}: ver quién`}
+          className={`${zone} ${text} ${tone} underline-offset-4 after:-right-2 after:left-0 hover:underline [@media(pointer:coarse)]:after:-right-8`}
+        >
+          {fmt(shown)}
+        </button>
+      ) : (
+        <span className={`py-1 ${text} ${liked ? "text-accent" : "text-content-muted"}`}>
+          {/* un cero no dice nada; el hueco de ancho cero guarda el alto */}
+          {shown > 0 ? fmt(shown) : "\u200b"}
+        </span>
+      )}
+      {who !== null && (
+        <PeopleSheet
+          open={who}
+          onClose={() => setWho(false)}
+          title="Likes"
+          load={readLikers}
+          total={shown}
+          empty={shown > 0 ? "No se puede ver quién le ha dado like." : "Todavía nadie le ha dado like."}
+        />
+      )}
+    </span>
   );
 }
 
@@ -163,6 +214,7 @@ export default function ListMetrics({
   likes,
   size = "sm",
   canLike = true,
+  people = true,
 }: {
   listId: string;
   saves: number;
@@ -170,10 +222,12 @@ export default function ListMetrics({
   size?: "sm" | "md";
   /** falso si tienes bloqueada a la persona: el servidor no lo aceptaría */
   canLike?: boolean;
+  /** si se puede abrir quién le ha dado like */
+  people?: boolean;
 }) {
   return (
     <span className="flex items-center gap-3">
-      {canLike && <LikeButton listId={listId} count={likes} size={size} />}
+      {canLike && <LikeButton listId={listId} count={likes} size={size} people={people} />}
       <SaveCount n={saves} listId={listId} size={size} />
     </span>
   );
