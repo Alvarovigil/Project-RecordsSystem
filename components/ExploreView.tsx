@@ -15,7 +15,6 @@ import CataloguePick, { PickFrameShape } from "@/components/explore/CataloguePic
 import MostWanted, { type Saving, type WantedRow } from "@/components/explore/MostWanted";
 import TodayRack from "@/components/explore/TodayRack";
 import FromOthersRail from "@/components/explore/FromOthersRail";
-import PulseRail from "@/components/explore/PulseRail";
 
 import PersonCard from "@/components/community/PersonCard";
 import ListCard from "@/components/community/ListCard";
@@ -31,7 +30,6 @@ import { useEntryGate, useSession } from "@/hooks/useSession";
 import { useCatalogueSearch } from "@/hooks/useCatalogueSearch";
 import { useToast } from "@/components/ui/Toast";
 
-import type { ActivityEvent } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 
 import { OTHERS, RACKS, SearchBar } from "@/components/explore/ExploreFrame";
@@ -100,20 +98,6 @@ export default function ExploreView() {
   /** los racks (y la gente) ya han contestado, con algo o con nada */
   const [answered, setAnswered] = useState(false);
   /**
-   * El pulso de la comunidad: lo que alguien acaba de colocar en su estantería.
-   *
-   * Siempre en el mismo sitio: tras la gente y antes del catálogo. Casi nadie
-   * lo tiene siempre, y llega cuando llega, así que lo de debajo espera con su
-   * esqueleto a saber si hay (null) y nunca se mueve ya pintado. Si tarda
-   * demasiado, esta vez no sale.
-   */
-  const [pulse, setPulse] = useState<ActivityEvent[] | null>(null);
-  useEffect(() => {
-    if (pulse !== null) return;
-    const t = setTimeout(() => setPulse((p) => p ?? []), 4000);
-    return () => clearTimeout(t);
-  }, [pulse]);
-  /**
    * Leer otra vez. Lo que había contestado deja de contar: mientras vuelve la
    * respuesta, los huecos esperan con su esqueleto en vez de afirmar que no
    * hay nada (F8).
@@ -123,7 +107,6 @@ export default function ExploreView() {
     setFailed(false);
     setAnswered(false);
     setPeopleFailed(false);
-    setPulse((p) => (p?.length ? p : null));
     setTodayGone(false);
     setRetry((n) => n + 1);
   }, []);
@@ -283,21 +266,6 @@ export default function ExploreView() {
     setAnswered(false);
     // lo de quien has bloqueado no sale en tu Explorar
     const blocked = blockedPeople(repo);
-    const placePulse = (e: ActivityEvent[]) => {
-      // una lectura repetida lo pone al día, pero ni lo mete ni lo quita
-      setPulse((p) => (p === null || (p.length && e.length) ? e : p));
-    };
-    Promise.all([repo.activity(), blocked])
-      .then(([e, b]) =>
-        placePulse(
-          e.filter(
-            (x) =>
-              !x.mine &&
-              !b.some((p) => p.id === x.actor.id || p.id === x.target?.id || p.username === x.list?.ownerHandle),
-          ),
-        ),
-      )
-      .catch(() => placePulse([]));
     /* Cada mitad por su lado: si fallan los racks, se dice; si solo
        fallan las personas, los racks se enseñan igual. */
     /* A quién sigues y qué has guardado solo afina la elección: si no llega,
@@ -352,19 +320,9 @@ export default function ExploreView() {
   const homeDown = listsFailed || peopleFailed;
   /** …y algo sí: entonces es «parte de Explorar», no Explorar entero */
   const somethingLoaded =
-    lists.length > 0 || people.length > 0 || wantedRows > 0 || (pulse?.length ?? 0) > 0;
+    lists.length > 0 || people.length > 0 || wantedRows > 0;
   const others = visitor ? OTHERS.visitor : OTHERS.member;
   const othersTitle = others.title;
-  const pulseSection = pulse !== null && pulse.length > 0 && (
-    <Section
-      title="Se está moviendo"
-      note="Lo que otros acaban de colocar en sus estanterías."
-      href="/actividad"
-      linkLabel="Ver todo"
-    >
-      <PulseRail events={pulse} />
-    </Section>
-  );
 
   return (
     <Page
@@ -413,8 +371,8 @@ export default function ExploreView() {
            * de mercado, correcto y de nadie, que podría estar en cualquier
            * aplicación de discos. Rackr existe para lo contrario — para que las
            * colecciones dejen de estar aisladas —, así que arriba va la gente:
-           * lo que alguien acaba de colocar en su estantería, y lo que hay en
-           * las estanterías de otros que no está en la tuya. Las tendencias
+           * lo que hay en las estanterías de otros que no está en la tuya. Lo
+           * que acaban de colocar se ve en Actividad. Las tendencias
            * siguen ahí, abajo, que es donde responden a «¿y qué más hay?».
            */}
           <Closing open={!listsFailed && !todayGone && !(listsSettled && !today)} first>
@@ -590,9 +548,7 @@ export default function ExploreView() {
            * sus cajones y quiénes son. Eso no se mueve de sitio. Debajo, cuatro
            * secciones que cambian cada día (lib/explore-day).
            */}
-          {pulseSection}
-
-          {sections === null || pulse === null ? (
+          {sections === null ? (
             <div className="mt-12">
               <PickFrameShape />
             </div>
