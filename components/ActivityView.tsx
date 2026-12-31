@@ -8,6 +8,7 @@ import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
+import Segmented from "@/components/ui/Segmented";
 import { SkeletonActivity } from "@/components/ui/Skeleton";
 import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -24,12 +25,10 @@ import type { ActivityEvent, Notification } from "@/lib/data/types";
 
 import RetryImg from "@/components/ui/RetryImg";
 
-/** maneras de mirar esta pantalla; en la dirección, `?ver=` */
-type Lens = "todo" | "mine" | "records" | "racks" | "likes";
+/** los filtros de la actividad; en la dirección, `?ver=`, como «Likes» */
+type Lens = "todo" | "mine" | "records" | "racks";
 const LENSES: [Lens, string][] = [
   ["todo", "Todo"],
-  // la segunda: en el teléfono, las demás se salen por la derecha
-  ["likes", "Likes"],
   ["mine", "Sobre ti"],
   ["records", "Discos"],
   ["racks", "Racks y gente"],
@@ -71,11 +70,12 @@ export default function ActivityView() {
    * es lo que le trae.
    *
    * «Likes» no filtra el río: son los racks que te han gustado a ti. Por eso
-   * está siempre, también sin actividad de nadie. Y va en la dirección, para
-   * que abrir uno y volver te deje donde estabas.
+   * va aparte, lo primero de la pantalla, y está siempre. Todo va en la
+   * dirección, para que abrir uno y volver te deje donde estabas.
    */
   const asked = useSearchParams().get("ver");
-  const setLens = (to: Lens) =>
+  const likes = asked === "likes";
+  const setLens = (to: Lens | "likes") =>
     window.history.replaceState(null, "", to === "todo" ? "/actividad" : `/actividad?ver=${to}`);
 
   useEffect(() => {
@@ -102,7 +102,7 @@ export default function ActivityView() {
 
   const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
   /** filtrar menos de ocho cosas es más trabajo que leerlas */
-  const shown = LENSES.filter(([value]) => value === "todo" || value === "likes" || all.length >= 8);
+  const shown = LENSES.filter(([value]) => value === "todo" || all.length >= 8);
   const lens = shown.find(([value]) => value === asked)?.[0] ?? "todo";
   const groups = all.filter((g) =>
     lens === "todo"
@@ -159,10 +159,25 @@ export default function ActivityView() {
           <NotificationBell />
         </div>
       )}
+      <Segmented
+        segments={[
+          { value: "actividad", label: "Actividad" },
+          { value: "likes", label: "Likes" },
+        ]}
+        value={likes ? "likes" : "actividad"}
+        onChange={(to) => setLens(to === "likes" ? "likes" : "todo")}
+        size="sm"
+        className="mb-6"
+      />
+      {likes && <LikedRacks round={round} />}
+      {/* se esconde, no se quita: al volver, lo que ya había no se pide otra vez */}
+      <div hidden={likes}>
       <ReceivedRecommendations round={round} />
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
       <PushOffer />
 
+      {/* «Todo» solo no filtra nada */}
+      {shown.length > 1 && (
       <div className="rail bleed-pad mb-6 flex gap-2 sm:mx-0 sm:px-0">
         {shown.map(([value, label]) => (
           <button
@@ -188,10 +203,9 @@ export default function ActivityView() {
           </button>
         ))}
       </div>
+      )}
 
-      {lens === "likes" ? (
-        <LikedRacks round={round} />
-      ) : failed && events === null ? (
+      {failed && events === null ? (
         <EmptyState
           title="No hemos podido cargar la actividad"
           body="Comprueba la conexión e inténtalo otra vez."
@@ -235,6 +249,7 @@ export default function ActivityView() {
           ))}
         </div>
       )}
+      </div>
     </Page>
   );
 }

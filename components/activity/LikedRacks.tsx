@@ -12,7 +12,7 @@ const GRID = "grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3";
 type Liked = { racks: ListWithRecord[]; covers: Record<string, string[]>; me: string | null };
 
 /**
- * Los racks a los que has dado like, el último primero. Solo los ves tú.
+ * Los racks a los que has dado like, el último primero.
  *
  * Al quitar uno se queda donde está, con el corazón vacío: volver a pulsarlo
  * es deshacerlo. Se va la próxima vez que se abra la lista.
@@ -60,7 +60,7 @@ export default function LikedRacks({ round }: { round: number }) {
       <EmptyState
         art="records"
         title="Todavía no has dado ningún like"
-        body="Pulsa el corazón de un rack que te guste y lo tendrás aquí. Solo lo ves tú."
+        body="Pulsa el corazón de un rack que te guste y lo tendrás aquí."
         action={{ label: "Explorar racks", href: "/explorar" }}
       />
     );
