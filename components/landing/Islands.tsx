@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import RetryImg from "@/components/ui/RetryImg";
-import { src } from "./Device";
-import { RECORDS, type RecordId } from "./sample";
+import { ChapterName } from "./Chapter";
+import { RECORDS, src, type RecordId } from "./sample";
 
 /**
- * R1 · El club: la pregunta de la que salió Rackr, y lo que pasa al bajar.
+ * 02 · Por qué: la pregunta de la que salió Rackr, y lo que pasa al bajar.
  *
  * Seis colecciones sueltas y apagadas alrededor de la pregunta. Con el scroll,
  * una línea va de una a otra por el disco que tienen las dos, se encienden, y
@@ -18,12 +18,12 @@ import { RECORDS, type RecordId } from "./sample";
  * movimiento reducido no se queda fija: todo unido y las dos frases seguidas.
  */
 const ISLANDS: { of: string; records: RecordId[] }[] = [
+  { of: "Tú", records: ["rumours", "etta", "arms", "billie"] },
   { of: "Luci", records: ["hotel", "elton", "estopa", "rumours"] },
   { of: "Bruno", records: ["guardians", "fotos", "rumours", "currents"] },
   { of: "Inés", records: ["sunday", "zeppelin", "currents", "pulp"] },
   { of: "Teo", records: ["lux", "pulp", "querer", "dune"] },
   { of: "Vera", records: ["demon", "dune", "etta", "motomami"] },
-  { of: "Tú", records: ["arms", "etta", "hotel", "billie"] },
 ];
 
 /** cada tramo: del disco de una colección al mismo disco en la siguiente */
@@ -94,7 +94,7 @@ export default function Islands() {
   }, []);
 
   return (
-    <section ref={section} id="el-club" aria-label="El club" className="relative motion-safe:h-[230svh]">
+    <section ref={section} aria-labelledby="por-que" className="relative motion-safe:h-[230svh]">
       <div ref={pin} className="isl relative h-[100svh] min-h-[560px] overflow-hidden motion-safe:sticky motion-safe:top-0">
         <svg aria-hidden className="absolute inset-0 h-full w-full text-paper/45" fill="none">
           {paths.map((d, i) => (
@@ -121,7 +121,11 @@ export default function Islands() {
           ))}
         </div>
 
-        <div className="land-pad relative z-10 flex h-full flex-col items-center justify-center text-center">
+        <div className="land-pad absolute inset-x-0 top-[var(--land-head)] z-10 max-[359px]:sr-only">
+          <ChapterName id="por-que" n="02" name="Por qué" />
+        </div>
+
+        <div className="land-pad relative z-[5] flex h-full flex-col items-center justify-center text-center">
           <span
             aria-hidden
             className="absolute left-1/2 top-1/2 -z-10 h-[46%] motion-reduce:h-[75%] w-[min(820px,130%)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgb(var(--ink-rgb))_45%,transparent)]"
@@ -133,16 +137,15 @@ export default function Islands() {
                 answered ? "isl-gone" : ""
               }`}
             >
-              <span className="text-[var(--land-muted)]">Coleccionar discos también es descubrir música.</span>{" "}
-              <span>¿Por qué nuestras colecciones viven aisladas?</span>
+              <span className="block text-[var(--land-muted)] [text-wrap:balance]">Tus discos están en casa y solo los ves tú.</span>
+              <span className="mt-[0.35em] block [text-wrap:balance]">¿Por qué nuestras colecciones viven aisladas?</span>
             </p>
             <div
               className={`isl-say motion-safe:col-start-1 motion-safe:row-start-1 ${answered ? "" : "isl-later"}`}
             >
-              {/* el h1 de la página: la frase que dice qué es Rackr */}
-              <h1 className="text-land-h2 [text-wrap:balance]">Rackr Club une las colecciones de vinilos.</h1>
+              <p className="mx-auto max-w-[7.5em] max-[359px]:max-w-none text-land-h2 [text-wrap:balance] md:max-w-none">En Rackr, las colecciones están conectadas.</p>
               <p className="mx-auto mt-4 max-w-[17rem] md:max-w-[30rem] text-land-quote text-[var(--land-muted)] [text-wrap:balance]">
-                La tuya, las de tus amigos y las de gente que tiene justo lo que te falta.
+                Cuando alguien tiene un disco tuyo, lo ves. Y ves qué más tiene.
               </p>
               <p className="mono mt-5 text-sub uppercase tracking-[0.04em] text-[var(--land-muted)]">Colecciones de ejemplo</p>
             </div>

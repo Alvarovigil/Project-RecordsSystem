@@ -1,6 +1,10 @@
 /**
  * La gente, los racks y los discos de ejemplo de la portada.
  *
+ * Un disco lleva todo el hilo (`THREAD`): está en tu colección, entra en un
+ * rack, se comparte y lleva a otros. Lo que tienes tú es `OWNED`, y ningún
+ * paso enseña como tuyo algo que no esté ahí.
+ *
  * Los discos son de verdad; la gente no, y donde sale lo dice. Los racks están
  * montados para que cada disco esté en tres: así, saltando de uno a otro
  * (Hop), siempre hay a dónde ir y nada cambia de altura.
@@ -41,3 +45,15 @@ export const RACKS: { title: string; owner: string; initials: string; records: R
 ];
 
 export const racksWith = (id: RecordId) => RACKS.filter((r) => r.records.includes(id));
+
+/** el disco que acompaña toda la página */
+export const THREAD: RecordId = "rumours";
+
+/** tu colección de ejemplo: doce, con el del hilo dentro */
+export const OWNED: RecordId[] = [
+  "hotel", "demon", "etta", "zeppelin",
+  "motomami", "rumours", "arms", "querer",
+  "billie", "pulp", "estopa", "elton",
+];
+
+export const src = (slug: string) => `/covers/${slug}.jpg`;

@@ -2,19 +2,21 @@
 
 import { useEffect, useRef } from "react";
 import Image from "next/image";
+import RetryImg from "@/components/ui/RetryImg";
+import Chapter from "./Chapter";
 import EntryDoor from "./EntryDoor";
 import Footer from "./Footer";
 import { RevealLines } from "./Reveal";
-import { src } from "./Device";
+import { RECORDS, THREAD, src } from "./sample";
 import type { DotLogoHandle } from "./DotLogo";
 import useParallax from "./useParallax";
 import cierre from "@/public/landing/09-cierre.webp";
 
 /**
- * R8 · the close (108's «One payment. Own it all.»), and the foot under it.
+ * 05 · Empieza (108's «One payment. Own it all.»), and the foot under it.
  *
- * The brand's line, huge, and a glass card that bites its baseline with what
- * Rackr does and what it costs: nothing. As in 108, the line stays put and the
+ * The brand's line, huge, and a glass card that bites its baseline with the
+ * record that led the whole page and what it costs: nothing. As in 108, the line stays put and the
  * card drifts (0.06, still on a phone). Ours has descenders: centred, the
  * glass rests a quarter of an em under the baseline, and at the top of its
  * travel it reaches the baseline and no further — it may take the tail of
@@ -24,15 +26,6 @@ import cierre from "@/public/landing/09-cierre.webp";
  * on through, fading: the toy version of «your collection grows». Under
  * reduced motion nothing falls.
  */
-const DOES = [
-  "Escanea tus discos por el código de barras",
-  "Mira las canciones, el año y el sello de cada uno",
-  "Encuentra en qué racks está un disco",
-  "Descubre quién tiene tus mismos discos",
-  "Comparte tu colección con quien vives",
-  "Manda tu lista de deseos con un enlace",
-];
-
 const FALLING = [
   "fleetwood-mac-rumours-526351",
   "rosalia-motomami-23206178",
@@ -58,8 +51,8 @@ export default function Closing() {
       {/* on a phone the bottom padding leaves room under the card for the music pill */}
       <section
         ref={stage}
-        aria-labelledby="cierre-title"
-        className="land-pad relative flex flex-col items-center pb-[calc(var(--land-s-lg)+var(--safe-bottom)+64px)] pt-[var(--land-s-lg)] text-center md:pb-[var(--land-s-lg)]"
+        aria-labelledby="empieza"
+        className="land-pad relative flex flex-col items-center pb-[calc(var(--land-s-lg)+var(--safe-bottom)+64px)] pt-[var(--land-s-xs)] text-center md:pb-[var(--land-s-lg)]"
       >
         {/* far behind the glass, so it has something to blur. The layers, from
             the back: the photo, the line, the falling sleeves, the card — a
@@ -68,9 +61,14 @@ export default function Closing() {
           <Image src={cierre} alt="" fill sizes="100vw" placeholder="blur" className="photo-stage object-cover opacity-70" />
         </div>
 
+        <div className="relative z-10 mb-[var(--land-s-sm)] w-full text-left">
+          <Chapter id="empieza" n="05" name="Empieza">
+            Es gratis y no hay anuncios.
+          </Chapter>
+        </div>
         <div className="flex w-full flex-col items-center">
           <RevealLines
-            id="cierre-title"
+            as="div"
             className="text-land-display relative z-10 mb-[var(--land-rest)]"
             lines={[{ text: "Tu colección.", className: "text-[var(--land-muted)]" }, { text: "Tu gente." }]}
           />
@@ -83,16 +81,10 @@ export default function Closing() {
               <span className="text-body text-paper">Rackr Club</span>
               <span className="text-body text-paper">Gratis</span>
             </div>
-            <ul className="mt-4 space-y-2.5 rounded-lg bg-[var(--land-glass-well)] p-4 text-sub text-paper/85">
-              {DOES.map((d) => (
-                <li key={d} className="flex gap-2.5">
-                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden className="mt-[3px] shrink-0 text-paper">
-                    <path d="M2.5 7.4 L5.6 10.5 L11.5 3.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                  {d}
-                </li>
-              ))}
-            </ul>
+            <div className="mt-4 flex items-center gap-3 rounded-lg bg-[var(--land-glass-well)] p-3">
+              <RetryImg src={src(RECORDS[THREAD].cover)} alt="" className="h-14 w-14 shrink-0 rounded-sleeve object-cover" />
+              <p className="text-sub text-paper/85">Entra, escanea tu primer disco y ya tienes colección.</p>
+            </div>
             <div className="mt-5 [&_.door-pointer_button]:w-full [&_.door-pointer_button]:justify-center [&_.door-pointer_button]:rounded-full">
               <EntryDoor variant="closing" />
             </div>

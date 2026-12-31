@@ -8,14 +8,10 @@ import SoundGate from "./landing/SoundGate";
 import AboutProject from "./landing/AboutProject";
 import AppDoor from "./landing/AppDoor";
 import Grain from "./landing/Grain";
-import { MotionConfig } from "framer-motion";
+import What from "./landing/What";
 import Islands from "./landing/Islands";
-import Hop from "./landing/Hop";
-import CollectSheet from "./landing/CollectSheet";
-import WishDrift from "./landing/WishDrift";
-import PeopleSheet from "./landing/PeopleSheet";
-import Together from "./landing/Together";
-import ClubActivity from "./landing/ClubActivity";
+import Steps from "./landing/Steps";
+import Uses from "./landing/Uses";
 import Closing from "./landing/Closing";
 import useOverLight from "./landing/useOverLight";
 import { useInstall } from "@/hooks/useInstall";
@@ -144,22 +140,16 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
       </section>
 
       {/* ------------------------------------------------- below the hero
-          De la pregunta a la respuesta, y luego por partes: por qué existe,
-          probarlo saltando de disco en disco, meter los tuyos, los que te
-          faltan, la gente, juntar dos colecciones, la actividad y la puerta.
-          La forma sigue siendo la de F11: negro, con dos hojas claras. */}
-      <MotionConfig reducedMotion="user">
-        <div className="landing-hides relative z-10 bg-ink">
-          <Islands />
-          <Hop />
-          <CollectSheet />
-          <WishDrift />
-          <PeopleSheet />
-          <Together />
-          <ClubActivity />
-          <Closing />
-        </div>
-      </MotionConfig>
+          Un solo recorrido, en cinco capítulos numerados: qué es, por qué, cómo
+          funciona, para qué te sirve y empezar. Un mismo disco (THREAD, en
+          sample.ts) los atraviesa todos. */}
+      <div className="landing-hides relative z-10 bg-ink">
+        <What />
+        <Islands />
+        <Steps />
+        <Uses />
+        <Closing />
+      </div>
     </main>
   );
 }
