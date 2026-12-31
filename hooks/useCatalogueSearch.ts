@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { blockedPeople } from "./useSocial";
 import { getRepository, type ListWithRecord, type Profile } from "@/lib/data";
+import type { SearchMode } from "@/lib/search-door";
 import type { Vinyl } from "@/lib/types";
 import { useWriteBlocked } from "./useSession";
 import { artistFromCatalogueTitle, artistSlug, isNobody, matchArtists } from "@/lib/artist";
@@ -70,7 +71,7 @@ export function useCatalogueSearch({
   allVinilos,
 }: {
   query: string;
-  mode: "vinyls" | "people";
+  mode: SearchMode;
   localVinilos: Vinyl[];
   allVinilos: Vinyl[];
 }) {
@@ -270,8 +271,11 @@ export function useCatalogueSearch({
   }, [key, mode, force, attempt]);
 
   // ---- people and lists, searched together --------------------------------
+  // dos pestañas y una sola búsqueda: pasar de una a otra no vuelve a preguntar,
+  // y la vacía puede decir que en la otra sí hay
+  const community = mode !== "vinyls";
   useEffect(() => {
-    if (mode !== "people" || !query.trim()) {
+    if (!community || !query.trim()) {
       setPeople([]);
       setCommunityLists([]);
       setPeopleFailed(false);
@@ -310,7 +314,7 @@ export function useCatalogueSearch({
       cancelled = true;
       clearTimeout(handle);
     };
-  }, [query, mode, peopleAttempt]);
+  }, [query, community, peopleAttempt]);
 
   /** vuelve a buscar personas y racks con la frase de ahora */
   const retryPeople = useCallback(() => setPeopleAttempt((n) => n + 1), []);

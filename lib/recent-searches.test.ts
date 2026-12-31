@@ -11,6 +11,10 @@ test("las guardadas antes eran solo la frase, y eran de discos", () => {
   assert.deepEqual(parseRecents(null), []);
 });
 
+test("cada pestaña guarda las suyas, también la de racks", () => {
+  assert.deepEqual(parseRecents('[{"q":"jazz","mode":"racks"},{"q":"jazz","mode":"otra"}]'), [{ q: "jazz", mode: "racks" }, v("jazz")]);
+});
+
 test("la nueva va primero y no se repite, sin mirar tildes ni mayúsculas", () => {
   assert.deepEqual(withRecent([v("Rosalía"), v("tusk")], v("rosalia")), [v("rosalia"), v("tusk")]);
 });

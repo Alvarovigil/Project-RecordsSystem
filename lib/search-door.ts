@@ -11,7 +11,7 @@ import { useEffect, useSyncExternalStore } from "react";
  * hasta el disco elegido) y por eso se apunta con `useSearchOwner`; en las
  * demás lo pone `SearchHost`.
  */
-export type SearchMode = "vinyls" | "people";
+export type SearchMode = "vinyls" | "people" | "racks";
 export type SearchAsk = {
   /** la frase con la que abrirse */
   query?: string;

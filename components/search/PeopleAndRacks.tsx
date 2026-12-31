@@ -7,15 +7,27 @@ import { useRackCovers } from "@/hooks/useRackCovers";
 import type { useSearchSuggestions } from "@/hooks/useSearchSuggestions";
 import type { ListWithRecord, Profile } from "@/lib/data/types";
 import { rackOfList } from "@/lib/rack";
+import type { SearchMode } from "@/lib/search-door";
 import { whyPerson } from "@/lib/why-person";
 
+/** las pestañas del buscador, y lo que se pide en cada una */
+export const TABS: Record<SearchMode, string> = { vinyls: "Discos", people: "Personas", racks: "Racks" };
+export const ASK: Record<SearchMode, string> = {
+  vinyls: "Buscar un disco",
+  people: "Buscar personas",
+  racks: "Buscar racks",
+};
+
 /**
- * «Personas y racks» del buscador, en el teléfono y en el ordenador.
+ * «Personas» y «Racks» del buscador, en el teléfono y en el ordenador.
  *
- * Con algo escrito, lo que coincide. Sin nada, gente y racks que mirar: una
+ * Con algo escrito, lo que coincide; y si aquí no hay nada pero en la otra sí,
+ * se dice y se pasa a ella. Sin nada escrito, gente o racks que mirar: una
  * pestaña vacía no decía ni qué se podía buscar en ella.
  */
 export default function PeopleAndRacks({
+  tab,
+  onTab,
   query,
   people,
   racks,
@@ -25,6 +37,8 @@ export default function PeopleAndRacks({
   suggestions,
   onLeave,
 }: {
+  tab: Exclude<SearchMode, "vinyls">;
+  onTab: (tab: SearchMode) => void;
   query: string;
   people: Profile[];
   racks: ListWithRecord[];
@@ -36,19 +50,21 @@ export default function PeopleAndRacks({
   onLeave: () => void;
 }) {
   const typed = Boolean(query.trim());
-  const shownRacks = typed ? racks : suggestions.racks;
-  const covers = useRackCovers(shownRacks);
-  const busy = typed ? loading : suggestions.state === "loading" && suggestions.people.length === 0;
-  const broken = typed ? failed : suggestions.state === "failed";
+  const onPeople = tab === "people";
   const persons = typed
     ? people.map((p) => ({ p, why: undefined as string | undefined }))
     : suggestions.people.map((p) => ({ p, why: whyPerson(p) }));
+  const shownRacks = typed ? racks : suggestions.racks;
+  const covers = useRackCovers(onPeople ? [] : shownRacks);
+  const count = onPeople ? persons.length : shownRacks.length;
+  const busy = typed ? loading : suggestions.state === "loading";
+  const broken = typed ? failed : suggestions.state === "failed";
 
-  if (persons.length === 0 && shownRacks.length === 0) {
+  if (count === 0) {
     if (busy)
       return (
         <p role="status" className="py-4 text-sub text-content-muted">
-          {typed ? "Buscando…" : "Buscando gente y racks para ti…"}
+          {typed ? "Buscando…" : onPeople ? "Buscando gente para ti…" : "Buscando racks para ti…"}
         </p>
       );
     if (broken)
@@ -62,38 +78,47 @@ export default function PeopleAndRacks({
           />
         </div>
       );
+    const there = typed ? (onPeople ? racks : people).length : 0;
     return (
-      <p className="py-4 text-sub text-content-muted">
-        {typed
-          ? `Nadie se llama «${query.trim()}», y ningún rack tampoco.`
-          : "Busca a alguien por su nombre, o un rack por su título."}
-      </p>
+      <div className="py-4 text-sub text-content-muted">
+        <p>
+          {typed
+            ? onPeople
+              ? `Nadie se llama «${query.trim()}».`
+              : `Ningún rack se llama «${query.trim()}».`
+            : onPeople
+              ? "Busca a alguien por su nombre."
+              : "Busca un rack por su título."}
+        </p>
+        {there > 0 && (
+          <button
+            type="button"
+            onClick={() => onTab(onPeople ? "racks" : "people")}
+            className="pressable hit mt-2 text-paper underline underline-offset-4"
+          >
+            {onPeople
+              ? `Ver ${there === 1 ? "1 rack" : `${there} racks`} con ese nombre`
+              : `Ver ${there === 1 ? "1 persona" : `${there} personas`} con ese nombre`}
+          </button>
+        )}
+      </div>
     );
   }
 
   return (
     <>
-      {persons.length > 0 && (
-        <>
-          <h2 className="label pb-1.5 pt-5 text-content-muted">
-            {typed ? "Personas" : "Personas que podrían interesarte"}
-          </h2>
-          <ul className="divide-y divide-line">
-            {persons.map(({ p, why }) => (
+      {/* con algo escrito, la pestaña ya dice qué son */}
+      <h2 className={typed ? "sr-only" : "label pb-1.5 pt-5 text-content-muted"}>
+        {typed ? TABS[tab] : `${TABS[tab]} que podrían interesarte`}
+      </h2>
+      <ul className="divide-y divide-line">
+        {onPeople
+          ? persons.map(({ p, why }) => (
               <li key={p.id}>
                 <PersonRow profile={p} subtitle={why} onNavigate={onLeave} />
               </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {shownRacks.length > 0 && (
-        <>
-          <h2 className="label pb-1.5 pt-6 text-content-muted">
-            {typed ? "Racks" : "Racks que podrían interesarte"}
-          </h2>
-          <ul className="divide-y divide-line">
-            {shownRacks.map((l) => (
+            ))
+          : shownRacks.map((l) => (
               <li key={l.id}>
                 <RackRow
                   rack={rackOfList(l, (covers[l.id] ?? [])[0] ?? null)}
@@ -103,9 +128,7 @@ export default function PeopleAndRacks({
                 />
               </li>
             ))}
-          </ul>
-        </>
-      )}
+      </ul>
     </>
   );
 }

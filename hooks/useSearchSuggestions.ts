@@ -6,7 +6,7 @@ import { useSession } from "@/hooks/useSession";
 import { blockedPeople } from "@/hooks/useSocial";
 import type { ListWithRecord, SuggestedProfile } from "@/lib/data/types";
 
-/** a quién y qué mirar antes de escribir nada en «Personas y racks» */
+/** a quién y qué mirar antes de escribir nada en «Personas» o en «Racks» */
 export function useSearchSuggestions(wanted: boolean) {
   const repo = useRepository();
   const me = useSession().user?.id;
@@ -24,8 +24,8 @@ export function useSearchSuggestions(wanted: boolean) {
         if (!alive) return;
         const out = new Set(blocked.map((b) => b.id));
         if (me) out.add(me);
-        if (p.status === "fulfilled") setPeople(p.value.filter((x) => !out.has(x.id)).slice(0, 5));
-        if (l.status === "fulfilled") setRacks(l.value.filter((x) => !out.has(x.ownerId)).slice(0, 5));
+        if (p.status === "fulfilled") setPeople(p.value.filter((x) => !out.has(x.id)).slice(0, 8));
+        if (l.status === "fulfilled") setRacks(l.value.filter((x) => !out.has(x.ownerId)).slice(0, 8));
         setState(p.status === "rejected" && l.status === "rejected" ? "failed" : "done");
       })
       .catch(() => alive && setState("failed"));

@@ -8,7 +8,7 @@ import { countryLabel, genreLabel } from "@/lib/doors";
 import { addsSomething, alreadyIn, findOwned, indexOwned, ownedLine, seenFrom } from "@/lib/owned";
 import LayerLink from "@/components/ui/LayerLink";
 import { Chevron } from "@/components/community/RackRow";
-import PeopleAndRacks from "@/components/search/PeopleAndRacks";
+import PeopleAndRacks, { ASK, TABS } from "@/components/search/PeopleAndRacks";
 import Recents from "@/components/search/Recents";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useDevice } from "@/hooks/useDevice";
@@ -154,14 +154,14 @@ export default function SearchOverlay({
   useBackToClose(open, onClose);
   const { touch } = useDevice();
   const coverOf = (id: string) => allVinilos.find((v) => v.id === id)?.cover ?? null;
-  const suggestions = useSearchSuggestions(open && mode === "people");
+  const suggestions = useSearchSuggestions(open && mode !== "vinyls");
   const history = useRecentSearches(
     open,
     mode,
     q,
     mode === "vinyls"
       ? !pending && localResults.length + addable.length + artists.length > 0
-      : !pending && people.length + communityLists.length > 0,
+      : !pending && (mode === "people" ? people : communityLists).length > 0,
   );
   const showSong = (query: string) => {
     setMode("vinyls");
@@ -387,7 +387,7 @@ export default function SearchOverlay({
       <div className="relative w-full max-w-[640px] mx-6">
         {/* mode tabs */}
         <div className="flex items-center gap-5 mb-1">
-          {(["vinyls", "people"] as const).map((m) => (
+          {(["vinyls", "people", "racks"] as const).map((m) => (
             <button
               key={m}
               aria-pressed={mode === m}
@@ -399,7 +399,7 @@ export default function SearchOverlay({
                 mode === m ? "text-paper" : "text-paper/50 hover:text-paper/70"
               }`}
             >
-              {m === "vinyls" ? "Discos" : "Personas y racks"}
+              {TABS[m]}
               {mode === m && (
                 <span className="absolute left-0 right-0 -bottom-px h-px bg-paper" />
               )}
@@ -411,15 +411,13 @@ export default function SearchOverlay({
             ref={inputRef}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            aria-label={mode === "vinyls" ? "Buscar un disco" : "Buscar personas o racks"}
+            aria-label={ASK[mode]}
             placeholder={
-              mode === "vinyls"
-                ? "Buscar un disco, tuyo o por añadir…"
-                : "Buscar personas o racks…"
+              mode === "vinyls" ? "Buscar un disco, tuyo o por añadir…" : `${ASK[mode]}…`
             }
             className="flex-1 bg-transparent py-4 text-[18px] text-paper outline-none placeholder:text-content-muted"
           />
-          {canScan && mode !== "people" && (
+          {canScan && mode === "vinyls" && (
             <Tooltip label="Escanear el código de barras">
               <button
                 onClick={openScanner}
@@ -430,7 +428,7 @@ export default function SearchOverlay({
               </button>
             </Tooltip>
           )}
-          {song.available && mode !== "people" && (
+          {song.available && mode === "vinyls" && (
             <Tooltip label="Buscar por sonido">
               <button
                 onClick={() => void song.start()}
@@ -453,7 +451,7 @@ export default function SearchOverlay({
           )}
         </div>
         {/* one destination for everything you save here */}
-        <div className={`mt-3 ${mode === "people" ? "hidden" : ""}`}>
+        <div className={`mt-3 ${mode === "vinyls" ? "" : "hidden"}`}>
           <DestinationBar
             collections={collections}
             targetId={targetId}
@@ -542,9 +540,11 @@ export default function SearchOverlay({
             </div>
           )}
 
-          {mode === "people" && (
+          {mode !== "vinyls" && (
             <div className="px-2">
               <PeopleAndRacks
+                tab={mode}
+                onTab={setMode}
                 query={q}
                 people={people}
                 racks={communityLists}

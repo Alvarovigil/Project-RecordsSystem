@@ -5,7 +5,7 @@ import PlayerBar from "@/components/app/PlayerBar";
 import { useEffect, useMemo, useRef, useState } from "react";
 import LayerLink from "@/components/ui/LayerLink";
 import RackRow, { Chevron, NewRackRow } from "@/components/community/RackRow";
-import PeopleAndRacks from "@/components/search/PeopleAndRacks";
+import PeopleAndRacks, { ASK, TABS } from "@/components/search/PeopleAndRacks";
 import Recents from "@/components/search/Recents";
 import { useRecentSearches } from "@/hooks/useRecentSearches";
 import { useSearchSuggestions } from "@/hooks/useSearchSuggestions";
@@ -140,14 +140,14 @@ export default function MobileSearch({
   /** el catálogo tarda en contestar: al guardar se mira lo de ahora, no lo de antes */
   const latest = useRef(collections);
   latest.current = collections;
-  const suggestions = useSearchSuggestions(open && mode === "people");
+  const suggestions = useSearchSuggestions(open && mode !== "vinyls");
   const history = useRecentSearches(
     open,
     mode,
     q,
     mode === "vinyls"
       ? !search.pending && search.localResults.length + search.addable.length + search.artists.length > 0
-      : !search.pending && search.people.length + search.communityLists.length > 0,
+      : !search.pending && (mode === "people" ? search.people : search.communityLists).length > 0,
   );
 
   useEffect(() => setTargetId(activeCollectionId), [activeCollectionId]);
@@ -308,8 +308,8 @@ export default function MobileSearch({
                 enterKeyHint="search"
                 autoCapitalize="none"
                 autoCorrect="off"
-                aria-label={mode === "vinyls" ? "Buscar un disco" : "Buscar personas o racks"}
-                placeholder={mode === "vinyls" ? "Un disco, tuyo o por añadir" : "Personas o racks"}
+                aria-label={ASK[mode]}
+                placeholder={mode === "vinyls" ? "Un disco, tuyo o por añadir" : ASK[mode]}
                 className="h-11 w-full bg-transparent pl-7 pr-10 text-body text-paper outline-none placeholder:text-content-faint"
               />
               {q && (
@@ -339,8 +339,9 @@ export default function MobileSearch({
               value={mode}
               onChange={setMode}
               segments={[
-                { value: "vinyls", label: "Discos" },
-                { value: "people", label: "Personas y racks" },
+                { value: "vinyls", label: TABS.vinyls },
+                { value: "people", label: TABS.people },
+                { value: "racks", label: TABS.racks },
               ]}
             />
           </div>
@@ -597,8 +598,10 @@ export default function MobileSearch({
             </>
           )}
 
-          {mode === "people" && (
+          {mode !== "vinyls" && (
             <PeopleAndRacks
+              tab={mode}
+              onTab={setMode}
               query={q}
               people={search.people}
               racks={search.communityLists}

@@ -1,13 +1,14 @@
+import type { SearchMode } from "@/lib/search-door";
 import { RECENTS_KEY } from "@/lib/site";
 
 /**
  * Lo último que se ha buscado, en este navegador.
  *
- * Cada búsqueda recuerda en qué pestaña se hizo (discos, o personas y racks):
- * repetirla en la otra no encontraría nada. Las guardadas antes de eso son
+ * Cada búsqueda recuerda en qué pestaña se hizo (discos, personas o racks):
+ * repetirla en otra no encontraría nada. Las guardadas antes de eso son
  * solo la frase, y eran de discos.
  */
-export type RecentMode = "vinyls" | "people";
+export type RecentMode = SearchMode;
 export type Recent = { q: string; mode: RecentMode };
 
 const MAX = 16;
@@ -20,7 +21,7 @@ export function parseRecents(raw: string | null): Recent[] {
     return list.flatMap((x): Recent[] => {
       if (typeof x === "string") return x.trim() ? [{ q: x, mode: "vinyls" }] : [];
       if (typeof x?.q !== "string" || !x.q.trim()) return [];
-      return [{ q: x.q, mode: x.mode === "people" ? "people" : "vinyls" }];
+      return [{ q: x.q, mode: x.mode === "people" || x.mode === "racks" ? x.mode : "vinyls" }];
     });
   } catch {
     return [];
