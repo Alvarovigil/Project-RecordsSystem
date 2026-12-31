@@ -2,30 +2,36 @@
 
 import { useEffect, useRef } from "react";
 import Image from "next/image";
-import RetryImg from "@/components/ui/RetryImg";
-import Chapter from "./Chapter";
 import EntryDoor from "./EntryDoor";
 import Footer from "./Footer";
 import { RevealLines } from "./Reveal";
-import { RECORDS, THREAD, src } from "./sample";
+import { Tick } from "./pieces";
+import { src } from "./sample";
 import type { DotLogoHandle } from "./DotLogo";
 import useParallax from "./useParallax";
 import cierre from "@/public/landing/09-cierre.webp";
 
 /**
- * 05 · Empieza (108's «One payment. Own it all.»), and the foot under it.
+ * R8 · the close (108's «One payment. Own it all.»), and the foot under it.
  *
- * The brand's line, huge, and a glass card that bites its baseline with the
- * record that led the whole page and what it costs: nothing. As in 108, the line stays put and the
- * card drifts (0.06, still on a phone). Ours has descenders: centred, the
- * glass rests a quarter of an em under the baseline, and at the top of its
- * travel it reaches the baseline and no further — it may take the tail of
- * the «g», never the letter. Move the pointer through it — or tap, on a
+ * The brand's line, huge, and a glass card that bites its baseline with what
+ * Rackr does and what it costs: nothing. As in 108, the line stays put and the
+ * card drifts up over it as you scroll (0.2, half on a phone), until it
+ * covers the foot of «Tu gente.». Move the pointer through it — or tap, on a
  * phone — and a sleeve jumps out, spins and falls onto the dotted wordmark
  * below, which gives where it lands, once; the sleeve bounces off and falls
  * on through, fading: the toy version of «your collection grows». Under
  * reduced motion nothing falls.
  */
+const DOES = [
+  "Escanea el código de barras",
+  "Canciones, año y sello",
+  "En qué racks está cada disco",
+  "Quién tiene tus mismos discos",
+  "Una colección con quien vives",
+  "Tus deseos, en un enlace",
+];
+
 const FALLING = [
   "fleetwood-mac-rumours-526351",
   "rosalia-motomami-23206178",
@@ -42,7 +48,7 @@ export default function Closing() {
   const stage = useRef<HTMLElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const logo = useRef<DotLogoHandle>(null);
-  const drift = useParallax<HTMLDivElement>(0.06, { phone: "off" });
+  const drift = useParallax<HTMLDivElement>(0.2);
 
   useFallingSleeves(wrap, stage, layer, logo);
 
@@ -52,23 +58,18 @@ export default function Closing() {
       <section
         ref={stage}
         aria-labelledby="empieza"
-        className="land-pad relative flex flex-col items-center pb-[calc(var(--land-s-lg)+var(--safe-bottom)+64px)] pt-[var(--land-s-xs)] text-center md:pb-[var(--land-s-lg)]"
+        className="land-pad relative flex flex-col items-center pb-[calc(var(--land-s-lg)+var(--safe-bottom)+64px)] pt-[var(--land-s-lg)] text-center md:pb-[var(--land-s-lg)]"
       >
         {/* far behind the glass, so it has something to blur. The layers, from
             the back: the photo, the line, the falling sleeves, the card — a
             sleeve passes behind the glass, never over «Entrar con Google» */}
-        <div aria-hidden className="absolute inset-x-0 bottom-0 top-1/3 z-0 overflow-hidden [mask-image:radial-gradient(closest-side,#000,transparent)]">
-          <Image src={cierre} alt="" fill sizes="100vw" placeholder="blur" className="photo-stage object-cover opacity-70" />
+        <div aria-hidden className="closing-glow">
+          <Image src={cierre} alt="" fill sizes="100vw" placeholder="blur" className="photo-stage scale-125 object-cover opacity-60" />
         </div>
 
-        <div className="relative z-10 mb-[var(--land-s-sm)] w-full text-left">
-          <Chapter id="empieza" n="05" name="Empieza">
-            Es gratis y no hay anuncios.
-          </Chapter>
-        </div>
         <div className="flex w-full flex-col items-center">
           <RevealLines
-            as="div"
+            id="empieza"
             className="text-land-display relative z-10 mb-[var(--land-rest)]"
             lines={[{ text: "Tu colección.", className: "text-[var(--land-muted)]" }, { text: "Tu gente." }]}
           />
@@ -77,18 +78,22 @@ export default function Closing() {
             ref={drift}
             className="relative z-30 w-full max-w-[var(--land-card-w)] rounded-section bg-[var(--land-glass)] p-6 text-left backdrop-blur-[20px] backdrop-saturate-[1.4]"
           >
-            <div className="flex items-baseline justify-between">
-              <span className="text-body text-paper">Rackr Club</span>
-              <span className="text-body text-paper">Gratis</span>
-            </div>
-            <div className="mt-4 flex items-center gap-3 rounded-lg bg-[var(--land-glass-well)] p-3">
-              <RetryImg src={src(RECORDS[THREAD].cover)} alt="" className="h-14 w-14 shrink-0 rounded-sleeve object-cover" />
-              <p className="text-sub text-paper/85">Entra, escanea tu primer disco y ya tienes colección.</p>
-            </div>
-            <div className="mt-5 [&_.door-pointer_button]:w-full [&_.door-pointer_button]:justify-center [&_.door-pointer_button]:rounded-full">
+            <p className="text-sub text-[var(--land-muted)]">Rackr Club</p>
+            <p className="mt-1 text-[3.25rem] leading-none tracking-[-0.05em] text-paper">Gratis</p>
+            <p className="mt-3 text-sub text-[var(--land-muted)]">Sin anuncios y sin pedirte tarjeta.</p>
+            <ul className="mt-6 text-sub text-paper/85">
+              {DOES.map((d) => (
+                <li key={d} className="flex items-center gap-3 border-t border-paper/10 py-3">
+                  <span className="text-paper/60">
+                    <Tick />
+                  </span>
+                  {d}
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 [&_.door-pointer_button]:w-full [&_.door-pointer_button]:justify-center [&_.door-pointer_button]:rounded-full">
               <EntryDoor variant="closing" />
             </div>
-            <p className="mono mt-4 text-center text-sub text-[var(--land-muted)]">Sin anuncios · No te pedimos tarjeta</p>
           </div>
         </div>
       </section>

@@ -1,19 +1,23 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import SignInButton from "./SignInButton";
 import EntryDoor from "./landing/EntryDoor";
 import ShelfBackdrop from "./ShelfBackdrop";
 import SoundGate from "./landing/SoundGate";
+import { at } from "./landing/pieces";
+import usePastHero from "./landing/usePastHero";
 import AboutProject from "./landing/AboutProject";
 import AppDoor from "./landing/AppDoor";
 import Grain from "./landing/Grain";
+import Preloader from "./landing/Preloader";
+import TextRoll from "./landing/TextRoll";
 import What from "./landing/What";
 import Islands from "./landing/Islands";
 import Steps from "./landing/Steps";
 import Uses from "./landing/Uses";
+import Community from "@/components/landing/Community";
 import Closing from "./landing/Closing";
-import useOverLight from "./landing/useOverLight";
 import { useInstall } from "@/hooks/useInstall";
 
 /**
@@ -47,6 +51,8 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
 
   return (
     <main className="relative bg-ink text-paper">
+      {/* de vuelta de Google con un fallo, el aviso va antes que la presentación */}
+      {!authFailed && <Preloader />}
       <Backdrop />
       <StickyMark />
       {/**
@@ -71,13 +77,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
        * the button in the middle of the screen that says Entrar gratis.
        */}
       <Corner>
-        {/* Not a link — the claim of the whole thing, held in the corner.
-            Two sentences, and the full stop between them is doing the work:
-            it makes the second half land as a separate promise rather than
-            as a list of two nouns. */}
-        <span className="max-w-[46vw] text-micro uppercase leading-tight tracking-[0.05em] text-paper/80 sm:max-w-none sm:text-sub">
-          Your records. Your people.
-        </span>
+        <Claim />
 
         {/* hide-in-app: Google will not sign in from another app's browser */}
         <div className="hide-in-app pointer-events-auto">
@@ -91,6 +91,9 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
 
       {/* ---------------------------------------------------------- screen 1 */}
       <section className="landing-hides relative z-10 flex min-h-[100svh] flex-col">
+        {/* the shelf is fixed and the page rises over it: this rides on the
+            page's edge, under the index, so the edge never shows as a cut */}
+        <div aria-hidden className="hero-fade" />
         {/**
          * On a phone this row held three things across 390 pixels: a two-line
          * claim, a 64px wordmark absolutely centred over the middle of it, and
@@ -114,15 +117,17 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
            * question everybody has about a thing like this before they answer
            * anything else.
            */}
-          <EntryDoor variant="hero" />
+          <div className="load-rise">
+            <EntryDoor variant="hero" />
+          </div>
           <ul className="mt-7 flex flex-col items-center leading-[0.92]">
-            {INDEX.map((c) => (
-              <li key={c.id}>
+            {INDEX.map((c, i) => (
+              <li key={c.id} className="load-rise" style={at(i + 1)}>
                 <a
                   href={`#${c.id}`}
-                  className="block overflow-hidden text-[34px] uppercase tracking-[-0.01em] text-paper/85 transition hover:text-paper sm:text-[46px] md:text-[58px]"
+                  className="roll-link block text-[34px] uppercase tracking-[-0.01em] text-paper/85 transition hover:text-paper sm:text-[46px] md:text-[58px]"
                 >
-                  {c.word}
+                  <TextRoll>{c.word}</TextRoll>
                 </a>
               </li>
             ))}
@@ -140,14 +145,15 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
       </section>
 
       {/* ------------------------------------------------- below the hero
-          Un solo recorrido, en cinco capítulos numerados: qué es, por qué, cómo
-          funciona, para qué te sirve y empezar. Un mismo disco (THREAD, en
+          Un solo recorrido, en cinco capítulos numerados y un cierre: qué es, por qué, cómo
+          funciona, para qué te sirve, la comunidad y empezar. Un mismo disco (THREAD, en
           sample.ts) los atraviesa todos. */}
       <div className="landing-hides relative z-10 bg-ink">
         <What />
         <Islands />
         <Steps />
         <Uses />
+        <Community />
         <Closing />
       </div>
     </main>
@@ -164,7 +170,7 @@ function Backdrop() {
       <div className="landing-blur absolute inset-0">
         <ShelfBackdrop />
       </div>
-      <div className="absolute inset-0 bg-gradient-to-t from-ink from-[14%] via-ink/55 via-[52%] to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-ink from-[14%] via-ink/20 via-[46%] to-transparent" />
       <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-ink/80 to-transparent" />
       {/* There was a red bloom behind the wordmark here — the accent colour,
           at 6%, blurred across 620px. The accent earns its keep by being rare
@@ -194,7 +200,6 @@ function Backdrop() {
  */
 function StickyMark() {
   const [t, setT] = useState(0);
-  const band = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let frame = 0;
@@ -204,20 +209,6 @@ function StickyMark() {
       // mark has finished shrinking and stops competing with the text
       const span = window.innerHeight * 0.4;
       setT(Math.min(1, Math.max(0, window.scrollY / span)));
-      // the black band stops at a light sheet's edge: the sheet brings its own
-      // pale veil (LightSheet), so the line between the two is the sheet's edge
-      const el = band.current;
-      if (!el) return;
-      const h = el.offsetHeight;
-      let top = 0;
-      let bottom = 0;
-      document.querySelectorAll("[data-land-light]").forEach((sheet) => {
-        const r = sheet.getBoundingClientRect();
-        if (r.bottom <= 0 || r.top >= h) return;
-        if (r.top <= 0) top = Math.max(top, Math.min(h, r.bottom));
-        else bottom = Math.max(bottom, h - r.top);
-      });
-      el.style.clipPath = top || bottom ? `inset(${top}px 0 ${bottom}px 0)` : "";
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(read);
@@ -236,22 +227,6 @@ function StickyMark() {
   const e = t * t * (3 - 2 * t);
   return (
     <>
-    {/**
-     * A ground for the mark once the page moves under it.
-     *
-     * The mark is fixed and the chapters scroll, so on a phone every paragraph
-     * passed straight through the wordmark and the two printed over each
-     * other. Inverting it only made the collision legible, not absent. This
-     * is the band an app puts under its title bar: the page's own black,
-     * fading out below the mark, arriving with the scroll so the first screen
-     * keeps the shelf clear up to the top edge.
-     */}
-    <div
-      ref={band}
-      aria-hidden
-      className="pointer-events-none fixed inset-x-0 top-0 z-[55] bg-gradient-to-b from-ink via-ink/85 to-transparent"
-      style={{ height: "calc(var(--safe-top) + 16px + var(--mark-min) + 28px)", opacity: t }}
-    />
     <div
       aria-hidden
       /**
@@ -302,19 +277,31 @@ function StickyMark() {
 }
 
 /**
- * The desktop corners: the claim and the way in. Over a light sheet they turn
- * to ink, as the wordmark does by itself.
+ * The desktop corners: the claim and the way in. With nothing behind them but
+ * the page, they invert against it exactly as the wordmark does.
  */
 function Corner({ children }: { children: React.ReactNode }) {
-  const light = useOverLight("calc(var(--safe-top) + 32px)");
   return (
     <header
-      data-light={light || undefined}
-      className="land-corner landing-dims pointer-events-none fixed inset-x-0 top-0 z-[60] hidden items-start justify-between px-5 sm:flex sm:px-8"
+      className="landing-dims pointer-events-none fixed inset-x-0 top-0 z-[60] hidden items-center justify-between px-5 mix-blend-difference sm:flex sm:px-8"
       style={{ paddingTop: "calc(var(--safe-top) + 24px)" }}
     >
       {children}
     </header>
+  );
+}
+
+/**
+ * Not a link — the claim of the whole thing, held in the corner while the hero
+ * lasts. Two sentences, and the full stop between them is doing the work: it
+ * makes the second half land as a separate promise rather than as a list.
+ */
+function Claim() {
+  const past = usePastHero();
+  return (
+    <span className={`text-sub uppercase leading-tight tracking-[0.05em] text-paper/80 transition-opacity duration-slow ${past ? "opacity-0" : ""}`}>
+      Your records. Your people.
+    </span>
   );
 }
 

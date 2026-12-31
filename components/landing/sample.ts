@@ -5,9 +5,7 @@
  * rack, se comparte y lleva a otros. Lo que tienes tú es `OWNED`, y ningún
  * paso enseña como tuyo algo que no esté ahí.
  *
- * Los discos son de verdad; la gente no, y donde sale lo dice. Los racks están
- * montados para que cada disco esté en tres: así, saltando de uno a otro
- * (Hop), siempre hay a dónde ir y nada cambia de altura.
+ * Los discos son de verdad; la gente no, y donde sale lo dice.
  */
 export type RecordId = keyof typeof RECORDS;
 
@@ -43,8 +41,6 @@ export const RACKS: { title: string; owner: string; initials: string; records: R
   { title: "Cenas que se alargan", owner: "Teo Vidal", initials: "TV", records: ["querer", "estopa", "lux", "etta", "sunday", "elton"] },
   { title: "A todo volumen", owner: "Luci Arroyo", initials: "LA", records: ["zeppelin", "sunday", "demon", "motomami", "billie", "dune"] },
 ];
-
-export const racksWith = (id: RecordId) => RACKS.filter((r) => r.records.includes(id));
 
 /** el disco que acompaña toda la página */
 export const THREAD: RecordId = "rumours";

@@ -1,154 +1,191 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import RetryImg from "@/components/ui/RetryImg";
+import Image from "next/image";
 import { ChapterName } from "./Chapter";
-import { RECORDS, src, type RecordId } from "./sample";
+import { Em } from "./pieces";
+import { src } from "./sample";
 
 /**
- * 02 · Por qué: la pregunta de la que salió Rackr, y lo que pasa al bajar.
+ * 02 · Por qué: lo que le pasa a cualquier colección, y la respuesta, en el
+ * centro de un sistema de discos en órbita.
  *
- * Seis colecciones sueltas y apagadas alrededor de la pregunta. Con el scroll,
- * una línea va de una a otra por el disco que tienen las dos, se encienden, y
- * la pregunta deja paso a la respuesta. La línea siempre une el mismo disco:
- * eso es lo que hace la app, no un adorno.
+ * Tres anillos concéntricos: el de dentro, pequeño y tenue, está lejos; el de
+ * fuera, grande, está cerca y se sale de la ventana. En cada uno los discos
+ * van repartidos por igual, y cada anillo gira a su velocidad, así que nunca
+ * se amontonan ni se ponen en fila. Los mueven una deriva constante y el
+ * scroll, al que siguen con retraso; al bajar, además, los anillos se juntan.
  *
- * El progreso va en `--p` (0 a 1) y lo demás sale de ahí en CSS (`.isl-*` en
- * globals.css): React solo se entera de cuándo cambia la frase. Con el
- * movimiento reducido no se queda fija: todo unido y las dos frases seguidas.
+ * Solo transform, escrito en cada nodo por fotograma (sin render de React) y
+ * solo mientras se ve. Con el movimiento reducido: un fotograma quieto y las
+ * dos frases seguidas.
  */
-const ISLANDS: { of: string; records: RecordId[] }[] = [
-  { of: "Tú", records: ["rumours", "etta", "arms", "billie"] },
-  { of: "Luci", records: ["hotel", "elton", "estopa", "rumours"] },
-  { of: "Bruno", records: ["guardians", "fotos", "rumours", "currents"] },
-  { of: "Inés", records: ["sunday", "zeppelin", "currents", "pulp"] },
-  { of: "Teo", records: ["lux", "pulp", "querer", "dune"] },
-  { of: "Vera", records: ["demon", "dune", "etta", "motomami"] },
+const SLEEVES = [
+  "hans-zimmer-dune-part-two-original-motion-picture-soundtrack-29970571",
+  "billie-eilish-hit-me-hard-and-soft-34773263",
+  "rosalia-motomami-23206178",
+  "dire-straits-brothers-in-arms-2462721",
+  "rosalia-lux-35578378",
+  "cypress-hill-black-sunday-12387973",
+  "eagles-hotel-california-1571555",
+  "tame-impala-currents-7252111",
+  "gorillaz-demon-days-36145336",
+  "etta-james-at-last-5466884",
+  "fleetwood-mac-rumours-526351",
+  "rosalia-el-mal-querer-12746598",
+  "estopa-estopa-9267144",
+  "elton-john-diamonds-13731060",
+  "billie-eilish-happier-than-ever-19673725",
+  "various-guardians-of-the-galaxy-awesome-mix-vol-2-28363360",
+  "ariana-grande-thank-u-next-14567209",
+  "cypress-hill-beats-from-the-bong-12874546",
+  "john-williams-star-wars-the-last-jedi-original-motion-picture-soundtrack-11713857",
+  "hans-zimmer-live-26069311",
+  "vanilla-ice-to-the-extreme-2720530",
+  "various-guardians-of-the-galaxy-awesome-mix-vol-1-6149924",
+  "billie-eilish-when-we-all-fall-asleep-where-do-we-go-14405981",
+  "elvis-presley-hits-in-red-10634709",
+  "various-pulp-fiction-music-from-the-motion-picture-376354",
+  "maurice-jarre-original-soundtrack-recording-lawrence-of-arabia-18754147",
+  "led-zeppelin-led-zeppelin-iv-1015465",
+  "bad-bunny-debi-tirar-mas-fotos-35474179",
 ];
 
-/** cada tramo: del disco de una colección al mismo disco en la siguiente */
-const LINKS = ISLANDS.map((a, i) => {
-  const next = (i + 1) % ISLANDS.length;
-  return { from: i, to: next, record: a.records.find((r) => ISLANDS[next].records.includes(r))! };
-});
+/** `r` y `size`, sobre media diagonal de la ventana; `speed`, vueltas relativas.
+ *  Entre anillo y anillo cabe la diagonal de sus discos: nunca se tocan. */
+const RINGS = [
+  { count: 7, r: 0.375, size: 0.085, speed: 1, light: 0.5 },
+  { count: 9, r: 0.575, size: 0.13, speed: 0.72, light: 0.78 },
+  { count: 12, r: 0.84, size: 0.185, speed: 0.5, light: 1 },
+];
+/** cada disco, en su anillo: un pelo fuera de sitio, para que no parezca un reloj */
+const ORBITS = RINGS.flatMap((ring, k) =>
+  Array.from({ length: ring.count }, (_, i) => ({
+    ...ring,
+    ring: k,
+    angle: ((i + Math.sin(i * 2.4 + k) * 0.14) / ring.count) * Math.PI * 2 + k * 0.9,
+    r: ring.r * (1 + Math.sin(i * 1.7 + k * 2) * 0.02),
+  })),
+);
 
-const shared = (i: number, r: RecordId) => LINKS.some((l) => l.record === r && (l.from === i || l.to === i));
+/** dónde está un disco: `turn`, lo girado; `spread`, lo abiertos que van los anillos */
+function place(o: (typeof ORBITS)[number], turn: number, spread: number, W: number, H: number) {
+  const R = Math.hypot(W, H) / 2;
+  const phone = W < 768;
+  const a = o.angle + turn * o.speed;
+  const r = o.r * R * spread * (phone ? 1.16 : 1);
+  const size = o.size * R * (phone ? 1.2 : 1);
+  return `translate3d(${(Math.cos(a) * r).toFixed(1)}px, ${(Math.sin(a) * r).toFixed(1)}px, 0) scale(${(size / 200).toFixed(4)}) translate(-50%, -50%)`;
+}
 
 export default function Islands() {
   const section = useRef<HTMLElement>(null);
   const pin = useRef<HTMLDivElement>(null);
-  const [paths, setPaths] = useState<string[]>([]);
+  const pieces = useRef<(HTMLSpanElement | null)[]>([]);
+  const [arrived, setArrived] = useState(false);
   const [answered, setAnswered] = useState(false);
-
-  // las líneas, de centro a centro de cada funda, en píxeles de la escena
-  useEffect(() => {
-    const box = pin.current;
-    if (!box) return;
-    const measure = () => {
-      const o = box.getBoundingClientRect();
-      const at = (i: number, r: RecordId) => {
-        const b = box.querySelector(`[data-sleeve="${i}-${r}"]`)!.getBoundingClientRect();
-        return [b.left - o.left + b.width / 2, b.top - o.top + b.height / 2];
-      };
-      setPaths(
-        LINKS.map(({ from, to, record }) => {
-          const [x1, y1] = at(from, record);
-          const [x2, y2] = at(to, record);
-          return `M${x1.toFixed(1)} ${y1.toFixed(1)} L${x2.toFixed(1)} ${y2.toFixed(1)}`;
-        }),
-      );
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, []);
 
   useEffect(() => {
     const el = section.current;
     const box = pin.current;
     if (!el || !box) return;
+    const draw = (turn: number, spread: number) => {
+      const W = box.clientWidth;
+      const H = box.clientHeight;
+      pieces.current.forEach((node, t) => {
+        if (node) node.style.transform = place(ORBITS[t], turn, spread, W, H);
+      });
+    };
+
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      box.style.setProperty("--p", "1");
-      return;
+      const redraw = () => draw(0, 1);
+      const first = requestAnimationFrame(() => setArrived(true));
+      redraw();
+      window.addEventListener("resize", redraw);
+      return () => {
+        cancelAnimationFrame(first);
+        window.removeEventListener("resize", redraw);
+      };
     }
-    let frame = 0;
-    const read = () => {
-      frame = 0;
+
+    let raf = 0;
+    let prev = 0;
+    let drift = 0;
+    /** lo recorrido: de -1 (asoma) a 0 (se fija) y a 1 (se suelta) */
+    let at = -1;
+    // React solo se entera de los dos umbrales, y al cruzarlos
+    let wasArrived = false;
+    let wasAnswered = false;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = prev ? Math.min(0.05, (now - prev) / 1000) : 0;
+      prev = now;
+      const vh = window.innerHeight;
       const r = el.getBoundingClientRect();
-      const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - box.clientHeight)));
-      box.style.setProperty("--p", p.toFixed(4));
-      setAnswered(p > 0.52);
+      const progress = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - box.clientHeight)));
+      const to = r.top > 0 ? -Math.min(1, r.top / vh) : progress;
+      drift += 0.05 * dt;
+      at += (to - at) * Math.min(1, dt * 3.2);
+      draw(at * 1.5 + drift, 1.12 - at * 0.12);
+      if (!wasArrived && r.top < vh * 0.8) {
+        wasArrived = true;
+        setArrived(true);
+      }
+      if (wasAnswered !== progress >= 0.42) {
+        wasAnswered = !wasAnswered;
+        setAnswered(wasAnswered);
+      }
     };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(read);
-    };
-    read();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        cancelAnimationFrame(raf);
+        raf = 0;
+        prev = 0;
+        if (entry.isIntersecting) raf = requestAnimationFrame(tick);
+      },
+      { rootMargin: "10% 0px" },
+    );
+    io.observe(el);
+    draw(-1.5, 1.24);
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-      if (frame) cancelAnimationFrame(frame);
+      io.disconnect();
+      cancelAnimationFrame(raf);
     };
   }, []);
 
   return (
-    <section ref={section} aria-labelledby="por-que" className="relative motion-safe:h-[230svh]">
-      <div ref={pin} className="isl relative h-[100svh] min-h-[560px] overflow-hidden motion-safe:sticky motion-safe:top-0">
-        <svg aria-hidden className="absolute inset-0 h-full w-full text-paper/45" fill="none">
-          {paths.map((d, i) => (
-            <path key={i} d={d} pathLength={1} className="isl-line" style={{ "--i": i } as React.CSSProperties} stroke="currentColor" />
-          ))}
-        </svg>
-
-        <div aria-hidden>
-          {ISLANDS.map(({ of, records }, i) => (
-            <div key={of} className="isl-group" style={{ "--i": i } as React.CSSProperties}>
-              <div className="grid grid-cols-2 gap-1 md:gap-1.5">
-                {records.map((r) => (
-                  <RetryImg
-                    key={r}
-                    data-sleeve={`${i}-${r}`}
-                    src={src(RECORDS[r].cover)}
-                    alt=""
-                    className={`isl-sleeve aspect-square w-full rounded-sleeve object-cover ${shared(i, r) ? "isl-shared" : ""}`}
-                  />
-                ))}
-              </div>
-              <p className="mt-2 max-[359px]:hidden text-caption text-[var(--land-muted)] md:text-sub">{of}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="land-pad absolute inset-x-0 top-[var(--land-head)] z-10 max-[359px]:sr-only">
+    <section ref={section} aria-labelledby="por-que" className="relative motion-safe:h-[200svh]">
+      <div ref={pin} className="isl">
+        <div className="land-pad absolute inset-x-0 top-[var(--land-head)] z-10 mix-blend-difference">
           <ChapterName id="por-que" n="02" name="Por qué" />
         </div>
 
-        <div className="land-pad relative z-[5] flex h-full flex-col items-center justify-center text-center">
-          <span
-            aria-hidden
-            className="absolute left-1/2 top-1/2 -z-10 h-[46%] motion-reduce:h-[75%] w-[min(820px,130%)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgb(var(--ink-rgb))_45%,transparent)]"
-          />
-          {/* las dos frases ocupan el mismo sitio, para que nada se mueva al cambiar */}
-          <div className="grid max-w-[40rem] items-center motion-reduce:gap-6">
-            <p
-              className={`isl-say text-land-h2 [text-wrap:balance] motion-safe:col-start-1 motion-safe:row-start-1 ${
-                answered ? "isl-gone" : ""
-              }`}
+        <div aria-hidden className="absolute inset-0 isolate">
+          {SLEEVES.map((c, t) => (
+            <span
+              key={c}
+              ref={(n) => {
+                pieces.current[t] = n;
+              }}
+              className="isl-piece"
+              data-in={arrived || undefined}
+              style={{ "--i": t, "--light": ORBITS[t].light, zIndex: ORBITS[t].ring } as React.CSSProperties}
             >
-              <span className="block text-[var(--land-muted)] [text-wrap:balance]">Tus discos están en casa y solo los ves tú.</span>
-              <span className="mt-[0.35em] block [text-wrap:balance]">¿Por qué nuestras colecciones viven aisladas?</span>
+              <Image src={src(c)} alt="" width={200} height={200} sizes="200px" />
+            </span>
+          ))}
+        </div>
+
+        {/* las dos frases ocupan el mismo sitio, para que nada se mueva al cambiar */}
+        <div className="isl-text land-pad">
+          <p className={`isl-say text-land-ask ${answered ? "isl-gone" : ""}`}>
+            Tus mejores discos no los ve <Em>nadie</Em>.
+          </p>
+          <div className={`isl-say ${answered ? "" : "isl-later"}`}>
+            <p className="text-land-ask">
+              Enséñaselos a quien los va a <Em>entender</Em>.
             </p>
-            <div
-              className={`isl-say motion-safe:col-start-1 motion-safe:row-start-1 ${answered ? "" : "isl-later"}`}
-            >
-              <p className="mx-auto max-w-[7.5em] max-[359px]:max-w-none text-land-h2 [text-wrap:balance] md:max-w-none">En Rackr, las colecciones están conectadas.</p>
-              <p className="mx-auto mt-4 max-w-[17rem] md:max-w-[30rem] text-land-quote text-[var(--land-muted)] [text-wrap:balance]">
-                Cuando alguien tiene un disco tuyo, lo ves. Y ves qué más tiene.
-              </p>
-              <p className="mono mt-5 text-sub uppercase tracking-[0.04em] text-[var(--land-muted)]">Colecciones de ejemplo</p>
-            </div>
+            <p className="mx-auto mt-4 max-w-[19rem] text-body text-[var(--land-muted)] [text-wrap:balance]">En Rackr ves quién tiene tus mismos discos, y qué más guarda.</p>
           </div>
         </div>
       </div>

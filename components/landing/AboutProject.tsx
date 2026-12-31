@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import useOverLight from "./useOverLight";
+import usePastHero from "./usePastHero";
 
 /**
  * The small print, in the corner where small print goes.
@@ -30,23 +30,13 @@ export default function AboutProject() {
   }, []);
 
   /**
-   * Out of the way at the foot of the page.
+   * Only over the hero.
    *
-   * The corner link is fixed, and the footer prints its own small print in
-   * the same corner: the two read through each other. While the footer is on
-   * screen the link steps aside — the footer says who made this anyway.
+   * The corner link is fixed: further down it printed over the panels and
+   * their headlines, and over the footer's own small print. The footer has the
+   * same door, so it steps aside as soon as the first chapter comes in.
    */
-  const [atFoot, setAtFoot] = useState(false);
-  // over a light sheet it would print on the cards: it steps aside there too
-  const light = useOverLight("calc(100% - 32px)");
-  const away = atFoot || light;
-  useEffect(() => {
-    const foot = document.querySelector("[data-land-foot]");
-    if (!foot) return;
-    const io = new IntersectionObserver(([e]) => setAtFoot(e.isIntersecting));
-    io.observe(foot);
-    return () => io.disconnect();
-  }, []);
+  const away = usePastHero();
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +58,7 @@ export default function AboutProject() {
         onClick={() => setOpen(true)}
         aria-hidden={away || undefined}
         tabIndex={away ? -1 : undefined}
-        className={`hit landing-hides fixed bottom-5 left-5 z-[70] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper sm:block ${
+        className={`hit landing-hides fixed bottom-9 left-8 z-[70] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper sm:block ${
           away ? "pointer-events-none !opacity-0" : ""
         }`}
       >
