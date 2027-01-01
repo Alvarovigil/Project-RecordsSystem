@@ -32,6 +32,7 @@ import { knownProfile } from "@/hooks/useSession";
 import { useWarm } from "@/hooks/useWarm";
 import { ProfileLoading } from "./HeroSkeletons";
 import { hint, known, learn, NOTHING, readOnce } from "@/lib/data/known";
+import { byArrival } from "@/lib/latest";
 import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
@@ -230,7 +231,11 @@ export default function ProfileView({
         const has = new Set((home ? inside.get(home.id) : [])?.map((v) => v.id));
         // en el tuyo, lo que tienes y lo que quieres lo separa la biblioteca
         const only = new Set((wish ? inside.get(wish.id) : [])?.map((v) => v.id).filter((id) => !has.has(id)));
-        const all = [...byId.values()];
+        /* la colección entera, aunque no esté entre los primeros racks: dice qué
+           tiene y en qué orden ha ido entrando */
+        const kept = (home && inside.get(home.id)) || [];
+        for (const v of kept) byId.set(v.id, v);
+        const all = byArrival([...byId.values()], kept.map((v) => v.id));
         learn(repo, path, { records: all, filed, wished: only });
         setTimesFiled(filed);
         setWished(only);
@@ -284,7 +289,11 @@ export default function ProfileView({
   );
 
   /** lo último que ha entrado, que es lo que hace que alguien vuelva */
-  const latest = useMemo(() => owned.slice(-12).reverse(), [owned]);
+  const { lists: mine, idsOf } = lib;
+  const latest = useMemo(() => {
+    const home = isYou ? mine.find((l) => l.kind === "collection" && !l.sharedBy) : undefined;
+    return (home ? byArrival(owned, idsOf(home.id)) : owned).slice(-12).reverse();
+  }, [owned, isYou, mine, idsOf]);
 
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
   const record = useRecordActions(lib, openRecord);
