@@ -268,7 +268,7 @@ function Example() {
       alive = false;
     };
   }, []);
-  useEntryOnArrival(ENTER, groups.length > 0);
+  const closed = useEntryOnArrival(ENTER, groups.length > 0);
 
   return (
     <Page width="narrow">
@@ -284,7 +284,7 @@ function Example() {
           </Still.Provider>
         </div>
         <div
-          className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+          className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center transition-opacity duration-base ${closed ? "" : "invisible opacity-0"}`}
           style={{ background: "radial-gradient(closest-side, rgb(var(--ink-rgb) / 0.85), rgb(var(--ink-rgb) / 0))" }}
         >
           <p className="text-title font-medium leading-tight text-paper [text-wrap:balance]">{ENTER.title}</p>
