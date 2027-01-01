@@ -15,10 +15,11 @@ export async function generateMetadata(
   }
 ) {
   const params = await props.params;
-  const profile = await profileByHandle(params.username);
-  if (!profile) return { title: SITE_NAME };
-  const list = await rackBySlug(profile.id, params.username, params.list);
-  if (!list) return { title: SITE_NAME };
+  const [profile, list] = await Promise.all([
+    profileByHandle(params.username),
+    rackBySlug(params.username, params.list),
+  ]);
+  if (!profile || !list) return { title: SITE_NAME };
 
   const owner = profile.display_name || `@${profile.username}`;
   // «Mi Colección» is the owner's name for it; in a link it is «Colección de Ana»
@@ -48,9 +49,11 @@ export default async function ListPage(
   }
 ) {
   const params = await props.params;
-  const profile = await profileByHandle(params.username);
+  const [profile, list] = await Promise.all([
+    profileByHandle(params.username),
+    rackBySlug(params.username, params.list),
+  ]);
   if (profile) {
-    const list = await rackBySlug(profile.id, params.username, params.list);
     if (!list) notFound();
     return (
       <ListView

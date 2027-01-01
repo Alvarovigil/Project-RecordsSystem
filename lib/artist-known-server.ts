@@ -41,7 +41,17 @@ import {
  */
 const DOUBT: ArtistKnown = { verdict: "doubt", name: null };
 
-export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> => {
+export const resolveArtist = cache(
+  async (slug: string): Promise<ArtistKnown> => (await artistAtHand(slug)) ?? askCatalogue(slug),
+);
+
+/**
+ * Lo que se sabe sin salir a preguntar fuera; nulo si solo lo sabe el catálogo.
+ *
+ * Por esto sí espera la página: son dos lecturas de la base, a la vez. Lo de
+ * fuera puede tardar tres segundos, y por eso va aparte.
+ */
+export const artistAtHand = cache(async (slug: string): Promise<ArtistKnown | null> => {
   // «artista» es el slug de relleno de un nombre sin letras latinas («!!!»,
   // 坂本龍一): no dice quién es, así que no se le puede negar a nadie
   if (slug === "artista") return DOUBT;
@@ -56,39 +66,31 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
   // sin base, la biblioteca vive solo en el navegador: aquí no se puede saber
   if (!sb) return DOUBT;
   const pattern = likePatternForSlug(slug);
-  if (pattern) {
-    try {
-      const { data: rows, error } = await sb
-        .from("releases")
-        .select("artist")
-        .ilike("artist", pattern)
-        .limit(200);
-      if (error) return DOUBT;
-      const name = nameAmong((rows ?? []).map((r) => String(r.artist ?? "")), slug);
-      if (name) return { verdict: "known", name };
-    } catch {
-      return DOUBT;
+  const held = pattern ? sb.from("releases").select("artist").ilike("artist", pattern).limit(200) : null;
+  const before = sb.from("discogs_search_cache").select("results, created_at").eq("query", cacheKeyOf(slug)).maybeSingle();
+  try {
+    const [inBase, hit] = await Promise.all([held, before]);
+    if (inBase?.error) return DOUBT;
+    const name = nameAmong((inBase?.data ?? []).map((r) => String(r.artist ?? "")), slug);
+    if (name) return { verdict: "known", name };
+    // sin caché se sigue preguntando
+    const kept = hit.data?.results as { known?: boolean; name?: string | null } | null;
+    const known = kept?.known;
+    if (typeof known === "boolean" && knownCacheFresh(known, hit.data!.created_at) && (!known || kept?.name)) {
+      return { verdict: known ? "known" : "unknown", name: kept?.name ?? null };
     }
+  } catch {
+    return DOUBT;
   }
+  return null;
+});
 
-  const cacheKey = `artistknown:${slug}`;
-  {
-    try {
-      const { data: hit } = await sb
-        .from("discogs_search_cache")
-        .select("results, created_at")
-        .eq("query", cacheKey)
-        .maybeSingle();
-      const kept = hit?.results as { known?: boolean; name?: string | null } | null;
-      const known = kept?.known;
-      if (typeof known === "boolean" && knownCacheFresh(known, hit!.created_at) && (!known || kept?.name)) {
-        return { verdict: known ? "known" : "unknown", name: kept?.name ?? null };
-      }
-    } catch {
-      /* sin caché se sigue preguntando */
-    }
-  }
+const cacheKeyOf = (slug: string) => `artistknown:${slug}`;
 
+/** Una búsqueda de artistas en el catálogo, si el minuto da para ella. */
+async function askCatalogue(slug: string): Promise<ArtistKnown> {
+  const sb = getSupabaseAdminClient();
+  if (!sb) return DOUBT;
   // sin catálogo, sin minuto o un slug que no salió de un enlace nuestro: duda
   if (!process.env.DISCOGS_TOKEN || !isPlainSlug(slug)) return DOUBT;
   if (catalogueWaitSeconds() > 0) return DOUBT;
@@ -100,7 +102,7 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
   url.searchParams.set("type", "artist");
   url.searchParams.set("per_page", "25");
   url.searchParams.set("q", nameFromSlug(slug));
-  // la página espera por esto: si el catálogo tarda, se enseña sin saberlo
+  // si el catálogo tarda, se queda sin saber
   const r = await catalogueFetch(url, { revalidate: 3600, signal: AbortSignal.timeout(3000) });
   if (r.kind !== "ok") return DOUBT;
   const titles = ((r.data as { results?: { title?: string }[] })?.results ?? []).map((x) =>
@@ -113,7 +115,7 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
     void sb
       .from("discogs_search_cache")
       .upsert(
-        { query: cacheKey, results: { known: verdict === "known", name }, created_at: new Date().toISOString() },
+        { query: cacheKeyOf(slug), results: { known: verdict === "known", name }, created_at: new Date().toISOString() },
         { onConflict: "query" },
       )
       .then(
@@ -122,4 +124,4 @@ export const resolveArtist = cache(async (slug: string): Promise<ArtistKnown> =>
       );
   }
   return { verdict, name };
-});
+}

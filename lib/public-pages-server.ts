@@ -1,6 +1,8 @@
 import { cache } from "react";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
+const isId = (handle: string) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(handle);
+
 /**
  * Lo que las páginas públicas preguntan por su dirección.
  *
@@ -13,19 +15,19 @@ export const profileByHandle = cache(async (username: string) => {
     ?.from("profiles")
     .select("id, username, display_name, avatar_url, verified")
     // la pestaña Perfil enlaza por id hasta que sabe tu nombre
-    .eq(/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(username) ? "id" : "username", username)
+    .eq(isId(username) ? "id" : "username", username)
     .maybeSingle()) ?? { data: null };
   return data;
 });
 
-/** El rack de esa persona con ese nombre en la dirección. */
-export const rackBySlug = cache(async (ownerId: string, handle: string, slug: string) => {
+/** El rack con esa dirección. Por el nombre de quien lo hizo y no por su id, para pedirlo a la vez que a la persona. */
+export const rackBySlug = cache(async (handle: string, slug: string) => {
   const supabase = await getSupabaseServerClient();
   if (!supabase) return null;
   const { data } = await supabase
     .from("lists")
-    .select("id, title, kind, description, item_count")
-    .eq("owner_id", ownerId)
+    .select("id, title, kind, description, item_count, profiles!lists_owner_id_fkey!inner(username)")
+    .eq(isId(handle) ? "owner_id" : "profiles.username", handle)
     .eq("slug", slug)
     .maybeSingle();
   return data ?? rackByLink(supabase, handle, slug);
