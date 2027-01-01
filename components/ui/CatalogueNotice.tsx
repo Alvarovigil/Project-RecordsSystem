@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsVisitor } from "@/hooks/useSession";
+
 /**
  * When the catalogue could not answer properly, and it is not your fault.
  *
@@ -30,11 +32,14 @@ export default function CatalogueNotice({
   /** vuelve a preguntar la misma frase */
   onRetry?: () => void;
 }) {
+  const visitor = useIsVisitor();
   if (!degraded) return null;
 
   const text =
     degraded === "down"
-      ? "No hemos podido consultar el catálogo. Lo que ves es lo que ya tienes en tu colección."
+      ? visitor
+        ? "No hemos podido consultar el catálogo. Prueba en unos segundos."
+        : "No hemos podido consultar el catálogo. Lo que ves es lo que ya tienes en tu colección."
       : degraded === "rate-limit" && empty
         ? "El catálogo va lento ahora mismo. Prueba en unos segundos."
         : "El catálogo va lento: faltan resultados. Prueba en unos segundos.";

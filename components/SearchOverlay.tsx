@@ -450,8 +450,8 @@ export default function SearchOverlay({
             </button>
           )}
         </div>
-        {/* one destination for everything you save here */}
-        <div className={`mt-3 ${mode === "vinyls" ? "" : "hidden"}`}>
+        {/* one destination for everything you save here; sin cuenta no hay ninguno */}
+        <div className={`mt-3 ${mode === "vinyls" && !visitor ? "" : "hidden"}`}>
           <DestinationBar
             collections={collections}
             targetId={targetId}
@@ -666,7 +666,7 @@ export default function SearchOverlay({
             {addable.map((r, i) => {
               // a record already in the library keeps its identity, so the
               // control can tell you which lists already hold it
-              const known = allVinilos.find((v) => v.discogsId === r.id);
+              const known = visitor ? undefined : allVinilos.find((v) => v.discogsId === r.id);
               // con el disco ya en el destino, el control de la derecha dice «Guardado»
               const told = savedIn[`d${r.id}`] || (known && listOf(targetId)?.vinylIds.includes(known.id));
               const mine = told ? null : seenFrom(findOwned(r, owned), listOf(targetId));

@@ -347,8 +347,9 @@ export default function MobileSearch({
           </div>
         </div>
 
-        {/* where saves are going — always visible, never a guess */}
-        {mode === "vinyls" && (
+        {/* where saves are going — always visible, never a guess. Sin cuenta no
+            se guarda en ningún sitio: la ventana de entrar lo dice al tocar */}
+        {mode === "vinyls" && !visitor && (
           <button
             onClick={() => setPicking(true)}
             className="pressable flex shrink-0 items-center gap-2 border-b border-line px-4 py-2.5 text-left"
@@ -574,7 +575,7 @@ export default function MobileSearch({
                         onClick={() => void add(r)}
                         aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
                         disabled={search.adding === r.id || savingNow(r.id) || done}
-                        aria-label={`Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
+                        aria-label={visitor ? `Guardar ${r.title}` : `Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
                         className={`pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
                           done ? "border-line text-success" : "border-line-strong text-paper disabled:opacity-40"
                         }`}

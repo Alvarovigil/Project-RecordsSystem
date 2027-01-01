@@ -10,6 +10,7 @@ import SplitButton, { SPLIT_TAIL_SM } from "@/components/ui/SplitButton";
 import { type Collection, RACK_NAME_MAX } from "@/lib/collections";
 import { rackOfCollection } from "@/lib/rack";
 import Tooltip from "@/components/ui/Tooltip";
+import { useIsVisitor } from "@/hooks/useSession";
 
 type CoverOf = (vinylId: string) => string | null;
 
@@ -320,7 +321,9 @@ export function RowSave({
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const justSaved = savedIn ? collections.find((c) => c.id === savedIn) : null;
-  const already = containedIn.includes(targetId);
+  // sin cuenta los racks son de ejemplo: ni está guardado ni hay otro que elegir
+  const visitor = useIsVisitor();
+  const already = !visitor && containedIn.includes(targetId);
 
   if (justSaved) {
     return (
@@ -361,7 +364,7 @@ export function RowSave({
           <Tooltip label="Guardar en otro rack">
             <button
               type="button"
-              onClick={() => setOpen((v) => !v)}
+              onClick={() => (visitor ? onSave(targetId) : setOpen((v) => !v))}
               disabled={busy}
               aria-expanded={open}
               aria-label="Guardar en otro rack"

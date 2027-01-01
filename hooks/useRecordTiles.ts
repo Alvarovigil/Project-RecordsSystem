@@ -51,7 +51,7 @@ export function useTileSave(lib: ReturnType<typeof useLibrary>) {
     if (!visitor && mine?.vinylIds.includes(v.id)) return { kind: "owned" };
     return {
       kind: "save",
-      label: `Guardar ${v.title} en ${(!visitor && mine?.name) || "Mi Colección"}`,
+      label: visitor ? `Guardar ${v.title}` : `Guardar ${v.title} en ${mine?.name ?? "Mi Colección"}`,
       busy: busy === v.id,
       onClick: () => {
         if (gate("guardar este disco") || !mine || busy) return;
