@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { endSession, startGoogleSignIn } from "@/lib/auth";
-import type { Session } from "@supabase/supabase-js";
+import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { hasStoredSession, resetRepository, setAuthenticated } from "@/lib/data";
 import { openEntry, type EntryAsk } from "@/lib/entry-door";
@@ -14,13 +14,39 @@ import type { Profile } from "@/lib/data/types";
 import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
 import { DEMO_PROFILE } from "@/lib/demo";
 import { PROFILE_EVENT } from "@/lib/site";
-import { leaveLayers, screenAddress } from "@/hooks/useBackToClose";
+import { screenAddress } from "@/hooks/useBackToClose";
+import { go } from "@/lib/go";
+import { useWarm } from "@/hooks/useWarm";
 
 /** de quién era la sesión la última vez que se supo; sin definir, aún no */
 let lastUser: string | null | undefined;
 let lastProfile: Profile | null = null;
+let lastSession: Session | null | undefined;
 /** tu perfil, si alguna pantalla ya lo ha leído: para no esperarlo otra vez al cambiar de una a otra */
 export const knownProfile = () => (FAKE_SESSION ? DEMO_PROFILE : lastProfile);
+
+/* Lo piden a la vez la barra y cada botón de la pantalla: una sola lectura
+   para todos los que coinciden. */
+type Asking = { id: string; read: Promise<Profile | null> };
+let asking: Asking | null = null;
+function profileOf(supabase: SupabaseClient, id: string) {
+  if (asking?.id === id) return asking.read;
+  const mine: Asking = {
+    id,
+    read: (async () => {
+      const { data } = await supabase
+        .from("profiles")
+        .select("id, username, display_name, avatar_url")
+        .eq("id", id)
+        .maybeSingle();
+      return data && { id: data.id, username: data.username, displayName: data.display_name, avatarUrl: data.avatar_url };
+    })().finally(() => {
+      if (asking === mine) asking = null;
+    }),
+  };
+  asking = mine;
+  return mine.read;
+}
 
 /**
  * Who is using the app.
@@ -30,9 +56,16 @@ export const knownProfile = () => (FAKE_SESSION ? DEMO_PROFILE : lastProfile);
  */
 export function useSession() {
   const supabase = getSupabaseBrowserClient();
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(Boolean(supabase));
+  const [own, setSession] = useState<Session | null>(null);
+  const [read, setProfile] = useState<Profile | null>(null);
+  const [waiting, setLoading] = useState(Boolean(supabase));
+  /* una pantalla que se abre después ya lo sabe: si cada una volviera a
+     esperarlo, enseñaría un momento lo de quien tiene (o no tiene) cuenta */
+  const before = useWarm(() => lastSession, undefined);
+  const session = waiting ? (before ?? null) : own;
+  const loading = waiting && before === undefined;
+  const me = useWarm(knownProfile, null);
+  const profile = read ?? (me && me.id === session?.user.id ? me : null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -40,13 +73,13 @@ export function useSession() {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!alive) return;
-      setSession(data.session);
+      setSession((lastSession = data.session));
       setAuthenticated(Boolean(data.session));
       setLoading(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
-      setSession(next);
+      setSession((lastSession = next));
       setAuthenticated(Boolean(next)); // the backend depends on being signed in
       /* Supabase avisa a cada suscriptor al suscribirse, y otra vez al renovar
          el permiso o al volver a la pestaña. Reiniciar los datos en todos esos
@@ -69,30 +102,20 @@ export function useSession() {
   }, [supabase]);
 
   useEffect(() => {
-    if (!supabase || !session) {
+    if (!supabase || !own) {
       setProfile(null);
       return;
     }
     let alive = true;
-    supabase
-      .from("profiles")
-      .select("id, username, display_name, avatar_url")
-      .eq("id", session.user.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!alive || !data) return;
-        lastProfile = {
-          id: data.id,
-          username: data.username,
-          displayName: data.display_name,
-          avatarUrl: data.avatar_url,
-        };
-        setProfile(lastProfile);
-      });
+    void profileOf(supabase, own.user.id).then((data) => {
+      if (!alive || !data) return;
+      lastProfile = data;
+      setProfile(data);
+    });
     return () => {
       alive = false;
     };
-  }, [supabase, session]);
+  }, [supabase, own]);
 
   // guardado desde Ajustes o desde el perfil: la cara de la barra cambia con él
   useEffect(() => {
@@ -223,7 +246,7 @@ export function useEnter() {
     // aquí no hay ventana: a su página. Se llama desde dentro de una capa (el
     // escáner): primero salen sus entradas, o la vuelta atrás del cierre se
     // traga la navegación
-    leaveLayers(() => router.push(`/entrar?next=${encodeURIComponent(next)}`));
+    go(`/entrar?next=${encodeURIComponent(next)}`, {}, (to, how) => router[how](to));
   }, [router]);
 }
 

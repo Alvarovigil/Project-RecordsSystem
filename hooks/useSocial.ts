@@ -2,21 +2,22 @@
 
 import { useEffect, useState } from "react";
 import { useRepository } from "./useRepository";
+import { useWarm } from "./useWarm";
 import { repositoryKey } from "@/lib/data";
 import { FAKE_SESSION } from "@/lib/dev-session";
 import { isOfficial } from "@/lib/official";
 import type { Features, LibraryRepository, ShallowProfile } from "@/lib/data/types";
 
 /** una respuesta por backend y sesión: qué sabe hacer no cambia mientras se mira */
-const asked = new WeakMap<LibraryRepository, Promise<Features>>();
+const answers = new WeakMap<LibraryRepository, Promise<Features>>();
 
 function featuresOf(repo: LibraryRepository) {
-  const had = asked.get(repo);
+  const had = answers.get(repo);
   if (had) return had;
   const p = repo.features();
-  asked.set(repo, p);
+  answers.set(repo, p);
   // un fallo no se queda guardado
-  p.catch(() => asked.delete(repo));
+  p.catch(() => answers.delete(repo));
   return p;
 }
 
@@ -104,7 +105,9 @@ export function useBlocked(profileId: string) {
 export function useSocial(): { repo: LibraryRepository; features: Features | null } {
   const base = useRepository();
   const key = repositoryKey();
-  const [state, setState] = useState<Known | null>(null);
+  const [asked, setState] = useState<Known | null>(null);
+  const before = useWarm(() => known, null);
+  const state = asked ?? before;
 
   useEffect(() => {
     if (known?.base === base) return setState(known);

@@ -27,9 +27,13 @@ export type ArtistPayload = {
  * que se abre — comparten una sola petición en lugar de hacer dos.
  */
 const inflight = new Map<string, Promise<ArtistPayload>>();
+/** lo contestado, para pintarlo en el primer fotograma al volver */
+const answered = new Map<string, ArtistPayload>();
 
 const keyOf = (name: string, release?: number | null) =>
   `${name.toLowerCase()}|${release ?? ""}`;
+
+export const artistKnown = (name: string, release?: number | null) => answered.get(keyOf(name, release)) ?? null;
 
 export function getArtist(name: string, release?: number | null): Promise<ArtistPayload> {
   const key = keyOf(name, release);
@@ -40,10 +44,15 @@ export function getArtist(name: string, release?: number | null): Promise<Artist
   if (release) params.set("release", String(release));
   const p = fetch(`/api/discogs/artist?${params}`)
     .then((r) => r.json())
-    .then((d) => ({
-      artist: d.artist ?? null,
-      releases: (d.releases ?? []).slice(0, ARTIST_ROWS) as ArtistRelease[],
-    }))
+    .then((d) => {
+      const all: ArtistPayload = {
+        artist: d.artist ?? null,
+        releases: (d.releases ?? []).slice(0, ARTIST_ROWS) as ArtistRelease[],
+      };
+      // vacía puede ser un fallo del catálogo: esa no se da por buena
+      if (all.artist || all.releases.length) answered.set(key, all);
+      return all;
+    })
     .catch(() => {
       // un fallo no se queda cacheado: la próxima vez se vuelve a intentar
       inflight.delete(key);

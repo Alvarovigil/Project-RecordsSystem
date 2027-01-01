@@ -119,6 +119,8 @@ export function createLayerHistory(env: LayerEnv) {
   let scheduled = false;
   /** navigations waiting for the layers' entries to come out first */
   let thens: (() => void)[] = [];
+  /** cuáles de ellas son un `depart`: la última sustituye a la anterior */
+  const departures = new WeakSet<() => void>();
   /** the addresses asked for by the layers open now; the last one shows */
   let wanted: { url: string }[] = [];
 
@@ -294,6 +296,43 @@ export function createLayerHistory(env: LayerEnv) {
         pushed = [];
       }
       thens.push(navigate);
+      schedule();
+    },
+
+    /**
+     * Irse a otra pantalla desde dentro de una capa, sin quitarla todavía.
+     *
+     * La página nueva se escribe encima de la entrada de la capa (`replace`),
+     * así que hasta que llega no hay nada que sacar del historial ni pantalla
+     * de debajo que enseñar. «Atrás» desde la nueva cae en la página que había
+     * bajo las capas, como con `leave`. Mientras carga, «atrás» y la ✕ cierran
+     * la capa como siempre, y el router tira la navegación al volver a su
+     * entrada. Con varias capas, todas pasan a compartir la entrada de abajo.
+     *
+     * Sin capas con entrada, o si ya se están yendo, es una página más (`push`).
+     */
+    depart(navigate: (how: "push" | "replace") => void) {
+      const run = () => navigate(cur > 0 && pushed.length > 0 ? "replace" : "push");
+      if (!pushed.length && !pending.length && !awaiting && floor === null) {
+        reconcile();
+        return run();
+      }
+      for (const l of pending) l.state = "gone";
+      pending = [];
+      if (pushed.length) {
+        const first = Math.min(...pushed.map((l) => l.mine ?? 1));
+        if (floor !== null && floor < first) {
+          for (const l of pushed) l.state = "gone";
+          pushed = [];
+        } else {
+          for (const l of pushed) l.mine = first;
+          floor = first;
+        }
+      }
+      // solo cuenta la última: dos toques son una página
+      thens = thens.filter((fn) => !departures.has(fn));
+      departures.add(run);
+      thens.push(run);
       schedule();
     },
 

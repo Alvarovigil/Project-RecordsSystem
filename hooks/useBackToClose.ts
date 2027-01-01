@@ -97,6 +97,14 @@ export function leaveLayers(navigate: () => void) {
   layers().leave(navigate);
 }
 
+/**
+ * Irse a otra pantalla sin quitar todavía lo que hay abierto encima: la página
+ * ocupa la entrada de la capa. Se usa a través de `go` (lib/go).
+ */
+export function departLayers(navigate: (how: "push" | "replace") => void) {
+  layers().depart(navigate);
+}
+
 /** Cambiar la dirección de la pantalla con lo que haya abierto encima en su sitio. */
 export function moveUnderLayers(write: () => void) {
   if (typeof window === "undefined") return;

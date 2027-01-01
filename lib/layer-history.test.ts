@@ -549,3 +549,163 @@ test("elegir otro rack desde una hoja que se cierra en el mismo toque: no deja s
   assert.equal(t.current(), "/coleccion#0");
   assert.equal(closed, 0);
 });
+
+/** Next, al llegar la página: escribe en la entrada o pone otra */
+const arrive = (t: ReturnType<typeof setup>, path: string) => (how: "push" | "replace") =>
+  how === "push" ? t.navigate(path) : t.nextReplace(path);
+
+test("irse con la capa puesta: la página nueva ocupa su entrada y «atrás» lleva a la de debajo", () => {
+  const t = setup();
+  const closed: string[] = [];
+  const search = t.layer("buscador", closed);
+  search.open();
+  t.settle();
+  let how = "";
+  t.coord.depart((h) => void (how = h));
+  t.settle();
+  // mientras carga no se ha movido nada
+  assert.equal(how, "replace");
+  assert.equal(t.current(), "/coleccion#1");
+  assert.ok(search.isOpen);
+  arrive(t, "/artista/a")("replace");
+  search.close();
+  t.settle();
+  assert.deepEqual(t.entries(), ["/actividad#0", "/coleccion#0", "/artista/a#0"]);
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+  assert.deepEqual(closed, []);
+  assert.equal(t.coord.busy(), false);
+});
+
+test("irse desde la segunda capa: las dos siguen puestas y queda una sola entrada", () => {
+  const t = setup();
+  const closed: string[] = [];
+  const a = t.layer("a", closed);
+  const b = t.layer("b", closed);
+  a.open();
+  t.settle();
+  b.open();
+  t.settle();
+  t.coord.depart(arrive(t, "/u/ana"));
+  assert.ok(a.isOpen && b.isOpen);
+  t.settle();
+  a.close();
+  b.close();
+  t.settle();
+  assert.equal(t.current(), "/u/ana#0");
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+  assert.deepEqual(closed, []);
+});
+
+test("«atrás» mientras carga cierra las capas y deja la pantalla de debajo", () => {
+  const t = setup();
+  const closed: string[] = [];
+  const a = t.layer("a", closed);
+  const b = t.layer("b", closed);
+  a.open();
+  b.open();
+  t.settle();
+  t.coord.depart(() => {});
+  t.settle();
+  t.back();
+  assert.deepEqual(closed, ["b", "a"]);
+  assert.equal(t.current(), "/coleccion#0");
+  assert.equal(t.coord.busy(), false);
+});
+
+test("cerrar con la ✕ mientras carga vuelve a la pantalla de debajo", () => {
+  const t = setup();
+  const a = t.layer("a", []);
+  a.open();
+  t.settle();
+  t.coord.depart(() => {});
+  t.settle();
+  a.close();
+  t.settle();
+  assert.equal(t.current(), "/coleccion#0");
+  assert.equal(t.coord.busy(), false);
+});
+
+test("otro enlace mientras carga: gana el último y no queda una entrada de más", () => {
+  const t = setup();
+  const a = t.layer("a", []);
+  a.open();
+  t.settle();
+  const went: string[] = [];
+  t.coord.depart((h) => void went.push(`uno ${h}`));
+  t.settle();
+  t.coord.depart((h) => {
+    went.push(`dos ${h}`);
+    arrive(t, "/u/ana")(h);
+  });
+  t.settle();
+  assert.deepEqual(went, ["uno replace", "dos replace"]);
+  a.close();
+  t.settle();
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+});
+
+test("dos toques en el mismo instante son una sola navegación", () => {
+  const t = setup();
+  t.layer("a", []).open();
+  t.settle();
+  let n = 0;
+  t.coord.depart(() => void n++);
+  t.coord.depart(() => void n++);
+  t.settle();
+  assert.equal(n, 1);
+});
+
+test("si la capa se cierra en el mismo toque, la página se pone sobre la de debajo", () => {
+  const t = setup();
+  const a = t.layer("a", []);
+  a.open();
+  t.settle();
+  let from = "";
+  t.coord.depart((h) => {
+    from = `${h} ${t.current()}`;
+    arrive(t, "/u/ana")(h);
+  });
+  a.close();
+  t.settle();
+  assert.equal(from, "push /coleccion#0");
+  assert.deepEqual(t.entries(), ["/actividad#0", "/coleccion#0", "/u/ana#0"]);
+});
+
+test("con la capa ya yéndose, la página espera a que salga", () => {
+  const t = setup();
+  const a = t.layer("a", []);
+  a.open();
+  t.settle();
+  a.close();
+  t.coord.depart(arrive(t, "/u/ana"));
+  t.settle();
+  assert.deepEqual(t.entries(), ["/actividad#0", "/coleccion#0", "/u/ana#0"]);
+});
+
+test("sin capas es una página más, y en el mismo toque", () => {
+  const t = setup();
+  let how = "";
+  t.coord.depart((h) => void (how = h));
+  assert.equal(how, "push");
+});
+
+test("desde la ficha de un disco con su propia dirección: la entrada pasa a ser la página nueva", () => {
+  const t = setup();
+  const sheet = t.layer("ficha", []);
+  sheet.open();
+  const off = t.coord.address("/disco/a");
+  t.settle();
+  assert.equal(t.current(), "/disco/a#1");
+  t.coord.depart(arrive(t, "/artista/a"));
+  t.settle();
+  off();
+  sheet.close();
+  t.settle();
+  assert.deepEqual(t.entries(), ["/actividad#0", "/coleccion#0", "/artista/a#0"]);
+  t.back();
+  assert.equal(t.current(), "/coleccion#0");
+  assert.equal(t.reloads(), 0);
+});

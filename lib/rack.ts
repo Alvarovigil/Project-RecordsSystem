@@ -1,3 +1,4 @@
+import type { Known } from "@/lib/data/known";
 import { namesOf } from "@/lib/shared-collection";
 import type { Collection } from "@/lib/collections";
 import { genreLabel } from "@/lib/doors";
@@ -39,6 +40,8 @@ export type RackView = {
   together?: boolean;
   /** la colección y los deseos no se pueden borrar ni renombrar */
   locked?: boolean;
+  /** lo que su pantalla puede pintar ya al abrirlo (LayerLink) */
+  known?: Known;
 };
 
 /** «5 discos», «1 disco», en el único sitio donde se escribe. */
@@ -97,6 +100,7 @@ export function rackOfList(
     owner: l.owner,
     count: l.itemCount,
     href: `/u/${l.owner.username}/${l.slug}`,
+    known: { list: l, covers: cover ? [cover] : undefined },
     ...extra,
   };
 }
