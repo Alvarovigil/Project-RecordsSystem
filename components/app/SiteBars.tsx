@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDevice } from "@/hooks/useDevice";
 import { useIsVisitor, useSession } from "@/hooks/useSession";
+import { OWN } from "@/lib/entry-door";
+import { isShelf } from "@/lib/shelf-address";
 import EnterButton from "./EnterButton";
 import EntryHost from "./EntryHost";
 import TabBar from "./TabBar";
@@ -55,7 +57,7 @@ export default function SiteBars({
       {(!measured || isPhone) && (
         <div className={measured ? "contents" : "contents md:hidden"}>
           {/* /entrar ya es la puerta */}
-          {pathname !== "/entrar" && <GuestBar />}
+          {pathname !== "/entrar" && <GuestBar shelf={isShelf(pathname)} />}
           <TabBar />
         </div>
       )}
@@ -65,10 +67,11 @@ export default function SiteBars({
 }
 
 /** Sin cuenta, en el teléfono: la marca y «Entrar». Se va al bajar, con la página. */
-function GuestBar() {
+function GuestBar({ shelf }: { shelf: boolean }) {
   return (
     <div
-      className="visitor-only absolute inset-x-0 top-0 z-30 px-4"
+      // por encima de la cabecera de la estantería, que es fija y llega hasta arriba
+      className="visitor-only absolute inset-x-0 top-0 z-[41] px-4"
       style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
     >
       <div className="flex h-[3.25rem] items-center justify-between">
@@ -76,7 +79,8 @@ function GuestBar() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img data-nav-mark src="/logo.svg" alt="" className="h-[14px] w-auto" />
         </Link>
-        <EnterButton />
+        {/* en la de ejemplo, la salida es tener la propia */}
+        {shelf ? <EnterButton label="Crear la mía" ask={OWN} /> : <EnterButton />}
       </div>
     </div>
   );

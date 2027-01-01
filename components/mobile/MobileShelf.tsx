@@ -59,7 +59,8 @@ import { findCollection, findWishlist, sortedVinylIds } from "@/lib/collections"
 import LightLab, { DEFAULT_RIG, useLightLab } from "./LightLab";
 import { useRepository } from "@/hooks/useRepository";
 import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
-import { isRealId } from "@/lib/data";
+import { askOwn, isRealId } from "@/lib/data";
+import { useIsVisitor } from "@/hooks/useSession";
 import type { Collection } from "@/lib/collections";
 import type { ListVisibility, SavedList } from "@/lib/data/types";
 import type { SortMode } from "@/lib/collections";
@@ -385,6 +386,8 @@ export default function MobileShelf({
      es la que más probablemente reconozcas */
   const coverOfId = (id: string) => allVinilos.find((v) => v.id === id)?.cover ?? null;
 
+  /** la colección de ejemplo: se mira, no se cambia */
+  const visitor = useIsVisitor();
   const [creatingRack, setCreatingRack] = useState(false);
   /** de qué rack es la ficha: si se sale de él o se elimina, se va con él */
   const [infoFor, setInfoFor] = useState<string | null>(null);
@@ -398,6 +401,7 @@ export default function MobileShelf({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editStart, setEditStart] = useState<"root" | "add">("root");
   const edit = (id: string, start: "root" | "add" = "root") => {
+    if (askOwn()) return;
     setEditStart(start);
     setEditingId(id);
   };
@@ -797,7 +801,7 @@ export default function MobileShelf({
       <Coachmark
         id="rack-switch"
         text="Toca aquí para cambiar de rack o crear uno nuevo."
-        enabled={!loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
+        enabled={!visitor && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
         delay={1800}
         align="center"
       />
@@ -805,7 +809,7 @@ export default function MobileShelf({
       <Coachmark
         id="sonando"
         text="Pon un disco tuyo y toca aquí: te dice qué canción suena."
-        enabled={LISTENING && rackHintSeen === true && !(isWishlist && canGiveWishes) && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
+        enabled={!visitor && LISTENING && rackHintSeen === true && !(isWishlist && canGiveWishes) && !loading && !readOnly && vinilos.length > 0 && !switching && !infoOpen && !paused}
         delay={1800}
       />
 
@@ -813,7 +817,7 @@ export default function MobileShelf({
       <Sheet
         open={switching}
         onClose={() => setSwitching(false)}
-        title="Tus racks"
+        title={visitor ? "Racks de ejemplo" : "Tus racks"}
         size="page"
         width={400}
       >
@@ -886,7 +890,7 @@ export default function MobileShelf({
                 pone nombre, se dice por qué existe y se mete dentro lo que ya
                 tienes — que es justo lo que se está mirando cuando a alguien
                 se le ocurre un rack. */}
-            <NewRackRow onOpen={() => setCreatingRack(true)} />
+            <NewRackRow onOpen={() => askOwn() || setCreatingRack(true)} />
           </div>
         </div>
         {savedLists.length > 0 && (

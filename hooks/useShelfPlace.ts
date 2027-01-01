@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { moveUnderLayers, screenAddress } from "@/hooks/useBackToClose";
 import { addressOf, findPlace, isShelf, LIST_PARAM, placeIn, type Place } from "@/lib/shelf-address";
 import { EDIT_PARAM } from "@/lib/site";
-import type { List, ListWithRecord } from "@/lib/data";
+import { repositoryKey, type List, type ListWithRecord } from "@/lib/data";
 
 /**
  * Qué lista tienes delante, y su dirección.
@@ -13,7 +13,7 @@ import type { List, ListWithRecord } from "@/lib/data";
  * La dirección manda al llegar, al recargar y con «atrás»; al elegir una lista
  * manda la elección, y la dirección la sigue. Se escribe en el historial del
  * navegador, sin navegar: la estantería es la misma pantalla y no se vuelve a
- * montar. En `/demo` no hay direcciones, y la lista solo vive en la pantalla.
+ * montar. En la de ejemplo no hay direcciones, y la lista solo vive en la pantalla.
  */
 export function useShelfPlace<K extends ListWithRecord>({
   lists,
@@ -64,7 +64,7 @@ export function useShelfPlace<K extends ListWithRecord>({
   useEffect(() => {
     turn.current = null;
     // `?editar=` la limpia quien abre la edición
-    if (!address || !isShelf(pathname) || editing || (pathname === address && !asked)) return;
+    if (!address || !isShelf(pathname) || repositoryKey() === "visitor" || editing || (pathname === address && !asked)) return;
     const mine = (turn.current = {});
     moveUnderLayers(() => {
       if (turn.current !== mine) return;

@@ -6,7 +6,7 @@ import type { Vinyl } from "@/lib/types";
 import { type SortMode, DEFAULT_ID, WISHLIST_ID, loadActiveId, saveActiveId } from "@/lib/collections";
 import { type List, type ListVisibility, type NewListInput } from "@/lib/data";
 import { useRepository } from "./useRepository";
-import { repositoryKey } from "@/lib/data";
+import { askOwn, repositoryKey } from "@/lib/data";
 import { readSnapshot, writeSnapshot } from "@/lib/data/snapshot";
 import { useToast } from "@/components/ui/Toast";
 import { revertOptimistic } from "@/lib/optimistic";
@@ -321,6 +321,7 @@ export function useLibrary() {
   const actRef = useRef<Act>(async () => false);
   const act = useCallback<Act>(
     async (fn, optimistic, say, retrying = false) => {
+      if (askOwn()) return false;
       const before = stateRef.current;
       let next = before;
       if (optimistic) {
@@ -579,6 +580,8 @@ export function useLibrary() {
       try {
         list = await repo.createList(typeof input === "string" ? { title: input } : input);
       } catch (e) {
+        // sin cuenta ya lo dice la ventana de entrar
+        if (repositoryKey() === "visitor") throw e;
         // se dice aquí: ninguna de las pantallas que crean un rack lo contaba
         toast.show(failureOf(e, "No se ha creado el rack").text, { tone: "error" });
         throw e;

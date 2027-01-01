@@ -57,3 +57,11 @@ export const useEntryAsk = () =>
     () => ask,
     () => null,
   );
+
+/** La colección de ejemplo no es de nadie: para tener una, la propia. */
+export const OWN: EntryAsk & { next: string } = {
+  title: "Crea tu propia colección",
+  body: "Esta es de ejemplo. Entra y empieza la tuya con los discos que tienes.",
+  next: "/coleccion",
+  see: true,
+};

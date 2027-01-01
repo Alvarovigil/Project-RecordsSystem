@@ -27,12 +27,13 @@ html:not([data-visitor]) .visitor-only{display:none!important}
 html[data-visitor] .member-only{display:none!important}
 @media (max-width:767px),(pointer:coarse) and (max-height:767px){
 html[data-visitor] .under-guest-bar{--safe-top:calc(env(safe-area-inset-top,0px) + 3.5rem)}
+html[data-visitor] .under-guest-bar [role="dialog"]{--safe-top:env(safe-area-inset-top,0px)}
 }`;
 
 export default function VisitorMark() {
   return (
     <>
-      <style>{CSS}</style>
+      <style dangerouslySetInnerHTML={{ __html: CSS }} />
       {code && <InlineScript code={code} />}
     </>
   );

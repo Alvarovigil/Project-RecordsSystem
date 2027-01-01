@@ -18,6 +18,7 @@ import Tooltip from "@/components/ui/Tooltip";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useRepository } from "@/hooks/useRepository";
 import { RACK_NAME_MAX, type Collection, type SortMode } from "@/lib/collections";
+import { askOwn } from "@/lib/data";
 import type { Collaborator, ListVisibility, ListWithRecord } from "@/lib/data/types";
 import { publicUrl, share as shareNative } from "@/lib/platform";
 import { rackFacts, rackOfCollection, rackOfList } from "@/lib/rack";
@@ -241,7 +242,7 @@ export default function CollectionsOverlay({
 
   const create = async () => {
     const name = newName.trim();
-    if (!name || creating) return;
+    if (!name || creating || askOwn()) return;
     setCreating(true);
     const id = await onCreate(name, newVisibility);
     setCreating(false);
@@ -360,12 +361,13 @@ export default function CollectionsOverlay({
           density="slim"
           active={!guest && c.id === activeId}
           onClick={() => onActivate(c.id)}
-          onDoubleClick={() => !c.sharedBy && !isPrimaryIn(collections, c.id) && setRenameId(c.id)}
+          onDoubleClick={() => !c.sharedBy && !isPrimaryIn(collections, c.id) && (askOwn() || setRenameId(c.id))}
           actions={
             <RackMenu
               {...menuOf(c)}
               label={`Opciones de ${c.name}`}
               onEdit={() => {
+                if (askOwn()) return;
                 onActivate(c.id);
                 setEditId(c.id);
               }}
@@ -494,7 +496,7 @@ export default function CollectionsOverlay({
                   }
                   value={people.length ? <Faces people={people} /> : AUDIENCE[visibilityOf(active.id)]}
                 >
-                  <button type="button" onClick={() => setEditId(active.id)} className={MAIN}>
+                  <button type="button" onClick={() => askOwn() || setEditId(active.id)} className={MAIN}>
                     Editar {whatIs(active.kind)}
                   </button>
                   <RackMenu {...menuOf(active)} className={MORE} />
@@ -507,7 +509,7 @@ export default function CollectionsOverlay({
 
                 {custom.length > 0 && (
                   <>
-                    <PanelHead title="Tus racks" count={custom.length} className="px-5">
+                    <PanelHead title={preview ? "Racks de ejemplo" : "Tus racks"} count={custom.length} className="px-5">
                       {custom.length > 6 && (
                         <input
                           value={listFilter}

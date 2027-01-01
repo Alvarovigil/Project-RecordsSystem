@@ -1,8 +1,8 @@
 "use client";
 
 import { openSearch } from "@/lib/search-door";
-import { Fragment, useEffect, useState } from "react";
-import Link from "next/link";
+import { createContext, Fragment, useContext, useEffect, useState } from "react";
+import NextLink from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -12,7 +12,10 @@ import Segmented from "@/components/ui/Segmented";
 import { SkeletonActivity } from "@/components/ui/Skeleton";
 import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
+import { useEntryOnArrival } from "@/hooks/useEntryOnArrival";
 import { useIsVisitor } from "@/hooks/useSession";
+import { createLocalRepository } from "@/lib/data/local";
+import { openEntry } from "@/lib/entry-door";
 import { groupActivity, type ActivityGroup } from "@/lib/activity";
 import PushOffer from "@/components/activity/PushOffer";
 import NotificationBell from "@/components/notifications/NotificationBell";
@@ -121,26 +124,7 @@ export default function ActivityView() {
   };
   const invites = (notif.items ?? []).filter((n) => n.actionable && n.kind === "invite");
 
-  /**
-   * Sin sesión no hay actividad que enseñar: lo que el repositorio devuelve
-   * son los avisos y movimientos sembrados con la estantería de ejemplo, que
-   * no es de nadie. «Ver mi colección» llevaba a /coleccion y de ahí a la
-   * landing; aquí se dice para qué sirve esta pestaña y se lleva a entrar.
-   */
-  if (visitor) {
-    return (
-      <Page width="narrow">
-        <h1 className="sr-only">Actividad</h1>
-        <EmptyState
-          art="people"
-          title="La actividad de la gente que sigues"
-          body="Entra y sigue a alguien para ver los discos que añade y los racks que publica."
-          action={{ label: "Entrar", href: "/entrar?next=%2Factividad" }}
-          secondary={{ label: "Buscar gente", onClick: () => openSearch({ mode: "people" }) }}
-        />
-      </Page>
-    );
-  }
+  if (visitor) return <Example />;
 
   return (
     <Page width="narrow" bar={{ title: "Actividad" }} onRefresh={refresh}>
@@ -228,30 +212,101 @@ export default function ActivityView() {
           secondary={{ label: "Ver mi colección", href: "/coleccion" }}
         />
       ) : (
-        <div className="appear -mx-3">
-          {byDay(groups).map(([day, rows]) => (
-            <section key={day}>
-              {/* A day is the unit people actually think in, and a river with
-                  no landmarks is one nobody can place themselves in: without
-                  this, "hace 2 h" and "hace 3 d" sit in the same undifferen-
-                  tiated column and the screen has no shape. */}
-              <h2 className="sticky top-0 z-10 bg-surface/90 px-3 py-2 label text-content-faint backdrop-blur-sm">
-                {day}
-              </h2>
-              <ul className="[&>li]:border-b [&>li]:border-line">
-                {rows.map((g) => (
-                  <li key={g.id}>
-                    <Row group={g} today={day === "Hoy"} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <River groups={groups} />
       )}
       </div>
     </Page>
   );
+}
+
+function River({ groups }: { groups: ActivityGroup[] }) {
+  return (
+    <div className="appear -mx-3">
+      {byDay(groups).map(([day, rows]) => (
+        <section key={day}>
+          {/* A day is the unit people actually think in, and a river with
+              no landmarks is one nobody can place themselves in: without
+              this, "hace 2 h" and "hace 3 d" sit in the same undifferen-
+              tiated column and the screen has no shape. */}
+          <h2 className="sticky top-0 z-10 bg-surface/90 px-3 py-2 label text-content-faint backdrop-blur-sm">
+            {day}
+          </h2>
+          <ul className="[&>li]:border-b [&>li]:border-line">
+            {rows.map((g) => (
+              <li key={g.id}>
+                <Row group={g} today={day === "Hoy"} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const ENTER = {
+  title: "Entra para ver tu actividad",
+  body: "Los discos que añade la gente que sigues y lo que pasa con tus racks.",
+  next: "/actividad",
+  see: true,
+};
+
+/**
+ * Sin cuenta: la pantalla llena, pero desenfocada.
+ *
+ * Detrás va la actividad de ejemplo, para que se vea qué hay aquí. Es
+ * inventada, así que ni se lee ni se pulsa: lo que se puede hacer está delante.
+ */
+function Example() {
+  const [groups, setGroups] = useState<ActivityGroup[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void createLocalRepository()
+      .activity()
+      .then((all) => alive && setGroups(groupActivity(all)));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  useEntryOnArrival(ENTER, groups.length > 0);
+
+  return (
+    <Page width="narrow">
+      <h1 className="sr-only">Actividad</h1>
+      <div className="relative h-[calc(100svh-var(--tabbar-h)-7rem)] md:h-[calc(100svh-7rem)]">
+        <div
+          inert
+          aria-hidden
+          className="h-full select-none overflow-y-clip px-3 blur-[6px] [mask-image:linear-gradient(#000_70%,transparent)]"
+        >
+          <Still.Provider value>
+            <River groups={groups} />
+          </Still.Provider>
+        </div>
+        <div
+          className="absolute inset-0 flex flex-col items-center justify-center px-6 text-center"
+          style={{ background: "radial-gradient(closest-side, rgb(var(--ink-rgb) / 0.85), rgb(var(--ink-rgb) / 0))" }}
+        >
+          <p className="text-title font-medium leading-tight text-paper [text-wrap:balance]">{ENTER.title}</p>
+          <p className="mt-2 max-w-[34ch] text-sub leading-relaxed text-content-secondary [text-wrap:balance]">{ENTER.body}</p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+            <Button variant="primary" onClick={() => openEntry(ENTER)}>
+              Entrar
+            </Button>
+            <Button variant="ghost" href="/explorar">
+              Ir a Explorar
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+/** lo de ejemplo se pinta igual, pero no lleva a ningún sitio: esa gente no existe */
+const Still = createContext(false);
+function Link(props: React.ComponentProps<typeof NextLink>) {
+  return useContext(Still) ? <span className={props.className}>{props.children}</span> : <NextLink {...props} />;
 }
 
 /**

@@ -7,8 +7,8 @@ import { refreshSession } from "@/lib/supabase/refresh";
 
 /**
  * Lo que pasa antes de cualquier página: la sesión al día, y a cada cual su
- * casa. Con sesión, la portada es tu colección; sin ella, la colección es la
- * portada. Se decide aquí para no pintar una pantalla que no se va a ver, y en
+ * casa. Con sesión, la portada es tu colección; sin ella, la colección es la de
+ * ejemplo (ShelfDoor). Se decide aquí para no pintar una pantalla que no se va a ver, y en
  * un solo sitio: con dos, una sesión dudosa rebotaría entre las dos.
  */
 export async function proxy(req: NextRequest) {
@@ -21,12 +21,15 @@ export async function proxy(req: NextRequest) {
 }
 
 function elsewhere({ nextUrl }: NextRequest, signedIn: boolean): string | null {
+  const accounts = isSupabaseConfigured && !FAKE_SESSION;
+  // la de ejemplo está en /coleccion
+  if (accounts && nextUrl.pathname === "/demo") return SHELF_HREF;
   if (signedIn) return nextUrl.pathname === "/" ? "/coleccion" : null;
   // sin cuentas en este sitio, la estantería es de quien la abre
-  if (!isShelf(nextUrl.pathname) || !isSupabaseConfigured || FAKE_SESSION) return null;
-  // quien venía a un rack concreto, a verlo o a editarlo, entra y sigue; quien venía sin más, a la portada
+  if (!isShelf(nextUrl.pathname) || !accounts) return null;
+  // quien venía a un rack concreto, a verlo o a editarlo, entra y sigue; quien venía sin más ve la de ejemplo
   const asked = nextUrl.pathname !== SHELF_HREF || [EDIT_PARAM, LIST_PARAM].some((p) => nextUrl.searchParams.has(p));
-  return asked ? `/entrar?next=${encodeURIComponent(nextUrl.pathname + nextUrl.search)}` : "/";
+  return asked ? `/entrar?next=${encodeURIComponent(nextUrl.pathname + nextUrl.search)}` : null;
 }
 
 export const config = {

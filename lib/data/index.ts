@@ -3,6 +3,7 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { createLocalRepository } from "./local";
 import { createSupabaseRepository } from "./supabase";
+import { openEntry, OWN } from "@/lib/entry-door";
 import type { LibraryRepository } from "./types";
 import { authTokenName, storedSessionIn } from "@/lib/auth-cookie";
 
@@ -71,6 +72,52 @@ export function isRealId(id: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
 
+/** la estantería que se ve sin cuenta */
+export const EXAMPLE_NAME = "Colección de ejemplo";
+
+/** Lo que alguien sin cuenta no puede hacer, lo pida quien lo pida. */
+async function needsAccount(): Promise<never> {
+  openEntry(OWN);
+  throw new Error("Hace falta una cuenta");
+}
+const READ_ONLY = {
+  upsertRelease: needsAccount,
+  deleteRelease: needsAccount,
+  createList: needsAccount,
+  renameList: needsAccount,
+  deleteList: needsAccount,
+  setListSort: needsAccount,
+  setListVisibility: needsAccount,
+  addToList: needsAccount,
+  removeFromList: needsAccount,
+  reorderList: needsAccount,
+  updateProfile: needsAccount,
+  setReleaseCover: needsAccount,
+  setCopy: needsAccount,
+  setPicks: needsAccount,
+  saveList: needsAccount,
+  unsaveList: needsAccount,
+  likeList: needsAccount,
+  unlikeList: needsAccount,
+  duplicateList: needsAccount,
+  inviteCollaborator: needsAccount,
+  removeCollaborator: needsAccount,
+  leaveList: needsAccount,
+  follow: needsAccount,
+  unfollow: needsAccount,
+} satisfies Partial<LibraryRepository>;
+
+/**
+ * En la colección de ejemplo, cambiar algo es querer una propia: abre la
+ * ventana y devuelve true, y quien llama se para ahí. Con cuenta, o donde no
+ * hay cuentas, false.
+ */
+export function askOwn(): boolean {
+  if (repositoryKey() !== "visitor") return false;
+  openEntry(OWN);
+  return true;
+}
+
 /**
  * Somebody without an account, on a site that has real ones.
  *
@@ -83,7 +130,8 @@ export function isRealId(id: string) {
  *
  * So the reads route by whose the thing is: a uuid is real and goes to
  * Supabase with the anonymous key (RLS decides what is public), anything else
- * is the preview and stays local. Writes never leave localStorage.
+ * is the preview and stays local. And nothing is written anywhere: the sample is
+ * nobody's, and what was done to it would end up in the account on signing in.
  */
 function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBrowserClient>>): LibraryRepository {
   const local = createLocalRepository();
@@ -92,6 +140,16 @@ function createVisitorRepository(sb: NonNullable<ReturnType<typeof getSupabaseBr
 
   return {
     ...local,
+    ...READ_ONLY,
+    // su nombre dice lo que es: nada de «Mi Colección»
+    listLists: async () =>
+      (await local.listLists()).map((l) =>
+        l.kind === "collection"
+          ? { ...l, title: EXAMPLE_NAME }
+          : l.kind === "wishlist"
+            ? { ...l, title: "Deseos de ejemplo" }
+            : l,
+      ),
     async getProfile(handleOrId) {
       if (isRealId(handleOrId)) return remote.getProfile(handleOrId);
       return (await remote.getProfile(handleOrId)) ?? local.getProfile(handleOrId);

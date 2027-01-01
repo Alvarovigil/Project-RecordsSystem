@@ -20,8 +20,9 @@ import EditionsSheet from "@/components/record/EditionsSheet";
 import { BuyPill } from "@/components/record/BuySheet";
 import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
-import DemoNotice from "@/components/DemoNotice";
-import { setAuthenticated, type ListWithRecord } from "@/lib/data";
+import { askOwn, EXAMPLE_NAME, setAuthenticated, type ListWithRecord } from "@/lib/data";
+import { openEntry, OWN } from "@/lib/entry-door";
+import Button from "@/components/ui/Button";
 import { useRepository } from "@/hooks/useRepository";
 import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
 import { EDIT_PARAM } from "@/lib/site";
@@ -62,7 +63,7 @@ import { useDevice } from "@/hooks/useDevice";
 import { useDiscsAhead } from "@/hooks/useDiscsAhead";
 import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
 import { useSearchOwner, type SearchMode } from "@/lib/search-door";
-import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
+import { SCAN_PARAM, SEARCH_PARAM, useIsVisitor } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -136,6 +137,8 @@ const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), {
 
 /** how much of the window the spec sheet takes when it is open */
 
+const NONE: Vinyl[] = [];
+
 export default function ShelfApp({ authenticated = false }: { authenticated?: boolean }) {
   // set synchronously, before any data hook reads the backend
   if (typeof window !== "undefined") setAuthenticated(authenticated);
@@ -144,6 +147,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   // sign in). This page only orchestrates: it never touches storage.
   const lib = useLibrary();
   const toast = useToast();
+  /** sin cuenta: la de ejemplo, que se mira y se escucha pero no se cambia */
+  const visitor = useIsVisitor();
   const allVinilos = lib.releases;
   const {
     libRef,
@@ -557,7 +562,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   }, [askedToScan]);
   const [open, setOpen] = useState<Vinyl | null>(null);
   /** el disco abierto es tuyo: ni de un rack guardado, ni del de alguien que compartes */
-  const openIsYours = Boolean(!foreign && open && lib.own.some((v) => v.id === open.id));
+  const openIsYours = Boolean(!visitor && !foreign && open && lib.own.some((v) => v.id === open.id));
   const [sharing, setSharing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const barMenu = useRef<HTMLButtonElement>(null);
@@ -964,7 +969,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const [loneId, setLoneId] = useState<string | null>(null);
   const lonely = isPhone && onWishes && !leaving && !onStage && vinilos.length === 1 && vinilos[0].id === loneId ? vinilos[0] : null;
   const onSheet = open && open.id !== lonely?.id ? open : lonely;
-  const sheetIsYours = Boolean(!foreign && onSheet && lib.own.some((v) => v.id === onSheet.id));
+  const sheetIsYours = Boolean(!visitor && !foreign && onSheet && lib.own.some((v) => v.id === onSheet.id));
   useEffect(() => {
     // si no, al llegar el segundo deseo se quedaría abierta encima
     if (lonely && open?.id === lonely.id) setOpen(null);
@@ -991,6 +996,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
    *  polvo, conseguirlo lo sube, y la estantería vuelve sin él. Sin estantería a
    *  la vista (la cuadrícula), sale y ya. */
   const letGo = (v: Vinyl, remove: () => unknown, how: Exit = "dust") => {
+    if (askOwn()) return;
     // en el rack de otra persona no se va nada: lo que cambia es lo tuyo
     if (foreign) return void remove();
     const idx = vinilos.findIndex((x) => x.id === v.id);
@@ -1255,7 +1261,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           collections={resolvedCollections}
           activeListId={activeCollectionId}
           // a kept list open on the shelf names itself, and says whose it is
-          activeName={foreign ? foreign.list.title : activeCollection?.name ?? "Mi Colección"}
+          activeName={foreign ? foreign.list.title : activeCollection?.name ?? (visitor ? EXAMPLE_NAME : "Mi Colección")}
           savedLists={saved}
           isPlaying={playing}
           onOpen={setOpen}
@@ -1326,7 +1332,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           collections={resolvedCollections}
           activeCollectionId={activeCollectionId}
           allVinilos={allVinilos}
-          localVinilos={mineAll}
+          localVinilos={visitor ? NONE : mineAll}
           onJumpTo={openRecord}
           onCreateList={handleCreateCollection}
           readLibrary={readLibrary}
@@ -1585,8 +1591,8 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
               onDelete={() => {
                 letGo(open, () => handleDeleteVinylPermanently(open.id));
               }}
-              onCover={() => setCoversFor(open)}
-              onEdition={() => setEditionsFor(open)}
+              onCover={() => askOwn() || setCoversFor(open)}
+              onEdition={() => askOwn() || setEditionsFor(open)}
             />
           )}
         </>
@@ -1848,7 +1854,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
           )}
           <span>
             <span className="block text-[20px] font-medium leading-none text-paper">
-              {foreign ? foreign.list.title : activeCollection?.name ?? "Mi Colección"}
+              {foreign ? foreign.list.title : activeCollection?.name ?? (visitor ? EXAMPLE_NAME : "Mi Colección")}
             </span>
             <span className="mt-1.5 block label text-paper/50 transition group-hover:text-paper/75">
               {foreign ? `de ${foreign.list.owner.displayName} · ` : ""}
@@ -1861,6 +1867,11 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             </span>
           )}
         </button>
+        {visitor && (
+          <Button size="sm" onClick={() => openEntry(OWN)}>
+            Crear la mía
+          </Button>
+        )}
       </div>
 
       {/* bottom-center: controls — the main button is the music's play/pause;
@@ -1963,10 +1974,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
       {importing && <ImportSheet open onClose={() => setImporting(false)} />}
 
-      {/* Demo mode says so, once, quietly. Everything works — it just lives in
-          this browser, and that is worth knowing before you build a shelf. */}
-      {!authenticated && !(open && view === "shelf") && <DemoNotice />}
-
       <SearchOverlay
         open={searchOpen}
         autoScan={searchScanning}
@@ -1981,7 +1988,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
         collections={resolvedCollections}
         activeCollectionId={activeCollectionId}
         allVinilos={allVinilos}
-        localVinilos={mineAll}
+        localVinilos={visitor ? NONE : mineAll}
         onJumpTo={(v, pick) => {
           const idx = vinilos.findIndex((x) => x.id === v.id);
           if (idx >= 0) shelfRef.current?.goTo(idx);
