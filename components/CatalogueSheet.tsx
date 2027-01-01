@@ -9,7 +9,6 @@ import RecordSpecsCard from "@/components/RecordSpecsCard";
 import { CrateIcon, IconButton, RecordGround, RecordHero } from "@/components/record/RecordHero";
 import RecordThreads from "@/components/record/RecordThreads";
 import AnyRecordSheet from "@/components/record/AnyRecordSheet";
-import Card from "@/components/ui/Card";
 import { useDevice } from "@/hooks/useDevice";
 import { loadSpecs } from "@/lib/specs-client";
 import SaveSheet from "@/components/mobile/SaveSheet";
@@ -230,6 +229,7 @@ export default function CatalogueSheet({
       onOpen={setNext}
       onNavigate={onClose}
       details={details}
+      className={details ? "" : "mb-2.5"}
     />
   );
 
@@ -332,9 +332,7 @@ export default function CatalogueSheet({
               <div className="mt-6">
                 {isPhone ? (
                   <>
-                    <div className="mb-2.5">
-                      <Card>{threads()}</Card>
-                    </div>
+                    {threads()}
                     {sheet}
                   </>
                 ) : (

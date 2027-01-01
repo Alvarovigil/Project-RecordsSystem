@@ -16,7 +16,6 @@ import RecordThreads from "@/components/record/RecordThreads";
 import DiscBar, { DiscPill } from "@/components/shelf/DiscBar";
 import NowPlaying from "@/components/shelf/NowPlaying";
 import Transport from "@/components/shelf/Transport";
-import Card from "@/components/ui/Card";
 import Loading from "@/components/ui/Loading";
 import { cleanArtist } from "@/lib/artist";
 import { coverFor } from "@/lib/cover";
@@ -502,9 +501,7 @@ export default function WishShelf({ deeds, start, onAt, onUnavailable, arrival, 
           <RecordPanel key={`specs-${open.id}`} label="Ficha del disco: canciones y edición" onClose={() => setSpecs(false)}>
             <div className="space-y-2.5">
               <ArtistCard artist={open.artist} discogsId={open.discogsId} cover={coverFor(open)} owned={0} />
-              <Card>
-                <RecordThreads source={open} onOpen={setPassing} />
-              </Card>
+              <RecordThreads source={open} onOpen={setPassing} />
               <Tracklist vinyl={open} spread />
               <RecordSpecsContent discogsId={open.discogsId} open />
             </div>

@@ -50,7 +50,6 @@ import type { SonandoProps } from "@/components/sonando/Sonando";
 import { LISTENING } from "@/lib/listening";
 import ArtistCard from "@/components/record/ArtistCard";
 import RecordThreads from "@/components/record/RecordThreads";
-import Card from "@/components/ui/Card";
 import CommunityLine from "@/components/record/CommunityLine";
 import RecordPanel, { PANEL } from "@/components/record/RecordPanel";
 import Tracklist from "@/components/mobile/Tracklist";
@@ -1620,9 +1619,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
                 }
               />
               {/* antes que las canciones: de aquí se va a otra gente y a sus racks */}
-              <Card>
-                <RecordThreads source={open} onOpen={setPassing} />
-              </Card>
+              <RecordThreads source={open} onOpen={setPassing} />
               <Tracklist vinyl={open} spread />
               <RecordSpecsContent discogsId={open.discogsId} open />
             </div>

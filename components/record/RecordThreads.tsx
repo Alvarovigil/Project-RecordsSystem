@@ -7,7 +7,7 @@ import RetryImg from "@/components/ui/RetryImg";
 import HoverCard from "@/components/ui/HoverCard";
 import LayerLink from "@/components/ui/LayerLink";
 import { Tabs, type Segment } from "@/components/ui/Segmented";
-import { SkeletonRows } from "@/components/ui/Skeleton";
+import Card from "@/components/ui/Card";
 import { useRecordThreads } from "@/hooks/useRecordThreads";
 import { useDevice } from "@/hooks/useDevice";
 import { cleanArtist } from "@/lib/artist";
@@ -32,15 +32,17 @@ const FIRST = { phone: 4, wide: 6 };
  * Con ratón las filas son una línea y sus portadas salen al pasar; con el dedo
  * no hay dónde pasar, y van debajo. En los dos casos cada portada se abre aquí.
  *
- * Es la misma pieza en el teléfono, en escritorio y en la página de un disco.
- * Con `details` hay dos pestañas, racks y ficha técnica: así caben en una
- * columna. Sin ella no hay nada que elegir, y es un título.
+ * Es la misma pieza en el teléfono, en escritorio y en la página de un disco, y
+ * sin racks no existe: ni título, ni caja, ni hueco mientras se pregunta. Con
+ * `details` comparte sitio con la ficha técnica, que es la que está siempre: los
+ * racks son una pestaña al lado, si los hay.
  */
 export default function RecordThreads({
   source,
   onOpen,
   onNavigate,
   details,
+  className = "",
 }: {
   source: ThreadSource;
   /** abrir otro disco, aquí mismo */
@@ -48,74 +50,67 @@ export default function RecordThreads({
   /** se va a un rack: lo que haya que cerrar */
   onNavigate?: () => void;
   details?: React.ReactNode;
+  className?: string;
 }) {
-  const { threads, failed, retry } = useRecordThreads(source);
+  const { threads } = useRecordThreads(source);
   const { isPhone } = useDevice();
-  const [picked, setPicked] = useState<Tab | null>(null);
+  const [picked, setPicked] = useState<Tab>("details");
   const [whole, setWhole] = useState<string | null>(null);
   const own = albumKey(source);
 
-  const tab: Tab = picked && (picked !== "details" || details) ? picked : "racks";
-
   const racks = threads?.racks ?? [];
-  const segments: Segment<Tab>[] = [
-    { value: "racks", label: "Racks", count: racks.length || undefined },
-    { value: "details", label: "Ficha" },
-  ];
   const first = isPhone ? FIRST.phone : FIRST.wide;
   // en su propia pestaña no tiene nada debajo
   const all = Boolean(details && !isPhone) || whole === own;
 
-  return (
-    <section aria-label="Comunidad">
-      {details ? (
-        <Tabs segments={segments} value={tab} onChange={setPicked} />
-      ) : (
-        <header className="flex items-baseline justify-between gap-3">
-          <h3 className="text-body font-medium text-paper">Racks donde está</h3>
-          {racks.length > 0 && <span className="text-caption tabular-nums text-content-muted">{racks.length}</span>}
-        </header>
+  const list = (
+    <>
+      <ul className="space-y-2">
+        {(all ? racks : racks.slice(0, first)).map((l) => (
+          <li key={l.id}>
+            <Rack rack={l} own={own} onOpen={onOpen} onNavigate={onNavigate} />
+          </li>
+        ))}
+      </ul>
+      {!all && racks.length > first && (
+        <button
+          onClick={() => setWhole(own)}
+          className="pressable mt-3 flex h-11 w-full items-center justify-center rounded-full bg-fill text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
+        >
+          Ver los {racks.length} racks
+        </button>
       )}
-      <div role={details ? "tabpanel" : undefined} className="pt-4">
-        {tab === "details" ? (
-          details
-        ) : failed ? (
-          <Quiet>
-            No hemos podido mirar quién lo tiene.{" "}
-            <button onClick={retry} className="text-paper underline underline-offset-4">
-              Reintentar
-            </button>
-          </Quiet>
-        ) : !threads ? (
-          <SkeletonRows n={3} />
-        ) : racks.length ? (
-          <>
-            <ul className="space-y-2">
-              {(all ? racks : racks.slice(0, first)).map((l) => (
-                <li key={l.id}>
-                  <Rack rack={l} own={own} onOpen={onOpen} onNavigate={onNavigate} />
-                </li>
-              ))}
-            </ul>
-            {!all && racks.length > first && (
-              <button
-                onClick={() => setWhole(own)}
-                className="pressable mt-3 flex h-11 w-full items-center justify-center rounded-full bg-fill text-sub font-medium text-paper transition-colors hover:bg-fill-strong"
-              >
-                Ver los {racks.length} racks
-              </button>
-            )}
-          </>
-        ) : (
-          <Quiet>Todavía no está en ningún rack público.</Quiet>
-        )}
-      </div>
-    </section>
+    </>
   );
-}
 
-function Quiet({ children }: { children: React.ReactNode }) {
-  return <p className="py-2 text-sub leading-relaxed text-content-muted">{children}</p>;
+  if (details) {
+    const tab: Tab = racks.length ? picked : "details";
+    const segments: Segment<Tab>[] = [{ value: "details", label: "Ficha" }];
+    if (racks.length) segments.push({ value: "racks", label: "Racks", count: racks.length });
+    return (
+      <section aria-label="Sobre este disco" className={className}>
+        <Tabs segments={segments} value={tab} onChange={setPicked} />
+        <div role="tabpanel" className="pt-4">
+          {tab === "racks" ? list : details}
+        </div>
+      </section>
+    );
+  }
+
+  if (!racks.length) return null;
+  return (
+    <div className={className}>
+      <Card>
+        <section aria-label="Comunidad">
+          <header className="flex items-baseline justify-between gap-3">
+            <h3 className="text-body font-medium text-paper">Racks donde está</h3>
+            <span className="text-caption tabular-nums text-content-muted">{racks.length}</span>
+          </header>
+          <div className="pt-4">{list}</div>
+        </section>
+      </Card>
+    </div>
+  );
 }
 
 /** Un rack y lo que hay dentro: se entra por su nombre o por cualquier portada. */

@@ -25,7 +25,6 @@ import SaveSheet from "./SaveSheet";
 import CoverPicker from "@/components/record/CoverPicker";
 import RecordChoices from "@/components/record/RecordChoices";
 import Tracklist from "./Tracklist";
-import Card from "@/components/ui/Card";
 import RecordThreads from "@/components/record/RecordThreads";
 import { useBackToClose } from "@/hooks/useBackToClose";
 import { useDevice } from "@/hooks/useDevice";
@@ -642,7 +641,7 @@ export default function RecordSheet({
                */}
               {isPhone ? (
                 <>
-                  <Card>{threads()}</Card>
+                  {threads()}
                   {sheet}
                 </>
               ) : (
