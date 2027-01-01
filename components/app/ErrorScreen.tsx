@@ -5,6 +5,24 @@ import Button from "@/components/ui/Button";
 import { Mark } from "@/components/ui/Loading";
 
 /**
+ * Se cortó la red mientras bajaba el código de esta pantalla, o se ha publicado
+ * otra versión. El fallo se queda recordado hasta recargar, así que reintentar
+ * sin recargar no sirve de nada.
+ */
+const missedCode = (e: Error) => e.name === "ChunkLoadError" || /failed to load chunk/i.test(e.message);
+/** si recargando sigue sin venir, se enseña el error en vez de dar vueltas */
+const AGAIN = 30_000;
+const KEY = "rackr:recarga";
+
+function reloadedJustNow() {
+  try {
+    return Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) < AGAIN;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Lo que se ve cuando algo se ha roto, en vez de «Application error».
  *
  * Una frase humana, sin código ni inglés, y dos salidas: probar otra vez lo
@@ -32,6 +50,9 @@ export default function ErrorScreen({
   useEffect(() => {
     // para quien lo esté depurando; a la persona no se le enseña
     console.error(error);
+    if (!missedCode(error) || navigator.onLine === false || reloadedJustNow()) return;
+    sessionStorage.setItem(KEY, String(Date.now()));
+    window.location.reload();
   }, [error]);
 
   return (
@@ -47,7 +68,7 @@ export default function ErrorScreen({
           : "Esta pantalla no ha cargado. Prueba otra vez o vuelve a tu colección."}
       </p>
       <div className="mt-7 flex w-full max-w-[20rem] flex-col gap-2.5">
-        <Button variant="primary" size="lg" block onClick={reset}>
+        <Button variant="primary" size="lg" block onClick={() => (missedCode(error) ? window.location.reload() : reset())}>
           Reintentar
         </Button>
         <Button variant="ghost" size="lg" block href={outside ? "/" : "/coleccion"}>
