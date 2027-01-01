@@ -302,8 +302,13 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
   const missingTable = (error: { code?: string; message: string }) =>
     error.code === "PGRST205" || error.code === "42P01" || /could not find the table|does not exist/i.test(error.message);
 
+  /* Una pantalla hace varias lecturas a la vez, y cada una pregunta quién
+     mira: las que coinciden esperan la misma respuesta. No se guarda. */
+  let whoIs: ReturnType<typeof sb.auth.getUser> | null = null;
+  const askUser = () => (whoIs ??= sb.auth.getUser().finally(() => (whoIs = null)));
+
   const requireUser = async () => {
-    const { data } = await sb.auth.getUser();
+    const { data } = await askUser();
     if (!data.user) throw new Error("Sin sesión");
     return data.user.id;
   };
@@ -320,7 +325,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
    * the backend for the right one.
    */
   const userOrNull = async () => {
-    const { data, error } = await sb.auth.getUser();
+    const { data, error } = await askUser();
     if (data.user) return data.user.id;
     // «Nobody» only when the answer really is nobody. A network failure is
     // not an empty shelf: returned as [], it would be cached in the snapshot
@@ -342,6 +347,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
   /** tu colección, en cuanto se han leído tus listas */
   let myCollection: string | undefined;
   const asking = new Map<string, Promise<unknown>>();
+  const choosing = new Map<string, Promise<Record<string, string>>>();
 
   /** una función de compartir; `null` si no está, o si no compartes con nadie */
   const sharing = async <T>(name: string, args: Record<string, unknown> = {}): Promise<T | null> => {
@@ -394,7 +400,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     _coversChosenBy(ownerId: string): Promise<Record<string, string>>;
   } = {
     async getCurrentProfile(): Promise<Profile | null> {
-      const { data: auth } = await sb.auth.getUser();
+      const { data: auth } = await askUser();
       if (!auth.user) return null;
       const { data } = await sb
         .from("profiles")
@@ -495,6 +501,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           { onConflict: "user_id,release_id" },
         );
       if (error) throw new Error(error.message);
+      choosing.delete(userId); // la que estuviera en camino salió antes del cambio
     },
 
     async upsertRelease(release) {
@@ -898,7 +905,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async listsOfProfile(profileId): Promise<ListWithRecord[]> {
-      const [{ data }, circle] = await Promise.all([
+      const [{ data, error }, circle] = await Promise.all([
         sb
           .from("lists")
           .select("*, profiles!lists_owner_id_fkey!inner(username, display_name, avatar_url)")
@@ -908,6 +915,8 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
         // solo la tuya: en el perfil de otra persona se ven los suyos y nada más
         sessionUser().then((me) => (me === profileId ? together() : null)),
       ]);
+      // un fallo no es «no tiene racks»: dejaría en blanco lo que ya se veía
+      check({ error });
       return ((data ?? []) as any[])
         .map(withOwner)
         .map((l) =>
@@ -971,21 +980,30 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
      *
      * Devuelve un mapa vacío si la tabla todavía no existe en este entorno.
      */
-    async _coversChosenBy(ownerId: string): Promise<Record<string, string>> {
-      try {
-        const { data } = await sb
-          .from("release_covers")
-          .select("release_id, cover_url")
-          .eq("user_id", ownerId);
-        return Object.fromEntries(
-          ((data ?? []) as { release_id: string; cover_url: string }[]).map((c) => [
-            c.release_id,
-            c.cover_url,
-          ]),
-        );
-      } catch {
-        return {};
-      }
+    // varios racks de la misma persona leídos a la vez: una sola consulta
+    _coversChosenBy(ownerId: string): Promise<Record<string, string>> {
+      const going = choosing.get(ownerId);
+      if (going) return going;
+      const read = (async () => {
+        try {
+          const { data } = await sb
+            .from("release_covers")
+            .select("release_id, cover_url")
+            .eq("user_id", ownerId);
+          return Object.fromEntries(
+            ((data ?? []) as { release_id: string; cover_url: string }[]).map((c) => [
+              c.release_id,
+              c.cover_url,
+            ]),
+          );
+        } catch {
+          return {};
+        } finally {
+          choosing.delete(ownerId);
+        }
+      })();
+      choosing.set(ownerId, read);
+      return read;
     },
 
     async coversOfLists(listIds) {
@@ -1045,7 +1063,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           return row ? { ...toVinyl(row), cover: mine[id] ?? row.cover_url } : [];
         });
       }
-      const { data } = await allRows((from, to) =>
+      const { data, error } = await allRows((from, to) =>
         sb
           .from("list_items")
           .select("position, releases!inner(*), lists!inner(owner_id)")
@@ -1054,6 +1072,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .order("release_id")
           .range(from, to),
       );
+      check({ error });
       const rows = (data ?? []) as unknown as {
         releases: ReleaseRow;
         lists: { owner_id: string };
@@ -1282,7 +1301,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
     },
 
     async likedLists() {
-      const { data: auth } = await sb.auth.getUser();
+      const { data: auth } = await askUser();
       if (!auth.user) return [];
       const { data } = await sb.from("list_likes").select("list_id").eq("user_id", auth.user.id);
       return ((data ?? []) as any[]).map((r) => r.list_id as string);
@@ -1375,7 +1394,7 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
 
     async profileStats(profileId): Promise<ProfileStats> {
       // counts only: head + exact tells Postgres to count without shipping rows
-      const [lists, followers, following] = await Promise.all([
+      const [lists, followers, following, collection, me] = await Promise.all([
         sb
           .from("lists")
           .select("id", { count: "exact", head: true })
@@ -1390,16 +1409,17 @@ export function createSupabaseRepository(sb: SupabaseClient): LibraryRepository 
           .select("following_id", { count: "exact", head: true })
           .eq("follower_id", profileId)
           .neq("following_id", OFFICIAL_ID),
+        sb
+          .from("lists")
+          .select("item_count")
+          .eq("owner_id", profileId)
+          .eq("kind", "collection")
+          .maybeSingle(),
+        sessionUser(),
       ]);
-      const { data: collection } = await sb
-        .from("lists")
-        .select("item_count")
-        .eq("owner_id", profileId)
-        .eq("kind", "collection")
-        .maybeSingle();
-      const circle = (await sessionUser()) === profileId ? await together() : null;
+      const circle = me === profileId ? await together() : null;
       return {
-        records: circle?.count ?? (collection?.item_count as number | undefined) ?? 0,
+        records: circle?.count ?? (collection.data?.item_count as number | undefined) ?? 0,
         lists: lists.count ?? 0,
         followers: isOfficial(profileId) ? 0 : (followers.count ?? 0),
         following: following.count ?? 0,
