@@ -10,6 +10,7 @@ import { ago } from "@/lib/ago";
 import { noticeParts, recordHref } from "@/lib/notice-text";
 import { openSearch } from "@/lib/search-door";
 import type { Notification } from "@/lib/data/types";
+import { briefRecord } from "@/lib/public-record";
 
 /** a partir de aquí, la lista se parte por fechas; con menos, el título sobra */
 const GROUP_FROM = 7;
@@ -167,7 +168,7 @@ function Item({
       <div className="flex min-h-[30px] min-w-0 flex-1 flex-col justify-center pl-10">
         <p className="text-caption text-content-muted [overflow-wrap:anywhere] [text-wrap:pretty] max-md:!leading-6">
           {/* la cara va dentro del nombre: son un solo enlace, aunque se vea a su lado */}
-          <LayerLink {...link} href={`/u/${n.actor.username}`} className={`${LINK} ${strong}`}>
+          <LayerLink {...link} href={`/u/${n.actor.username}`} known={{ profile: n.actor }} className={`${LINK} ${strong}`}>
             <span className="absolute left-3 top-2 leading-[0] max-md:top-2.5 max-md:-m-2 max-md:p-2">
               <Avatar name={n.actor.displayName} handle={n.actor.username} src={n.actor.avatarUrl} size="sm" />
             </span>
@@ -210,6 +211,7 @@ function Item({
         <LayerLink
           {...link}
           href={recordHref(n.release.slug)}
+          known={{ record: briefRecord(n.release) }}
           aria-hidden
           tabIndex={-1}
           className="pressable w-[30px] shrink-0 self-start transition-opacity hover:opacity-80 max-md:-m-2 max-md:box-content max-md:p-2"

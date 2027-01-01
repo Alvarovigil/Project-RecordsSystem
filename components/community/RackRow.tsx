@@ -186,7 +186,7 @@ export default function RackRow({
   // LayerLink: dentro de una hoja, primero sale la hoja del historial
   if (rack.href && as !== "button" && !disabled)
     return (
-      <LayerLink href={rack.href} onNavigate={onClick} className={shell}>
+      <LayerLink href={rack.href} known={rack.known} onNavigate={onClick} className={shell}>
         {body}
       </LayerLink>
     );

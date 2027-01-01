@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import Avatar from "@/components/ui/Avatar";
 import Crate from "@/components/ui/Crate";
 import Verified from "@/components/ui/Verified";
@@ -40,7 +40,7 @@ export default function RackHero({
       <div className="flex items-center gap-3">
         {back}
         {owner && (
-          <Link href={`/u/${owner.username}`} aria-hidden tabIndex={-1} className="pressable shrink-0">
+          <Link href={`/u/${owner.username}`} known={{ profile: owner }} aria-hidden tabIndex={-1} className="pressable shrink-0">
             <Avatar name={owner.displayName} handle={owner.username} src={owner.avatarUrl} size="md" />
           </Link>
         )}
@@ -48,6 +48,7 @@ export default function RackHero({
           {owner && (
             <Link
               href={`/u/${owner.username}`}
+              known={{ profile: owner }}
               className="flex w-fit max-w-full items-center gap-1.5 text-body font-medium leading-tight text-paper transition-opacity hover:opacity-70"
             >
               <span className="truncate">{owner.displayName}</span>

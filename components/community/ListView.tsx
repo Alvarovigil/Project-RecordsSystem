@@ -3,8 +3,8 @@
 import { stepsIn } from "@/lib/steps";
 import BackButton from "@/components/ui/BackButton";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/LayerLink";
+import { useParams, useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import Avatar from "@/components/ui/Avatar";
@@ -34,6 +34,9 @@ import SafetyMenu, { useUnblock } from "@/components/safety/SafetyMenu";
 import { editRackHref, SITE_URL } from "@/lib/site";
 import { openSearch } from "@/lib/search-door";
 import { useRepository } from "@/hooks/useRepository";
+import { RackLoading } from "./HeroSkeletons";
+import { useWarm } from "@/hooks/useWarm";
+import { forget, known, learn, NOTHING, readOnce, wholeList } from "@/lib/data/known";
 import { useBlocked } from "@/hooks/useSocial";
 import { useRelationship } from "@/hooks/useRelationship";
 import { useBackTo } from "@/hooks/useBackTo";
@@ -71,15 +74,21 @@ export default function ListView({
   slug,
   /** rendered before the fetch lands so the title doesn't pop in */
   initial,
+  early = false,
 }: {
+  /** es el esqueleto de la ruta: pinta lo que se sabe y adelanta la lectura */
+  early?: boolean;
   listId?: string;
   ownerId: string;
   slug: string;
   initial?: Partial<ListWithRecord>;
 }) {
   const repo = useRepository();
-  const [list, setList] = useState<ListWithRecord | null>(null);
-  const [items, setItems] = useState<Vinyl[] | null>(null);
+  const path = `/u/${initial?.owner?.username ?? ownerId}/${slug}`;
+  /** lo de la otra vez, o lo que sabía la tarjeta que se ha pulsado */
+  const before = useWarm(() => known(repo, path), NOTHING);
+  const [list, setList] = useState<ListWithRecord | null>(() => wholeList(before.list));
+  const [items, setItems] = useState<Vinyl[] | null>(before.items ?? null);
   /** no se ha podido leer, que no es lo mismo que estar vacío */
   const [failed, setFailed] = useState(false);
   /** ya no existe, o no es para ti */
@@ -109,23 +118,33 @@ export default function ListView({
   const cameFrom = useBackTo();
   const record = useRecordActions(lib, open);
   /* el color de la pantalla lo pone el último disco que entró en el cajón */
-  const ground = items && items.length > 0 ? coverFor(items[items.length - 1]) : null;
+  const newest = items?.slice(-3).reverse().map((v) => coverFor(v)) ?? before.covers?.slice(0, 3);
+  const ground = newest?.[0] ?? null;
   const isOwner = rel?.isYou ?? false;
   /** sin discos */
   const bare = items?.length === 0;
 
   const handle = initial?.owner?.username;
-  const load = useCallback(async () => {
-    const lists = await repo.listsOfProfile(ownerId);
+  const read = useCallback(async (now: boolean) => {
+    // el rack y sus discos a la vez, si ya se sabe cuál es
+    const [lists, inside] = await readOnce(repo, path, now, () =>
+      Promise.all([repo.listsOfProfile(ownerId), listId ? repo.releasesOfList(listId) : null]),
+    );
     const listed = lists.find((l) => (listId ? l.id === listId : l.slug === slug));
     // un rack «solo con el enlace», o uno privado que compartes, no sale en el
     // perfil: se pide por su dirección, que es lo que ha traído aquí
     const linked = !listed && handle ? await repo.rackByLink(handle, slug) : null;
     const found = listed ?? linked?.list ?? null;
+    if (!found) {
+      forget(repo, path);
+      setList(null);
+      setMissing(true);
+      return setItems([]);
+    }
+    const releases = linked?.releases ?? inside ?? (await repo.releasesOfList(found.id));
+    learn(repo, path, { list: found, items: releases });
+    setMissing(false);
     setList(found);
-    setMissing(!found);
-    if (!found) return setItems([]);
-    const releases = linked?.releases ?? (await repo.releasesOfList(found.id));
     setItems(releases);
 
     // Who put each record here — only worth asking on a shared list, where the
@@ -143,19 +162,25 @@ export default function ListView({
       );
       setAttribution(Object.fromEntries(pairs.filter(([, name]) => name)));
     }
-  }, [repo, ownerId, listId, slug, handle]);
+  }, [repo, path, ownerId, listId, slug, handle]);
+  const load = useCallback(() => read(false), [read]);
 
   useEffect(() => {
-    load().catch(() => setFailed(true));
-  }, [load]);
+    read(early).catch(() => setFailed(true));
+  }, [read, early]);
+
+  const change = (next: ListWithRecord) => {
+    learn(repo, path, { list: next });
+    setList(next);
+  };
 
   /* Lo que cambias desde la ficha de un disco (quitarlo, borrarlo, deshacerlo)
      se ve aquí en cuanto está guardado. */
   const inside = list && (isOwner || helping) ? lib.idsOf(list.id).join() : null;
-  const before = useRef<string | null>(null);
+  const last = useRef<string | null>(null);
   useEffect(() => {
-    const was = before.current;
-    before.current = inside;
+    const was = last.current;
+    last.current = inside;
     if (was !== null && inside !== null && was !== inside) load().catch(() => {});
   }, [inside, load]);
 
@@ -188,7 +213,7 @@ export default function ListView({
     label: `Volver a ${cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName}`,
   };
 
-  const count = items?.length ?? list?.itemCount ?? 0;
+  const count = items?.length ?? list?.itemCount ?? initial?.itemCount ?? 0;
   const description = list?.description ?? initial?.description;
   const helps = isOwner || helping;
   const editors = people.filter((p) => !p.pending).map((p) => p.profile);
@@ -224,14 +249,14 @@ export default function ListView({
           isOwner && list.visibility === "private"
             ? async () => {
                 const ok = await lib.setListVisibility(list.id, "unlisted");
-                if (ok) setList({ ...list, visibility: "unlisted" });
+                if (ok) change({ ...list, visibility: "unlisted" });
                 return ok;
               }
             : undefined
         }
         onRename={
           isOwner && list.kind === "custom"
-            ? (name) => void lib.renameList(list.id, name).then((ok) => ok && setList({ ...list, title: name }))
+            ? (name) => void lib.renameList(list.id, name).then((ok) => ok && change({ ...list, title: name }))
             : undefined
         }
         what={list.kind === "collection" ? "colección" : undefined}
@@ -308,7 +333,7 @@ export default function ListView({
               {figures}
             </>
           }
-          covers={bare || failed ? [] : items?.slice(-3).reverse().map((v) => coverFor(v))}
+          covers={bare || (failed && !newest) ? [] : newest}
           note={blocked && !isOwner ? "Tienes bloqueada a esta persona." : null}
           primary={primary}
         />
@@ -319,10 +344,10 @@ export default function ListView({
           {/* sin discos no hay cajón que enseñar: el dibujo de abajo ya lo dice */}
           <div className={`mx-auto w-[62%] max-w-[15rem] sm:w-full sm:pr-3 ${bare ? "hidden" : ""}`}>
 
-            {items === null && !failed ? (
+            {!newest && !failed ? (
               <Skeleton className="aspect-square w-full" />
             ) : (
-              <Crate covers={(items ?? []).slice(-3).reverse().map((v) => coverFor(v))} />
+              <Crate covers={newest ?? []} />
             )}
           </div>
 
@@ -340,6 +365,7 @@ export default function ListView({
             {owner && (
               <Link
                 href={`/u/${owner.username}`}
+                known={{ profile: owner }}
                 className="pressable hit flex items-center gap-2 text-sub text-content-secondary transition-colors hover:text-paper"
               >
                 <Avatar
@@ -435,7 +461,7 @@ export default function ListView({
             action={{ label: "Reintentar", onClick: retry }}
           />
         ) : items === null ? (
-          <SkeletonRecordGrid />
+          <SkeletonRecordGrid n={Math.min(count || 10, 15)} />
         ) : missing ? (
           <EmptyState
             title="Este rack ya no está disponible"
@@ -536,5 +562,17 @@ export default function ListView({
         />
       )}
     </Page>
+  );
+}
+
+/** El rack con lo que sabía la tarjeta pulsada; sin nada, su forma. */
+export function LoadingRack() {
+  const repo = useRepository();
+  const { username, list: slug } = useParams<{ username: string; list: string }>();
+  const { list } = useWarm(() => known(repo, `/u/${username}/${slug}`), NOTHING);
+  return list?.owner ? (
+    <ListView listId={list.id} ownerId={list.owner.id} slug={slug} initial={list} early />
+  ) : (
+    <RackLoading />
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import Avatar from "@/components/ui/Avatar";
 import Button, { Spinner } from "@/components/ui/Button";
@@ -243,7 +243,7 @@ function Gift({
       <div className="relative w-full p-4 sm:p-5">
         {/* de quién viene, y lo que se hace con la carta: verla más o quitarla */}
         <header className="flex items-center gap-1">
-          <Link href={`/u/${r.from.username}`} className="pressable hit mr-auto flex min-w-0 items-center gap-2.5">
+          <Link href={`/u/${r.from.username}`} known={{ profile: r.from }} className="pressable hit mr-auto flex min-w-0 items-center gap-2.5">
             <Avatar name={r.from.displayName} handle={r.from.username} src={r.from.avatarUrl} size="xs" />
             <span className="flex min-w-0 gap-1 text-sub text-content-secondary">
               <span className="truncate font-medium text-paper">{r.from.displayName}</span>

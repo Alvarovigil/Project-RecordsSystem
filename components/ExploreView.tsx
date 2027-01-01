@@ -19,7 +19,8 @@ import FromOthersRail from "@/components/explore/FromOthersRail";
 import PersonCard from "@/components/community/PersonCard";
 import ListCard from "@/components/community/ListCard";
 import { useRepository } from "@/hooks/useRepository";
-import { useExploreDay, type ExploreRead } from "@/hooks/useExploreDay";
+import { known, learn } from "@/lib/data/known";
+import { useExploreDay, type ExploreDay, type ExploreRead } from "@/hooks/useExploreDay";
 import { blockedPeople } from "@/hooks/useSocial";
 import RecordSheet from "@/components/mobile/RecordSheet";
 import { usePlaybackContext } from "@/lib/playback-context";
@@ -75,6 +76,8 @@ export default function ExploreView() {
      esqueletos. Sin esto pintaría este componente a medias. */
   useSearchParams();
   const [shell] = useState(readShell);
+  /** lo que se enseñaba la última vez: se pinta ya y se vuelve a leer por detrás */
+  const [before] = useState(() => (known(repo, "/explorar").explore as ExploreDay | undefined) ?? null);
 
   /** the client has mounted: what only it knows (your shelf) can be drawn */
   const [mounted, setMounted] = useState(false);
@@ -97,7 +100,7 @@ export default function ExploreView() {
    */
   const waitingSince = useRef<number | null>(null);
   /** los racks (y la gente) ya han contestado, con algo o con nada */
-  const [answered, setAnswered] = useState(false);
+  const [answered, setAnswered] = useState(Boolean(before));
   /**
    * Leer otra vez. Lo que había contestado deja de contar: mientras vuelve la
    * respuesta, los huecos esperan con su esqueleto en vez de afirmar que no
@@ -128,7 +131,7 @@ export default function ExploreView() {
   }, [reread]);
 
   /** lo último que ha contestado la base; qué se enseña de ello, en `useExploreDay` */
-  const [read, setRead] = useState<ExploreRead | null>(null);
+  const [read, setRead] = useState<ExploreRead | null>(before?.community.of ?? null);
   const [loading, setLoading] = useState(false);
   /** the record whose sheet is open, opened from a result */
   const [openRecord, setOpenRecord] = useState<Vinyl | null>(null);
@@ -170,10 +173,17 @@ export default function ExploreView() {
   const gate = useEntryGate();
 
   const me = session.user?.id ?? null;
-  const { community, sections, rowsOf } = useExploreDay({ lib, me, known: !session.loading, read });
+  const { community, sections, rowsOf } = useExploreDay({
+    lib,
+    me,
+    known: !session.loading,
+    read,
+    before,
+    onSettled: (day) => learn(repo, "/explorar", { explore: day }),
+  });
   const { today = null, racks: lists = [], house = [], finds = [], people = [] } = community ?? {};
   /** contestado y elegido: antes de lo segundo, el esqueleto sigue */
-  const listsSettled = answered && (read === null || community?.of === read);
+  const listsSettled = answered && (read === null || community !== null);
   /** el de hoy ya sale arriba, en grande */
   const apart = (all: typeof lists) => (todayGone ? all : all.filter((l) => l.id !== today?.id));
   const otherRacks = apart(lists);
@@ -267,8 +277,9 @@ export default function ExploreView() {
     /* Lo que contestó una lectura anterior no vale para esta: si falló y
        luego se volvió a leer, el hueco se quedaba con «ya ha contestado»
        sin error y decía «Todavía no hay racks» mientras la nueva lectura
-       seguía en el aire (F8). Con racks ya en pantalla no cambia nada. */
-    setAnswered(false);
+       seguía en el aire (F8). Con una buena ya en pantalla no cambia nada: se
+       vuelve a leer por detrás. */
+    if (!read) setAnswered(false);
     // lo de quien has bloqueado no sale en tu Explorar
     const blocked = blockedPeople(repo);
     /* Cada mitad por su lado: si fallan los racks, se dice; si solo
@@ -306,6 +317,8 @@ export default function ExploreView() {
       alive = false;
       clearTimeout(slow);
     };
+    // `read` solo dice si ya había algo: leerlo otra vez por él sería un bucle
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, retry, round, me]);
 
   /** sin red o con la lectura caída tampoco va a llegar nada más */

@@ -2,7 +2,7 @@
 
 import { openSearch } from "@/lib/search-door";
 import { createContext, Fragment, useContext, useEffect, useState } from "react";
-import NextLink from "next/link";
+import NextLink from "@/components/ui/LayerLink";
 import { useSearchParams } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import Avatar, { Cover } from "@/components/ui/Avatar";
@@ -10,8 +10,12 @@ import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import Segmented from "@/components/ui/Segmented";
 import Select from "@/components/ui/Select";
-import { SkeletonActivity } from "@/components/ui/Skeleton";
+import Skeleton, { SkeletonActivity } from "@/components/ui/Skeleton";
 import { useSocial } from "@/hooks/useSocial";
+import { useRepository } from "@/hooks/useRepository";
+import { useWarm } from "@/hooks/useWarm";
+import { known, learn, NOTHING } from "@/lib/data/known";
+import { briefRecord } from "@/lib/public-record";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useEntryOnArrival } from "@/hooks/useEntryOnArrival";
 import { useIsVisitor } from "@/hooks/useSession";
@@ -56,11 +60,13 @@ const LENSES: [Lens, string][] = [
  * and they leave when they are answered.
  */
 export default function ActivityView() {
+  const base = useRepository();
   const { repo } = useSocial();
   const notif = useNotifications();
   const visitor = useIsVisitor();
   const { isPhone } = useDevice();
-  const [events, setEvents] = useState<ActivityEvent[] | null>(null);
+  const before = useWarm(() => known(base, "/actividad"), NOTHING);
+  const [events, setEvents] = useState<ActivityEvent[] | null>(before.events ?? null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   /**
@@ -87,20 +93,26 @@ export default function ActivityView() {
     setFailed(false);
     repo
       .activity()
-      .then((all) => alive && setEvents(all))
+      .then((all) => {
+        if (!alive) return;
+        learn(base, "/actividad", { events: all });
+        setEvents(all);
+      })
       .catch(() => alive && setFailed(true));
     return () => {
       // la respuesta de un backend que ya no es este no pisa la buena
       alive = false;
     };
-  }, [repo, tries]);
+  }, [repo, base, tries]);
 
   /** sin vaciar lo que se está viendo: lo nuevo entra cuando llega */
   const [round, setRound] = useState(0);
   const refresh = async () => {
     notif.reload();
     setRound((n) => n + 1);
-    setEvents(await repo.activity());
+    const all = await repo.activity();
+    learn(base, "/actividad", { events: all });
+    setEvents(all);
     setFailed(false);
   };
 
@@ -236,6 +248,25 @@ const ENTER = {
   see: true,
 };
 
+/** siempre la misma: se monta una vez por visita */
+let sample: ActivityGroup[] = [];
+
+/** Lo que pinta el servidor mientras llega el código: la misma pantalla, esperando. */
+export function ActivityShell() {
+  return (
+    <Page width="narrow">
+      <h1 className="sr-only">Actividad</h1>
+      <div aria-hidden className="-mt-1 mb-4 flex h-11 items-center text-title font-medium text-paper md:hidden">
+        Actividad
+      </div>
+      <Skeleton className="mb-6 h-[34px] w-44" radius={999} />
+      <div className="pt-2">
+        <SkeletonActivity n={4} />
+      </div>
+    </Page>
+  );
+}
+
 /**
  * Sin cuenta: la pantalla llena, pero desenfocada.
  *
@@ -243,12 +274,15 @@ const ENTER = {
  * inventada, así que ni se lee ni se pulsa: lo que se puede hacer está delante.
  */
 function Example() {
-  const [groups, setGroups] = useState<ActivityGroup[]>([]);
+  const [groups, setGroups] = useState<ActivityGroup[]>(sample);
   useEffect(() => {
     let alive = true;
     void createLocalRepository()
       .activity()
-      .then((all) => alive && setGroups(groupActivity(all)));
+      .then((all) => {
+        sample = groupActivity(all);
+        if (alive) setGroups(sample);
+      });
     return () => {
       alive = false;
     };
@@ -265,7 +299,7 @@ function Example() {
           className="h-full select-none overflow-y-clip px-3 blur-[6px] [mask-image:linear-gradient(#000_70%,transparent)]"
         >
           <Still.Provider value>
-            <River groups={groups} />
+            {groups.length > 0 ? <River groups={groups} /> : <SkeletonActivity n={4} />}
           </Still.Provider>
         </div>
         <div
@@ -355,6 +389,7 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
       {g.releases[0]?.cover && (
         <Link
           href={`/disco/${encodeURIComponent(g.releases[0].slug)}`}
+          known={{ record: briefRecord(g.releases[0]) }}
           aria-label={g.releases[0].title}
           className="pressable shrink-0 sm:hidden"
         >
@@ -367,7 +402,7 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
       <div className={`hidden shrink-0 -space-x-2 sm:flex ${g.releases[0]?.cover ? "" : "!flex"}`}>
         {g.actors.slice(0, 3).map((a) => (
           // el nombre está en la frase: al tabular y al leer, un enlace por persona
-          <Link key={a.id} href={`/u/${a.username}`} aria-hidden tabIndex={-1} className={`pressable ${g.actors.length > 1 ? "hit-y" : "hit"}`}>
+          <Link key={a.id} href={`/u/${a.username}`} known={{ profile: a }} aria-hidden tabIndex={-1} className={`pressable ${g.actors.length > 1 ? "hit-y" : "hit"}`}>
             <span className="block rounded-full ring-2 ring-surface">
               <Avatar
                 name={a.displayName}
@@ -402,7 +437,7 @@ function Row({ group: g, today }: { group: ActivityGroup; today: boolean }) {
             <li key={r.slug} className="w-11 rounded-sleeve shadow-[-6px_0_12px_rgb(0_0_0/0.45)]">
               {/* no titles under them: the sentence already said what this is,
                   and five captions would be a second, competing sentence */}
-              <Link href={`/disco/${encodeURIComponent(r.slug)}`} aria-label={r.title} className="pressable block">
+              <Link href={`/disco/${encodeURIComponent(r.slug)}`} known={{ record: briefRecord(r) }} aria-label={r.title} className="pressable block">
                 <Cover src={r.cover} alt="" className="rounded-[3px]" />
               </Link>
             </li>
@@ -456,7 +491,7 @@ function Names({ people }: { people: ActivityGroup["actors"] }) {
   return people.slice(0, 2).map((p, i) => (
     <Fragment key={p.id}>
       {i > 0 && (rest > 0 ? ", " : " y ")}
-      <Link href={`/u/${p.username}`} className="font-medium text-paper hover:underline">
+      <Link href={`/u/${p.username}`} known={{ profile: p }} className="font-medium text-paper hover:underline">
         {p.displayName}
       </Link>
       {i > 0 && rest > 0 && ` y ${rest} más`}
@@ -482,7 +517,7 @@ function Sentence({
   listHref?: string;
 }) {
   const who = (
-    <Link href={`/u/${lead.username}`} className="font-medium text-paper hover:underline">
+    <Link href={`/u/${lead.username}`} known={{ profile: lead }} className="font-medium text-paper hover:underline">
       {lead.displayName}
     </Link>
   );
@@ -508,7 +543,7 @@ function Sentence({
           {g.count === 1 ? (
             "un rack nuevo"
           ) : (
-            <Link href={`/u/${lead.username}`} className="font-medium text-paper hover:underline">
+            <Link href={`/u/${lead.username}`} known={{ profile: lead }} className="font-medium text-paper hover:underline">
               {g.count} racks nuevos
             </Link>
           )}
@@ -551,7 +586,7 @@ function Sentence({
           {g.targets.slice(0, 2).map((t, i) => (
             <span key={t.id}>
               {i > 0 && " y "}
-              <Link href={`/u/${t.username}`} className="font-medium text-paper hover:underline">
+              <Link href={`/u/${t.username}`} known={{ profile: t }} className="font-medium text-paper hover:underline">
                 {t.displayName}
               </Link>
             </span>

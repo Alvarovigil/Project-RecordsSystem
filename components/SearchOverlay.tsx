@@ -567,6 +567,7 @@ export default function SearchOverlay({
                   <li key={a.slug}>
                     <LayerLink
                       href={`/artista/${a.slug}`}
+                      known={{ name: a.name }}
                       onNavigate={onClose}
                       className="flex items-center gap-3 rounded-control p-2 transition-colors duration-fast hover:bg-fill-subtle focus-visible:!outline-offset-[-2px]"
                     >

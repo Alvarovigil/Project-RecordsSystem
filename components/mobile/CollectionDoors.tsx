@@ -109,6 +109,7 @@ export default function CollectionDoors({
             <li key={a.slug}>
               <LayerLink
                 href={`/artista/${a.slug}`}
+                known={{ name: a.name }}
                 onNavigate={() => setArtistsOpen(false)}
                 className="flex items-center gap-3.5 px-5 py-2.5 transition-colors hover:bg-fill-subtle"
               >

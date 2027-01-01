@@ -40,6 +40,7 @@ export default function RackStrip({
           {/* el enlace es el marco entero; el corazón va por encima */}
           <LayerLink
             href={`/u/${list.owner.username}/${list.slug}`}
+            known={{ list, covers }}
             className={`${FRAME_TITLE} line-clamp-4 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-line-focus`}
           >
             {listTitleFor(list, mine)}

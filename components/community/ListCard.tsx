@@ -3,6 +3,7 @@
 import LayerLink from "@/components/ui/LayerLink";
 import Crate from "@/components/ui/Crate";
 import RetryImg from "@/components/ui/RetryImg";
+import type { Known } from "@/lib/data/known";
 import type { ListWithRecord } from "@/lib/data/types";
 import { listTitleFor } from "@/lib/list-title";
 import ListMetrics from "./ListMetrics";
@@ -52,6 +53,7 @@ export default function ListCard({
     <div className="group">
       <LayerLink
         href={to}
+        known={list.owner && { list: list as Known["list"], covers }}
         className="pressable block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-focus"
       >
         {/* A crate with the last three records in it, rather than a grid of four

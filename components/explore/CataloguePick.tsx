@@ -9,6 +9,8 @@ import Rail from "@/components/ui/Rail";
 import Skeleton, { Hold, SkeletonLine } from "@/components/ui/Skeleton";
 import { albumFromCatalogueTitle, artistFromCatalogueTitle } from "@/lib/artist";
 import { stepsIn } from "@/lib/steps";
+import { useRepository } from "@/hooks/useRepository";
+import { known, learn } from "@/lib/data/known";
 import type { Saving, WantedRow } from "./MostWanted";
 
 const SHOWN = 12;
@@ -47,15 +49,24 @@ export default function CataloguePick({
   /** cuáles de los que contesta el catálogo; sin esto, los primeros */
   choose?: (rows: WantedRow[]) => WantedRow[];
 }) {
-  const [rows, setRows] = useState<WantedRow[] | null>(null);
+  const repo = useRepository();
+  const place = `/explorar/${query.replace(/[?#]/g, "")}`;
+  const [rows, setRows] = useState<WantedRow[] | null>((known(repo, place).rows as WantedRow[] | undefined) ?? null);
   const [looking, setLooking] = useState<WantedRow | null>(null);
 
   useEffect(() => {
+    // lo elegido para hoy no cambia: al volver no se le pide otra vez al catálogo
+    if (known(repo, place).rows) return;
     let alive = true;
     fetch(`/api/discogs/trending?${query}`)
       .then((r) => r.json())
-      .then((d) => alive && setRows((choose?.(d.results ?? []) ?? d.results ?? []).slice(0, SHOWN)))
-      .catch(() => alive && setRows([]));
+      .then((d) => {
+        if (!alive) return;
+        const next: WantedRow[] = (choose?.(d.results ?? []) ?? d.results ?? []).slice(0, SHOWN);
+        if (Array.isArray(d.results)) learn(repo, place, { rows: next });
+        setRows(next);
+      })
+      .catch(() => alive && setRows((was) => was ?? []));
     return () => {
       alive = false;
     };

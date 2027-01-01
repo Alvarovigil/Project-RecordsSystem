@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import ActivityView from "@/components/ActivityView";
+import ActivityView, { ActivityShell } from "@/components/ActivityView";
 
 export const metadata = {
   title: "Actividad",
@@ -9,7 +9,7 @@ export const metadata = {
 export default function ActivityPage() {
   // el filtro va en la dirección, y eso pide un límite para seguir siendo estática
   return (
-    <Suspense>
+    <Suspense fallback={<ActivityShell />}>
       <ActivityView />
     </Suspense>
   );

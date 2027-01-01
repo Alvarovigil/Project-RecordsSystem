@@ -197,6 +197,7 @@ function Peek({
                     <p className="text-body text-paper">{title}</p>
                     <LayerLink
                       href={`/u/${owner.username}`}
+                      known={{ profile: owner }}
                       onNavigate={() => {
                         close();
                         onNavigate?.();

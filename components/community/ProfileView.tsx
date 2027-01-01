@@ -1,10 +1,10 @@
 "use client";
 
+import { useParams } from "next/navigation";
 import { stepsIn } from "@/lib/steps";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import Button from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Avatar";
 import { useDevice } from "@/hooks/useDevice";
@@ -28,6 +28,10 @@ import { useLibrary } from "@/hooks/useLibrary";
 import { useRecordActions } from "@/hooks/useRecordActions";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { useRepository } from "@/hooks/useRepository";
+import { knownProfile } from "@/hooks/useSession";
+import { useWarm } from "@/hooks/useWarm";
+import { ProfileLoading } from "./HeroSkeletons";
+import { hint, known, learn, NOTHING, readOnce } from "@/lib/data/known";
 import { isRealId, repositoryKey, resetRepository } from "@/lib/data";
 import { useRelationship } from "@/hooks/useRelationship";
 import type { ListWithRecord, Profile, ProfileStats, SavedList } from "@/lib/data/types";
@@ -46,6 +50,7 @@ import Loading from "@/components/ui/Loading";
 import RetryImg from "@/components/ui/RetryImg";
 import BackButton from "@/components/ui/BackButton";
 import Rail from "@/components/ui/Rail";
+import { go } from "@/lib/go";
 /**
  * One profile screen, for you and for everyone else.
  *
@@ -72,19 +77,26 @@ export default function ProfileView({
   profileId,
   /** rendered before the data arrives, so the name doesn't pop in */
   initialProfile,
+  early = false,
 }: {
+  /** es el esqueleto de la ruta: pinta lo que se sabe y adelanta la lectura */
+  early?: boolean;
   profileId: string;
   initialProfile?: Profile | null;
 }) {
   const repo = useRepository();
   const toast = useToast();
-  const router = useRouter();
   const { rel } = useRelationship(profileId);
+  const path = `/u/${initialProfile?.username ?? profileId}`;
+  /** lo de la otra vez, o lo que sabía la tarjeta que se ha pulsado */
+  const before = useWarm(() => known(repo, path), NOTHING);
   const [profile, setProfile] = useState<Profile | null>(initialProfile ?? null);
-  const [stats, setStats] = useState<ProfileStats | null>(null);
-  const [lists, setLists] = useState<ListWithRecord[] | null>(null);
+  const [stats, setStats] = useState<ProfileStats | null>(before.stats ?? null);
+  const [lists, setLists] = useState<ListWithRecord[] | null>(before.lists ?? null);
+  /** los tres que ha elegido para presentarse; nulo hasta saberlo */
+  const [picks, setPicks] = useState<string[] | null>(before.picks ?? null);
   const [saved, setSaved] = useState<SavedList[]>([]);
-  const [covers, setCovers] = useState<Record<string, string[]>>({});
+  const [covers, setCovers] = useState<Record<string, string[]>>(before.mosaics ?? {});
   const [people, setPeople] = useState<"followers" | "following" | null>(null);
   const [editing, setEditing] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -114,32 +126,44 @@ export default function ProfileView({
   };
   const unblock = useUnblock({ id: profileId, displayName: profile?.displayName ?? "esta persona" }, onBlocked);
 
-  const read = useCallback(() => {
-    return Promise.all([
-      repo.getProfile(profileId),
-      repo.profileStats(profileId),
-      repo.listsOfProfile(profileId),
-    ]).then(([p, s, l]) => {
+  /** lo leído en esta visita; lo recordado no vuelve a pedir nada */
+  const [live, setLive] = useState<ListWithRecord[] | null>(null);
+  const read = useCallback(
+    async (now = false) => {
+      const [p, s, l, chosen] = await readOnce(repo, path, now, () =>
+        Promise.all([
+          repo.getProfile(profileId),
+          repo.profileStats(profileId),
+          repo.listsOfProfile(profileId),
+          repo.picksOf(profileId).catch(() => null),
+        ]),
+      );
+      learn(repo, path, { profile: p ?? undefined, stats: s, lists: l, picks: chosen ?? undefined });
       // never overwrite a profile the server already resolved with a null: a
       // failed lookup should leave the page as it was, not blank the name
       if (p) setProfile(p);
       setStats(s);
       setLists(l);
+      setLive(l);
+      setPicks((was) => chosen ?? was ?? []);
       // The mosaics used to be built by cross-referencing each list's ids
       // against your own library — which only exists for your own profile, and
       // only on the local backend. Everyone else got fourteen empty squares.
       if (l.length) {
-        repo
-          .coversOfLists(l.map((x) => x.id))
-          .then(setCovers)
+        readOnce(repo, `${path}#portadas`, now, () => repo.coversOfLists(l.map((x) => x.id)))
+          .then((c) => {
+            learn(repo, path, { mosaics: c });
+            setCovers((was) => ({ ...was, ...c }));
+          })
           .catch(() => {});
       }
-    });
-  }, [repo, profileId]);
+    },
+    [repo, path, profileId],
+  );
   // si falla, se queda lo que había
   const load = useCallback(() => void read().catch(() => {}), [read]);
 
-  useEffect(load, [load]);
+  useEffect(() => void read(early).catch(() => {}), [read, early]);
 
   // Only yours: someone else's saved lists and full library are a different
   // question, and answering it here would mean four requests on every visit.
@@ -171,60 +195,52 @@ export default function ProfileView({
    * donde salen los destacados: lo que alguien ha colocado tres veces le
    * importa tres veces.
    */
-  const [loose, setTheirs] = useState<Vinyl[] | null>(null);
+  const [loose, setTheirs] = useState<Vinyl[] | null>(before.records ?? null);
   // los tuyos salen de la biblioteca, que se entera en el acto de lo que cambias
   const theirs = isYou ? (lib.ready ? lib.own : null) : loose;
-  const [timesFiled, setTimesFiled] = useState<Map<string, number>>(new Map());
-
+  const [timesFiled, setTimesFiled] = useState<Map<string, number>>(before.filed ?? new Map());
   /** los que solo están en deseos: no los tiene, así que no cuentan en sus cifras */
-  const [wished, setWished] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    let alive = true;
-    void (async () => {
-      // en el tuyo, lo que tienes y lo que quieres lo separa la biblioteca
-      const all = isYou ? [] : (lists ?? []);
-      const wish = all.find((l) => l.kind === "wishlist");
-      const home = all.find((l) => l.kind === "collection");
-      if (!wish) return new Set<string>();
-      const [w, h] = await Promise.all([repo.releasesOfList(wish.id), home ? repo.releasesOfList(home.id) : []]);
-      const has = new Set(h.map((v) => v.id));
-      return new Set(w.map((v) => v.id).filter((id) => !has.has(id)));
-    })()
-      .catch(() => new Set<string>())
-      .then((ids) => alive && setWished(ids));
-    return () => {
-      alive = false;
-    };
-  }, [repo, isYou, lists]);
+  const [wished, setWished] = useState<Set<string>>(before.wished ?? new Set());
 
   /** los racks que se enseñan: la colección tiene su propia sección */
   const racks = lists?.filter((l) => l.kind !== "collection") ?? null;
 
-  const listKey = (lists ?? []).slice(0, 8).map((l) => l.id).join(",");
   useEffect(() => {
-    if (!listKey) {
-      if (lists !== null) setTheirs([]);
-      return;
-    }
+    if (!live) return;
     let alive = true;
-    Promise.all(
-      listKey.split(",").map((id) => repo.releasesOfList(id).catch(() => [] as Vinyl[])),
-    ).then((buckets) => {
-      if (!alive) return;
-      const filed = new Map<string, number>();
-      const byId = new Map<string, Vinyl>();
-      for (const bucket of buckets)
-        for (const v of bucket) {
-          byId.set(v.id, v);
-          filed.set(v.id, (filed.get(v.id) ?? 0) + 1);
-        }
-      setTimesFiled(filed);
-      setTheirs([...byId.values()]);
-    });
+    const shelves = live.slice(0, 8);
+    const wish = live.find((l) => l.kind === "wishlist");
+    const home = live.find((l) => l.kind === "collection");
+    const wanted = [...new Set([...shelves, wish, home].flatMap((l) => (l ? [l.id] : [])))];
+    /* Todo junto y de una vez: si los deseos llegaran después, esos discos se
+       contarían un momento como suyos y luego desaparecerían. */
+    readOnce(repo, `${path}#discos`, early, () =>
+      Promise.all(wanted.map(async (id) => [id, await repo.releasesOfList(id).catch(() => [] as Vinyl[])] as const)),
+    ).then(
+      (read) => {
+        if (!alive) return;
+        const inside = new Map(read);
+        const filed = new Map<string, number>();
+        const byId = new Map<string, Vinyl>();
+        for (const l of shelves)
+          for (const v of inside.get(l.id) ?? []) {
+            byId.set(v.id, v);
+            filed.set(v.id, (filed.get(v.id) ?? 0) + 1);
+          }
+        const has = new Set((home ? inside.get(home.id) : [])?.map((v) => v.id));
+        // en el tuyo, lo que tienes y lo que quieres lo separa la biblioteca
+        const only = new Set((wish ? inside.get(wish.id) : [])?.map((v) => v.id).filter((id) => !has.has(id)));
+        const all = [...byId.values()];
+        learn(repo, path, { records: all, filed, wished: only });
+        setTimesFiled(filed);
+        setWished(only);
+        setTheirs(all);
+      },
+    );
     return () => {
       alive = false;
     };
-  }, [listKey, repo, lists]);
+  }, [live, repo, path, early]);
 
   /**
    * Los tres elegidos, con red de seguridad.
@@ -235,19 +251,12 @@ export default function ProfileView({
    * el hueco es una invitación a elegir, porque es lo único de esta pantalla
    * que merece pedirse.
    */
-  const [picks, setPicks] = useState<string[]>([]);
-  useEffect(() => {
-    repo
-      .picksOf(profileId)
-      .then(setPicks)
-      .catch(() => setPicks([]));
-  }, [repo, profileId]);
-
   const standouts = useMemo(
     () => standoutsOf(theirs ?? [], timesFiled),
     [theirs, timesFiled],
   );
   const picked = useMemo(() => {
+    if (!picks) return [];
     const chosen = picks
       .map((id) => (theirs ?? []).find((v) => v.id === id))
       .filter((v): v is Vinyl => Boolean(v));
@@ -301,13 +310,13 @@ export default function ProfileView({
       genres: found.genres,
       artists: whole ? found.artists : [],
       shared,
-      onArtist: (name) => router.push(`/artista/${artistSlug(name)}`),
+      onArtist: (name) => toArtist(name),
       onRecord: (v) => {
         setAmong([]);
         setOpenRecord(v);
       },
     };
-  }, [theirs, stats, comparing, mineIds, owned, shared, router]);
+  }, [theirs, stats, comparing, mineIds, owned, shared]);
   const [picking, setPicking] = useState(false);
 
 
@@ -340,7 +349,7 @@ export default function ProfileView({
     <Page
       width="full"
       bar={{ title: profile?.displayName ?? "", back: isYou ? undefined : {} }}
-      onRefresh={read}
+      onRefresh={() => read()}
     >
       {/* Una caja en celdas: quién es, cuánta gente y, al pie, las formas de
           mirar lo que tiene. El fondo es su propia portada: cada
@@ -402,13 +411,16 @@ export default function ProfileView({
         <>
           {!isYou && shared.length > 0 && <InCommon records={shared} onOpen={openFrom(shared)} />}
 
-          <Standouts
-            records={picked}
-            onOpen={openFrom(picked)}
-            mine={isYou}
-            chosen={picked !== standouts}
-            onEdit={isYou ? () => setPicking(true) : undefined}
-          />
+          {/* en el tuyo, vacío es una invitación a elegir: antes hay que saber que lo está */}
+          {picks && theirs && (
+            <Standouts
+              records={picked}
+              onOpen={openFrom(picked)}
+              mine={isYou}
+              chosen={picked !== standouts}
+              onEdit={isYou ? () => setPicking(true) : undefined}
+            />
+          )}
 
           <CoverFrame
             title="Últimos discos añadidos"
@@ -502,7 +514,7 @@ export default function ProfileView({
           open={picking}
           onClose={() => setPicking(false)}
           records={owned}
-          current={picks}
+          current={picks ?? []}
           onSave={async (ids) => {
             try {
               await repo.setPicks(ids);
@@ -511,6 +523,7 @@ export default function ProfileView({
               toast.show("No se han guardado tus discos favoritos. Inténtalo otra vez.", { tone: "error" });
               return false;
             }
+            learn(repo, path, { picks: ids });
             setPicks(ids);
             // sustituye al aviso de un intento anterior que falló
             toast.show("Discos favoritos guardados");
@@ -589,6 +602,13 @@ function SettingsLink() {
   );
 }
 
+/** desde la frase de arriba: el nombre se sabe con sus tildes */
+function toArtist(name: string) {
+  const href = `/artista/${artistSlug(name)}`;
+  hint(href, { name });
+  go(href);
+}
+
 type View = "perfil" | "coleccion" | "racks";
 
 /** Las secciones del perfil: tres celdas al pie de su caja. */
@@ -649,4 +669,16 @@ function RackList({
       ))}
     </ul>
   );
+}
+
+/** El perfil con lo que sabía la tarjeta pulsada; sin nada, su forma. */
+export function LoadingProfile() {
+  const repo = useRepository();
+  const { username } = useParams<{ username: string }>();
+  const me = useWarm(knownProfile, null);
+  const { profile = me && (me.username === username || me.id === username) ? me : null } = useWarm(
+    () => known(repo, `/u/${username}`),
+    NOTHING,
+  );
+  return profile ? <ProfileView profileId={profile.id} initialProfile={profile} early /> : <ProfileLoading />;
 }

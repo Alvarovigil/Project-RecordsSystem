@@ -83,6 +83,7 @@ export default function PersonRow({
           row and hovering it should not light up a face it does not lead to */}
       <LayerLink
         href={`/u/${profile.username}`}
+          known={{ profile }}
         onNavigate={onNavigate}
         className="group pressable flex min-w-0 flex-1 items-center gap-3 py-2.5"
       >

@@ -1,31 +1,21 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import RecordSheet from "@/components/mobile/RecordSheet";
-import { RecordLoadingPhone } from "@/components/record/RecordLoading";
+import RecordLoading, { RecordLoadingPhone } from "@/components/record/RecordLoading";
 import { useDevice } from "@/hooks/useDevice";
 import { useRecordActions } from "@/hooks/useRecordActions";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useRepository } from "@/hooks/useRepository";
+import { useWarm } from "@/hooks/useWarm";
+import { known, learn, readOnce } from "@/lib/data/known";
 import { useIsVisitor } from "@/hooks/useSession";
 import { usePlaybackContext } from "@/lib/playback-context";
 import { previousPath } from "@/lib/nav-history";
+import type { PublicRecord } from "@/lib/public-record";
 import type { Vinyl } from "@/lib/types";
-
-/** Lo que el servidor sabe de un disco del catálogo común. */
-export type PublicRecord = {
-  slug: string;
-  discogsId: number | null;
-  title: string;
-  artist: string;
-  year: number | null;
-  genre: string | null;
-  label: string | null;
-  country: string | null;
-  cover: string | null;
-};
 
 const asVinyl = (r: PublicRecord): Vinyl => ({
   id: r.slug,
@@ -49,7 +39,7 @@ const asVinyl = (r: PublicRecord): Vinyl => ({
  * otra: había dos diseños para lo mismo y el de aquí se había quedado aparte.
  * El servidor pinta lo que sabe; lo que suena y las canciones llegan después.
  */
-export default function RecordView({ record }: { record: PublicRecord }) {
+export default function RecordView({ record, early = false }: { record: PublicRecord; /** es el esqueleto de la ruta */ early?: boolean }) {
   const router = useRouter();
   const { measured } = useDevice();
   const repo = useRepository();
@@ -59,17 +49,22 @@ export default function RecordView({ record }: { record: PublicRecord }) {
   const audio = usePlaybackContext();
   const { lib, collections, mine, coverOf } = useCatalogueSave();
 
-  const [full, setFull] = useState<Vinyl | null>(null);
+  const path = `/disco/${record.slug}`;
+  const before = useWarm(() => known(repo, path).items?.[0] ?? null, null);
+  const [full, setFull] = useState<Vinyl | null>(before);
   useEffect(() => {
     let alive = true;
-    repo
-      .recordBySlug(record.slug)
-      .then((v) => alive && v && setFull(v))
+    readOnce(repo, path, early, () => repo.recordBySlug(record.slug))
+      .then((v) => {
+        if (!v) return;
+        learn(repo, path, { record, items: [v] });
+        if (alive) setFull(v);
+      })
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, [repo, record.slug]);
+  }, [repo, path, record, early]);
 
   /** el tuyo, con tu portada y tu ejemplar, si ya está en tu biblioteca */
   const yours = useMemo(
@@ -102,4 +97,12 @@ export default function RecordView({ record }: { record: PublicRecord }) {
       />
     </>
   );
+}
+
+/** La pantalla del disco con lo que sabía la tarjeta pulsada; sin nada, su forma. */
+export function LoadingRecord() {
+  const repo = useRepository();
+  const { slug } = useParams<{ slug: string }>();
+  const record = useWarm(() => known(repo, `/disco/${slug}`).record ?? null, null);
+  return record ? <RecordView record={record} early /> : <RecordLoading />;
 }

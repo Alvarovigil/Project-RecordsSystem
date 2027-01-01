@@ -4,8 +4,8 @@ import { openSearch } from "@/lib/search-door";
 import { stepsIn } from "@/lib/steps";
 import { genreLabel } from "@/lib/doors";
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/components/ui/LayerLink";
+import { useParams, useRouter } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
 import EmptyState from "@/components/ui/EmptyState";
 import { useImagesReady } from "@/hooks/useImagesReady";
@@ -19,7 +19,10 @@ import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useToast } from "@/components/ui/Toast";
 import { coverFor } from "@/lib/cover";
 import { artistSlug, cleanArtist, findArtist } from "@/lib/artist";
-import { ARTIST_ROWS, getArtist, type ArtistRelease } from "@/lib/artist-cache";
+import { ARTIST_ROWS, artistKnown, getArtist, type ArtistPayload, type ArtistRelease } from "@/lib/artist-cache";
+import { known, learn } from "@/lib/data/known";
+import { useRepository } from "@/hooks/useRepository";
+import { useWarm } from "@/hooks/useWarm";
 import { KIND_LABEL, KIND_ORDER } from "@/lib/artist-kind";
 import type { ArtistFacts } from "@/lib/artist-facts";
 import type { Vinyl } from "@/lib/types";
@@ -52,8 +55,11 @@ import { publicUrl, share as shareNative } from "@/lib/platform";
 export default function ArtistView({
   slug,
   knownName = null,
+  early = false,
 }: {
   slug: string;
+  /** es el esqueleto de la ruta: se pinta con lo que se sepa, y solo pregunta si sabe por quién */
+  early?: boolean;
   /** el nombre como se escribe; la dirección ha perdido las tildes */
   knownName?: string | null;
 }) {
@@ -65,7 +71,6 @@ export default function ArtistView({
   const visitor = useIsVisitor();
   const gate = useEntryGate();
 
-  const [portrait, setPortrait] = useState<{ image: string | null; name: string; facts: ArtistFacts | null } | null>(null);
   const [looking, setLooking] = useState<CatalogueItem | null>(null);
   const [open, setOpen] = useState<Vinyl | null>(null);
   /* recién guardado: la pantalla del disco llega con la hoja de racks puesta */
@@ -74,7 +79,12 @@ export default function ArtistView({
   const group = useMemo(() => findArtist(lib.owned, slug), [lib.owned, slug]);
   const audio = usePlaybackContext();
   const record = useRecordActions(lib, open);
-  const name = group?.name ?? knownName ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  const repo = useRepository();
+  const path = `/artista/${slug}`;
+  /** como lo escribe la tarjeta que se ha pulsado, o como salió la otra vez */
+  const told = useWarm(() => known(repo, path).name ?? null, null);
+  const sure = group?.name ?? told ?? knownName;
+  const name = sure ?? slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
   // guardar y apuntar, igual que en la pantalla de un disco (hooks/useCatalogueSave)
   const sound = useTileSound();
@@ -108,23 +118,28 @@ export default function ArtistView({
    * de la lista — lo que ya tienes — se calcula después, aquí abajo, que es
    * donde correspondía desde el principio.
    */
-  const [catalogue, setCatalogue] = useState<ArtistRelease[] | null>(null);
+  const before = useWarm(() => artistKnown(name, anchor), null);
+  const [answer, setAnswer] = useState<ArtistPayload | null>(null);
+  /* al llegar tu biblioteca cambia con qué se pregunta, no por quién: lo que
+     ya se ve se queda hasta que conteste */
+  const payload = answer ?? before;
+  const catalogue: ArtistRelease[] | null = payload?.releases ?? null;
+  const portrait = payload?.artist ?? null;
 
+  const wait = early && !sure;
   useEffect(() => {
-    if (!name) return;
+    if (!name || wait) return;
     let alive = true;
-    setCatalogue(null);
-    setPortrait(null);
-
     getArtist(name, anchor).then((d) => {
       if (!alive) return;
-      if (d.artist) setPortrait({ image: d.artist.image ?? null, name: d.artist.name, facts: d.artist.facts ?? null });
-      setCatalogue(d.releases);
+      // una respuesta fallida no borra la buena
+      setAnswer((was) => (d.artist || d.releases.length || !was ? d : was));
+      if (artistSlug(name) === slug) learn(repo, path, { name });
     });
     return () => {
       alive = false;
     };
-  }, [name, anchor]);
+  }, [name, anchor, wait, repo, path, slug]);
 
   /**
    * Lo que te falta, que son los álbumes y no las ediciones.
@@ -234,7 +249,12 @@ export default function ArtistView({
   const answered = more !== null;
   const heroDecoded = useImagesReady(answered ? [heroImage] : []);
   const impatient = useDeadline(4000);
-  const ready = (answered && heroDecoded) || impatient;
+  /* lo que ya se vio entero se pinta entero, y una vez pintado no vuelve atrás */
+  const [shown, setShown] = useState(Boolean(before));
+  const ready = shown || (answered && heroDecoded) || (impatient && !early);
+  useEffect(() => {
+    if (ready) setShown(true);
+  }, [ready]);
 
   const who = portrait?.name || name;
   const titleOf = (r: ArtistRelease) => r.title.replace(new RegExp(`^${escapeRe(name)}\\s+-\\s+`, "i"), "");
@@ -264,7 +284,7 @@ export default function ArtistView({
     if (row) return setLooking(named(row));
     openSearch({ query: `${who} ${title}` });
   };
-  const go = (k: "mostHad" | "mostWanted" | "alsoHad") => facts?.[k] && openTitle(facts[k].title);
+  const show = (k: "mostHad" | "mostWanted" | "alsoHad") => facts?.[k] && openTitle(facts[k].title);
   const goAlbum = (k: "first" | "last") => facts?.albums && openTitle(facts.albums[k].title);
 
   return (
@@ -329,7 +349,7 @@ export default function ArtistView({
             ) : (
               <>
                 <p className={`${FACTS} lg:text-display`}>
-                  <Told parts={said} go={{ had: go("mostHad"), wanted: go("mostWanted"), also: go("alsoHad"), first: goAlbum("first"), last: goAlbum("last") }} />
+                  <Told parts={said} go={{ had: show("mostHad"), wanted: show("mostWanted"), also: show("alsoHad"), first: goAlbum("first"), last: goAlbum("last") }} />
                 </p>
                 {facts && facts.members.length > 1 && <People label="Formación" list={facts.members} />}
                 {facts && facts.groups.length > 0 && <People label="También en" list={facts.groups} />}
@@ -470,6 +490,7 @@ function People({ label, list }: { label: string; list: ArtistFacts["members"] }
           {m.page ? (
             <Link
               href={`/artista/${artistSlug(m.name)}`}
+              known={{ name: m.name }}
               className="text-content-secondary transition-colors hover:text-paper"
             >
               {m.name}
@@ -541,3 +562,15 @@ function escapeRe(s: string) {
 }
 
 export { artistSlug, cleanArtist };
+
+/**
+ * Mientras Next trae la ruta, la misma pantalla con lo que ya se sabe.
+ *
+ * Era un dibujo aparte y no se parecía a la ficha: al llegar, todo cambiaba de
+ * sitio. Siendo la misma, el relevo no mueve nada, y lo que hay que pedir ya
+ * se está pidiendo.
+ */
+export function LoadingArtist() {
+  const { slug } = useParams<{ slug: string }>();
+  return <ArtistView slug={slug} early />;
+}

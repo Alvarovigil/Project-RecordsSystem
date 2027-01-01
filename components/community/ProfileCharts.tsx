@@ -1,7 +1,7 @@
 "use client";
 
 import { genreLabel } from "@/lib/doors";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { artistSlug, cleanArtist } from "@/lib/artist";
 import { decades, distribution, topArtists } from "@/lib/collection-portrait";
 import { labelText } from "@/lib/record-text";
@@ -89,7 +89,7 @@ export default function ProfileCharts({ records }: { records: Vinyl[] }) {
           <ul>
             {artists.map((a) => (
               <li key={a.name}>
-                <Link href={`/artista/${artistSlug(a.name)}`} className="block transition-opacity hover:opacity-70">
+                <Link href={`/artista/${artistSlug(a.name)}`} known={{ name: a.name }} className="block transition-opacity hover:opacity-70">
                   <RuledRow label={a.name} value={a.count} />
                 </Link>
               </li>

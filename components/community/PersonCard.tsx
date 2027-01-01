@@ -119,6 +119,7 @@ export default function PersonCard({
       {!still && (
         <LayerLink
           href={`/u/${profile.username}`}
+          known={{ profile }}
           aria-label={`Ver el perfil de ${profile.displayName}`}
           className="absolute inset-0 z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus"
         />

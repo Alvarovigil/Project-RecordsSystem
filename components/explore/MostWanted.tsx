@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { stepsIn } from "@/lib/steps";
 import { Cover } from "@/components/ui/Avatar";
 import Skeleton, { Hold, SkeletonLine } from "@/components/ui/Skeleton";
@@ -26,6 +26,8 @@ export type Saving = {
 const SHOWN = 12;
 /** los que más gente colecciona; el tuyo se pone delante */
 const GENRES = ["Rock", "Electronic", "Hip Hop", "Jazz", "Funk / Soul", "Pop", "Latin", "Reggae"];
+/** lo ya leído en esta visita, por género: volver a uno, o a Explorar, no lo pide otra vez. Es del catálogo, igual para todo el mundo */
+const read = new Map<string, WantedRow[]>();
 
 /**
  * Los vinilos más buscados del mundo, con su puesto.
@@ -53,17 +55,16 @@ export default function MostWanted({
   onRows?: (count: number) => void;
 }) {
   const [genre, setGenre] = useState<string | null>(null);
-  const [rows, setRows] = useState<WantedRow[] | null>(null);
-  const [waiting, setWaiting] = useState(true);
+  const [rows, setRows] = useState<WantedRow[] | null>(read.get("") ?? null);
+  const [waiting, setWaiting] = useState(rows === null);
   const [looking, setLooking] = useState<WantedRow | null>(null);
-  /** lo ya leído: volver a un género no lo pide otra vez */
-  const read = useRef(new Map<string, WantedRow[]>());
 
   useEffect(() => {
     const key = genre ?? "";
-    const known = read.current.get(key);
+    const known = read.get(key);
     if (known) {
       setRows(known);
+      if (!genre) onRows?.(known.length);
       setWaiting(false);
       return;
     }
@@ -71,7 +72,7 @@ export default function MostWanted({
     setWaiting(true);
     const settle = (next: WantedRow[]) => {
       if (!alive) return;
-      if (next.length) read.current.set(key, next);
+      if (next.length) read.set(key, next);
       setRows(next);
       setWaiting(false);
       if (!genre) onRows?.(next.length);

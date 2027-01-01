@@ -4,6 +4,7 @@ import LayerLink from "@/components/ui/LayerLink";
 
 import RetryImg from "@/components/ui/RetryImg";
 import { SleeveWithDisc } from "@/components/record/Disc";
+import { cleanArtist } from "@/lib/artist";
 /**
  * La cabecera de un disco. La misma para todos los discos.
  *
@@ -124,6 +125,7 @@ export function RecordHero({
                la línea por su propio ancho. */
             <LayerLink
               href={artistHref}
+              known={{ name: cleanArtist(artist) }}
               onNavigate={onNavigate}
               className="pressable hit mt-1.5 inline-block text-body text-content-secondary underline-offset-4 transition hover:text-paper hover:underline"
             >

@@ -1,17 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Recommendations from "./Recommendations";
 import SafetyMenu from "@/components/safety/SafetyMenu";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useCatalogueSave } from "@/hooks/useCatalogueSave";
 import { useSaves } from "@/hooks/useListFlags";
 import { useSocial } from "@/hooks/useSocial";
+import { useWarm } from "@/hooks/useWarm";
+import { known, learn, NOTHING } from "@/lib/data/known";
 import { useTileSound } from "@/hooks/useRecordTiles";
 import { isWished } from "@/lib/collections";
 import { catalogueIdOf } from "@/lib/recommend-text";
 import type { Recommendation } from "@/lib/data/types";
+import { go } from "@/lib/go";
 
 /**
  * Descartadas que aún se pueden recuperar.
@@ -27,14 +29,20 @@ const onScreen = new Set<(r: Recommendation, at: number) => void>();
 export default function ReceivedRecommendations({ round = 0 }: { /** al cambiar, se vuelven a pedir */ round?: number }) {
   const { repo, features } = useSocial();
   const toast = useToast();
-  const router = useRouter();
   const saves = useSaves();
   const sound = useTileSound();
   const { lib, collections, save, wish } = useCatalogueSave();
-  const [items, setItems] = useState<Recommendation[]>([]);
-  const [covers, setCovers] = useState<Record<string, string[]>>({});
-  const [busy, setBusy] = useState<string | null>(null);
   const available = features?.recommendations ?? false;
+  const before = useWarm(() => known(repo, "/actividad"), NOTHING).recommended;
+  const [items, setItems] = useState<Recommendation[]>(before?.items ?? []);
+  const [covers, setCovers] = useState<Record<string, string[]>>(before?.covers ?? {});
+  /* tal como se ven: las contestadas no reaparecen al volver */
+  useEffect(() => {
+    if (available) learn(repo, "/actividad", { recommended: { items, covers } });
+    // se apunta cuando cambian ellas, con quien las ha leído
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, covers]);
+  const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
     if (!available) return;
@@ -104,7 +112,7 @@ export default function ReceivedRecommendations({ round = 0 }: { /** al cambiar,
     if (!r.release) return;
     const id = catalogueIdOf(r.release.slug);
     // uno metido a mano no está en el catálogo: se guarda desde su página
-    if (!id) return router.push(`/disco/${r.release.slug}`);
+    if (!id) return go(`/disco/${r.release.slug}`);
     const item = { id, title: `${r.release.artist} - ${r.release.title}`, cover_image: r.release.cover ?? undefined };
     setBusy(r.id);
     const ok = how === "wish" ? await wish(item) : Boolean(await save(item));

@@ -5,12 +5,18 @@ import Button from "@/components/ui/Button";
 import RetryImg from "@/components/ui/RetryImg";
 import Skeleton, { SkeletonLine } from "@/components/ui/Skeleton";
 import { useRepository } from "@/hooks/useRepository";
+import { known, learn } from "@/lib/data/known";
 import { FRAME, FRAME_TEXT, FRAME_TITLE } from "@/components/community/frame";
 import { coverFor } from "@/lib/cover";
 import type { ListWithRecord } from "@/lib/data/types";
 import type { Vinyl } from "@/lib/types";
 
 const SLEEVES = 6;
+
+const sleevesOf = (all?: Vinyl[]) => {
+  const shown = (all ?? []).filter((v) => coverFor(v)).slice(0, SLEEVES);
+  return shown.length ? shown : null;
+};
 
 /**
  * El rack de hoy: lo primero que se ve en Explorar.
@@ -32,7 +38,8 @@ export default function TodayRack({
   onFail: () => void;
 }) {
   const repo = useRepository();
-  const [records, setRecords] = useState<Vinyl[] | null>(null);
+  const href = list ? `/u/${list.owner.username}/${list.slug}` : "";
+  const [records, setRecords] = useState<Vinyl[] | null>(() => sleevesOf(known(repo, href).items));
   const id = list?.id;
 
   useEffect(() => {
@@ -42,8 +49,10 @@ export default function TodayRack({
       .releasesOfList(id)
       .then((rs) => {
         if (!alive) return;
-        const shown = rs.filter((v) => coverFor(v)).slice(0, SLEEVES);
-        if (shown.length === 0) return onFail();
+        const shown = sleevesOf(rs);
+        if (!shown) return onFail();
+        // abrir el rack ya no tiene que esperar por sus discos
+        learn(repo, href, { list: list ?? undefined, items: rs });
         setRecords(shown);
       })
       .catch(() => alive && onFail());
@@ -56,7 +65,6 @@ export default function TodayRack({
 
   if (!list || !records) return <TodayRackShape />;
 
-  const href = `/u/${list.owner.username}/${list.slug}`;
   return (
     <section aria-label="El rack de hoy" className={FRAME}>
       <div className={FRAME_TEXT}>

@@ -86,7 +86,7 @@ export default function Invites({
               <div className="flex flex-wrap items-center gap-x-3 gap-y-3 px-2 py-3.5">
                 {/* se decide mejor sabiendo quién es y qué rack: los dos se abren */}
                 <LayerLink
-                  href={`/u/${i.actor.username}`}
+                  href={`/u/${i.actor.username}`} known={{ profile: i.actor }}
                   onNavigate={() => setOpen(false)}
                   aria-hidden
                   tabIndex={-1}
@@ -102,7 +102,7 @@ export default function Invites({
                 <span className="min-w-0 flex-1 basis-32">
                   {i.listKind === "collection" ? (
                     <LayerLink
-                      href={`/u/${i.actor.username}`}
+                      href={`/u/${i.actor.username}`} known={{ profile: i.actor }}
                       onNavigate={() => setOpen(false)}
                       className="block truncate text-body text-paper hover:underline"
                     >
@@ -125,7 +125,7 @@ export default function Invites({
                     ) : (
                       <>
                         de{" "}
-                        <LayerLink href={`/u/${i.actor.username}`} onNavigate={() => setOpen(false)} className="hover:text-paper hover:underline">
+                        <LayerLink href={`/u/${i.actor.username}`} known={{ profile: i.actor }} onNavigate={() => setOpen(false)} className="hover:text-paper hover:underline">
                           {i.actor.displayName}
                         </LayerLink>
                       </>

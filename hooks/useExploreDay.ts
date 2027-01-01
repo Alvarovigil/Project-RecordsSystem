@@ -36,6 +36,9 @@ export type Community = {
   people: SuggestedProfile[];
 };
 
+type Sections = { person: string; day: number; list: SectionToday[] };
+export type ExploreDay = { community: Community; sections: Sections };
+
 /** el rack de hoy, como sitio donde ya se ve un disco */
 const HERO = "rack-de-hoy";
 
@@ -59,7 +62,12 @@ export function useExploreDay({
   me,
   known,
   read,
+  before = null,
+  onSettled,
 }: {
+  /** lo elegido la última vez que se abrió, en esta visita */
+  before?: ExploreDay | null;
+  onSettled?: (day: ExploreDay) => void;
   lib: ReturnType<typeof useLibrary>;
   /** null sin cuenta: entonces todo sale por lo general */
   me: string | null;
@@ -67,8 +75,8 @@ export function useExploreDay({
   known: boolean;
   read: ExploreRead | null;
 }) {
-  const [community, setCommunity] = useState<Community | null>(null);
-  const [sections, setSections] = useState<{ person: string; day: number; list: SectionToday[] } | null>(null);
+  const [community, setCommunity] = useState<Community | null>(before?.community ?? null);
+  const [sections, setSections] = useState<Sections | null>(before?.sections ?? null);
   const [late, setLate] = useState(false);
   const [seen] = useState(onePlacePerRecord);
   useEffect(() => {
@@ -213,6 +221,13 @@ export function useExploreDay({
     seen.put(section.id, out.map((r) => nameOf(parts(r))));
     return out;
   };
+
+  /* lo de hoy, para pintarlo tal cual al volver a esta pantalla */
+  useEffect(() => {
+    if (community && sections) onSettled?.({ community, sections });
+    // `onSettled` nace en cada render del padre
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [community, sections]);
 
   return { community, sections: sections?.person === person ? sections.list : null, rowsOf };
 }

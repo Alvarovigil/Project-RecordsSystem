@@ -470,6 +470,7 @@ export default function MobileSearch({
                   <li key={a.slug}>
                     <LayerLink
                       href={`/artista/${a.slug}`}
+                      known={{ name: a.name }}
                       onNavigate={onClose}
                       className="pressable flex items-center gap-3 py-3"
                     >

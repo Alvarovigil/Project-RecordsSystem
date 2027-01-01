@@ -11,6 +11,10 @@ import { FRAME } from "./frame";
  * Las cabeceras de una persona y de un rack, vacías, mientras Next trae su
  * página: las mismas cajas que ProfileHero, RackHero y ListView, para que al
  * llegar cada cosa caiga en su sitio. La vuelta atrás es la de verdad.
+ *
+ * Solo se ven llegando por una dirección de la que no se sabe nada. Si se ha
+ * pulsado una tarjeta, o ya se estuvo allí, se pinta la pantalla de verdad con
+ * lo sabido, y el relevo no se nota (el `loading` de cada ruta).
  */
 function Who({ action }: { action: string }) {
   // tu perfil es una pestaña, no un sitio al que se llega: sin vuelta atrás

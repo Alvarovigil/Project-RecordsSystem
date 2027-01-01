@@ -206,6 +206,7 @@ export default function ListHoverCard({
       <div className="flex items-center gap-2.5 border-t border-line px-4 py-3">
         <Link
           href={`/u/${list.owner.username}`}
+          known={{ profile: list.owner }}
           className="group pressable flex min-w-0 flex-1 items-center gap-2"
         >
           <Avatar
