@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { previewSrc } from "@/lib/audio";
-import useOverLight from "./useOverLight";
+import { useDevice } from "@/hooks/useDevice";
+import usePastHero from "./usePastHero";
 
 type Track = {
   title: string;
@@ -153,7 +154,6 @@ export default function SoundGate() {
   const queue = useRef<Track[]>([]);
   const cursor = useRef(0);
 
-
   // the stack of records, fetched once per page load and kept (see loadJukebox)
   const alive = useRef(true);
   const fetchList = useCallback(() => {
@@ -198,19 +198,16 @@ export default function SoundGate() {
     );
   }, []);
 
-  const shuffle = useCallback(
-    (list: Track[]) => {
-      // Fisher-Yates, seeded by nothing in particular: a different record each
-      // visit is the whole point
-      const out = [...list];
-      for (let i = out.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [out[i], out[j]] = [out[j], out[i]];
-      }
-      queue.current = out;
-    },
-    [],
-  );
+  const shuffle = useCallback((list: Track[]) => {
+    // Fisher-Yates, seeded by nothing in particular: a different record each
+    // visit is the whole point
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    queue.current = out;
+  }, []);
 
   /**
    * The first song, fetched when somebody goes for the button.
@@ -307,12 +304,10 @@ export default function SoundGate() {
     [playAt],
   );
 
-
   // the queue is ready as soon as the list is
   useEffect(() => {
     if (!tracks.length) return;
     shuffle(tracks);
-
   }, [tracks, shuffle]);
 
   // After the queue effect on purpose: effects run in the order they are
@@ -429,10 +424,9 @@ export default function SoundGate() {
     if (!doubleTap()) dropNeedle(cursor.current + 1);
   }, [dropNeedle]);
 
-  const overSheet = useOverLight("calc(100% - var(--safe-bottom) - 46px)");
+  const { isPhone: phone } = useDevice();
 
-  const label =
-    status === "none" ? "Sin música ahora" : waiting ? "Un momento…" : "Poner música";
+  const label = status === "none" ? "Sin música ahora" : waiting ? "Un momento…" : "Poner música";
 
   useEffect(
     () => () => {
@@ -442,87 +436,87 @@ export default function SoundGate() {
     [],
   );
 
+  /* En el teléfono va en la esquina, encima de las pestañas: centrada
+     tapaba los dibujos al bajar. Si no suena, pasada
+     la cabecera se aparta; sonando se queda, para poder pararla. Ahí no se
+     despliega: el nombre de la canción sale un momento al lado. */
+  const away = usePastHero() && !playing && !waiting;
+  const said = current ? `${current.artist} — ${current.title}` : label;
+
   return (
-    <>
-      {/* Above the "Sobre el proyecto" link on a phone rather than beside it:
-          two corner labels on a 390px row printed straight through each other.
-          On a wider screen they have their own corners back. */}
-        <div
-          onMouseEnter={() => setPeeking(true)}
-          onMouseLeave={() => setPeeking(false)}
-          /**
-           * A pill of frosted glass, like the tab bar in the app — and with no
-           * outline, because there is nothing on the other side of it to be
-           * separated from. Sitting directly on the shelf it needed a ground:
-           * over a pale sleeve the controls disappeared, and the fix is the
-           * one the rest of the product already uses. At 0.85, with the blur: over
-           * the bright end of the shelf the label was still fighting it at 0.8.
-           */
-          // centred at the foot of a phone, back in its corner from sm up. Over
-          // a light sheet it steps aside and folds to its controls, solid ink,
-          // in the corner: still there to stop the music, off the cards, their
-          // numbers and their buttons
-          style={{ bottom: "calc(var(--safe-bottom) + 24px)" }}
-          className={`fixed z-[70] flex min-h-[44px] max-w-[calc(100vw-2.5rem)] items-center rounded-full transition-[left,transform,background-color] duration-base ease-out motion-reduce:transition-none ${overSheet ? "left-[calc(100%-0.75rem)] -translate-x-full bg-ink" : "left-1/2 -translate-x-1/2 bg-ink/85"} text-[12px] uppercase tracking-[0.05em] text-paper/80 backdrop-blur-xl sm:bottom-5 sm:left-auto sm:right-5 sm:translate-x-0 sm:text-[13px]`}
-        >
-          {current ? (
-            <span className="flex min-h-[44px] items-center gap-2 px-4">
-              {/* The brackets were a frame around three bars that already read
+    <div
+      onMouseEnter={() => setPeeking(true)}
+      onMouseLeave={() => setPeeking(false)}
+      data-away={away || undefined}
+      inert={away && phone}
+      /* A pill of frosted glass, like the tab bar in the app, with no
+             outline: sitting directly on the shelf it needed a ground. */
+      className="sound fixed z-[28] flex min-h-[44px] items-center rounded-full bg-ink/85 text-[13px] uppercase tracking-[0.05em] text-paper/80 backdrop-blur-xl"
+    >
+      <span
+        aria-hidden
+        data-open={announced || waiting || status === "none" || undefined}
+        className="sound-said"
+      >
+        {said}
+      </span>
+      {current ? (
+        <span className="flex min-h-[44px] items-center gap-2 px-4">
+          {/* The brackets were a frame around three bars that already read
                   as a meter; two more characters, and they held the label at
                   arm's length from the thing it is labelling. */}
-              <span aria-hidden className="mono shrink-0 text-paper/70">
-                <Bars animate={playing} />
-              </span>
-              <TrackName open={open && !overSheet}>{`${current.artist} — ${current.title}`}</TrackName>
-              <span className="-mr-2 flex shrink-0 items-center">
-                <button
-                  ref={playerRef}
-                  onClick={toggle}
-                  aria-label={playing ? "Pausa" : "Reproducir"}
-                  className="flex h-11 w-9 items-center justify-center transition hover:text-paper/60"
-                >
-                  {playing ? <PauseIcon /> : <PlayIcon />}
-                </button>
-                <button
-                  onClick={next}
-                  aria-label="Siguiente canción"
-                  className="flex h-11 w-9 items-center justify-center transition hover:text-paper/60"
-                >
-                  <NextIcon />
-                </button>
-              </span>
-            </span>
-          ) : (
-            /**
-             * Until something plays, the pill is one button.
-             *
-             * It was a <div> with an onClick holding two 13px buttons: with a
-             * keyboard or a screen reader only those two existed, and «Siguiente
-             * canción» before anything has played skips nothing. Now the whole
-             * pill is the control, and what it says is what it will do.
-             */
+          <span aria-hidden className="mono shrink-0 text-paper/70">
+            <Bars animate={playing} />
+          </span>
+          <TrackName open={open}>{said}</TrackName>
+          <span className="-mr-2 flex shrink-0 items-center">
             <button
+              ref={playerRef}
               onClick={toggle}
-              onPointerEnter={prime}
-              onPointerDown={prime}
-              onFocus={prime}
-              aria-busy={waiting}
-              aria-label={label}
-              className="pressable flex min-h-[44px] items-center gap-2 rounded-full px-4 uppercase"
+              aria-label={playing ? "Pausa" : "Reproducir"}
+              className="flex h-11 w-9 items-center justify-center transition hover:text-paper/60"
             >
-              <span aria-hidden className="mono shrink-0 text-paper/70">
-                <Bars animate={waiting} />
-              </span>
-              <TrackName open={!overSheet && (open || status === "none" || waiting)}>{label}</TrackName>
-              {status !== "none" && (
-                <span className="shrink-0">
-                  <PlayIcon />
-                </span>
-              )}
+              {playing ? <PauseIcon /> : <PlayIcon />}
             </button>
+            <button
+              onClick={next}
+              aria-label="Siguiente canción"
+              className="flex h-11 w-9 items-center justify-center transition hover:text-paper/60"
+            >
+              <NextIcon />
+            </button>
+          </span>
+        </span>
+      ) : (
+        /**
+         * Until something plays, the pill is one button.
+         *
+         * It was a <div> with an onClick holding two 13px buttons: with a
+         * keyboard or a screen reader only those two existed, and «Siguiente
+         * canción» before anything has played skips nothing. Now the whole
+         * pill is the control, and what it says is what it will do.
+         */
+        <button
+          onClick={toggle}
+          onPointerEnter={prime}
+          onPointerDown={prime}
+          onFocus={prime}
+          aria-busy={waiting}
+          aria-label={label}
+          className="pressable flex min-h-[44px] items-center gap-2 rounded-full px-4 uppercase"
+        >
+          <span aria-hidden className="mono shrink-0 text-paper/70">
+            <Bars animate={waiting} />
+          </span>
+          <TrackName open={open || status === "none" || waiting}>{said}</TrackName>
+          {status !== "none" && (
+            <span className="shrink-0">
+              <PlayIcon />
+            </span>
           )}
-        </div>
-    </>
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -538,8 +532,8 @@ export default function SoundGate() {
 function TrackName({ open, children }: { open: boolean; children: React.ReactNode }) {
   return (
     <span
-      className={`min-w-0 truncate transition-[max-width,opacity] duration-slow ease-out ${
-        open ? "max-w-[52vw] opacity-100 sm:max-w-[300px]" : "max-w-0 opacity-0"
+      className={`hidden min-w-0 truncate transition-[max-width,opacity] duration-slow ease-out md:block ${
+        open ? "max-w-[300px] opacity-100" : "max-w-0 opacity-0"
       }`}
     >
       {children}

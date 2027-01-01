@@ -11,7 +11,7 @@ import DotLogo, { type DotLogoHandle } from "./DotLogo";
  * plain facts set over its foot, one of them about the device you are
  * reading on, worked out live.
  *
- * On a phone the music pill is fixed to the foot of the screen: the bottom
+ * On a phone the tab bar is fixed to the foot of the screen: the bottom
  * padding keeps the page's end above it.
  */
 const LINKS: { label: string; href?: string; about?: true }[][] = [
@@ -87,12 +87,12 @@ export default function Footer({ logo }: { logo: React.RefObject<DotLogoHandle |
         ))}
       </div>
 
-      <div className="relative mt-[var(--land-s-sm)] pb-[calc(var(--safe-bottom)+88px)] md:pb-0">
+      <div className="relative mt-[var(--land-s-sm)] pb-[calc(var(--tabbar-h)+1rem)] md:pb-0">
         <div className="mx-auto w-[99.2%] translate-y-[8.5%]">
           <DotLogo ref={logo} pointerArea={area} />
         </div>
         {/* a veil of ink under the facts, so the dots lit beneath never take a letter */}
-        <dl className="land-pad pointer-events-none absolute inset-x-0 bottom-[calc(var(--safe-bottom)+88px)] grid grid-cols-2 gap-x-4 gap-y-3 bg-gradient-to-t from-ink via-ink/80 to-transparent pb-[var(--land-s-xs)] pt-10 text-sub md:bottom-0 md:grid-cols-4 md:gap-x-6 lg:grid-cols-12">
+        <dl className="land-pad pointer-events-none absolute inset-x-0 bottom-[calc(var(--tabbar-h)+1rem)] grid grid-cols-2 gap-x-4 gap-y-3 bg-gradient-to-t from-ink via-ink/80 to-transparent pb-[var(--land-s-xs)] pt-10 text-sub md:bottom-0 md:grid-cols-4 md:gap-x-6 lg:grid-cols-12">
           <Fact term="© 2026" className="lg:col-span-3">
             Rackr Club
           </Fact>

@@ -5,6 +5,7 @@ import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
 import { Disc } from "@/components/record/Disc";
 import RetryImg from "@/components/ui/RetryImg";
+import { openEntry } from "@/lib/entry-door";
 import { tintOf } from "@/lib/vinyl/paint";
 import { paperInks } from "@/lib/vinyl/paper";
 import { PLAIN } from "@/lib/vinyl/pressing";
@@ -50,7 +51,7 @@ export default function Steps() {
       <div ref={row} className="tri">
         <Panel
           id="colecciona"
-          href="/entrar"
+          href="/coleccion"
           bg={colecciona}
           name="Colecciona"
           text={<>Escanea el código de un disco y guárdalo en tu <Em>colección</Em></>}
@@ -85,7 +86,18 @@ export default function Steps() {
 
 function Panel({ id, href, bg, name, text, go, main, children }: { id?: string; href: string; bg: StaticImageData; name: string; text: ReactNode; go: string; main?: boolean; children: ReactNode }) {
   return (
-    <Link id={id} href={href} className="tri-panel">
+    <Link
+      id={id}
+      href={href}
+      // la portada no adelanta el código de la estantería
+      prefetch={href === "/coleccion" ? false : undefined}
+      onClick={(e) => {
+        // entrar se abre encima, sin dejar la página; con otra pestaña o sin ella, a /entrar
+        if (href !== "/entrar" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        if (openEntry()) e.preventDefault();
+      }}
+      className="tri-panel"
+    >
       <Image src={bg} alt="" fill sizes="(max-width: 860px) 100vw, 50vw" className="tri-bg" />
       <span aria-hidden className="film" />
       <span className="tri-stage" aria-hidden>

@@ -54,11 +54,10 @@ export default function Closing() {
 
   return (
     <div ref={wrap} className="relative">
-      {/* on a phone the bottom padding leaves room under the card for the music pill */}
       <section
         ref={stage}
         aria-labelledby="empieza"
-        className="land-pad relative flex flex-col items-center pb-[calc(var(--land-s-lg)+var(--safe-bottom)+64px)] pt-[var(--land-s-lg)] text-center md:pb-[var(--land-s-lg)]"
+        className="land-pad relative flex flex-col items-center py-[var(--land-s-lg)] text-center"
       >
         {/* far behind the glass, so it has something to blur. The layers, from
             the back: the photo, the line, the falling sleeves, the card — a

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { houseRacks } from "@/lib/house-racks";
 import Landing from "@/components/Landing";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, shareCard } from "@/lib/site";
 
@@ -25,7 +26,7 @@ export default async function Home(
   // instead of showing the landing again as if nothing had been tried.
   return (
     <div className="shape-touch contents">
-      <Landing authFailed={searchParams.auth === "error"} />
+      <Landing authFailed={searchParams.auth === "error"} racks={await houseRacks()} />
     </div>
   );
 }

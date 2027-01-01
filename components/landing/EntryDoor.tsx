@@ -34,12 +34,10 @@ export default function EntryDoor({ variant }: { variant: "hero" | "closing" }) 
   if (variant === "hero") {
     return (
       <>
-        {/* On a phone: install first, but never install-or-nothing. Before,
-            this was the only button, and a browser tab with no app had no way
-            in at all — the sign-in lives in the desktop bar.
-            In sentence case, like the buttons at /entrar: the same two
-            actions read the same way on both sides of the door, and small
-            spaced capitals are a label's voice, not a button's. */}
+        {/* On a phone: install first, and a way to look. Signing in is in the
+            bar above, on every screen (SiteBars).
+            In sentence case, like the buttons at /entrar: small spaced
+            capitals are a label's voice, not a button's. */}
         <span
           style={{ "--door-display": "inline-flex" } as React.CSSProperties}
           className="door-touch items-center gap-2"
@@ -50,14 +48,12 @@ export default function EntryDoor({ variant }: { variant: "hero" | "closing" }) 
           >
             Instalar la app
           </Link>
-          {available && (
-            <button
-              onClick={signInWithGoogle}
-              className="pressable inline-flex h-11 select-none items-center rounded-full border border-paper/60 px-5 text-[15px] font-medium text-paper transition-colors hover:border-paper"
-            >
-              Entrar
-            </button>
-          )}
+          <Link
+            href="/explorar"
+            className="pressable inline-flex h-11 select-none items-center rounded-full bg-paper/[0.12] px-5 text-[15px] font-medium text-paper backdrop-blur-md transition-colors hover:bg-paper/20"
+          >
+            Explorar racks
+          </Link>
         </span>
         {/**
          * On a desktop, "Entrar gratis" IS signing in.
@@ -71,16 +67,26 @@ export default function EntryDoor({ variant }: { variant: "hero" | "closing" }) 
          * something other than the Google screen it opens — and "gratis"
          * answers the question everybody has before pressing it.
          */}
-        <button
-          onClick={available ? signInWithGoogle : undefined}
+        <span
           style={{ "--door-display": "inline-flex" } as React.CSSProperties}
-          // select-none: dragging across a white pill used to leave the page's
-          // own selection colour — paper on paper — which looked like the
-          // button was breaking rather than being highlighted
-          className="door-pointer pressable h-9 select-none items-center rounded-full bg-paper px-4 text-[14px] font-medium text-ink transition-colors hover:bg-paper/85"
+          className="door-pointer items-center gap-2"
         >
-          Entrar gratis
-        </button>
+          <button
+            onClick={available ? signInWithGoogle : undefined}
+            // select-none: dragging across a white pill used to leave the page's
+            // own selection colour — paper on paper — which looked like the
+            // button was breaking rather than being highlighted
+            className="pressable inline-flex h-9 select-none items-center rounded-full bg-paper px-4 text-[14px] font-medium text-ink transition-colors hover:bg-paper/85"
+          >
+            Entrar gratis
+          </button>
+          <Link
+            href="/explorar"
+            className="pressable inline-flex h-9 select-none items-center rounded-full bg-paper/[0.12] px-4 text-[14px] font-medium text-paper backdrop-blur-md transition-colors hover:bg-paper/20"
+          >
+            Explorar racks
+          </Link>
+        </span>
         <WebviewDoor />
       </>
     );
@@ -100,8 +106,7 @@ export default function EntryDoor({ variant }: { variant: "hero" | "closing" }) 
           Instalar la app
         </Link>
         <p className="max-w-[34ch] text-center text-[13px] leading-relaxed text-paper/50">
-          Se guarda en tu pantalla de inicio y se abre como una app. Sin tienda y
-          sin descarga.
+          Se guarda en tu pantalla de inicio y se abre como una app. Sin tienda y sin descarga.
         </p>
         <div className="flex flex-col items-center gap-1">
           <SignInButton variant="text" />
@@ -114,15 +119,17 @@ export default function EntryDoor({ variant }: { variant: "hero" | "closing" }) 
         </div>
       </div>
 
-      {/* No demo link any more. It pointed at a sample collection that no
-          longer exists, and a landing that offers a way to look without
-          entering spends its one closing moment on the option nobody
-          converts from. */}
       <div
         style={{ "--door-display": "flex" } as React.CSSProperties}
-        className="door-pointer flex-col items-center gap-5 sm:flex-row sm:justify-center"
+        className="door-pointer flex-col items-center gap-1"
       >
         <SignInButton />
+        <Link
+          href="/explorar"
+          className="pressable inline-flex min-h-[44px] items-center px-3 text-[13px] text-paper/60 transition hover:text-paper"
+        >
+          Explorar racks
+        </Link>
       </div>
       <WebviewDoor />
     </>

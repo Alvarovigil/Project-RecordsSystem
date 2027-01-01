@@ -1,12 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import SignInButton from "./SignInButton";
+import { useEffect, useRef, useState } from "react";
 import EntryDoor from "./landing/EntryDoor";
 import ShelfBackdrop from "./ShelfBackdrop";
 import SoundGate from "./landing/SoundGate";
 import { at } from "./landing/pieces";
-import usePastHero from "./landing/usePastHero";
 import AboutProject from "./landing/AboutProject";
 import AppDoor from "./landing/AppDoor";
 import Grain from "./landing/Grain";
@@ -18,6 +16,7 @@ import Steps from "./landing/Steps";
 import Uses from "./landing/Uses";
 import Community from "@/components/landing/Community";
 import Closing from "./landing/Closing";
+import type { HouseRack } from "@/lib/house-racks";
 import { useInstall } from "@/hooks/useInstall";
 
 /**
@@ -31,7 +30,7 @@ import { useInstall } from "@/hooks/useInstall";
  * The shelf behind it all is the real carousel from the product, drifting and
  * inert — see ShelfBackdrop.
  */
-export default function Landing({ authFailed = false }: { authFailed?: boolean }) {
+export default function Landing({ authFailed = false, racks }: { authFailed?: boolean; racks: HouseRack[] }) {
   const { ready, standalone } = useInstall();
 
   /**
@@ -50,41 +49,12 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
   if (ready && standalone) return <AppDoor />;
 
   return (
-    <main className="relative bg-ink text-paper">
+    /* la barra ocupa su sitio en todas las pantallas; aquí la página pasa por debajo */
+    <main className="relative bg-ink text-paper md:-mt-[var(--topnav-h)]">
       {/* de vuelta de Google con un fallo, el aviso va antes que la presentación */}
       {!authFailed && <Preloader />}
       <Backdrop />
-      <StickyMark />
-      {/**
-       * The header is fixed with the mark it sits beside.
-       *
-       * Half a header that scrolls and half that does not is two headers.
-       * The claim and the way in belong to the whole page, the same way the
-       * wordmark does, so they stay in the corners while everything else
-       * moves underneath. On a phone the mark is centred above them and this
-       * row is what is left, so it starts below it.
-       */}
-      {/* Dimmed, not hidden, while the door is up: the corners keep saying
-          what this is and where the way in is, without competing with the
-          screen doing the introducing. */}
-      {/**
-       * Desktop only.
-       *
-       * On a phone the mark is centred at the top and there is no room beside
-       * it for anything else — the claim printed through it and the sign-in
-       * link sat on its shoulder. Both have somewhere better to be: the claim
-       * is on the door, in the tab and on every shared card, and the way in is
-       * the button in the middle of the screen that says Entrar gratis.
-       */}
-      <Corner>
-        <Claim />
-
-        {/* hide-in-app: Google will not sign in from another app's browser */}
-        <div className="hide-in-app pointer-events-auto">
-          <SignInButton variant="quiet" />
-        </div>
-      </Corner>
-
+      <BigMark />
       {authFailed && <AuthFailed />}
       <SoundGate />
       <AboutProject />
@@ -103,10 +73,8 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
          * up there is room for the row that was designed, and it comes back.
          */}
         {/* the contents of the record, at the foot of the sleeve */}
-        {/* pb-28 on a phone: the now-playing bar and the "sobre el proyecto"
-            link are both fixed to the bottom, and the index used to run
-            straight underneath them. */}
-        <div className="mt-auto px-5 pb-28 text-center sm:px-8 sm:pb-7">
+        {/* en el teléfono, por encima de las pestañas */}
+        <div className="mt-auto px-5 pb-[calc(var(--tabbar-h)+1.25rem)] text-center sm:px-8 md:pb-7">
           {/**
            * A door, not a caption.
            *
@@ -137,7 +105,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
               corners — see AboutProject */}
           <button
             onClick={() => window.dispatchEvent(new CustomEvent("rackr:about"))}
-            className="hit mt-8 text-micro uppercase tracking-[0.05em] text-paper/60 transition hover:text-paper sm:hidden"
+            className="hit mt-8 text-micro uppercase tracking-[0.05em] text-paper/60 transition hover:text-paper md:hidden"
           >
             Sobre el proyecto
           </button>
@@ -153,7 +121,7 @@ export default function Landing({ authFailed = false }: { authFailed?: boolean }
         <Islands />
         <Steps />
         <Uses />
-        <Community />
+        <Community racks={racks} />
         <Closing />
       </div>
     </main>
@@ -184,34 +152,39 @@ function Backdrop() {
 }
 
 /**
- * The wordmark, pinned to the window and shrinking as you go.
+ * El logo de la cabecera: grande al llegar, y al bajar encoge, se va y le deja
+ * el sitio al de la barra.
  *
- * A landing that scrolls past its own name loses the only thing every section
- * has in common. Keeping it fixed makes the mark the constant the page is hung
- * from — but at hero size it would sit on top of the writing, so it gives up
- * height as you leave the top: full size while you are still looking at the
- * cover, a signature by the time you are reading.
+ * Nunca hay dos a la vez. Mientras este se ve lleva `data-big-mark`, y con eso
+ * el CSS esconde el de la barra desde el primer fotograma, sin esperar al
+ * código; al quitárselo aparece. No viaja hasta él a propósito: tendría que
+ * cruzar por encima de las secciones. Y va por debajo de la barra, no al lado:
+ * por debajo de 1300 px no caben en la misma fila.
  *
- * Driven by scroll position rather than by a CSS animation because the size
- * has to be a function of where the page IS, not of how long something has
- * been running — you can arrive halfway down with a fragment link, or bounce
- * back up on a trackpad, and both have to land on the right size. Height and a
- * transform only, read once per frame.
+ * Sale de la posición de la página y no de un reloj: se puede llegar a mitad con
+ * un enlace, o rebotar arriba, y en los dos casos tiene que estar donde toca.
+ * Solo se mueven transform y opacity.
  */
-function StickyMark() {
-  const [t, setT] = useState(0);
+function BigMark() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [gone, setGone] = useState(false);
 
   useEffect(() => {
     let frame = 0;
     const read = () => {
       frame = 0;
-      // over the first 40% of a screen: by the time the hero is leaving, the
-      // mark has finished shrinking and stops competing with the text
-      const span = window.innerHeight * 0.4;
-      setT(Math.min(1, Math.max(0, window.scrollY / span)));
+      const el = ref.current;
+      if (!el) return;
+      const t = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * 0.4)));
+      const e = t * t * (3 - 2 * t);
+      el.style.transform = `scale(${1 - 0.62 * e})`;
+      // entero mientras encoge, y fuera en el último tramo
+      el.style.opacity = String(Math.min(1, (1 - e) * 2.5));
+      el.style.setProperty("--claim", String(Math.max(0, 1 - t * 4)));
+      setGone(t === 1);
     };
     const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(read);
+      frame ||= requestAnimationFrame(read);
     };
     read();
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -219,89 +192,20 @@ function StickyMark() {
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
-      if (frame) cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame);
     };
   }, []);
 
-  // eased so most of the shrink happens early and the last stretch settles
-  const e = t * t * (3 - 2 * t);
   return (
-    <>
-    <div
-      aria-hidden
-      /**
-       * No opacity on this wrapper, ever.
-       *
-       * The mark inverts against what is behind it — white over the page's
-       * black, black over the white of a button passing underneath. Difference
-       * blending only does that at full strength: at 92% the subtraction is
-       * partial and both states come out grey, which is the muddle it was in.
-       * Dimming for the gate is done on this same class in CSS, where it is a
-       * deliberate, temporary state rather than a permanent tax.
-       */
-      className="landing-dims pointer-events-none fixed left-1/2 z-[60] -translate-x-1/2 mix-blend-difference"
-      /**
-       * Below the notch, not under it.
-       *
-       * Installed to a home screen this page runs edge to edge — that is the
-       * point of viewport-fit=cover and the translucent status bar — so a mark
-       * pinned to `top: 16px` ends up behind the dynamic island. The safe-area
-       * inset is zero in a browser tab and the height of the island in the
-       * installed app, which is exactly the difference that needs measuring.
-       */
-      style={{ top: "calc(var(--safe-top) + 16px)" }}
-    >
-      {/**
-       * Inverted against whatever it is over — the blend is on the fixed
-       * wrapper, not the image: a fixed element is its own stacking context,
-       * and an image blending inside it only ever met the empty wrapper.
-       *
-       * `difference` subtracts what is underneath, so the mark is white on the
-       * black of the page and turns into the negative of a sleeve as one
-       * passes behind it — which is the one moment this page has where the
-       * artwork and the name are the same object. It also solves the problem
-       * the drop shadow was solving badly: a white wordmark over a pale cover
-       * used to disappear, and now it cannot, because it is defined by
-       * contrast rather than by lying on top.
-       */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/logo.svg"
-        alt="Rackr Club"
-        className="w-auto transition-[height] duration-slow ease-out"
-        style={{ height: `calc(var(--mark-max) - (var(--mark-max) - var(--mark-min)) * ${e})` }}
-      />
+    <div data-big-mark={gone ? undefined : ""} className="big-mark">
+      <div ref={ref} className="flex origin-top flex-col items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/logo.svg" alt="Rackr Club" className="h-[var(--mark-max)] w-auto" />
+        <p className="hidden text-sub uppercase leading-tight tracking-[0.05em] text-paper/80 opacity-[var(--claim,1)] md:block">
+          Your records. Your people.
+        </p>
+      </div>
     </div>
-    </>
-  );
-}
-
-/**
- * The desktop corners: the claim and the way in. With nothing behind them but
- * the page, they invert against it exactly as the wordmark does.
- */
-function Corner({ children }: { children: React.ReactNode }) {
-  return (
-    <header
-      className="landing-dims pointer-events-none fixed inset-x-0 top-0 z-[60] hidden items-center justify-between px-5 mix-blend-difference sm:flex sm:px-8"
-      style={{ paddingTop: "calc(var(--safe-top) + 24px)" }}
-    >
-      {children}
-    </header>
-  );
-}
-
-/**
- * Not a link — the claim of the whole thing, held in the corner while the hero
- * lasts. Two sentences, and the full stop between them is doing the work: it
- * makes the second half land as a separate promise rather than as a list.
- */
-function Claim() {
-  const past = usePastHero();
-  return (
-    <span className={`text-sub uppercase leading-tight tracking-[0.05em] text-paper/80 transition-opacity duration-slow ${past ? "opacity-0" : ""}`}>
-      Your records. Your people.
-    </span>
   );
 }
 

@@ -2,6 +2,8 @@
 
 import { Manrope } from "next/font/google";
 import { useEffect, useRef, useState } from "react";
+import InlineScript from "@/components/ui/InlineScript";
+import { isColdStartOn } from "@/lib/launch";
 import { at } from "./pieces";
 
 const manrope = Manrope({ subsets: ["latin"], display: "block" });
@@ -24,8 +26,13 @@ const BLUR = [
 
 const photo = (i: number) => `/landing/carga-${String(i + 1).padStart(2, "0")}`;
 
-/** ya ha salido en esta visita: al volver a la portada desde dentro no se repite */
-let played = false;
+/**
+ * Una vez por visita, y solo si se ha entrado por aquí: volver a Inicio desde
+ * otra pestaña es moverse dentro de la app. Al recargar lo sabe la sesión del
+ * navegador, antes del primer pintado: por eso el guion y no un estado.
+ */
+const SEEN = "rackr:carga";
+const once = `try{if(sessionStorage.getItem("${SEEN}"))document.documentElement.dataset.cargada="";else sessionStorage.setItem("${SEEN}","1")}catch(e){}`;
 
 /**
  * La carga de la portada.
@@ -37,12 +44,11 @@ let played = false;
  * Con movimiento reducido no sale.
  */
 export default function Preloader() {
-  const [skip] = useState(() => played);
+  const [skip] = useState(() => !isColdStartOn("/"));
   const [gone, setGone] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    played = true;
     const el = panel.current;
     if (!el || gone) return;
     const lift = () => {
@@ -65,6 +71,8 @@ export default function Preloader() {
 
   if (skip) return null;
   return (
+    <>
+    <InlineScript code={once} />
     <div
       ref={panel}
       aria-hidden
@@ -99,6 +107,7 @@ export default function Preloader() {
         <span>Barcelona</span>
       </div>
     </div>
+    </>
   );
 }
 

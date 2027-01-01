@@ -58,7 +58,7 @@ export default function AboutProject() {
         onClick={() => setOpen(true)}
         aria-hidden={away || undefined}
         tabIndex={away ? -1 : undefined}
-        className={`hit landing-hides fixed bottom-9 left-8 z-[70] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper sm:block ${
+        className={`hit fixed bottom-9 left-gutter z-[28] hidden text-[13px] uppercase tracking-[0.05em] text-paper/80 transition hover:text-paper md:block ${
           away ? "pointer-events-none !opacity-0" : ""
         }`}
       >
