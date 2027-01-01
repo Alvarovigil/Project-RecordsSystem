@@ -213,7 +213,9 @@ export default function ListView({
     label: `Volver a ${cameFrom && cameFrom.href !== `/u/${owner.username}` ? cameFrom.label : owner.displayName}`,
   };
 
-  const count = items?.length ?? list?.itemCount ?? initial?.itemCount ?? 0;
+  /** null mientras no se sabe: un cero es una afirmación, y solo vale si es verdad */
+  const discs = items?.length ?? list?.itemCount ?? initial?.itemCount ?? null;
+  const count = discs ?? 0;
   const description = list?.description ?? initial?.description;
   const helps = isOwner || helping;
   const editors = people.filter((p) => !p.pending).map((p) => p.profile);
@@ -329,7 +331,7 @@ export default function ListView({
           back={back && <BackButton {...back} />}
           facts={
             <>
-              <span>{many(count, "disco", "discos")}</span>
+              {discs !== null && <span>{many(discs, "disco", "discos")}</span>}
               {figures}
             </>
           }
@@ -378,10 +380,12 @@ export default function ListView({
                 {isOfficial(owner.id) && <Verified size={13} className="text-accent" />}
               </Link>
             )}
-            <span aria-hidden className="text-content-faint">·</span>
-            <span className="text-sub text-content-muted">
-              {many(count, "disco", "discos")}
-            </span>
+            {discs !== null && (
+              <>
+                <span aria-hidden className="text-content-faint">·</span>
+                <span className="text-sub text-content-muted">{many(discs, "disco", "discos")}</span>
+              </>
+            )}
             {figures}
           </div>
 
