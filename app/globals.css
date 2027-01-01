@@ -2098,7 +2098,6 @@ body[data-sheet-open] {
 .tri-bg { z-index: -2; object-fit: cover; transition: scale 900ms ease; }
 .tri-stage { position: absolute; inset: 7% 0 41%; display: grid; place-items: center; }
 .tri-ui { display: grid; }
-.tri-tag.tri-tag { position: absolute; right: 1.25rem; top: 1.125rem; z-index: 6; font-size: var(--t-caption); color: rgb(var(--paper-rgb) / 0.6); }
 .tri-copy { position: absolute; inset: auto 32px 32px; display: grid; justify-items: start; }
 .tri-name { font-size: 24px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
 .tri-text { max-width: 27ch; min-height: 2.9em; margin-top: 18px; font-size: 17px; line-height: 1.45; color: rgb(var(--paper-rgb) / 0.86); }
@@ -2204,7 +2203,6 @@ body[data-sheet-open] {
 /* ── La comunidad ──────────────────────────────────────────────────────────
    Una frase que se reescribe (com-slot) y el montón de discos del que habla. */
 .com { --w: min(62vw, 34svh, 25rem); position: relative; display: flex; flex-direction: column; justify-content: center; gap: 3.5rem; padding-block: 4.5rem 1rem; overflow-x: clip; }
-.com-tag { position: absolute; right: 0; top: 1.25rem; font-size: var(--t-caption); }
 .com-line { display: grid; justify-items: center; gap: 2.25rem; text-align: center; }
 .com-who, .com-what { width: 100%; min-width: 0; }
 .com-slot { position: relative; display: block; overflow: clip; white-space: nowrap; }

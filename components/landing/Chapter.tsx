@@ -21,8 +21,3 @@ export default function Chapter({ id, n, name, children }: { id?: string; n: str
     </div>
   );
 }
-
-/** lo de muestra, dicho siempre igual */
-export function Example({ className = "" }: { className?: string }) {
-  return <span className={`mono text-label uppercase tracking-[0.04em] text-[var(--chapter-muted)] ${className}`}>Ejemplo</span>;
-}

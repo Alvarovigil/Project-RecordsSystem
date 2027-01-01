@@ -11,7 +11,7 @@ import { PLAIN } from "@/lib/vinyl/pressing";
 import colecciona from "@/public/landing/colecciona.webp";
 import comparte from "@/public/landing/comparte.webp";
 import descubre from "@/public/landing/descubre.webp";
-import Chapter, { Example } from "./Chapter";
+import Chapter from "./Chapter";
 import { Em, Scan, Tick, at, cover } from "./pieces";
 import { RECORDS, THREAD, type RecordId } from "./sample";
 
@@ -91,7 +91,6 @@ function Panel({ id, href, bg, name, text, go, main, children }: { id?: string; 
       <span className="tri-stage" aria-hidden>
         {children}
       </span>
-      <Example className="tri-tag" />
       <span className="tri-copy">
         <span role="heading" aria-level={3} className="tri-name">{name}</span>
         <span className="tri-text">{text}</span>

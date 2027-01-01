@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import RetryImg from "@/components/ui/RetryImg";
-import Chapter, { Example } from "./Chapter";
+import Chapter from "./Chapter";
 import { cover } from "./pieces";
 import { RACKS, RECORDS, type RecordId } from "./sample";
 
@@ -11,7 +11,7 @@ import { RACKS, RECORDS, type RecordId } from "./sample";
  * que habla en medio. Cada cosa que hace alguien cae encima de la anterior.
  *
  * Son los mismos verbos que hay en Actividad: añadir un disco, publicar un
- * rack y guardar el de otra persona. La gente es de muestra, y lo dice.
+ * rack y guardar el de otra persona. La gente es de muestra.
  *
  * Avanza solo mientras se ve. Se para con su botón, o al elegir a alguien; con
  * el movimiento reducido no avanza hasta que se le pide.
@@ -85,7 +85,6 @@ export default function Community() {
       </Chapter>
 
       <div ref={ref} className="com">
-        <Example className="com-tag" />
         <p className="sr-only" aria-live={playing ? "off" : "polite"}>
           {`${now.who} ${now.did} ${now.what}. ${now.by}.`}
         </p>

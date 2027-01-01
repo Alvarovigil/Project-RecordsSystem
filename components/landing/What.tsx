@@ -10,7 +10,7 @@ import hotel from "@/public/landing/movida-hotel.webp";
 import lux from "@/public/landing/movida-lux.webp";
 import querer from "@/public/landing/movida-querer.webp";
 import rumours from "@/public/landing/movida-rumours.webp";
-import Chapter, { Example } from "./Chapter";
+import Chapter from "./Chapter";
 import { Em, cover } from "./pieces";
 import { RevealLines } from "./Reveal";
 import { RECORDS, type RecordId } from "./sample";
@@ -127,7 +127,6 @@ export default function What() {
             </div>
           ))}
         </div>
-        <Example className="tri-tag" />
       </div>
     </section>
   );

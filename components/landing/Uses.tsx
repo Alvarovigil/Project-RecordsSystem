@@ -6,7 +6,7 @@ import RetryImg from "@/components/ui/RetryImg";
 import casa from "@/public/landing/movida-pulp.webp";
 import deseos from "@/public/landing/movida-lux.webp";
 import racks from "@/public/landing/movida-arms.webp";
-import Chapter, { Example } from "./Chapter";
+import Chapter from "./Chapter";
 import { Em, Tick, at, cover, usePlay } from "./pieces";
 import { RECORDS, THREAD, type RecordId } from "./sample";
 
@@ -51,7 +51,6 @@ function Use({ k, bg, title, text, children }: { k: number; bg: StaticImageData;
       <div aria-hidden className="use-stage">
         {children}
       </div>
-      <Example className="tri-tag" />
     </article>
   );
 }

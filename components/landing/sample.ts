@@ -5,7 +5,7 @@
  * rack, se comparte y lleva a otros. Lo que tienes tú es `OWNED`, y ningún
  * paso enseña como tuyo algo que no esté ahí.
  *
- * Los discos son de verdad; la gente no, y donde sale lo dice.
+ * Los discos son de verdad; la gente no.
  */
 export type RecordId = keyof typeof RECORDS;
 
