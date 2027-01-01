@@ -47,16 +47,17 @@ export default function Segmented<T extends string>({
   segments: Segment<T>[];
   value: T;
   onChange: (value: T) => void;
-  size?: "sm" | "md";
+  /** `xs` mide lo mismo que un desplegable `tall`: para ir en su misma fila */
+  size?: "xs" | "sm" | "md";
   className?: string;
 }) {
   const id = useId();
-  const pad = size === "sm" ? "h-8 text-sub" : "h-10 text-body";
+  const pad = size === "xs" ? "h-7 text-sub" : size === "sm" ? "h-8 text-sub" : "h-10 text-body";
 
   return (
     <div
       role="tablist"
-      className={`relative inline-flex select-none items-center whitespace-nowrap rounded-full bg-fill p-1 backdrop-blur-md ${className}`}
+      className={`relative inline-flex select-none items-center whitespace-nowrap rounded-full bg-fill backdrop-blur-md ${size === "xs" ? "p-[3px]" : "p-1"} ${className}`}
     >
       {segments.map((s) => {
         const active = s.value === value;
@@ -68,7 +69,7 @@ export default function Segmented<T extends string>({
               onClick={() => onChange(s.value)}
               aria-label={s.icon ? s.label : undefined}
               className={`pressable hit relative z-10 flex items-center justify-center gap-1.5 rounded-full font-medium transition-colors duration-fast ${
-                s.icon ? (size === "sm" ? "w-11" : "w-12") : "px-4"
+                s.icon ? (size === "md" ? "w-12" : "w-11") : size === "xs" ? "px-3.5" : "px-4"
               } ${pad} ${active ? "text-ink" : "text-content-secondary hover:text-paper"}`}
             >
               {active && (

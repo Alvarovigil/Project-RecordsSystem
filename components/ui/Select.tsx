@@ -34,6 +34,7 @@ export default function Select<T extends string>({
   label,
   align = "right",
   look = "plain",
+  tall = false,
 }: {
   value: T;
   options: Option<T>[];
@@ -43,6 +44,8 @@ export default function Select<T extends string>({
   align?: "left" | "right";
   /** `pill`: un ajuste con su propia fila; `plain`: al lado de un título */
   look?: "plain" | "pill";
+  /** la pastilla con la altura de un `Segmented` `xs`, para ir en su misma fila */
+  tall?: boolean;
 }) {
   const { isPhone } = useDevice();
   const [open, setOpen] = useState(false);
@@ -94,7 +97,7 @@ export default function Select<T extends string>({
         }}
         className={
           look === "pill"
-            ? `${PANEL_PILL} !pr-2.5`
+            ? `${PANEL_PILL} ${tall ? "!h-[34px] !pl-3.5 !pr-3" : "!pr-2.5"}`
             : `hit flex min-w-0 items-center gap-1.5 rounded-[4px] text-caption transition-colors duration-fast hover:text-paper ${
                 open ? "text-paper" : "text-content-secondary"
               }`

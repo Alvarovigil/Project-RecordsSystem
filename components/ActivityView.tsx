@@ -153,12 +153,13 @@ export default function ActivityView() {
           ]}
           value={likes ? "likes" : "actividad"}
           onChange={(to) => setLens(to === "likes" ? "likes" : "todo")}
-          size="sm"
+          size="xs"
         />
         {/* «Todo» solo no filtra nada, y los likes no se filtran */}
         {!likes && shown.length > 1 && (
           <Select
             look="pill"
+            tall
             label="Filtrar la actividad"
             value={lens}
             onChange={setLens}
