@@ -140,8 +140,7 @@ export default function CatalogueSheet({
   // panel the reader is not allowed to finish with
   const [specs, setSpecs] = useState(true);
   /* Sin sesión no hay colección: guardar escribiría en la estantería de
-     ejemplo, que no es de nadie. El botón es el de siempre, y abre la ventana
-     de entrar. */
+     ejemplo, que no es de nadie. Los botones están, pero no se pulsan. */
   const visitor = useIsVisitor();
   const gate = useEntryGate();
   const saved = !visitor && savedProp;
@@ -285,8 +284,8 @@ export default function CatalogueSheet({
                   <>
                     <button
                       onClick={() => (gate("guardar este disco", { buscar }) ? undefined : void keep())}
-                      disabled={saved || busy}
-                      className="pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-4 text-sub font-medium text-ink transition-colors disabled:opacity-45"
+                      disabled={saved || busy || visitor}
+                      className="pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-paper px-4 text-sub font-medium text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       {saved ? <Check /> : <CrateIcon />}
                       <span className="truncate">
@@ -307,6 +306,7 @@ export default function CatalogueSheet({
                         label={
                           wished && !visitor ? "Ya está en tus deseos" : "Añadir a tus deseos"
                         }
+                        disabled={visitor}
                         onClick={() => (gate("apuntarlo en tus deseos", { buscar }) ? undefined : onWish?.())}
                       >
                         {wished && !visitor ? (

@@ -3,7 +3,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import ShelfApp from "@/components/ShelfApp";
-import { useEntryOnArrival } from "@/hooks/useEntryOnArrival";
+import EntryGate from "@/components/app/EntryGate";
 import { useIsVisitor } from "@/hooks/useSession";
 import { FAKE_SESSION } from "@/lib/dev-session";
 import { OWN } from "@/lib/entry-door";
@@ -21,23 +21,21 @@ export default function ShelfDoor() {
   const visitor = useIsVisitor();
   // con la sesión simulada o sin cuentas en este sitio, la de este dispositivo
   const mine = isSupabaseConfigured && !FAKE_SESSION && !visitor;
-  return (
-    <>
-      <ShelfApp key={visitor ? "ejemplo" : "tuya"} authenticated={mine} />
-      {visitor && <Example />}
-    </>
-  );
+  return visitor ? <Example /> : <ShelfApp authenticated={mine} />;
 }
 
 const TITLE = "Una colección de ejemplo";
 
-/** lo que tiene de más la de ejemplo: su título y la ventana, encima al llegar */
+/** la de ejemplo: de fondo, con la invitación a hacer la propia delante */
 function Example() {
   const pathname = usePathname();
   const ready = useSyncExternalStore(onBootLifted, () => !isBooting(pathname), () => false);
-  useEntryOnArrival(OWN, ready);
   useEffect(() => {
     document.title = document.title.replace("Tu colección", TITLE);
   }, [ready]);
-  return null;
+  return (
+    <EntryGate ask={OWN} ready={ready}>
+      <ShelfApp authenticated={false} />
+    </EntryGate>
+  );
 }

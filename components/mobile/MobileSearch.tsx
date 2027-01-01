@@ -102,7 +102,7 @@ export default function MobileSearch({
   onJumpTo: (v: Vinyl, pick?: boolean) => void;
 }) {
   const toast = useToast();
-  const canScan = useCanScan();
+  const scans = useCanScan();
   const inputRef = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [mode, setMode] = useState<SearchMode>("vinyls");
@@ -127,6 +127,8 @@ export default function MobileSearch({
   const gate = useEntryGate();
   // sin cuenta, la estantería es de ejemplo: no hay nada «tuyo» que avisar
   const visitor = useIsVisitor();
+  // escanear es para guardar
+  const canScan = scans && !visitor;
   const owned = useMemo(
     () => indexOwned(open && !visitor ? collections : [], allVinilos),
     [open, visitor, collections, allVinilos],
@@ -187,7 +189,6 @@ export default function MobileSearch({
    * enseña; con `decided` ya se ha dicho «Añadir igualmente».
    */
   const add = (item: DiscogsResult, { wish = false, decided = false } = {}): Promise<Vinyl | null> => {
-    // sin cuenta, el «+» lleva a entrar (ver useEntryGate)
     if (gate(wish ? "apuntarlo en tus deseos" : "guardar este disco", { buscar: q }) || search.savedIn[`d${item.id}`]) return Promise.resolve(null);
     return guard(
       item,
@@ -382,7 +383,7 @@ export default function MobileSearch({
 
           {mode === "vinyls" && !q.trim() && !canScan && history.recents.length === 0 && (
             <p className="mt-6 text-sub text-content-muted">
-              Escribe el título o el artista. Si no lo tienes, aparecerá abajo para añadirlo.
+              Escribe el título o el artista.{!visitor && " Si no lo tienes, aparecerá abajo para añadirlo."}
             </p>
           )}
 
@@ -575,7 +576,7 @@ export default function MobileSearch({
                       <button
                         onClick={() => void add(r)}
                         aria-haspopup={asksFirst(mine, targetId) ? "dialog" : undefined}
-                        disabled={search.adding === r.id || savingNow(r.id) || done}
+                        disabled={search.adding === r.id || savingNow(r.id) || done || visitor}
                         aria-label={visitor ? `Guardar ${r.title}` : `Añadir ${r.title} a ${target?.name ?? "mi colección"}`}
                         className={`pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full border ${
                           done ? "border-line text-success" : "border-line-strong text-paper disabled:opacity-40"

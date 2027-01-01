@@ -15,8 +15,6 @@ export type EntryAsk = {
   body?: string;
   /** a dónde se vuelve ya con cuenta; si no, a donde se está */
   next?: string;
-  /** lo de detrás se tiene que ver: la estantería de ejemplo */
-  see?: boolean;
 };
 
 let ask: EntryAsk | null = null;
@@ -38,6 +36,23 @@ export function openEntry(next: EntryAsk = {}): boolean {
 export const closeEntry = () => {
   if (ask) set(null);
 };
+
+/**
+ * En las pantallas que son de cada cual la invitación está siempre delante
+ * (`EntryGate`): pedirla otra vez desde la barra solo la señala.
+ */
+let gate: (() => void) | null = null;
+export function holdGate(point: () => void) {
+  gate = point;
+  return () => {
+    if (gate === point) gate = null;
+  };
+}
+/** falso si no hay ninguna delante */
+export function pointAtGate(): boolean {
+  gate?.();
+  return gate !== null;
+}
 
 /** quien la pinta se apunta mientras está puesto */
 export function hostEntry() {
@@ -63,5 +78,4 @@ export const OWN: EntryAsk & { next: string } = {
   title: "Crea tu propia colección",
   body: "Esta es de ejemplo. Entra y empieza la tuya con los discos que tienes.",
   next: "/coleccion",
-  see: true,
 };

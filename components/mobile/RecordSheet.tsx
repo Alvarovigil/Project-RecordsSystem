@@ -522,6 +522,7 @@ export default function RecordSheet({
                */}
               {save !== null && (
               <button
+                disabled={!save && visitor}
                 onClick={save ? save.onClick : () => (gate("guardar este disco") ? undefined : setPicking(true))}
                 aria-label={
                   save
@@ -530,7 +531,7 @@ export default function RecordSheet({
                       ? `Guardado: ${savedLabel}. Cambiar.`
                       : "Guardar en un rack"
                 }
-                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors ${save ? "max-[359px]:px-2" : placed ? "max-[374px]:px-1" : ""} ${
+                className={`pressable flex h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-4 text-sub font-medium transition-colors disabled:cursor-not-allowed disabled:!border-line-strong disabled:opacity-45 ${save ? "max-[359px]:px-2" : placed ? "max-[374px]:px-1" : ""} ${
                   savedLabel
                     ? "bg-fill text-paper hover:bg-fill-strong"
                     : "border border-line-strong text-content hover:border-line-focus"

@@ -248,8 +248,8 @@ function SoundMenu({
 
   const rows = (
     <>
-        {!owned && <SheetRow label="Añadir a mi colección" onClick={() => void put("mine")} />}
-        {!owned && !wished && <SheetRow label="Añadir a mis deseos" onClick={() => void put("wishlist")} />}
+        {!owned && <SheetRow label="Añadir a mi colección" disabled={visitor} onClick={() => void put("mine")} />}
+        {!owned && !wished && <SheetRow label="Añadir a mis deseos" disabled={visitor} onClick={() => void put("wishlist")} />}
         {!here && (
           <SheetRow
             label="Ver el disco"

@@ -159,17 +159,20 @@ export function RecordHero({
 export function IconButton({
   label,
   onClick,
+  disabled,
   children,
 }: {
   label: string;
   onClick: () => void;
+  disabled?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       aria-label={label}
-      className="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fill text-paper transition-colors hover:bg-fill-strong"
+      className="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fill text-paper transition-colors hover:bg-fill-strong disabled:cursor-not-allowed disabled:!bg-fill disabled:opacity-45"
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
         {children}

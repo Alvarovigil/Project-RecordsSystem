@@ -53,6 +53,7 @@ export function useTileSave(lib: ReturnType<typeof useLibrary>) {
       kind: "save",
       label: visitor ? `Guardar ${v.title}` : `Guardar ${v.title} en ${mine?.name ?? "Mi Colección"}`,
       busy: busy === v.id,
+      off: visitor,
       onClick: () => {
         if (gate("guardar este disco") || !mine || busy) return;
         setBusy(v.id);

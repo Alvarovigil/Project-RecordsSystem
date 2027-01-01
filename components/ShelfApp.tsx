@@ -21,7 +21,6 @@ import { BuyPill } from "@/components/record/BuySheet";
 import { DISC_AT, ShelfDisc } from "@/components/record/Disc";
 import CoverGlow from "@/components/CoverGlow";
 import { askOwn, EXAMPLE_NAME, setAuthenticated, type ListWithRecord } from "@/lib/data";
-import { openEntry, OWN } from "@/lib/entry-door";
 import Button from "@/components/ui/Button";
 import { useRepository } from "@/hooks/useRepository";
 import { useWishLinkLeft } from "@/hooks/useWishLinkLeft";
@@ -61,7 +60,7 @@ import { recordIdOf } from "@/lib/track-sound";
 import { useDevice } from "@/hooks/useDevice";
 import { useDiscsAhead } from "@/hooks/useDiscsAhead";
 import { leaveLayers, useBackToClose } from "@/hooks/useBackToClose";
-import { useSearchOwner, type SearchMode } from "@/lib/search-door";
+import { useSearchOwner, type SearchAsk, type SearchMode } from "@/lib/search-door";
 import { SCAN_PARAM, SEARCH_PARAM, useIsVisitor } from "@/hooks/useSession";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import type { SavedList } from "@/lib/data/types";
@@ -524,11 +523,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   };
   // quien pida el buscador desde dentro de la estantería abre este
   const [searchMode, setSearchMode] = useState<SearchMode>("vinyls");
-  useSearchOwner((ask) => {
+  const ownSearch = (ask: SearchAsk) => {
     setSearchSeed(ask.query ?? "");
     setSearchMode(ask.mode ?? "vinyls");
     openSearch(ask.scan);
-  });
+  };
+  // la de ejemplo es un fondo (EntryGate): allí se busca con el de todas
+  useSearchOwner(visitor ? null : ownSearch);
   /* ?buscar=<frase>: se vuelve de /entrar (con «atrás» o con su `next`) al
      buscador que se dejó, con la misma frase (F8). La dirección se limpia al
      leerla, pasando por el coordinador de «atrás», para que cerrar el buscador
@@ -537,7 +538,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
   const askedFor = params.get(SEARCH_PARAM);
   useEffect(() => {
     const phrase = askedFor?.trim();
-    if (!phrase) return;
+    if (!phrase || visitor) return;
     leaveLayers(() => {
       const url = new URL(window.location.href);
       url.searchParams.delete(SEARCH_PARAM);
@@ -547,13 +548,13 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       setSearchScanning(false);
       setSearchOpen(true);
     });
-  }, [askedFor]);
+  }, [askedFor, visitor]);
   /* ?escanear=1: «Escanear un código» desde otra pantalla llega con la cámara
      ya abierta, no a la estantería a buscar el botón. Igual que `buscar`, se
      limpia al leerse. */
   const askedToScan = params.get(SCAN_PARAM);
   useEffect(() => {
-    if (!askedToScan) return;
+    if (!askedToScan || visitor) return;
     leaveLayers(() => {
       const url = new URL(window.location.href);
       url.searchParams.delete(SCAN_PARAM);
@@ -561,7 +562,7 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       setSearchScanning(true);
       setSearchOpen(true);
     });
-  }, [askedToScan]);
+  }, [askedToScan, visitor]);
   const [open, setOpen] = useState<Vinyl | null>(null);
   /** el disco abierto es tuyo: ni de un rack guardado, ni del de alguien que compartes */
   const openIsYours = Boolean(!visitor && !foreign && open && lib.own.some((v) => v.id === open.id));
@@ -1704,40 +1705,42 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
       )}
 
       {/* sus controles, en la barra de todas las pantallas (AppShell) */}
-      <ShelfBar quiet={!shown || !lifted || searchOpen || collectionsOpen} onSearch={() => openSearch()}>
-        {/* view switch: 3D shelf ↔ grid */}
-        <ViewSwitch
-          view={view}
-          onChange={(v) => {
-            // leaving the rack leaves the record: the grid is a way of
-            // looking at the whole list, not a backdrop for one sleeve
-            fromGridRef.current = false;
-            setReveal(null);
-            if (v !== view) handleClose();
-            setView(v);
-          }}
-        >
-          {LISTENING && vinilos.length > 0 && (
-            <Tooltip label="Sonando">
-              <button
-                onClick={() => {
-                  const pick =
-                    vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
-                  audio.stop();
-                  handleClose();
-                  setOnStage(pick);
-                }}
-                aria-label="Sonando"
-                className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
-              >
-                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
-                  <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
-                </svg>
-              </button>
-            </Tooltip>
-          )}
-        </ViewSwitch>
-      </ShelfBar>
+      {!visitor && (
+        <ShelfBar quiet={!shown || !lifted || searchOpen || collectionsOpen} onSearch={() => openSearch()}>
+          {/* view switch: 3D shelf ↔ grid */}
+          <ViewSwitch
+            view={view}
+            onChange={(v) => {
+              // leaving the rack leaves the record: the grid is a way of
+              // looking at the whole list, not a backdrop for one sleeve
+              fromGridRef.current = false;
+              setReveal(null);
+              if (v !== view) handleClose();
+              setView(v);
+            }}
+          >
+            {LISTENING && vinilos.length > 0 && (
+              <Tooltip label="Sonando">
+                <button
+                  onClick={() => {
+                    const pick =
+                      vinilos.find((v) => v.id === soundingId) ?? open ?? active ?? vinilos[0];
+                    audio.stop();
+                    handleClose();
+                    setOnStage(pick);
+                  }}
+                  aria-label="Sonando"
+                  className="hit-y flex h-[26px] w-[30px] items-center justify-center text-paper/50 transition hover:text-paper"
+                >
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+                    <path d="M1 7.5v3M4.33 2v8.5M7.66 5v5.5M11 3.5v7" stroke="currentColor" strokeWidth="1.6" />
+                  </svg>
+                </button>
+              </Tooltip>
+            )}
+          </ViewSwitch>
+        </ShelfBar>
+      )}
 
       {/* El título, en dos sitios: grande sobre la estantería, y apoyado en la
           funda con el disco abierto. No viaja de uno a otro, porque la funda
@@ -1867,11 +1870,6 @@ export default function ShelfApp({ authenticated = false }: { authenticated?: bo
             </span>
           )}
         </button>
-        {visitor && (
-          <Button size="sm" onClick={() => openEntry(OWN)}>
-            Crear la mía
-          </Button>
-        )}
       </div>
 
       {/* bottom-center: controls — the main button is the music's play/pause;

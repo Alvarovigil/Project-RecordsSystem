@@ -37,9 +37,10 @@ export const closeSearch = () => {
   if (ask) set(null);
 };
 
-/** esta pantalla trae su propio buscador montado */
-export function useSearchOwner(open: (ask: SearchAsk) => void) {
+/** esta pantalla trae su propio buscador montado; con null, el de todas */
+export function useSearchOwner(open: ((ask: SearchAsk) => void) | null) {
   useEffect(() => {
+    if (!open) return;
     owner = open;
     return () => {
       if (owner === open) owner = null;

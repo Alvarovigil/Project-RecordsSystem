@@ -9,7 +9,7 @@ import { SPLIT_TAIL } from "@/components/ui/SplitButton";
 import ReportSheet from "./ReportSheet";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { resetRepository } from "@/lib/data";
-import { useEntryGate } from "@/hooks/useSession";
+import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
 import { useSocial } from "@/hooks/useSocial";
 import { isOfficial } from "@/lib/official";
 import type { ReportTarget, ShallowProfile } from "@/lib/data/types";
@@ -59,6 +59,7 @@ export default function SafetyMenu({
   const { repo, features } = useSocial();
   const toast = useToast();
   const gate = useEntryGate();
+  const visitor = useIsVisitor();
   const { isPhone } = useDevice();
   const button = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -115,13 +116,14 @@ export default function SafetyMenu({
         onClick={() => {
           if (open || !gate("denunciar o bloquear")) setOpen(!open);
         }}
+        disabled={visitor}
         aria-expanded={open}
         aria-label={`Más opciones de ${person.displayName}`}
         aria-haspopup
         className={
           look === "tail"
             ? SPLIT_TAIL
-            : `pressable hit flex shrink-0 items-center justify-center rounded-full transition-colors ${
+            : `pressable hit flex shrink-0 items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
                 look === "glass"
                   ? "h-10 w-10 bg-ink/38 text-paper ring-1 ring-inset ring-paper/[0.08] backdrop-blur-xl hover:bg-ink/60"
                   : look === "button"

@@ -177,7 +177,8 @@ export function useSongSearch(
 
   const artist = heard && mainArtist(heard.song.artist);
   return {
-    available,
+    // hace falta cuenta
+    available: available && !visitor,
     state,
     said,
     sound,

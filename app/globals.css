@@ -1926,9 +1926,18 @@ body[data-sheet-open] {
    el grande se vaya. Con la carga delante, debajo de ella. */
 .big-mark { position: fixed; inset: calc(var(--safe-top) + 12px) 0 auto; z-index: 28; pointer-events: none; }
 @media (min-width: 768px) { .big-mark { top: 4.75rem; } }
-[data-nav-mark] { transition: opacity 200ms ease; }
-a:has([data-nav-mark]) + [aria-hidden] { transition: opacity 200ms ease; }
-body:has([data-big-mark]) :is([data-nav-mark], a:has([data-nav-mark]) + [aria-hidden]) { opacity: 0; }
+/* Mientras no está el logo, las pestañas ocupan su sitio, pegadas al margen;
+   cuando llega, se apartan y él aparece en el hueco. --nav-mark es lo que miden
+   el logo, su «/» y los dos espacios (TopNav). */
+[data-nav-mark] { transition: opacity 320ms ease 140ms, translate 560ms var(--ease-smooth); }
+a:has(> [data-nav-mark]) { transition: visibility 0s; }
+nav:has([data-nav-mark]) ul { --nav-mark: 76.8px; transition: translate 560ms var(--ease-smooth); }
+body:has([data-big-mark]) [data-nav-mark] { opacity: 0; translate: -14px 0; transition-duration: 120ms, 560ms; transition-delay: 0s; }
+body:has([data-big-mark]) a:has(> [data-nav-mark]) { visibility: hidden; transition-delay: 120ms; }
+body:has([data-big-mark]) nav:has([data-nav-mark]) ul { translate: calc(var(--nav-mark) * -1) 0; }
+@media (prefers-reduced-motion: reduce) {
+  [data-nav-mark], nav:has([data-nav-mark]) ul { transition: none; }
+}
 /* y la barra, sin fondo mientras: nada pasa aún por debajo */
 body:has([data-big-mark]) nav:has([data-nav-mark]) { border-color: transparent; background: none; backdrop-filter: none; }
 

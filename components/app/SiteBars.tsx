@@ -5,8 +5,6 @@ import Link from "@/components/ui/LayerLink";
 import { usePathname } from "next/navigation";
 import { useDevice } from "@/hooks/useDevice";
 import { useIsVisitor, useSession } from "@/hooks/useSession";
-import { OWN } from "@/lib/entry-door";
-import { isShelf } from "@/lib/shelf-address";
 import EnterButton from "./EnterButton";
 import EntryHost from "./EntryHost";
 import TabBar from "./TabBar";
@@ -57,7 +55,7 @@ export default function SiteBars({
       {(!measured || isPhone) && (
         <div className={measured ? "contents" : "contents md:hidden"}>
           {/* /entrar ya es la puerta */}
-          {pathname !== "/entrar" && <GuestBar shelf={isShelf(pathname)} />}
+          {pathname !== "/entrar" && <GuestBar />}
           <TabBar />
         </div>
       )}
@@ -67,7 +65,7 @@ export default function SiteBars({
 }
 
 /** Sin cuenta, en el teléfono: la marca y «Entrar». Se va al bajar, con la página. */
-function GuestBar({ shelf }: { shelf: boolean }) {
+function GuestBar() {
   return (
     <div
       // por encima de la cabecera de la estantería, que es fija y llega hasta arriba
@@ -79,8 +77,7 @@ function GuestBar({ shelf }: { shelf: boolean }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img data-nav-mark src="/logo.svg" alt="" className="h-[14px] w-auto" />
         </Link>
-        {/* en la de ejemplo, la salida es tener la propia */}
-        {shelf ? <EnterButton label="Crear la mía" ask={OWN} /> : <EnterButton />}
+        <EnterButton />
       </div>
     </div>
   );

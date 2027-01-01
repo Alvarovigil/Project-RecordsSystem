@@ -321,7 +321,7 @@ export function RowSave({
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const justSaved = savedIn ? collections.find((c) => c.id === savedIn) : null;
-  // sin cuenta los racks son de ejemplo: ni está guardado ni hay otro que elegir
+  // sin cuenta se ve, pero no se pulsa: no hay dónde guardar
   const visitor = useIsVisitor();
   const already = !visitor && containedIn.includes(targetId);
 
@@ -359,13 +359,13 @@ export function RowSave({
         variant="secondary"
         size="sm"
         onClick={() => onSave(targetId)}
-        disabled={busy}
+        disabled={busy || visitor}
         tail={
           <Tooltip label="Guardar en otro rack">
             <button
               type="button"
-              onClick={() => (visitor ? onSave(targetId) : setOpen((v) => !v))}
-              disabled={busy}
+              onClick={() => setOpen((v) => !v)}
+              disabled={busy || visitor}
               aria-expanded={open}
               aria-label="Guardar en otro rack"
               className={SPLIT_TAIL_SM}

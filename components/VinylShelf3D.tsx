@@ -1566,7 +1566,8 @@ function Strip({
       if (e.pointerType === "touch") return;
       pointerXY.current.x = e.clientX;
       pointerXY.current.y = e.clientY;
-      pointerXY.current.inside = true;
+      // con una hoja encima, las fundas no responden al ratón
+      pointerXY.current.inside = !document.body.dataset.sheetOpen;
     };
     const onLeave = () => {
       pointerXY.current.inside = false;

@@ -424,6 +424,7 @@ export default function ArtistView({
                               kind: "save",
                               label: visitor ? `Guardar ${title}` : `Guardar ${title} en ${mine?.name ?? "Mi Colección"}`,
                               busy: saving === r.id,
+                              off: visitor,
                               onClick: () => void save(r),
                             }
                       }

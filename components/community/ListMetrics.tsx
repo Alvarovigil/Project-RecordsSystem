@@ -48,8 +48,7 @@ export function LikeButton({
   const { has, delta, toggle } = useLikes();
   const toast = useToast();
   const gate = useEntryGate();
-  // Sin sesión el corazón no es de nadie: no se pinta lleno ni suma, y
-  // pulsarlo lleva a entrar en vez de escribir en la estantería de ejemplo.
+  // Sin sesión el corazón no es de nadie: no se pinta lleno, ni suma, ni se pulsa.
   const visitor = useIsVisitor();
   const liked = !visitor && has(listId);
   const shown = Math.max(0, count + (visitor ? 0 : delta(listId)));
@@ -96,9 +95,10 @@ export function LikeButton({
     <span className="-my-1 flex items-center">
       <button
         onClick={press}
+        disabled={visitor}
         aria-pressed={liked}
         aria-label={liked ? "Quitar like" : "Dar like"}
-        className={`${zone} ${tone} pr-1.5 after:-left-2 after:right-0 [@media(pointer:coarse)]:after:-left-5`}
+        className={`${zone} ${tone} pr-1.5 disabled:cursor-not-allowed disabled:!text-content-muted after:-left-2 after:right-0 [@media(pointer:coarse)]:after:-left-5`}
       >
         <Heart size={px} filled={liked} />
       </button>

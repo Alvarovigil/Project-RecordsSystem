@@ -72,7 +72,7 @@ export { SkeletonRecordGrid };
 
 /** lo que ofrece la esquina de abajo: guardarlo, o decir que ya es tuyo */
 export type TileCorner =
-  | { kind: "save"; label: string; onClick: () => void; busy?: boolean }
+  | { kind: "save"; label: string; onClick: () => void; busy?: boolean; /** sin cuenta: se ve, no se pulsa */ off?: boolean }
   /** un sí que se pulsa: «ya lo tengo», desde los deseos */
   | { kind: "confirm"; label: string; onClick: () => void }
   | { kind: "owned" };
@@ -208,9 +208,9 @@ export function RecordTile({
           <Tooltip label={corner.label} side="top">
             <button
               onClick={corner.onClick}
-              disabled={corner.kind === "save" && corner.busy}
+              disabled={corner.kind === "save" && (corner.busy || corner.off)}
               aria-label={corner.label}
-              className={`${round} bottom-2 right-2 ${
+              className={`${round} bottom-2 right-2 ${corner.kind === "save" && corner.off ? "cursor-not-allowed [&>svg]:opacity-35" : ""} ${
                 corner.kind === "confirm" || corner.busy ? "opacity-100" : "reveal-on-hover"
               }`}
             >

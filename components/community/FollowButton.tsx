@@ -85,9 +85,7 @@ export default function FollowButton({
     return <span aria-hidden style={{ minWidth: block ? undefined : icon ? 36 : 104 }} />;
   }
 
-  // Sin sesión no se sigue a nadie: el repositorio del visitante escribiría en
-  // la estantería de ejemplo, diría «Sigues a…» y el botón volvería a «Seguir»
-  // en cuanto se releyera. El gesto lleva a entrar, que es lo que hace falta.
+  // Sin sesión no se sigue a nadie: el botón se ve, pero no se pulsa.
   const following = !visitor && (rel?.following ?? false);
 
   /* el de ahora: el del momento de pulsar volvería a dejar de seguir */
@@ -128,8 +126,9 @@ export default function FollowButton({
             onMouseEnter={() => setHovering(true)}
             onMouseLeave={() => setHovering(false)}
             onClick={onPress}
+            disabled={visitor}
             aria-label={following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`}
-            className={`pressable hit flex h-9 w-9 items-center justify-center rounded-full border transition-colors ${
+            className={`pressable hit flex h-9 w-9 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-35 ${
               following
                 ? "border-line-strong text-content-secondary hover:border-danger/40 hover:text-danger"
                 : "border-transparent bg-paper text-ink hover:bg-paper/90"
@@ -171,6 +170,7 @@ export default function FollowButton({
     onMouseEnter: () => setHovering(true),
     onMouseLeave: () => setHovering(false),
     onClick: onPress,
+    disabled: visitor,
     "aria-label": following ? `Dejar de seguir a ${displayName}` : `Seguir a ${displayName}`,
   };
 

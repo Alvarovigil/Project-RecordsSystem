@@ -40,8 +40,8 @@ export default function SaveListButton({
   const saves = useSaves();
   const visitor = useIsVisitor();
   const gate = useEntryGate();
-  // sin sesión no hay colección donde guardarla: nunca «Guardado», y el gesto
-  // lleva a entrar en vez de escribir en la estantería de ejemplo
+  // sin sesión no hay colección donde guardarla: nunca «Guardado», y el botón
+  // se ve pero no se pulsa
   const saved = visitor ? false : saves.ready ? saves.has(listId) : null;
 
   const toggle = async () => {
@@ -87,7 +87,7 @@ export default function SaveListButton({
 
   if (tail)
     return (
-      <SplitButton variant={saved ? "secondary" : "primary"} onClick={toggle} tail={tail}>
+      <SplitButton variant={saved ? "secondary" : "primary"} disabled={visitor} onClick={toggle} tail={tail}>
         {/* el mismo ancho en los dos estados */}
         <span className="grid">
           <span aria-hidden className="invisible col-start-1 row-start-1">Guardado</span>
@@ -100,6 +100,7 @@ export default function SaveListButton({
     <Button
       variant={saved ? "secondary" : "primary"}
       size={size}
+      disabled={visitor}
       onClick={toggle}
       style={{ minWidth: size === "sm" ? 96 : 112 }}
     >

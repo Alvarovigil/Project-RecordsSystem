@@ -5,8 +5,8 @@ import { createContext, Fragment, useContext, useEffect, useState } from "react"
 import NextLink from "@/components/ui/LayerLink";
 import { useSearchParams } from "next/navigation";
 import { Page } from "@/components/app/AppShell";
+import EntryGate from "@/components/app/EntryGate";
 import Avatar, { Cover } from "@/components/ui/Avatar";
-import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import Segmented from "@/components/ui/Segmented";
 import Select from "@/components/ui/Select";
@@ -17,10 +17,8 @@ import { useWarm } from "@/hooks/useWarm";
 import { known, learn, NOTHING } from "@/lib/data/known";
 import { briefRecord } from "@/lib/public-record";
 import { useNotifications } from "@/hooks/useNotifications";
-import { useEntryOnArrival } from "@/hooks/useEntryOnArrival";
 import { useIsVisitor } from "@/hooks/useSession";
 import { createLocalRepository } from "@/lib/data/local";
-import { openEntry } from "@/lib/entry-door";
 import { groupActivity, type ActivityGroup } from "@/lib/activity";
 import PushOffer from "@/components/activity/PushOffer";
 import NotificationBell from "@/components/notifications/NotificationBell";
@@ -216,6 +214,22 @@ export default function ActivityView() {
   );
 }
 
+/** Lo que pinta el servidor mientras llega el código: la misma pantalla, esperando. */
+export function ActivityShell() {
+  return (
+    <Page width="narrow">
+      <h1 className="sr-only">Actividad</h1>
+      <div aria-hidden className="-mt-1 mb-4 flex h-11 items-center text-title font-medium text-paper md:hidden">
+        Actividad
+      </div>
+      <Skeleton className="mb-6 h-[34px] w-44" radius={999} />
+      <div className="pt-2">
+        <SkeletonActivity n={4} />
+      </div>
+    </Page>
+  );
+}
+
 function River({ groups }: { groups: ActivityGroup[] }) {
   return (
     <div className="appear -mx-3">
@@ -241,31 +255,14 @@ function River({ groups }: { groups: ActivityGroup[] }) {
   );
 }
 
+/** siempre la misma: se monta una vez por visita */
+let sample: ActivityGroup[] = [];
+
 const ENTER = {
   title: "Entra para ver tu actividad",
   body: "Los discos que añade la gente que sigues y lo que pasa con tus racks.",
   next: "/actividad",
-  see: true,
 };
-
-/** siempre la misma: se monta una vez por visita */
-let sample: ActivityGroup[] = [];
-
-/** Lo que pinta el servidor mientras llega el código: la misma pantalla, esperando. */
-export function ActivityShell() {
-  return (
-    <Page width="narrow">
-      <h1 className="sr-only">Actividad</h1>
-      <div aria-hidden className="-mt-1 mb-4 flex h-11 items-center text-title font-medium text-paper md:hidden">
-        Actividad
-      </div>
-      <Skeleton className="mb-6 h-[34px] w-44" radius={999} />
-      <div className="pt-2">
-        <SkeletonActivity n={4} />
-      </div>
-    </Page>
-  );
-}
 
 /**
  * Sin cuenta: la pantalla llena, pero desenfocada.
@@ -287,38 +284,22 @@ function Example() {
       alive = false;
     };
   }, []);
-  const closed = useEntryOnArrival(ENTER, groups.length > 0);
 
   return (
-    <Page width="narrow">
-      <h1 className="sr-only">Actividad</h1>
-      <div className="relative h-[calc(100svh-var(--tabbar-h)-7rem)] md:h-[calc(100svh-7rem)]">
-        <div
-          inert
-          aria-hidden
-          className="h-full select-none overflow-y-clip px-3 blur-[6px] [mask-image:linear-gradient(#000_70%,transparent)]"
-        >
-          <Still.Provider value>
-            {groups.length > 0 ? <River groups={groups} /> : <SkeletonActivity n={4} />}
-          </Still.Provider>
-        </div>
-        <div
-          className={`absolute inset-0 flex flex-col items-center justify-center px-6 text-center transition-opacity duration-base ${closed ? "" : "invisible opacity-0"}`}
-          style={{ background: "radial-gradient(closest-side, rgb(var(--ink-rgb) / 0.85), rgb(var(--ink-rgb) / 0))" }}
-        >
-          <p className="text-title font-medium leading-tight text-paper [text-wrap:balance]">{ENTER.title}</p>
-          <p className="mt-2 max-w-[34ch] text-sub leading-relaxed text-content-secondary [text-wrap:balance]">{ENTER.body}</p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            <Button variant="primary" onClick={() => openEntry(ENTER)}>
-              Entrar
-            </Button>
-            <Button variant="ghost" href="/explorar">
-              Ir a Explorar
-            </Button>
+    <EntryGate ask={ENTER} ready={groups.length > 0}>
+      <Page width="narrow">
+        <h1 className="sr-only">Actividad</h1>
+        <div className="relative h-[calc(100svh-var(--tabbar-h)-7rem)] md:h-[calc(100svh-7rem)]">
+          <div
+            className="h-full select-none overflow-y-clip px-3 blur-[6px] [mask-image:linear-gradient(#000_70%,transparent)]"
+          >
+            <Still.Provider value>
+              {groups.length > 0 ? <River groups={groups} /> : <SkeletonActivity n={4} />}
+            </Still.Provider>
           </div>
         </div>
-      </div>
-    </Page>
+      </Page>
+    </EntryGate>
   );
 }
 

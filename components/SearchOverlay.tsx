@@ -171,7 +171,7 @@ export default function SearchOverlay({
   };
   const song = useSongSearch(open, q, showSong, searchNow);
   const [scanning, setScanning] = useState(false);
-  const canScan = useCanScan();
+  const scans = useCanScan();
   /** a catalogue row opened to be read, not to be taken */
   const [looking, setLooking] = useState<SearchResult | null>(null);
   /** la fila que se parece a algo tuyo, en espera de que decidas */
@@ -211,6 +211,8 @@ export default function SearchOverlay({
   const toast = useToast();
   // sin cuenta, la estantería es de ejemplo: no hay nada «tuyo» que avisar
   const visitor = useIsVisitor();
+  // escanear es para guardar
+  const canScan = scans && !visitor;
   const owned = useMemo(
     () => indexOwned(open && !visitor ? collections : [], allVinilos),
     [open, visitor, collections, allVinilos],
