@@ -248,7 +248,7 @@ export default function SearchOverlay({
 
   /** si se parece a algo tuyo, primero se enseña; si no, se guarda */
   const add = (r: SearchResult, listId: string): Promise<Vinyl | null> => {
-    if (gate({ buscar: q })) return Promise.resolve(null);
+    if (gate("guardar este disco", { buscar: q })) return Promise.resolve(null);
     if (savedIn[`d${r.id}`]) return Promise.resolve(null);
     return guard(r, listId, () => save(r, listId), () => setAsking({ item: r, listId }));
   };

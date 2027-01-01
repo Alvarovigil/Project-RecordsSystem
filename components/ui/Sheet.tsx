@@ -65,6 +65,8 @@ export type SheetProps = {
    * ninguna parte no es una salida para quien no lo conoce.
    */
   done?: boolean;
+  /** `clear`: lo de detrás se sigue viendo, apenas oscurecido */
+  veil?: "full" | "clear";
 };
 
 const SPRING = { type: "spring" as const, damping: 34, stiffness: 380, mass: 0.85 };
@@ -82,6 +84,7 @@ export default function Sheet({
   bare = false,
   label,
   done = false,
+  veil = "full",
 }: SheetProps) {
   const { isPhone } = useDevice();
   const titleId = useId();
@@ -156,7 +159,7 @@ export default function Sheet({
             // colour rather than content
             //
             // y sin arrastrar la página de debajo; con dos dedos sí se amplía
-            className="absolute inset-0 bg-ink/78 backdrop-blur-md [touch-action:pinch-zoom]"
+            className={`absolute inset-0 [touch-action:pinch-zoom] ${veil === "clear" ? "bg-ink/40" : "bg-ink/78 backdrop-blur-md"}`}
           />
           {isPhone ? (
             <PhoneSheet size={size} open={open} onClose={onClose}>

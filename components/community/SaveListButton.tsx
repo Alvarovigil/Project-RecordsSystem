@@ -47,7 +47,7 @@ export default function SaveListButton({
   const saved = visitor ? false : saves.ready ? saves.has(listId) : null;
 
   const toggle = async () => {
-    if (gate()) return;
+    if (gate("guardar este rack")) return;
     const next = !saved;
     try {
       await saves.toggle(listId, next);

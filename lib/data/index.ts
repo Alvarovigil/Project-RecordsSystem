@@ -24,7 +24,7 @@ const listeners = new Set<() => void>();
  * synchronously on the very first read. The async path still corrects this
  * later — it just no longer has to arrive first.
  */
-function hasStoredSession(): boolean {
+export function hasStoredSession(): boolean {
   if (typeof window === "undefined") return false;
   // la misma respuesta que da el armazón de Explorar: ver lib/auth-cookie
   const name = authTokenName(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");

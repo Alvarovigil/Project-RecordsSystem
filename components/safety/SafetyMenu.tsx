@@ -113,7 +113,7 @@ export default function SafetyMenu({
         type="button"
         ref={button}
         onClick={() => {
-          if (open || !gate()) setOpen(!open);
+          if (open || !gate("denunciar o bloquear")) setOpen(!open);
         }}
         aria-expanded={open}
         aria-label={`Más opciones de ${person.displayName}`}

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "@/hooks/useSession";
+import EnterButton from "@/components/app/EnterButton";
 import Popover, { MENU_ROW, MenuRule } from "@/components/ui/Popover";
 import RetryImg from "@/components/ui/RetryImg";
 import SettingsIcon, { type IconName } from "@/components/settings/icons";
@@ -21,12 +22,11 @@ const LeaveConfirm = dynamic(() => import("@/components/settings/SettingsPanes")
 /**
  * Identity in the top bar.
  *
- * Signed out it is a single "Entrar" button; the app already works without an
- * account, so this never blocks anything — it only offers to keep your
- * collection and let other people see it.
+ * Signed out it is a single «Entrar», which opens the entry window over
+ * whatever is on screen; looking around never needs an account.
  */
 export default function AccountMenu() {
-  const { available, loading, user, profile, signInWithGoogle } = useSession();
+  const { user, profile } = useSession();
   const { ready, standalone } = useInstall();
   const [open, setOpen] = useState(false);
   /** lo que se ha abierto desde el menú; `seen`, para no bajarlo hasta entonces */
@@ -34,19 +34,13 @@ export default function AccountMenu() {
   const [seen, setSeen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
-  if (!available || loading) return null;
-
-  if (!user) {
+  // solo sin cuenta (VisitorMark): está desde el HTML, sin esperar a la sesión
+  if (!user)
     return (
-      <button
-        onClick={signInWithGoogle}
-        className="hit flex h-8 items-center gap-2 border border-paper/25 px-3 label text-paper/70 transition hover:border-paper/60 hover:text-paper"
-      >
-        <GoogleMark />
-        Entrar
-      </button>
+      <span className="visitor-only">
+        <EnterButton />
+      </span>
     );
-  }
 
   const initials = (profile?.displayName || "?")
     .split(" ")
@@ -205,28 +199,5 @@ function Item({
     <button type="button" onClick={onPress} className={cls}>
       {inner}
     </button>
-  );
-}
-
-function GoogleMark() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 18 18" aria-hidden>
-      <path
-        fill="#4285F4"
-        d="M17.6 9.2c0-.6-.1-1.2-.2-1.8H9v3.4h4.8a4.1 4.1 0 0 1-1.8 2.7v2.2h2.9c1.7-1.6 2.7-3.9 2.7-6.5z"
-      />
-      <path
-        fill="#34A853"
-        d="M9 18c2.4 0 4.5-.8 6-2.2l-2.9-2.2c-.8.5-1.8.9-3.1.9-2.4 0-4.4-1.6-5.1-3.8H.9v2.3A9 9 0 0 0 9 18z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M3.9 10.7a5.4 5.4 0 0 1 0-3.4V5H.9a9 9 0 0 0 0 8l3-2.3z"
-      />
-      <path
-        fill="#EA4335"
-        d="M9 3.6c1.3 0 2.5.5 3.4 1.3l2.6-2.6A9 9 0 0 0 .9 5l3 2.3C4.6 5.2 6.6 3.6 9 3.6z"
-      />
-    </svg>
   );
 }

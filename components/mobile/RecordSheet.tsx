@@ -523,12 +523,10 @@ export default function RecordSheet({
                */}
               {save !== null && (
               <button
-                onClick={save ? save.onClick : () => (gate() ? undefined : setPicking(true))}
+                onClick={save ? save.onClick : () => (gate("guardar este disco") ? undefined : setPicking(true))}
                 aria-label={
                   save
                     ? save.label
-                    : visitor
-                    ? "Entra para guardarlo"
                     : savedLabel
                       ? `Guardado: ${savedLabel}. Cambiar.`
                       : "Guardar en un rack"
@@ -547,7 +545,7 @@ export default function RecordSheet({
                   <CrateIcon />
                 </span>
                 <span className="truncate">
-                  {save ? save.label : visitor ? "Entra para guardarlo" : (savedLabel ?? "Guardar")}
+                  {save ? save.label : (savedLabel ?? "Guardar")}
                 </span>
               </button>
               )}

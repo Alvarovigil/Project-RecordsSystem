@@ -109,7 +109,7 @@ export default function FollowButton({
   };
 
   const onPress = () => {
-    if (gate()) return;
+    if (gate(`seguir a ${displayName}`)) return;
     if (following) {
       if (hover) void run();
       else setConfirming(true);

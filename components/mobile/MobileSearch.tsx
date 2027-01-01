@@ -188,7 +188,7 @@ export default function MobileSearch({
    */
   const add = (item: DiscogsResult, { wish = false, decided = false } = {}): Promise<Vinyl | null> => {
     // sin cuenta, el «+» lleva a entrar (ver useEntryGate)
-    if (gate({ buscar: q }) || search.savedIn[`d${item.id}`]) return Promise.resolve(null);
+    if (gate(wish ? "apuntarlo en tus deseos" : "guardar este disco", { buscar: q }) || search.savedIn[`d${item.id}`]) return Promise.resolve(null);
     return guard(
       item,
       (wish ? wishlist?.id : targetId) ?? "",

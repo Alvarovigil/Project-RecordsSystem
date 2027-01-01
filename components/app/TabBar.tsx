@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/hooks/useSession";
-import { DEMO_PROFILE } from "@/lib/demo";
 import { useUnreadCount } from "@/hooks/useNotifications";
 
 /**
@@ -26,70 +24,36 @@ import { useUnreadCount } from "@/hooks/useNotifications";
  */
 
 const TABS = [
-  { href: "/coleccion", label: "Colección", icon: Disc },
-  { href: "/explorar", label: "Explorar", icon: Glass },
-  { href: "/actividad", label: "Actividad", icon: Waves },
+  // solo sin cuenta (VisitorMark): con ella, tu casa es la colección
+  { href: "/", label: "Inicio", icon: House, only: "visitor-only" },
+  { href: "/coleccion", label: "Colección", icon: Disc, only: "" },
+  { href: "/explorar", label: "Explorar", icon: Glass, only: "" },
+  { href: "/actividad", label: "Actividad", icon: Waves, only: "" },
 ] as const;
 
 export default function TabBar() {
   const pathname = usePathname();
-  const { available, loading, user, profile } = useSession();
+  const { user, profile } = useSession();
   const unread = useUnreadCount();
-  // not while the session is still being read: a signed-in tap in that
-  // instant would otherwise go through the door and bounce back
-  const preview = available && !loading && !user;
-  const handle = profile?.username ?? DEMO_PROFILE.username;
+  const home = pathname === "/";
 
-  // Signed out there is no shelf and no profile of yours: both tabs lead to the
-  // way in, instead of to a sample collector presented as if it were you.
   const tabs = [
-    ...TABS.map((t) => (t.href === "/coleccion" && preview ? { ...t, href: "/entrar" } : t)),
+    ...TABS,
     /**
-     * Perfil, which is only a door for somebody who is genuinely signed out.
+     * Perfil, solo con cuenta: sin ella no hay perfil tuyo que enseñar, y
+     * «Entrar» está arriba (SiteBars).
      *
-     * Signed in but with the profile not loaded yet (or failed), it used to
-     * fall back to /entrar — and /entrar sends a signed-in person straight on
-     * to /coleccion, so Perfil opened the shelf. The account id is enough for
-     * /u/, which resolves ids as well as handles. While the session itself is
-     * still being read there is nothing honest to link to, so it waits (null).
-     * Signed out it has its own address (?desde=perfil) so the two doors are
-     * two links: with the same href, tapping Perfil lit Colección.
+     * The account id is enough for /u/, which resolves ids as well as handles,
+     * so a profile not loaded yet (or failed) still opens. While the session
+     * itself is being read there is nothing honest to link to, so it waits (null).
      */
     {
-      href: preview
-        ? "/entrar?desde=perfil"
-        : profile
-          ? `/u/${handle}`
-          : user
-            ? `/u/${user.id}`
-            : null,
+      href: profile ? `/u/${profile.username}` : user ? `/u/${user.id}` : null,
       label: "Perfil",
       icon: Person,
+      only: "member-only",
     },
   ];
-
-  /**
-   * Which of the two tabs brought you to /entrar.
-   *
-   * Read from the address rather than with useSearchParams: that hook makes
-   * every page that renders the bar bail out of static rendering unless it
-   * sits in its own Suspense boundary, and the bar is on every page. The
-   * pathname does not change between /entrar and /entrar?desde=perfil, so the
-   * tap itself also says which one it was.
-   */
-  const [door, setDoor] = useState<"Colección" | "Perfil">("Colección");
-  useEffect(() => {
-    if (pathname !== "/entrar") return;
-    const read = () => {
-      const from = new URLSearchParams(window.location.search).get("desde");
-      setDoor(from === "perfil" ? "Perfil" : "Colección");
-    };
-    read();
-    // «atrás» between the two doors changes only the query, which the
-    // pathname does not see: the history entry says which one it was
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
-  }, [pathname]);
 
   return (
     <nav
@@ -114,11 +78,10 @@ export default function TabBar() {
     >
       <ul className="flex items-stretch">
         {tabs.map((t) => {
-          // signed out two tabs lead to /entrar: the one you tapped lights up
           const Icon = t.icon;
           if (t.href === null) {
             return (
-              <li key={t.label} className="flex-1">
+              <li key={t.label} className={`flex-1 ${t.only}`}>
                 <span
                   aria-disabled
                   className="relative flex h-[54px] flex-col items-center justify-center gap-[3px] text-paper/50"
@@ -129,16 +92,14 @@ export default function TabBar() {
               </li>
             );
           }
-          const toDoor = t.href.startsWith("/entrar");
-          const active = toDoor
-            ? pathname === "/entrar" && door === t.label
-            : isActive(pathname, t.href);
+          const active = isActive(pathname, t.href);
           return (
-            <li key={t.label} className="flex-1">
+            <li key={t.label} className={`flex-1 ${t.only}`}>
               <Link
                 href={t.href}
+                // la portada no adelanta el código de la estantería
+                prefetch={home && t.href === "/coleccion" ? false : undefined}
                 onClick={(e) => {
-                  if (toDoor) return setDoor(t.label as "Colección" | "Perfil");
                   if (pathname !== t.href) return;
                   // ya estás en ella: tocarla sube, como en cualquier aplicación
                   e.preventDefault();
@@ -188,9 +149,19 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-/* Icons drawn for 20px and for this app: a record, a groove, a loupe, a
-   person. Filled when active, outlined when not — the weight difference does
+/* Icons drawn for 20px and for this app: a house, a record, a groove, a loupe,
+   a person. Filled when active, outlined when not — the weight difference does
    the work that colour alone cannot on a small, dark bar. */
+
+function House({ filled }: { filled: boolean }) {
+  const w = filled ? 1.9 : 1.35;
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden>
+      <path d="M3.2 9 L10 3.2 L16.8 9 M5 7.8 V16.4 H15 V7.8" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M10 16.2 V12.4" stroke="currentColor" strokeWidth={w} strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function Disc({ filled }: { filled: boolean }) {
   return (

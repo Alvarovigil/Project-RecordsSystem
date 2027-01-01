@@ -363,10 +363,12 @@ export default function BarcodeScanner({
 
   /* Sin sesión, a entrar en cuanto se sepa. `gate` no se mueve mientras la
      sesión carga, y cambia cuando termina: por eso está en las dependencias.
-     Al ir a /entrar la pantalla se desmonta, y la cámara no llega a pedirse. */
+     El escáner se cierra y la cámara no llega a pedirse. */
   useEffect(() => {
-    if (open && blocked) gate();
-  }, [open, blocked, gate]);
+    if (!open || !blocked) return;
+    // la ventana sale encima de la pantalla en la que se estaba, no del escáner
+    if (gate("escanear tus discos")) onClose();
+  }, [open, blocked, gate, onClose]);
 
   // camera + decoder
   useEffect(() => {
@@ -630,7 +632,7 @@ export default function BarcodeScanner({
     if (list.length === 0) return askToLeave(manual);
     // sin cuenta, la bandeja no se guarda en ninguna parte: a entrar (ver
     // useEntryGate), y lo escaneado no se importa
-    if (gate()) return;
+    if (gate("guardar lo escaneado")) return;
     const listId = targetId;
     const listName = target?.name ?? "tu colección";
     committingRef.current = true;

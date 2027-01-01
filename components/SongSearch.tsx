@@ -263,7 +263,7 @@ export function SongSheet({ search, buscar }: { search: ReturnType<typeof useSon
               block
               onClick={() => {
                 stop();
-                enter({ buscar });
+                enter("buscar por sonido", { buscar });
               }}
             >
               Entrar

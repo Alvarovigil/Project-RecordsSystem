@@ -17,7 +17,7 @@ import type { Vinyl } from "@/lib/types";
  * (el aviso, con su «Deshacer», lo da useLibrary). Escrito una vez para que las dos
  * pantallas guarden igual y fallen igual.
  *
- * Sin cuenta, `gate()` lleva a entrar antes de tocar nada.
+ * Sin cuenta, `gate()` abre la ventana de entrar antes de tocar nada.
  */
 export function useCatalogueSave() {
   const lib = useLibrary();
@@ -51,7 +51,7 @@ export function useCatalogueSave() {
 
   const save = async (item: CatalogueItem, onUndo?: () => void): Promise<Vinyl | null> => {
     // sin cuenta no hay «lo tuyo» donde meterlo: a entrar, sin importar nada
-    if (gate() || !mine) return null;
+    if (gate("guardar este disco") || !mine) return null;
     let kept: Vinyl | null = null;
     setSaving(item.id);
     try {
@@ -78,7 +78,7 @@ export function useCatalogueSave() {
 
   /** `true` si quedó apuntado */
   const wish = async (item: CatalogueItem, onUndo?: () => void): Promise<boolean> => {
-    if (gate()) return false;
+    if (gate("apuntarlo en tus deseos")) return false;
     const list = findWishlist(collections);
     if (!list) return false;
     try {

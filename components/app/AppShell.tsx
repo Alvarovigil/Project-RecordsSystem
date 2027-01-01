@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { recordVisit } from "@/lib/nav-history";
-import TopNav from "./TopNav";
-import TabBar from "./TabBar";
+import SiteBars from "./SiteBars";
 import SearchHost from "./SearchHost";
 import RotateLock from "./RotateLock";
 import ScreenBar, { type Back } from "./ScreenBar";
@@ -58,34 +57,19 @@ export default function AppShell({
   // and filled itself in, and going to Colección looked like a page load.
   const shelf = pathname.startsWith("/coleccion") || pathname.startsWith("/demo");
 
-  /**
-   * Before the device is measured, both bars — and CSS picks.
-   *
-   * `useDevice` can only answer in the browser, so the server's guess is
-   * "desktop" and a phone on a slow connection spent its first seconds under
-   * the desktop bar, folded over itself at 375px, before the tab bar
-   * replaced it. A breakpoint is right on the very first frame and needs no
-   * JavaScript; once the measurement exists it decides, as before (it knows
-   * about pointers and a phone lying on its side, which a width cannot).
-   */
-  const showTop = !bare && (!measured || !isPhone);
-  const showTabs = !measured || isPhone;
-
   return (
     <>
-      {showTop && (
-        <div className={measured ? "contents" : "hidden md:contents"}>
-          <TopNav transparent={shelf} />
-        </div>
-      )}
+      <SiteBars transparent={shelf} top={!bare} />
       {/* The shelf is a 3D canvas edge to edge; blurring it on arrival would
           be a full-screen filter over a live scene, which is the one place a
           phone cannot afford one. It has its own way in — the sleeves fold up
-          as their covers decode — so it is left alone. */}
-      {bare || shelf ? children : <PageFade key={pathname} path={pathname}>{children}</PageFade>}
-      {showTabs && (
+          as their covers decode — so it is left alone. La portada, igual: trae
+          su propia carga y piezas fijas que un filtro descolocaría. */}
+      <div className="under-guest-bar contents">
+        {bare || shelf || pathname === "/" ? children : <PageFade key={pathname} path={pathname}>{children}</PageFade>}
+      </div>
+      {(!measured || isPhone) && (
         <div className={measured ? "contents" : "contents md:hidden"}>
-          <TabBar />
           <RotateLock />
         </div>
       )}

@@ -59,7 +59,7 @@ export function LikeButton({
     // de la página que estabas mirando
     e.preventDefault();
     e.stopPropagation();
-    if (gate()) return;
+    if (gate("darle like")) return;
     try {
       await toggle(listId);
     } catch {

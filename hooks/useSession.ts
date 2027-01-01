@@ -1,19 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { safeNext } from "@/lib/safe-next";
 import { endSession, startGoogleSignIn } from "@/lib/auth";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { resetRepository, setAuthenticated } from "@/lib/data";
+import { hasStoredSession, resetRepository, setAuthenticated } from "@/lib/data";
+import { openEntry, type EntryAsk } from "@/lib/entry-door";
 import { forgetImport } from "@/lib/import-runner";
 import { forgetDevice } from "@/lib/forget-device";
 import type { Profile } from "@/lib/data/types";
 import { FAKE_SESSION, FAKE_USER } from "@/lib/dev-session";
 import { DEMO_PROFILE } from "@/lib/demo";
 import { PROFILE_EVENT } from "@/lib/site";
-import { leaveLayers } from "@/hooks/useBackToClose";
+import { leaveLayers, screenAddress } from "@/hooks/useBackToClose";
 
 /** de quién era la sesión la última vez que se supo; sin definir, aún no */
 let lastUser: string | null | undefined;
@@ -164,40 +165,49 @@ function placeToReturn(): string | undefined {
  *
  * They have no collection, so nothing on screen should talk to them about
  * "tu colección" — the local preview shelf is a sample, not theirs. False while
- * the session is still being read, so a signed-in visit never flashes the
- * visitor wording first.
+ * a stored session is still being read, so a signed-in visit never flashes the
+ * visitor wording first; with none stored there is nothing to wait for, and the
+ * answer is there from the first render after hydration.
  */
 export function useIsVisitor() {
   const { available, loading, user } = useSession();
-  return available && !loading && !user;
+  const stored = useSyncExternalStore(never, hasStoredSession, yes);
+  return available && !user && !(loading && stored);
 }
+const never = () => () => {};
+const yes = () => true;
+
+/** Lo que hace falta saber para abrir la ventana desde un gesto. */
+type Back = {
+  /** la frase del buscador desde el que se llama: con `next` se vuelve a él */
+  buscar?: string;
+};
 
 /**
- * The one answer every «+», «Guardar» and «Añadir» gives a visitor.
+ * La respuesta de cada «+», «Guardar» y «Seguir» a quien no tiene cuenta.
  *
- * Without an account there is no collection to write to — only the sample
- * shelf, which is nobody's and which Colección does not even show them. So a
- * write gesture is a request to come in: `gate()` sends them to /entrar and
- * returns true, and the caller stops there, without writing and without a
- * «guardado» toast. One function so no button has to work this out alone.
+ * Sin cuenta no hay colección en la que escribir: solo la de ejemplo, que no es
+ * de nadie. `gate("guardar este disco")` abre la ventana de entrar encima de
+ * donde se esté y devuelve true: quien llama se para ahí, sin escribir y sin
+ * decir «guardado». Una sola función, para que ningún botón lo decida por su
+ * cuenta.
+ *
+ * @param para lo que se iba a hacer, para el título: «Entra para …»
  */
 export function useEntryGate() {
   const { available, loading, user } = useSession();
+  const visitor = useIsVisitor();
   const enter = useEnter();
-  /* `back.buscar`: la frase del buscador desde el que se llama. Viaja en la
-     dirección (`?buscar=`), así «atrás» y el `next` de /entrar vuelven a
-     abrirlo con ella (F8). */
-  return useCallback((back?: { buscar?: string }) => {
+  return useCallback((para: string, back?: Back) => {
     // no accounts on this site (the local-only app), or a real one: write
     if (!available || user) return false;
-    // Still reading the session: nothing is written, and nobody is sent
-    // anywhere either — a signed-in person tapping in that instant would
-    // otherwise go through the door and bounce back. The tap is simply
-    // dropped; the session lands in a moment and the next one counts.
-    if (loading) return true;
-    enter(back);
+    // Still reading a stored session: nothing is written, and nobody is asked
+    // to sign in either. The tap is simply dropped; the session lands in a
+    // moment and the next one counts.
+    if (loading && !visitor) return true;
+    enter(para, back);
     return true;
-  }, [available, loading, user, enter]);
+  }, [available, loading, user, visitor, enter]);
 }
 
 /**
@@ -206,13 +216,14 @@ export function useEntryGate() {
  */
 export function useEnter() {
   const router = useRouter();
-  return useCallback((back?: { buscar?: string }) => {
-    // se llama desde dentro de una capa (el escáner): primero salen sus
-    // entradas, o la vuelta atrás del cierre se traga la navegación
-    leaveLayers(() => {
-      keepSearchInAddress(back?.buscar);
-      router.push(entryHref());
-    });
+  return useCallback((para: string, back?: Back) => {
+    const next = whereNow(back?.buscar);
+    const ask: EntryAsk = { title: `Entra para ${para}`, next };
+    if (openEntry(ask)) return;
+    // aquí no hay ventana: a su página. Se llama desde dentro de una capa (el
+    // escáner): primero salen sus entradas, o la vuelta atrás del cierre se
+    // traga la navegación
+    leaveLayers(() => router.push(`/entrar?next=${encodeURIComponent(next)}`));
   }, [router]);
 }
 
@@ -230,18 +241,18 @@ export function useWriteBlocked() {
 }
 
 /**
- * /entrar, remembering where the person was.
+ * Donde se está ahora, para volver ya con cuenta.
  *
- * Somebody who taps «Seguir» on a profile and signs in should land back on
- * that profile, not on an empty shelf of their own with the thing they wanted
- * to do three screens away. The path rides to /entrar as `next`, and from
- * there to the auth callback, which already refuses anything off-site.
+ * Con un disco abierto encima es la dirección del disco, que es lo que se
+ * estaba mirando. Desde el buscador, la de la pantalla con su frase
+ * (`?buscar=`), que lo vuelve a abrir.
  */
-export function entryHref() {
-  if (typeof window === "undefined") return "/entrar";
-  const here = window.location.pathname + window.location.search;
-  if (here.startsWith("/entrar")) return "/entrar";
-  return `/entrar?next=${encodeURIComponent(here)}`;
+function whereNow(phrase?: string) {
+  const q = phrase?.trim();
+  if (!q) return window.location.pathname + window.location.search;
+  const url = new URL(screenAddress(), window.location.origin);
+  url.searchParams.set(SEARCH_PARAM, q);
+  return url.pathname + url.search;
 }
 
 /** The address parameter that reopens the shelf's search with a phrase. */
@@ -249,27 +260,6 @@ export const SEARCH_PARAM = "buscar";
 
 /** `?escanear=1` en la colección: abre el escáner directamente (desde un «nada encontrado»). */
 export const SCAN_PARAM = "escanear";
-
-/**
- * Writes `?buscar=<frase>` onto the entry we are leaving, so that both «atrás»
- * and the `next` of /entrar come back to it. Runs inside `leaveLayers`, once
- * the layers' entries are out and history sits on the page itself. Next's own
- * state goes with it untouched (`__NA`), so the router does not re-render the
- * page under a new query in the instant before it leaves: the query is only
- * read when somebody comes back to this entry.
- *
- * So the router does not see `?buscar=` here: `useSearchParams` keeps the old
- * address until the next navigation, and nothing on this page reacts to it.
- * It is read on the way back — «atrás» restores this entry, or /entrar's
- * `next` navigates to it — which is a navigation, and then the page sees it.
- */
-function keepSearchInAddress(phrase?: string) {
-  const q = phrase?.trim();
-  if (!q || typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  url.searchParams.set(SEARCH_PARAM, q);
-  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
-}
 
 /** the `next` /entrar was given, if it is a path on this site */
 export function nextFromEntry(): string | null {

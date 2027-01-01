@@ -232,7 +232,7 @@ function SoundMenu({
 
   const put = async (where: "mine" | "wishlist") => {
     onClose();
-    if (gate()) return;
+    if (gate(where === "mine" ? "guardar este disco" : "apuntarlo en tus deseos")) return;
     const list = where === "mine" ? mine : wishlist;
     if (!list) return;
     if (catalogue && !known) {

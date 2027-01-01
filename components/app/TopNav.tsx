@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
-import { useSession } from "@/hooks/useSession";
+import { useIsVisitor, useSession } from "@/hooks/useSession";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import { ShelfBarSlot, useShelfBar } from "./ShelfBar";
 import { useDevice } from "@/hooks/useDevice";
@@ -47,14 +47,12 @@ export default function TopNav({
      ven a la vez que la estantería, y no uno a uno empujándose */
   const lifting = useSyncExternalStore(onBootLifted, () => isBooting(pathname), () => true);
   const booting = transparent && lifting;
-  const { available, loading, user } = useSession();
+  const { user } = useSession();
+  const visitor = useIsVisitor();
   // A tablet gets this bar, not the phone's tab bar — but it drives it with a
   // finger, and 15px of text with no padding is a 20px-tall target. The ink
   // stays identical; only the hit area grows.
   const { touch } = useDevice();
-
-  // signed out: nothing of yours to open, so the shelf link is the way in
-  const preview = available && !loading && !user;
 
   /**
    * The rule under the bar, only when there is something under the bar.
@@ -78,6 +76,7 @@ export default function TopNav({
     return () => window.removeEventListener("scroll", onScroll);
   }, [transparent]);
 
+  const home = pathname === "/";
   const search = () => (onSearch ? onSearch() : openSearch());
 
   // "/" opens search from anywhere, the way it does in every tool that has one
@@ -99,7 +98,7 @@ export default function TopNav({
    * En cualquier pantalla: el buscador sale encima, así que una tecla suelta
    * ya no te saca de donde estás.
    */
-  const typeable = typeToSearch && !quiet && !hidden && pathname !== "/entrar";
+  const typeable = typeToSearch && !quiet && !hidden && !home && pathname !== "/entrar";
   useEffect(() => {
     if (!typeable) return;
     const onKey = (e: KeyboardEvent) => {
@@ -120,13 +119,13 @@ export default function TopNav({
   });
 
   const links = [
-    // signed out, Colección is the way in rather than a sample shelf
-    preview ? { href: "/entrar", label: "Colección" } : { href: "/coleccion", label: "Colección" },
+    // solo sin cuenta (VisitorMark): con ella, tu casa es la colección
+    { href: "/", label: "Inicio" },
+    { href: "/coleccion", label: "Colección" },
     { href: "/explorar", label: "Explorar" },
     { href: "/actividad", label: "Actividad" },
     // your own profile lives under the avatar on the right; naming it twice in
-    // one bar just makes the row longer. Signed out there is no profile of
-    // yours to show, and «Entrar» already sits in the corner.
+    // one bar just makes the row longer.
   ];
 
   return (
@@ -147,28 +146,31 @@ export default function TopNav({
       <div className="flex w-full items-center justify-between gap-6 px-gutter py-4">
         <div className="flex min-w-0 items-baseline gap-2.5">
           <Link
-            href={preview ? "/" : "/coleccion"}
+            href={visitor ? "/" : "/coleccion"}
             aria-label="Rackr Club"
             className="hit shrink-0 transition hover:opacity-100"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="" className="h-[13px] w-auto translate-y-[1px]" />
+            <img data-nav-mark src="/logo.svg" alt="" className="h-[13px] w-auto translate-y-[1px]" />
           </Link>
-          <span aria-hidden className="select-none text-[15px] text-paper/25">
+          <span data-nav-mark aria-hidden className="select-none text-[15px] text-paper/25">
             /
           </span>
           <ul className="flex min-w-0 items-baseline">
             {links.map((l, i) => {
               const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
               return (
-                <li key={l.href} className="flex items-baseline">
+                <li key={l.href} className={`flex items-baseline ${i === 0 ? "visitor-only" : ""}`}>
                   {i > 0 && (
-                    <span aria-hidden className="select-none px-2 text-[13px] text-paper/20">
+                    // «Colección» va la primera cuando no hay «Inicio»
+                    <span aria-hidden className={`select-none px-2 text-[13px] text-paper/20 ${i === 1 ? "visitor-only" : ""}`}>
                       ·
                     </span>
                   )}
                   <Link
                     href={l.href}
+                    // la portada no adelanta el código de la estantería
+                    prefetch={home && l.href === "/coleccion" ? false : undefined}
                     aria-current={active ? "page" : undefined}
                     style={touch ? { paddingBlock: 12, marginBlock: -12 } : undefined}
                     className={`hit text-[15px] leading-none transition-colors duration-150 ${
@@ -222,7 +224,7 @@ export default function TopNav({
               </kbd>
             )}
           </button>
-          <NotificationBell />
+          {user && <NotificationBell />}
           <AccountMenu />
         </div>
       </div>

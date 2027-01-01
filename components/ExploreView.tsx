@@ -207,7 +207,7 @@ export default function ExploreView() {
   /** the same door every catalogue row uses, so a save here behaves like a
    *  save anywhere else — including the undo the library hands back */
   const saveWanted = async (row: WantedRow) => {
-    if (gate()) return null;
+    if (gate("guardar este disco")) return null;
     setWantedSaving(row.id);
     const v = await catalogue.addFromCatalogue(row, lib.activeListId, (vinyl, listId) =>
       void lib.saveToList(vinyl, listId, {

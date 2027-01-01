@@ -54,7 +54,7 @@ export function useTileSave(lib: ReturnType<typeof useLibrary>) {
       label: `Guardar ${v.title} en ${(!visitor && mine?.name) || "Mi Colección"}`,
       busy: busy === v.id,
       onClick: () => {
-        if (gate() || !mine || busy) return;
+        if (gate("guardar este disco") || !mine || busy) return;
         setBusy(v.id);
         // si falla, useLibrary ya lo dice, con «Reintentar»
         void lib
