@@ -9,6 +9,7 @@ import Avatar, { Cover } from "@/components/ui/Avatar";
 import Button from "@/components/ui/Button";
 import EmptyState from "@/components/ui/EmptyState";
 import Segmented from "@/components/ui/Segmented";
+import Select from "@/components/ui/Select";
 import { SkeletonActivity } from "@/components/ui/Skeleton";
 import { useSocial } from "@/hooks/useSocial";
 import { useNotifications } from "@/hooks/useNotifications";
@@ -104,8 +105,14 @@ export default function ActivityView() {
   };
 
   const all = groupActivity([...(events ?? []), ...addedToYours(notif.items ?? [])]);
-  /** filtrar menos de ocho cosas es más trabajo que leerlas */
-  const shown = LENSES.filter(([value]) => value === "todo" || all.length >= 8);
+  const counts: Record<Lens, number> = {
+    todo: all.length,
+    mine: all.filter((g) => g.mine).length,
+    records: all.filter((g) => g.kind === "added").length,
+    racks: all.filter((g) => g.kind !== "added").length,
+  };
+  /** filtrar menos de ocho cosas es más trabajo que leerlas, y un filtro vacío no lleva a nada */
+  const shown = LENSES.filter(([value]) => value === "todo" || (all.length >= 8 && counts[value] > 0));
   const lens = shown.find(([value]) => value === asked)?.[0] ?? "todo";
   const groups = all.filter((g) =>
     lens === "todo"
@@ -116,12 +123,6 @@ export default function ActivityView() {
           ? g.kind === "added"
           : g.kind !== "added",
   );
-  const counts: Partial<Record<Lens, number>> = {
-    todo: all.length,
-    mine: all.filter((g) => g.mine).length,
-    records: all.filter((g) => g.kind === "added").length,
-    racks: all.filter((g) => g.kind !== "added").length,
-  };
   const invites = (notif.items ?? []).filter((n) => n.actionable && n.kind === "invite");
 
   if (visitor) return <Example />;
@@ -143,51 +144,34 @@ export default function ActivityView() {
           <NotificationBell />
         </div>
       )}
-      <Segmented
-        segments={[
-          { value: "actividad", label: "Actividad" },
-          { value: "likes", label: "Likes" },
-        ]}
-        value={likes ? "likes" : "actividad"}
-        onChange={(to) => setLens(to === "likes" ? "likes" : "todo")}
-        size="sm"
-        className="mb-6"
-      />
+      {/* la altura es la de la pastilla: el filtro llega con los datos y no mueve nada */}
+      <div className="mb-6 flex items-center justify-between gap-3">
+        <Segmented
+          segments={[
+            { value: "actividad", label: "Actividad" },
+            { value: "likes", label: "Likes" },
+          ]}
+          value={likes ? "likes" : "actividad"}
+          onChange={(to) => setLens(to === "likes" ? "likes" : "todo")}
+          size="sm"
+        />
+        {/* «Todo» solo no filtra nada, y los likes no se filtran */}
+        {!likes && shown.length > 1 && (
+          <Select
+            look="pill"
+            label="Filtrar la actividad"
+            value={lens}
+            onChange={setLens}
+            options={shown.map(([value, label]) => ({ value, label, hint: String(counts[value]) }))}
+          />
+        )}
+      </div>
       {likes && <LikedRacks round={round} />}
       {/* se esconde, no se quita: al volver, lo que ya había no se pide otra vez */}
       <div hidden={likes}>
       <ReceivedRecommendations round={round} />
       <Invites invites={invites} onRespond={(id, ok) => void notif.respond(id, ok)} />
       <PushOffer />
-
-      {/* «Todo» solo no filtra nada */}
-      {shown.length > 1 && (
-      <div className="rail bleed-pad mb-6 flex gap-2 sm:mx-0 sm:px-0">
-        {shown.map(([value, label]) => (
-          <button
-            key={value}
-            onClick={() => setLens(value)}
-            aria-pressed={lens === value}
-            disabled={value !== "todo" && counts[value] === 0}
-            className={`pressable shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sub transition-colors disabled:opacity-35 ${
-              lens === value
-                ? "bg-paper text-ink"
-                : "bg-fill text-content-secondary hover:bg-fill-strong"
-            }`}
-          >
-            {label}
-            {Boolean(counts[value]) && (
-              <span
-                className={`ml-1.5 text-caption ${lens === value ? "text-ink/50" : "text-content-faint"}`}
-                style={{ fontVariantNumeric: "tabular-nums" }}
-              >
-                {counts[value]}
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
-      )}
 
       {failed && events === null ? (
         <EmptyState
