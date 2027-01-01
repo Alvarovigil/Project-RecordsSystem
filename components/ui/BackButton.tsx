@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { usePathname, useRouter } from "next/navigation";
 import { previousPath } from "@/lib/nav-history";
 

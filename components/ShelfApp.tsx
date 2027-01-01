@@ -3,7 +3,7 @@
 import type { ListVisibility } from "@/lib/data/types";
 import { stepsIn } from "@/lib/steps";
 import { countryLabel, genreLabel } from "@/lib/doors";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
@@ -129,7 +129,10 @@ const VinylGrid = dynamic(gridCode, { ssr: false });
 const SearchOverlay = dynamic(() => import("@/components/SearchOverlay"), { ssr: false });
 const CollectionsOverlay = dynamic(() => import("@/components/CollectionsOverlay"), { ssr: false });
 const VinylEditOverlay = dynamic(() => import("@/components/VinylEditOverlay"), { ssr: false });
-const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), { ssr: false });
+const MobileShelf = dynamic(() => import("@/components/mobile/MobileShelf"), {
+  ssr: false,
+  loading: () => <ShelfLoading />,
+});
 const RecordSheet = dynamic(() => import("@/components/mobile/RecordSheet"), { ssr: false });
 const AnyRecordSheet = dynamic(() => import("@/components/record/AnyRecordSheet"), { ssr: false });
 const MobileSearch = dynamic(() => import("@/components/mobile/MobileSearch"), { ssr: false });

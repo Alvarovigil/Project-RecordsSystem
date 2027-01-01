@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 
 /**
  * Lo que se hace y lo demás, en la misma pastilla.

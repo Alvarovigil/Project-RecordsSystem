@@ -1,14 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { editRackHref, LIBRARY_EVENT, OPENED } from "@/lib/site";
-import { leaveLayers } from "./useBackToClose";
 import { useRepository } from "./useRepository";
 import { useIsVisitor } from "./useSession";
 import { clearShownNotifications, onPushArrived, setIconBadge } from "@/lib/platform";
 import { useToast } from "@/components/ui/Toast";
 import type { Notification, LibraryRepository } from "@/lib/data/types";
+import { go } from "@/lib/go";
 
 /**
  * What is waiting for you.
@@ -118,7 +117,6 @@ function useStore() {
 export function useNotifications() {
   const { repo, now } = useStore();
   const toast = useToast();
-  const router = useRouter();
   const { items, failed } = now;
 
   const respond = useCallback(
@@ -147,16 +145,16 @@ export function useNotifications() {
       window.dispatchEvent(new CustomEvent(LIBRARY_EVENT));
       if (invite?.listKind === "collection")
         return toast.show(`Ya compartes la colección con ${invite.actor.displayName}`, {
-          action: { label: "Ver", onClick: () => leaveLayers(() => router.push("/coleccion")) },
+          action: { label: "Ver", onClick: () => go("/coleccion") },
         });
       const listId = invite?.listId;
       toast.show(`Ya puedes editar ${rack}`, {
         action: listId
-          ? { label: "Abrir", onClick: () => leaveLayers(() => router.push(editRackHref(listId))) }
+          ? { label: "Abrir", onClick: () => go(editRackHref(listId)) }
           : undefined,
       });
     },
-    [repo, toast, router],
+    [repo, toast],
   );
 
   return {

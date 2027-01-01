@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { useSession } from "@/hooks/useSession";
 import EnterButton from "@/components/app/EnterButton";
 import Popover, { MENU_ROW, MenuRule } from "@/components/ui/Popover";
@@ -92,7 +92,7 @@ export default function AccountMenu() {
               eran dos filas para lo mismo. */}
           <Link
             href={`/u/${profile?.username ?? ""}`}
-            onClick={close}
+            onNavigate={close}
             className="pressable flex items-center gap-3 rounded-in px-2.5 py-2.5 transition-colors hover:bg-fill"
           >
             <span className="mono flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-line-strong text-[12px] text-paper/80">
@@ -143,7 +143,7 @@ export default function AccountMenu() {
               <div className="px-2.5 py-2.5">
                 <Link
                   href="/instalar"
-                  onClick={close}
+                  onNavigate={close}
                   className="pressable flex h-9 items-center justify-center rounded-control bg-paper text-sub font-medium text-ink transition-colors hover:bg-paper/88"
                 >
                   Instalar la app
@@ -192,7 +192,7 @@ function Item({
       </a>
     );
   return href ? (
-    <Link href={href} onClick={onPress} className={cls}>
+    <Link href={href} onNavigate={onPress} className={cls}>
       {inner}
     </Link>
   ) : (

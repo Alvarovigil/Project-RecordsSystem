@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { usePathname } from "next/navigation";
 import { useSession } from "@/hooks/useSession";
+import { useGoingTo } from "@/lib/go";
 import { useUnreadCount } from "@/hooks/useNotifications";
 
 /**
@@ -33,6 +34,8 @@ const TABS = [
 
 export default function TabBar() {
   const pathname = usePathname();
+  /* la pulsada se enciende en el toque, no cuando llega su pantalla */
+  const at = useGoingTo() ?? pathname;
   const { user, profile } = useSession();
   const unread = useUnreadCount();
   const home = pathname === "/";
@@ -92,7 +95,7 @@ export default function TabBar() {
               </li>
             );
           }
-          const active = isActive(pathname, t.href);
+          const active = isActive(at, t.href);
           return (
             <li key={t.label} className={`flex-1 ${t.only}`}>
               <Link

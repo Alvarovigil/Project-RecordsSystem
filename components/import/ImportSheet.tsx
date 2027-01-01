@@ -5,14 +5,13 @@ import Sheet from "@/components/ui/Sheet";
 import Button from "@/components/ui/Button";
 import Confirm from "@/components/ui/Confirm";
 import Segmented from "@/components/ui/Segmented";
-import { useRouter } from "next/navigation";
-import { leaveLayers } from "@/hooks/useBackToClose";
 import { useImport } from "@/hooks/useImport";
 import { SHELF_HREF, WISHES_HREF } from "@/lib/shelf-address";
 import { readCollectionFile, type CollectionFile } from "@/lib/import-csv";
 import { runImport, stopImport, undoImport } from "@/lib/import-runner";
 import { doneText, incoming, previewRows, startLabel, stopText, timeText, undoneText } from "@/lib/import-text";
 import type { ImportPreview, ImportStatus, ImportTarget } from "@/lib/data/types";
+import { go } from "@/lib/go";
 
 type Read = Extract<CollectionFile, { ok: true }>;
 
@@ -28,7 +27,6 @@ type Read = Extract<CollectionFile, { ok: true }>;
  */
 export default function ImportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { repo, status, trouble, halted, why } = useImport();
-  const router = useRouter();
   const picker = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState("");
@@ -112,8 +110,7 @@ export default function ImportSheet({ open, onClose }: { open: boolean; onClose:
   };
 
   const see = () => {
-    onClose();
-    leaveLayers(() => router.push(status?.target === "wishlist" ? WISHES_HREF : SHELF_HREF));
+    go(status?.target === "wishlist" ? WISHES_HREF : SHELF_HREF, { done: onClose });
   };
 
   return (

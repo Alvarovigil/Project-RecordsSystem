@@ -1,13 +1,13 @@
 "use client";
 
 import type { MouseEvent } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import ArtistCard from "@/components/record/ArtistCard";
 import KeepIt from "@/components/sonando/KeepIt";
 import FadeImage from "@/components/ui/FadeImage";
 import { leaveLayers } from "@/hooks/useBackToClose";
 import { artistSlug, cleanArtist } from "@/lib/artist";
+import { go } from "@/lib/go";
 
 /** lo que hay que saber de una canción para contarla, esté o no en la colección */
 export type HeardSong = {
@@ -45,7 +45,6 @@ export default function SongPanel({
   /** justo antes de irse a otra pantalla */
   onLeave: () => void;
 }) {
-  const router = useRouter();
   /* Un enlace de aquí sale de «Sonando»: antes se cierran las capas y se deja
      dicho, en la entrada del historial, que «atrás» vuelve a esta pantalla. */
   const follow = (e: MouseEvent) => {
@@ -54,9 +53,10 @@ export default function SongPanel({
     if (!href?.startsWith("/") || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
+    // `leave` no cierra «Sonando»: sigue a la vista hasta que llega la otra
     leaveLayers(() => {
       onLeave();
-      router.push(href);
+      go(href, { from: link });
     });
   };
   const { title, artist, album, cover, year, side, record } = song;

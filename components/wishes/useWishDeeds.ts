@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { leaveLayers } from "@/hooks/useBackToClose";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useLibrary } from "@/hooks/useLibrary";
 import { useRecordActions } from "@/hooks/useRecordActions";
@@ -13,6 +12,7 @@ import { artistText } from "@/lib/record-text";
 import type { Vinyl } from "@/lib/types";
 import { type SharedRecord, type SharedWishes } from "@/lib/wish-link";
 import { dropWant, keepWant, takeWant } from "@/lib/wish-want";
+import { go } from "@/lib/go";
 import { HOME_HREF } from "./hrefs";
 import { sleeveOf } from "./sleeve";
 
@@ -94,7 +94,7 @@ export function useWishDeeds(code: string, wishes: SharedWishes, member: boolean
     if (guest) {
       keepWant(code, v.id);
       // sin el disco abierto por medio: «atrás» vuelve a la lista
-      leaveLayers(() => router.push(HOME_HREF));
+      go(HOME_HREF, {}, (to, how) => router[how](to));
     } else if (wishlist) void record.onAddTo(wishlist, v);
   };
 

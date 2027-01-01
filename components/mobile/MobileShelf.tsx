@@ -3,7 +3,7 @@
 import { LISTENING } from "@/lib/listening";
 import { openSearch } from "@/lib/search-door";
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { AnimatePresence, motion } from "framer-motion";
 import ShareSheet from "@/components/ShareSheet";
 import ImportSheet from "@/components/import/ImportSheet";

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { coverFor, paletteCoverDataUri } from "@/lib/cover";
+import { useWarm } from "@/hooks/useWarm";
 import RetryImg from "@/components/ui/RetryImg";
 
 /**
@@ -104,6 +105,9 @@ export default function Avatar({
   );
 }
 
+/** las portadas que ya han cargado, por dirección */
+const drawn = new Set<string>();
+
 /**
  * The record equivalent: a sleeve that never collapses while it loads.
  *
@@ -137,7 +141,11 @@ export function Cover({
    * RetryImg, la misma pieza que usan todas las portadas de la app.
    */
   const url = src ?? (vinyl ? coverFor(vinyl) : null);
-  const [shown, setShown] = useState(false);
+  const [loaded, setShown] = useState(false);
+  /* ya vista en esta visita: al volver a una pantalla está puesta, sin esqueleto
+     ni fundido, que es lo que hacía parecer que se cargaba otra vez */
+  const before = useWarm(() => Boolean(url && drawn.has(url)), false);
+  const shown = loaded || before;
 
   /**
    * Reset only when the picture actually changes, never on mount.
@@ -174,12 +182,17 @@ export function Cover({
           alt={alt}
           loading={eager ? "eager" : "lazy"}
           decoding="async"
-          onLoad={() => setShown(true)}
+          onLoad={() => {
+            drawn.add(url);
+            setShown(true);
+          }}
           // sin disco ni portada posible: la superficie neutra, sin esqueleto latiendo
           onError={() => setShown(true)}
           // cached images can be complete before React ever attaches onLoad
           ref={(el) => {
-            if (el?.complete && el.naturalWidth > 0) setShown(true);
+            if (!el?.complete || el.naturalWidth === 0) return;
+            drawn.add(url);
+            setShown(true);
           }}
           className={`relative h-full w-full object-cover transition-opacity duration-base ease-out ${
             shown ? "opacity-100" : "opacity-0"

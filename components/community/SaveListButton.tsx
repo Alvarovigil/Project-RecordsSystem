@@ -1,12 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import Button from "@/components/ui/Button";
 import SplitButton from "@/components/ui/SplitButton";
 import { useToast, ToastIcon } from "@/components/ui/Toast";
 import { useSaves } from "@/hooks/useListFlags";
 import { useEntryGate, useIsVisitor } from "@/hooks/useSession";
-import { leaveLayers } from "@/hooks/useBackToClose";
+import { go } from "@/lib/go";
 
 /**
  * Keeping a list somebody else made.
@@ -34,7 +33,6 @@ export default function SaveListButton({
   /** el remate de la pastilla (SplitButton): lo demás que se hace con el rack */
   tail?: React.ReactNode;
 }) {
-  const router = useRouter();
   const toast = useToast();
   // el mismo estado que lee el contador de guardadas que hay al lado, y que
   // cualquier otra copia de esta lista en pantalla: dos respuestas distintas a
@@ -61,7 +59,7 @@ export default function SaveListButton({
           action: {
             label: "Ver",
             // la hoja puede estar aún saliendo del historial: que no se la trague
-            onClick: () => leaveLayers(() => router.push(`/coleccion?lista=${listId}`)),
+            onClick: () => go(`/coleccion?lista=${listId}`),
           },
         });
       } else {

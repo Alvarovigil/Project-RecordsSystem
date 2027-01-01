@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import type { Arrival } from "@/components/VinylShelf3D";
 import EmptyFan from "@/components/ui/EmptyFan";
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";

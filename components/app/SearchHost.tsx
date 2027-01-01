@@ -1,11 +1,12 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useLayoutEffect } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useDevice } from "@/hooks/useDevice";
 import { leaveLayers } from "@/hooks/useBackToClose";
 import { SCAN_PARAM, SEARCH_PARAM } from "@/hooks/useSession";
+import { willClose } from "@/lib/go";
 import { closeSearch, openSearch, useSearchAsk } from "@/lib/search-door";
 
 const load = () => import("@/components/search/AppSearch");
@@ -32,8 +33,11 @@ export default function SearchHost() {
     return () => clearTimeout(t);
   }, [measured, isPhone, pathname]);
 
-  // ir a un perfil, a un rack o a un artista desde un resultado lo cierra
-  useEffect(() => closeSearch(), [pathname]);
+  // en otra pantalla ya no pinta nada: se va en el mismo pintado en que llega.
+  // Si se ha salido tocando un resultado, lo cierra el viaje, que sabe cuándo hay pantalla
+  useLayoutEffect(() => {
+    if (!willClose()) closeSearch();
+  }, [pathname]);
 
   return (
     <>

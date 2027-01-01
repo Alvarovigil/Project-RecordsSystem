@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { usePathname } from "next/navigation";
 import { useDevice } from "@/hooks/useDevice";
 import { useIsVisitor, useSession } from "@/hooks/useSession";

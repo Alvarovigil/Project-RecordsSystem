@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { useSession } from "@/hooks/useSession";
 import { SITE_NAME } from "@/lib/site";
 import { ASK } from "@/lib/wish-link";

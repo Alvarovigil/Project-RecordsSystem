@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { usePathname } from "next/navigation";
 import AccountMenu from "@/components/AccountMenu";
 import { useIsVisitor, useSession } from "@/hooks/useSession";
 import NotificationBell from "@/components/notifications/NotificationBell";
 import { ShelfBarSlot, useShelfBar } from "./ShelfBar";
 import { useDevice } from "@/hooks/useDevice";
+import { useGoingTo } from "@/lib/go";
 import { openSearch } from "@/lib/search-door";
 import { isBooting, onBootLifted } from "@/lib/launch";
 import { holdTyping, startsTyping } from "@/lib/type-ahead";
@@ -43,6 +44,8 @@ export default function TopNav({
 }) {
   const { quiet, hidden, onSearch } = useShelfBar();
   const pathname = usePathname();
+  /* la pulsada se enciende en el toque, no cuando llega su pantalla */
+  const at = useGoingTo() ?? pathname;
   /* mientras dura la espera del arranque, los controles se están montando: se
      ven a la vez que la estantería, y no uno a uno empujándose */
   const lifting = useSyncExternalStore(onBootLifted, () => isBooting(pathname), () => true);
@@ -158,7 +161,7 @@ export default function TopNav({
           </span>
           <ul className="flex min-w-0 items-baseline">
             {links.map((l, i) => {
-              const active = pathname === l.href || pathname.startsWith(`${l.href}/`);
+              const active = at === l.href || at.startsWith(`${l.href}/`);
               return (
                 <li key={l.href} className={`flex items-baseline ${i === 0 ? "visitor-only" : ""}`}>
                   {i > 0 && (

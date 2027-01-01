@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/ui/LayerLink";
 import { useEffect, useState } from "react";
 import FadeImage from "@/components/ui/FadeImage";
 import { artistSlug, cleanArtist, isNobody } from "@/lib/artist";
@@ -47,6 +47,7 @@ export default function ArtistCard({
   return (
     <Link
       href={`/artista/${artistSlug(name)}`}
+      known={{ name }}
       className="pressable group relative flex min-h-[184px] items-end overflow-hidden rounded-lg bg-fill-subtle"
     >
       <span

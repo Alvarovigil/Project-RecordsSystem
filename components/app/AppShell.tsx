@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { recordVisit } from "@/lib/nav-history";
 import SiteBars from "./SiteBars";
+import GoHost from "./GoHost";
 import SearchHost from "./SearchHost";
 import RotateLock from "./RotateLock";
 import ScreenBar, { type Back } from "./ScreenBar";
 import PullToRefresh from "./PullToRefresh";
 import { useDevice } from "@/hooks/useDevice";
 import { useScreenScroll } from "@/hooks/useScreenScroll";
-import { isColdStartOn, noteEntry, noteScreen } from "@/lib/launch";
+import { noteEntry, noteScreen } from "@/lib/launch";
 import { settleLayers } from "@/hooks/useBackToClose";
 
 // the first client code to run: whatever the address is now is where this
@@ -60,65 +61,18 @@ export default function AppShell({
   return (
     <>
       <SiteBars transparent={shelf} top={!bare} />
-      {/* The shelf is a 3D canvas edge to edge; blurring it on arrival would
-          be a full-screen filter over a live scene, which is the one place a
-          phone cannot afford one. It has its own way in — the sleeves fold up
-          as their covers decode — so it is left alone. La portada, igual: trae
-          su propia carga y piezas fijas que un filtro descolocaría. */}
-      <div className="under-guest-bar contents">
-        {bare || shelf || pathname === "/" ? children : <PageFade key={pathname} path={pathname}>{children}</PageFade>}
-      </div>
+      {/* Sin fundido: cada pantalla nacía transparente y desenfocada, y entre la
+          vieja y la nueva quedaban dos fotogramas vacíos (`.page-fade`, que
+          sigue en globals.css, ya no se usa). */}
+      <div className="under-guest-bar contents">{children}</div>
       {(!measured || isPhone) && (
         <div className={measured ? "contents" : "contents md:hidden"}>
           <RotateLock />
         </div>
       )}
       <SearchHost />
+      <GoHost />
     </>
-  );
-}
-
-/**
- * How one screen becomes another.
- *
- * Hard cuts are what make a set of routes feel like a set of documents. The
- * fix is not a slide or a push — those imply a spatial relationship between
- * two screens that mostly do not have one — but a defocus: the new screen
- * arrives slightly out of focus and settles, the way something does when your
- * eye lands on it. It is short (220ms), it never moves anything, and it plays
- * only on the way in, because an exit animation delays the thing you asked
- * for in order to say goodbye to the thing you left.
- *
- * Blur is expensive, so it is spent carefully: one composited layer, removed
- * the moment it finishes, and skipped entirely for anyone who has asked the
- * system for less motion.
- */
-function PageFade({ children, path }: { children: React.ReactNode; path: string }) {
-  /* En frío ya ha llegado: lo que pinta el servidor se ve desde el primer
-     fotograma, no transparente hasta que carga el código (F8: en un móvil
-     lento eran tres segundos de negro). El desenfoque es para cambiar de
-     pantalla, no para abrir la aplicación. */
-  const [arrived, setArrived] = useState(() => isColdStartOn(path));
-
-  useEffect(() => {
-    // one frame late on purpose: setting the end state in the same paint as
-    // the start state is a transition the browser never runs
-    const id = requestAnimationFrame(() => setArrived(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  return (
-    <div
-      className="page-fade"
-      data-arrived={arrived ? "1" : undefined}
-      // dropped once it has played: a permanent filter on the page root makes
-      // every descendant its own compositing layer for ever
-      onTransitionEnd={(e) => {
-        if (e.propertyName === "filter") e.currentTarget.style.filter = "none";
-      }}
-    >
-      {children}
-    </div>
   );
 }
 
