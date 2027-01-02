@@ -50,6 +50,7 @@ exactamente igual que hasta ahora: `lib/data/index.ts` elige el backend.
 | `0036_deseos_con_ficha.sql` | Con ese enlace, además, escuchar cada disco, abrir su ficha y guardárselo. Necesita 0035. |
 | `0037_coleccion_compartida.sql` | Compartir la colección: varias personas ven una sola, y cada una guarda sus discos en la suya. A un rack ya no se invita a nadie. Necesita 0034. |
 | `0038_cuenta_oficial.sql` | Rackr Club no se sigue ni se bloquea: lo suyo llega a todo el mundo y no cuenta como persona. Necesita 0034. |
+| `0039_escribenos.sql` | «Escríbenos»: los mensajes que llegan desde la app. Sin ella, el formulario dice que no se ha podido enviar. |
 
 Cada una dice en su cabecera qué hace falta antes y cómo deshacerla.
 
