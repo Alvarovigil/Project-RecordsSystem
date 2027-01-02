@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { adminConfigured, isAdmin } from "@/lib/admin/auth";
 import { adminNext } from "@/lib/admin/next";
@@ -49,6 +50,9 @@ export default async function AdminLogin(
             <button className={`${s.btn} ${s.solido}`}>Entrar</button>
           </>
         )}
+        <Link href="/coleccion" prefetch={false} className={`${s.btn} ${s.quieto}`}>
+          Volver a Rackr
+        </Link>
       </form>
     </main>
   );

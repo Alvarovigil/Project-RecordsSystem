@@ -87,8 +87,8 @@ export default async function Shell({
         </nav>
         <div className={s.pie}>
           <Link href="/coleccion" prefetch={false}>
-            <Icon name="out" />
-            Ir a Rackr
+            <Icon name="left" />
+            Volver a Rackr
           </Link>
           {leave}
         </div>
@@ -104,19 +104,18 @@ export default async function Shell({
               </PanelLink>
             )}
             <h1>{title}</h1>
-            {section === "inicio" && (
-              <div className={`${s.acciones} ${s.soloMovil}`}>
-                <Link href="/coleccion" prefetch={false} className={`${s.btn} ${s.quieto}`}>
-                  Ir a Rackr
-                </Link>
-                {byPassword && (
-                  <form action="/api/admin/login" method="post">
-                    <input type="hidden" name="logout" value="1" />
-                    <button className={`${s.btn} ${s.quieto}`}>Salir</button>
-                  </form>
-                )}
-              </div>
-            )}
+            {/* en todas las pantallas: la app instalada no tiene botón de atrás */}
+            <div className={`${s.acciones} ${s.soloMovil}`}>
+              {section === "inicio" && byPassword && (
+                <form action="/api/admin/login" method="post">
+                  <input type="hidden" name="logout" value="1" />
+                  <button className={`${s.btn} ${s.quieto}`}>Salir</button>
+                </form>
+              )}
+              <Link href="/coleccion" prefetch={false} className={s.btn}>
+                Volver a Rackr
+              </Link>
+            </div>
           </div>
         </header>
         <div className={s.cuerpo}>
