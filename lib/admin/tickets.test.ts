@@ -92,10 +92,9 @@ test("atendido solo si ha cambiado justo esa fila, y se puede deshacer", async (
   answer = () => json([{ id: ID }]);
   assert.equal(await setTicketStatus(ID, "done"), true);
   assert.equal(asked[0].url.searchParams.get("id"), `eq.${ID}`);
-  assert.equal(asked[0].body.status, "done");
-  assert.ok(asked[0].body.resolved_at);
+  assert.deepEqual(asked[0].body, { status: "done" });
   assert.equal(await setTicketStatus(ID, "open"), true);
-  assert.deepEqual(asked[1].body, { status: "open", resolved_at: null });
+  assert.deepEqual(asked[1].body, { status: "open" });
   answer = () => json([]);
   assert.equal(await setTicketStatus(ID, "done"), false);
   answer = () => json({ code: "XX000", message: "no" }, 500);

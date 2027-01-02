@@ -156,7 +156,8 @@ export async function setTicketStatus(id: string, status: TicketStatus): Promise
   if (!sb) return false;
   const { data, error } = await sb
     .from("support_tickets")
-    .update({ status, resolved_at: status === "done" ? new Date().toISOString() : null })
+    // `resolved_at` lo pone y lo quita la base de datos (0039)
+    .update({ status })
     .eq("id", id)
     .select("id");
   if (error) console.error("support_tickets:", error.code, error.message);
