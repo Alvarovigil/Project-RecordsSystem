@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { OFFICIAL_ID } from "@/lib/official";
+import { PANEL_ACCOUNTS } from "@/lib/panel-accounts";
 import { getSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
@@ -55,12 +56,9 @@ export async function isAdminRequest() {
   return verifyToken((await cookies()).get(ADMIN_COOKIE)?.value);
 }
 
-/** @alvaro. Abre el panel y nada más: para el resto de Rackr es una cuenta cualquiera. */
-const ALVARO_ID = "41febf9a-0555-4c6c-b920-3fcf67ef5d8f";
-
 /**
- * The accounts that open the panel without a password, by id. These two and
- * nobody else.
+ * The accounts that open the panel without a password, by id: the two in
+ * lib/panel-accounts.ts and nobody else.
  *
  * It used to be a handle, and a handle is something its owner can give up and
  * anyone else can then take: renaming @rackrclub would have handed the panel —
@@ -68,15 +66,15 @@ const ALVARO_ID = "41febf9a-0555-4c6c-b920-3fcf67ef5d8f";
  * name next. An id never changes hands, and neither of these is a secret (an
  * account's id is in its public links).
  *
- * `ADMIN_USER_ID` replaces the first one, the owner, as it always has: it never
- * adds a third. The second does not depend on it.
+ * `ADMIN_USER_ID` replaces the official one, the owner, as it always has: it never
+ * adds a third. The other does not depend on it.
  *
  * Read at request time rather than at module load — the same lesson the
  * Discogs token taught in production, where a value captured once was captured
  * as undefined and stayed that way.
  */
 function panelAccounts(): string[] {
-  return [process.env.ADMIN_USER_ID ?? OFFICIAL_ID, ALVARO_ID];
+  return PANEL_ACCOUNTS.map((id) => (id === OFFICIAL_ID ? (process.env.ADMIN_USER_ID ?? id) : id));
 }
 
 /**
