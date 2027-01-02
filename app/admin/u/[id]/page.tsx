@@ -1,258 +1,266 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { isAdmin } from "@/lib/admin/auth";
-import { adminLoginHref } from "@/lib/admin/next";
-import { getAccount, getUserDetail } from "@/lib/admin/queries";
-
 import RetryImg from "@/components/ui/RetryImg";
-import Tooltip from "@/components/ui/Tooltip";
-export const dynamic = "force-dynamic";
+import { isAdmin } from "@/lib/admin/auth";
+import { day, moment, number, plural } from "@/lib/admin/format";
+import { adminLoginHref } from "@/lib/admin/next";
+import { SOME, getPerson, type PersonFile } from "@/lib/admin/people";
+import type { Count } from "@/lib/admin/reads";
+import Icon from "../../_panel/icons";
+import PanelLink from "../../_panel/PanelLink";
+import Shell, { type Params } from "../../_panel/Shell";
+import { Act, Avatar, Block, Confirm, RackActions, RackState, State, Unread } from "../../_panel/pieces";
+import s from "../../_panel/panel.module.css";
 
-export default async function AdminUser(
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Ficha" };
+
+const PEOPLE = { href: "/admin/personas", name: "Personas" };
+
+export default async function AdminPerson(
   props: {
     params: Promise<{ id: string }>;
-    searchParams: Promise<{ done?: string; error?: string }>;
+    searchParams: Promise<Params>;
   }
 ) {
-  const searchParams = await props.searchParams;
-  const params = await props.params;
-  if (!(await isAdmin())) redirect(adminLoginHref(`/admin/u/${params.id}`));
+  const params = await props.searchParams;
+  const { id } = await props.params;
+  const from = `/admin/u/${encodeURIComponent(id)}`;
+  if (!(await isAdmin())) redirect(adminLoginHref(from));
 
-  const [detail, account] = await Promise.all([
-    getUserDetail(params.id),
-    getAccount(params.id),
-  ]);
-  if (!detail) notFound();
-  const { profile, lists, items, followers, following } = detail;
-  const suspended = Boolean(account?.bannedUntil);
+  const found = await getPerson(id);
+  if (!found) notFound();
+  if (found.state !== "ok")
+    return (
+      <Shell section="personas" title="Ficha" back={PEOPLE} params={params}>
+        <Unread what="los datos de esta cuenta" state={found.state} />
+      </Shell>
+    );
 
-  const fecha = (iso?: string | null) =>
-    iso ? new Date(iso).toLocaleString("es-ES", { dateStyle: "medium", timeStyle: "short" }) : "—";
-
-  const itemsOf = (listId: string) => items.filter((i) => i.list_id === listId);
-
+  const p = found.person;
   return (
-    <main className="min-h-screen bg-ink text-paper">
-      <div className="mx-auto w-full max-w-[1100px] px-6 py-12">
-        <Link
-          href="/admin"
-          className="label text-paper/50 transition hover:text-paper"
-        >
-          ← Panel
-        </Link>
-
-        <header className="mt-6 flex flex-wrap items-start justify-between gap-6 border-b border-paper/[0.08] pb-6">
-          <div className="flex items-start gap-4">
-            <span className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-full bg-paper/10 text-[15px] text-paper/60">
-              {profile.avatar_url ? (
-                <RetryImg src={profile.avatar_url} alt="" className="h-full w-full object-cover" />
-              ) : (
-                profile.display_name?.slice(0, 2).toUpperCase()
-              )}
-            </span>
-            <div>
-              <h1 className="text-[22px] leading-tight">{profile.display_name}</h1>
-              <p className="mono mt-0.5 text-[12px] text-paper/50">@{profile.username}</p>
-              <p className="mt-3 label text-paper/30">
-                Alta {new Date(profile.created_at).toLocaleDateString("es-ES")} · id {profile.id.slice(0, 8)}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-start gap-3">
-            <Link
-              href={`/u/${profile.username}`}
-              className="border border-paper/20 px-4 py-2 text-[12px] text-paper/70 transition hover:border-paper/50 hover:text-paper"
-            >
-              Ver perfil público
-            </Link>
-
-            {/* Verification: a mark, not a permission. Nothing about the
-                account changes — it only says, next to the name, that this is
-                who it claims to be. Reversible in one press, because a badge
-                granted by mistake is a lie the product is telling. */}
-            <form action="/api/admin/actions" method="post">
-              <input
-                type="hidden"
-                name="action"
-                value={profile.verified ? "unverify-user" : "verify-user"}
-              />
-              <input type="hidden" name="userId" value={profile.id} />
-              <button className="border border-paper/20 px-4 py-2 text-[12px] text-paper/70 transition hover:border-paper/50 hover:text-paper">
-                {profile.verified ? "Quitar verificación" : "Verificar cuenta"}
-              </button>
-            </form>
-
-            {/* Suspending comes first and looks ordinary, because it is the
-                action you almost always want: reversible, and it leaves the
-                collection standing. */}
-            <form action="/api/admin/actions" method="post">
-              <input type="hidden" name="action" value={suspended ? "unsuspend-user" : "suspend-user"} />
-              <input type="hidden" name="userId" value={profile.id} />
-              <button className="border border-paper/20 px-4 py-2 text-[12px] text-paper/70 transition hover:border-paper/50 hover:text-paper">
-                {suspended ? "Reactivar cuenta" : "Suspender cuenta"}
-              </button>
-            </form>
-
-            {/* Deleting is folded away and asks you to type the handle. The
-                server checks it too — this is the reminder, not the lock. */}
-            <details className="group">
-              <summary className="cursor-pointer list-none border border-red-500/25 px-4 py-2 text-[12px] text-red-400/70 transition hover:border-red-500/50 hover:text-red-400">
-                Eliminar cuenta…
-              </summary>
-              <form
-                action="/api/admin/actions"
-                method="post"
-                className="mt-2 w-[280px] border border-red-500/25 bg-[#160c0c] p-3"
-              >
-                <input type="hidden" name="action" value="delete-user" />
-                <input type="hidden" name="userId" value={profile.id} />
-                <p className="text-[12px] leading-relaxed text-paper/60">
-                  Se borran el perfil, {lists.length} {lists.length === 1 ? "lista" : "listas"},
-                  sus discos y todo su grafo de seguimiento. No se puede deshacer.
-                </p>
-                <label className="mt-3 block label text-paper/50">
-                  Escribe {profile.username} para confirmar
-                </label>
-                <input
-                  name="confirm"
-                  autoComplete="off"
-                  spellCheck={false}
-                  className="mt-1.5 h-9 w-full border border-paper/20 bg-transparent px-2 text-[13px] text-paper outline-none focus:border-paper/60"
-                />
-                <button className="mt-2 w-full bg-red-500/80 px-3 py-2 text-[12px] font-medium text-white transition hover:bg-red-500">
-                  Eliminar definitivamente
-                </button>
-              </form>
-            </details>
-          </div>
-        </header>
-
-        {searchParams.error === "confirmacion" && (
-          <p role="alert" className="mt-4 border border-red-500/30 bg-red-500/5 px-4 py-3 text-[13px] text-red-400">
-            El nombre no coincidía, así que no se ha borrado nada.
+    <Shell section="personas" title="Ficha" back={PEOPLE} params={params}>
+      <div className={s.quien}>
+        <Avatar name={p.displayName} url={p.avatarUrl} big />
+        <div>
+          <h2>{p.displayName}</h2>
+          <p className={s.linea}>
+            <span>@{p.username}</span>
+            {p.official && <State tone="curso">Cuenta oficial</State>}
+            {p.verified && <State tone="ok">Verificada</State>}
+            {p.account?.suspended && <State tone="mal">Suspendida</State>}
           </p>
-        )}
-        {searchParams.done && (
-          <p className="mt-4 border border-paper/15 px-4 py-3 text-[13px] text-paper/70">
-            Cuenta {searchParams.done}.
-          </p>
-        )}
-
-        {/* the account, as opposed to the profile: what you need to answer an
-            email about it */}
-        <section className="mt-8 grid grid-cols-2 gap-px bg-paper/[0.07] sm:grid-cols-4">
-          <Fact label="Correo" value={account?.email ?? "—"} />
-          <Fact label="Entra con" value={account?.provider ?? "—"} />
-          <Fact label="Última visita" value={fecha(account?.lastSignInAt)} />
-          <Fact
-            label="Estado"
-            value={suspended ? "Suspendida" : account?.confirmed ? "Activa" : "Sin confirmar"}
-            tone={suspended ? "warn" : "normal"}
-          />
-        </section>
-
-        <div className="mt-8 grid gap-10 lg:grid-cols-[1.4fr_1fr]">
-          <section>
-            <h2 className="border-b border-paper/[0.07] pb-2 label text-paper/50">
-              Listas · {lists.length}
-            </h2>
-            <ul className="mt-3 space-y-6">
-              {lists.map((l) => (
-                <li key={l.id}>
-                  <div className="flex items-baseline justify-between gap-4">
-                    <div className="min-w-0">
-                      <span className="text-[15px]">{l.title}</span>
-                      <span className="ml-3 label text-paper/30">
-                        {l.kind} · {l.visibility} · {l.item_count} discos
-                      </span>
-                    </div>
-                    {l.kind === "custom" && (
-                      <form action="/api/admin/actions" method="post" className="flex gap-2">
-                        <input type="hidden" name="listId" value={l.id} />
-                        {l.visibility !== "private" && (
-                          <button
-                            name="action"
-                            value="hide-list"
-                            className="label text-paper/50 transition hover:text-paper"
-                          >
-                            Ocultar
-                          </button>
-                        )}
-                        <button
-                          name="action"
-                          value="delete-list"
-                          className="label text-paper/25 transition hover:text-red-400"
-                        >
-                          Borrar
-                        </button>
-                      </form>
-                    )}
-                  </div>
-                  <ul className="mt-2 flex flex-wrap gap-1.5">
-                    {itemsOf(l.id).slice(0, 14).map((i) => (
-                      <li key={i.releases.slug}>
-                        <span className="block h-10 w-10 overflow-hidden bg-paper/[0.06]">
-                          {i.releases.cover_url && (
-                            <RetryImg src={i.releases.cover_url} alt="" className="h-full w-full object-cover" />
-                          )}
-                        </span>
-                      </li>
-                    ))}
-                    {itemsOf(l.id).length === 0 && (
-                      <li className="text-[12px] text-paper/25">vacía</li>
-                    )}
-                  </ul>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section>
-            <h2 className="border-b border-paper/[0.07] pb-2 label text-paper/50">
-              Seguidores · {followers.length}
-            </h2>
-            <ul className="mt-3 space-y-1 text-[13px] text-paper/70">
-              {followers.map((f: any) => (
-                <li key={f.follower_id}>{f.profiles?.display_name ?? f.follower_id}</li>
-              ))}
-              {followers.length === 0 && <li className="text-paper/25">nadie todavía</li>}
-            </ul>
-
-            <h2 className="mt-8 border-b border-paper/[0.07] pb-2 label text-paper/50">
-              Siguiendo · {following.length}
-            </h2>
-            <ul className="mt-3 space-y-1 text-[13px] text-paper/70">
-              {following.map((f: any) => (
-                <li key={f.following_id}>{f.profiles?.display_name ?? f.following_id}</li>
-              ))}
-              {following.length === 0 && <li className="text-paper/25">a nadie todavía</li>}
-            </ul>
-          </section>
         </div>
       </div>
-    </main>
+
+      {p.openReports.state === "ok" && p.openReports.n > 0 && (
+        <p className={s.sangria}>
+          <State tone="toca">
+            <PanelLink href="/admin/denuncias?estado=abiertas" className={s.enlace}>
+              Tiene {plural(p.openReports.n, "denuncia abierta", "denuncias abiertas")}
+            </PanelLink>
+          </State>
+        </p>
+      )}
+
+      <dl className={s.cifras}>
+        <Figure name="En su colección" value={p.records === null ? null : plural(p.records, "disco", "discos")} />
+        <Figure name="Racks" value={p.racks && number(p.racks.length)} />
+        <Figure name="Seguidores" value={said(p.followers.count)} />
+        <Figure name="Sigue a" value={said(p.following.count)} />
+      </dl>
+
+      <Block name="Cuenta">
+        {!p.account && (
+          <p role="alert" className={`${s.nota} ${s.sangria} ${s.mal}`}>
+            No se han podido leer el correo ni el estado de la cuenta. Recarga la página.
+          </p>
+        )}
+        <dl className={s.lista}>
+          {p.account && (
+            <>
+              <Pair name="Correo">{p.account.email ?? "No tiene"}</Pair>
+              <Pair name="Entra con">{p.account.provider ? (PROVIDER[p.account.provider] ?? p.account.provider) : "No se sabe"}</Pair>
+              <Pair name="Última entrada">{p.account.lastSignInAt ? moment(p.account.lastSignInAt) : "Nunca ha entrado"}</Pair>
+              <Pair name="Estado">
+                {p.account.suspended ? "Suspendida" : p.account.confirmed ? "Activa" : "Sin confirmar el correo"}
+              </Pair>
+            </>
+          )}
+          <Pair name="Desde">{day(p.createdAt)}</Pair>
+          {p.bio && <Pair name="Su texto">{p.bio}</Pair>}
+        </dl>
+        <div className={`${s.botones} ${s.sangria}`}>
+          <a href={`/u/${p.username}`} target="_blank" rel="noreferrer" className={s.btn}>
+            Ver su perfil
+            <Icon name="out" />
+          </a>
+          <Act action={p.verified ? "unverify-user" : "verify-user"} id={p.id} from={from}>
+            {p.verified ? "Quitar la verificación" : "Verificar"}
+          </Act>
+        </div>
+      </Block>
+
+      <Block name="Racks" count={p.racks?.length}>
+        {!p.racks ? (
+          <Unread what="sus racks" state="failed" />
+        ) : p.racks.length === 0 ? (
+          <p className={`${s.nota} ${s.sangria}`}>No ha hecho ninguno.</p>
+        ) : (
+          <div className={s.lista}>
+            {p.racks.map((r) => (
+              <details key={r.id}>
+                <summary className={s.fila}>
+                  <span className={s.filaA}>
+                    <span className={s.filaT}>{r.title}</span>
+                    <span className={s.filaS}>
+                      {plural(r.records, "disco", "discos")} · {day(r.createdAt)}
+                    </span>
+                  </span>
+                  <span className={s.filaB}>
+                    <RackState seen={r.visibility} />
+                    <Icon name="right" className={s.chev} />
+                  </span>
+                </summary>
+                <div className={s.dentro}>
+                  {r.covers.length > 0 && (
+                    <ul aria-hidden className={s.portadas}>
+                      {r.covers.map((c) => (
+                        <li key={c.slug}>{c.url && <RetryImg src={c.url} alt="" loading="lazy" />}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <RackActions rack={r} from={from} />
+                </div>
+              </details>
+            ))}
+          </div>
+        )}
+      </Block>
+
+      <Block name="A quién conoce">
+        <div className={s.lista}>
+          <Names name="Le siguen" who={p.followers} />
+          <Names name="Sigue a" who={p.following} />
+        </div>
+      </Block>
+
+      <Danger person={p} from={from} />
+    </Shell>
   );
 }
 
-function Fact({
-  label,
-  value,
-  tone = "normal",
-}: {
-  label: string;
-  value: string;
-  tone?: "normal" | "warn";
-}) {
+const PROVIDER: Record<string, string> = { email: "Correo", google: "Google", apple: "Apple" };
+
+const said = (c: Count) => (c.state === "ok" ? number(c.n) : null);
+
+function Figure({ name, value }: { name: string; value: string | null }) {
   return (
-    <div className="bg-ink px-4 py-4">
-      <div className="label text-paper/50">{label}</div>
-      <Tooltip label={value} cut>
-        <div
-          className={`mt-1.5 truncate text-sub ${tone === "warn" ? "text-danger" : "text-paper/85"}`}
-        >
-          {value}
-        </div>
-      </Tooltip>
+    <div className={s.cifra}>
+      <dt>{name}</dt>
+      <dd>{value ?? "—"}</dd>
+      {value === null && <dd>No se ha podido leer</dd>}
     </div>
+  );
+}
+
+function Pair({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <div className={s.par}>
+      <dt>{name}</dt>
+      <dd>{children}</dd>
+    </div>
+  );
+}
+
+function Names({ name, who }: { name: string; who: PersonFile["followers"] }) {
+  return (
+    <details>
+      <summary className={s.fila}>
+        <span className={s.filaT}>{name}</span>
+        <span className={s.filaB}>
+          {said(who.count) ?? "No se ha podido leer"}
+          <Icon name="right" className={s.chev} />
+        </span>
+      </summary>
+      <div className={s.dentro}>
+        {who.some.length > 0 ? (
+          <p className={s.nombres}>
+            {who.some.map((f) => (
+              <PanelLink key={f.id} href={`/admin/u/${f.id}`} className={s.enlace}>
+                @{f.username}
+              </PanelLink>
+            ))}
+          </p>
+        ) : (
+          <p className={s.nota}>{who.count.state === "ok" ? "Nadie todavía." : "Recarga la página."}</p>
+        )}
+        {who.count.state === "ok" && who.count.n > SOME && (
+          <p className={s.nota}>Solo salen los {SOME} últimos.</p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+/** Aparte y al final: lo que deja a alguien fuera, o lo borra. */
+function Danger({ person: p, from }: { person: PersonFile; from: string }) {
+  if (p.official)
+    return (
+      <Block name="Suspender o borrar">
+        <p className={`${s.nota} ${s.sangria}`}>Es la cuenta de Rackr Club: no se puede suspender ni borrar.</p>
+      </Block>
+    );
+  const lost = [
+    p.records !== null && `su colección de ${plural(p.records, "disco", "discos")}`,
+    p.racks && plural(p.racks.length, "rack", "racks"),
+  ].filter(Boolean);
+  return (
+    <Block name="Suspender o borrar">
+      <div className={`${s.botones} ${s.sangria}`}>
+        {p.account?.suspended ? (
+          <Act action="unsuspend-user" id={p.id} from={from}>
+            Reactivar la cuenta
+          </Act>
+        ) : (
+          <Confirm open="Suspender…">
+            <p>
+              Vas a suspender a <b>{p.displayName}</b> (<b>@{p.username}</b>). No podrá volver a entrar hasta que la
+              reactives. No se borra nada, y su perfil y sus racks públicos se seguirán viendo.
+            </p>
+            <Act action="suspend-user" id={p.id} from={from} tone="danger" confirmed>
+              Suspender esta cuenta
+            </Act>
+          </Confirm>
+        )}
+        <Confirm open="Borrar la cuenta…">
+          <p>
+            Vas a borrar a <b>{p.displayName}</b> (<b>@{p.username}</b>): su perfil, {lost.length > 0 && `${lost.join(", ")}, `}
+            sus mensajes y a quién sigue. No se puede deshacer.
+          </p>
+          <form action="/api/admin/actions" method="post" className={s.sec}>
+            <input type="hidden" name="action" value="delete-user" />
+            <input type="hidden" name="id" value={p.id} />
+            <input type="hidden" name="desde" value={from} />
+            <div>
+              <label htmlFor="confirm" className={s.etiqueta}>
+                Escribe <b>{p.username}</b> para confirmarlo
+              </label>
+              <input
+                id="confirm"
+                name="confirm"
+                required
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                className={s.campo}
+              />
+            </div>
+            <button className={`${s.btn} ${s.peligro}`}>Borrar para siempre</button>
+          </form>
+        </Confirm>
+      </div>
+    </Block>
   );
 }

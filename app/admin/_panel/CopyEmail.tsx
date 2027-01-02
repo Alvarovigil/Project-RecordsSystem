@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { copy } from "@/lib/platform";
+import s from "./panel.module.css";
 
 /** «Responder» depende de tener un programa de correo; esto no. */
 export default function CopyEmail({ email }: { email: string }) {
@@ -18,7 +19,7 @@ export default function CopyEmail({ email }: { email: string }) {
         clearTimeout(timer.current);
         timer.current = setTimeout(() => setSaid(""), 2500);
       }}
-      className="border border-paper/20 px-4 py-2 text-[12px] text-paper/70 transition hover:border-paper/50 hover:text-paper"
+      className={s.btn}
     >
       <span aria-live="polite">{said || "Copiar correo"}</span>
     </button>

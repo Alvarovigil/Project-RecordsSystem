@@ -1,115 +1,74 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin/auth";
-import { readFilters, setTicketStatus, ticketsHref } from "@/lib/admin/tickets";
-import { getSupabaseAdminClient } from "@/lib/supabase/server";
+import { adminLoginHref, adminNext } from "@/lib/admin/next";
+import { withResult, type Result } from "@/lib/admin/notices";
+import { deletePerson, setSuspended, setVerified } from "@/lib/admin/people";
+import { deleteRack, hideRack } from "@/lib/admin/racks";
+import { cleanId } from "@/lib/admin/reads";
+import { setReportResolved } from "@/lib/admin/reports";
+import { setTicketStatus } from "@/lib/admin/tickets";
 
 /**
- * The panel's write side. Deliberately small: hide, suspend, delete, and
- * nothing that silently rewrites someone's collection.
+ * Lo que el panel puede cambiar. Poco a propósito: atender, ocultar, suspender
+ * y borrar; nada que reescriba en silencio la colección de alguien.
  *
- * Two rules govern everything here.
- *
- * **Suspending is not deleting.** Almost every reason to act on an account —
- * a report, a suspicion, a dispute — is provisional, and the only tool used to
- * be a permanent one. A suspension locks the account out and leaves everything
- * standing; you can undo it tomorrow when it turns out you were wrong.
- *
- * **Deleting asks you to type the handle.** It cascades to the profile, every
- * list, every saved record and the whole follow graph, and none of it comes
- * back. A button you can hit by accident is the wrong shape for that, so the
- * server refuses unless the confirmation matches the username exactly. The
- * check lives here rather than in the browser because that is where it cannot
- * be skipped.
+ * - **Suspender no es borrar.** Casi todo motivo para actuar sobre una cuenta
+ *   es provisional; la suspensión la deja fuera, lo deja todo en pie y se
+ *   deshace mañana si era un error.
+ * - **Lo que no tiene vuelta atrás se confirma**, y la confirmación se mira
+ *   aquí, que es donde no se puede saltar.
+ * - **Nada se da por hecho.** Cada función dice que sí solo si la base de datos
+ *   lo ha confirmado.
  */
 export async function POST(req: NextRequest) {
-  if (!(await isAdmin())) {
-    return NextResponse.redirect(new URL("/admin/login", req.nextUrl.origin), 303);
-  }
-  const sb = getSupabaseAdminClient();
-  if (!sb) return new Response("service key missing", { status: 500 });
-
   const form = await req.formData();
-  const action = String(form.get("action") ?? "");
-  const listId = String(form.get("listId") ?? "");
-  const userId = String(form.get("userId") ?? "");
-  const confirm = String(form.get("confirm") ?? "").trim();
+  const to = (path: string) => NextResponse.redirect(new URL(path, req.nextUrl.origin), 303);
+  const from = adminNext(form.get("desde"));
+  if (!(await isAdmin())) return to(adminLoginHref(from));
 
-  const back = (path: string) => NextResponse.redirect(new URL(path, req.nextUrl.origin), 303);
+  const id = cleanId(form.get("id")) ?? "";
+  const confirmed = form.get("confirmado") === "si";
+  const back = (result: Result, path = from) => to(withResult(path, result));
+  const say = (ok: boolean, done: Result, error: Result) => back(ok ? done : error);
 
-  switch (action) {
-    case "hide-list":
-      await sb.from("lists").update({ visibility: "private" }).eq("id", listId);
-      break;
-    // no hay «publicar»: enseñar un rack lo decide su dueño, y nadie más
-    case "delete-list":
-      await sb.from("lists").delete().eq("id", listId);
-      break;
-    case "verify-user":
-    case "unverify-user": {
-      /**
-       * Granted and taken back by hand, from here and nowhere else.
-       *
-       * The column has no write policy at all, so this route — which enters
-       * with the service key — is the only thing in the system that can set
-       * it. An account cannot verify itself, which is the entire point of a
-       * verification.
-       */
-      await sb
-        .from("profiles")
-        .update({ verified: action === "verify-user" })
-        .eq("id", userId);
-      return back(`/admin/u/${userId}?done=${action === "verify-user" ? "verificado" : "sin-verificar"}`);
-    }
-
-    case "resolve-report": {
-      // no se borra: queda quién denunció qué y cuándo se miró
-      const { error } = await sb
-        .from("reports")
-        .update({ resolved_at: new Date().toISOString() })
-        .eq("id", String(form.get("reportId") ?? ""));
-      return back(error ? "/admin?error=denuncia#denuncias" : "/admin#denuncias");
-    }
-
+  switch (form.get("action")) {
     case "close-ticket":
-    case "reopen-ticket": {
-      const ok = await setTicketStatus(
-        String(form.get("ticketId") ?? ""),
-        action === "close-ticket" ? "done" : "open",
-      );
-      // se vuelve a los mismos filtros, leídos otra vez: no a una dirección que venga en el formulario
-      return back(ticketsHref(readFilters((name) => form.get(name)), !ok));
-    }
+      return say(await setTicketStatus(id, "done"), { done: "atendido" }, { error: "mensaje" });
+    case "reopen-ticket":
+      return say(await setTicketStatus(id, "open"), { done: "sin-atender" }, { error: "mensaje" });
+
+    case "resolve-report":
+      return say(await setReportResolved(id, true), { done: "resuelta" }, { error: "denuncia" });
+    case "reopen-report":
+      return say(await setReportResolved(id, false), { done: "reabierta" }, { error: "denuncia" });
+
+    case "verify-user":
+      return say((await setVerified(id, true)) === "ok", { done: "verificada" }, { error: "verificar" });
+    case "unverify-user":
+      return say((await setVerified(id, false)) === "ok", { done: "sin-verificar" }, { error: "verificar" });
 
     case "suspend-user": {
-      // a hundred years is Supabase's idiom for "until someone lifts it"
-      await sb.auth.admin.updateUserById(userId, { ban_duration: "876000h" });
-      return back(`/admin/u/${userId}?done=suspendido`);
+      if (!confirmed) return back({ error: "confirmar" });
+      const r = await setSuspended(id, true);
+      return back(r === "ok" ? { done: "suspendida" } : { error: r === "official" ? "oficial" : "suspender" });
     }
-
-    case "unsuspend-user": {
-      await sb.auth.admin.updateUserById(userId, { ban_duration: "none" });
-      return back(`/admin/u/${userId}?done=reactivado`);
-    }
+    case "unsuspend-user":
+      return say((await setSuspended(id, false)) === "ok", { done: "reactivada" }, { error: "reactivar" });
 
     case "delete-user": {
-      // The handle typed in the form has to match the one on the account. The
-      // point is not security — an admin could delete anyone anyway — it is
-      // that you cannot do it while thinking about something else.
-      const { data } = await sb
-        .from("profiles")
-        .select("username")
-        .eq("id", userId)
-        .maybeSingle();
-      if (!data || confirm.toLowerCase() !== String(data.username).toLowerCase()) {
-        return back(`/admin/u/${userId}?error=confirmacion`);
-      }
-      // removing the auth user cascades to profile, lists and follows
-      await sb.auth.admin.deleteUser(userId);
-      return back("/admin?done=usuario-eliminado");
+      const r = await deletePerson(id, String(form.get("confirm") ?? ""));
+      // su ficha ya no existe: se vuelve a la lista
+      if (r === "ok") return back({ done: "cuenta-borrada" }, "/admin/personas");
+      return back({ error: r === "official" ? "oficial" : r === "mismatch" ? "nombre" : "borrar" });
     }
+
+    case "hide-rack":
+      return say(await hideRack(id), { done: "rack-oculto" }, { error: "ocultar-rack" });
+    case "delete-rack":
+      if (!confirmed) return back({ error: "confirmar" });
+      return say(await deleteRack(id), { done: "rack-borrado" }, { error: "borrar-rack" });
+
     default:
       return new Response("unknown action", { status: 400 });
   }
-
-  return back(req.headers.get("referer") ?? "/admin");
 }

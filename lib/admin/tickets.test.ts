@@ -102,13 +102,13 @@ test("atendido solo si ha cambiado justo esa fila, y se puede deshacer", async (
 });
 
 test("los filtros raros no filtran, y la vuelta siempre es a los mensajes", async () => {
-  const { readFilters, ticketsHref } = await load();
-  const from = (o: Record<string, unknown>) => readFilters((n) => o[n]);
+  const { readTicketFilters, ticketsHref } = await load();
+  const from = (o: Record<string, unknown>) => readTicketFilters((n) => o[n]);
   for (const bad of [{}, { tipo: "toString", estado: "x", pagina: "-2" }, { tipo: ["idea"], pagina: "1.5" }])
     assert.deepEqual(from(bad), ALL);
   const f = from({ tipo: "idea", estado: "done", pagina: "3" });
   assert.equal(ticketsHref(f), "/admin/mensajes?tipo=idea&estado=done&pagina=3");
-  assert.equal(ticketsHref(ALL, true), "/admin/mensajes?error=1");
+  assert.equal(ticketsHref(ALL), "/admin/mensajes");
 });
 
 test("de dónde viene, y aguanta cualquier cosa", async () => {
