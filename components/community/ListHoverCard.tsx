@@ -151,7 +151,7 @@ export default function ListHoverCard({
         </div>
 
         {menu && (
-          <div className="absolute right-3 top-11 z-10 w-[208px] nest-lg bg-surface-raised nest-p-1.5 shadow-popover">
+          <div className="absolute right-3 top-11 z-10 w-[208px] nest-menu bg-surface-raised nest-p-1.5 shadow-popover">
             <MenuRow label="Compartir enlace" onClick={() => { void share(); setMenu(false); }} />
             <MenuRow label={`Ver el perfil de ${list.owner.displayName}`} href={`/u/${list.owner.username}`} />
             <MenuRow

@@ -77,6 +77,7 @@ export default {
         lg: "var(--r-lg)",
         well: "var(--r-well)",
         field: "var(--r-field)",
+        menu: "var(--r-menu)",
         sheet: "var(--r-sheet)",
         capsule: "var(--r-capsule)",
         full: "var(--r-full)",

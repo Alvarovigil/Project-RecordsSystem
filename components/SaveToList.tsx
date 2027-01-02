@@ -133,7 +133,7 @@ export function ListPicker({
       ref={panelRef}
       data-picker
       style={pos ?? { visibility: "hidden" }}
-      className="fixed z-[60] w-[272px] overflow-hidden nest-lg bg-surface-overlay shadow-popover"
+      className="fixed z-[60] w-[272px] overflow-hidden nest-menu bg-surface-overlay shadow-popover"
     >
       <div className="border-b border-line px-4 py-3">
         <input
