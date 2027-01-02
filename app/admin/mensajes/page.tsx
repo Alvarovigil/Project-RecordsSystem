@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin/auth";
+import { adminLoginHref } from "@/lib/admin/next";
 import {
   TICKET_KINDS,
   listTickets,
@@ -24,9 +25,9 @@ export default async function AdminMessages(
   }
 ) {
   const searchParams = await props.searchParams;
-  if (!(await isAdmin())) redirect("/admin/login");
-
   const asked = readFilters((name) => searchParams[name]);
+  if (!(await isAdmin())) redirect(adminLoginHref(ticketsHref(asked)));
+
   const list = await listTickets(asked);
   const filters = { ...asked, page: list.state === "ok" ? list.page : 1 };
   const filtered = Boolean(filters.kind || filters.status);

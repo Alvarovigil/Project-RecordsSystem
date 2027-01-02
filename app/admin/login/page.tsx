@@ -1,15 +1,17 @@
 import { redirect } from "next/navigation";
 import { adminConfigured, isAdmin } from "@/lib/admin/auth";
+import { adminNext } from "@/lib/admin/next";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminLogin(
   props: {
-    searchParams: Promise<{ error?: string }>;
+    searchParams: Promise<{ error?: string; next?: string | string[] }>;
   }
 ) {
   const searchParams = await props.searchParams;
-  if (await isAdmin()) redirect("/admin");
+  const next = adminNext(searchParams.next);
+  if (await isAdmin()) redirect(next);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-ink px-6 text-paper">
@@ -31,6 +33,7 @@ export default async function AdminLogin(
             </p>
           ) : (
             <>
+              <input type="hidden" name="next" value={next} />
               <label className="block label text-paper/50">
                 Contraseña
               </label>

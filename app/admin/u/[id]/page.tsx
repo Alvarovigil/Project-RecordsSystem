@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin/auth";
+import { adminLoginHref } from "@/lib/admin/next";
 import { getAccount, getUserDetail } from "@/lib/admin/queries";
 
 import RetryImg from "@/components/ui/RetryImg";
@@ -15,7 +16,7 @@ export default async function AdminUser(
 ) {
   const searchParams = await props.searchParams;
   const params = await props.params;
-  if (!(await isAdmin())) redirect("/admin/login");
+  if (!(await isAdmin())) redirect(adminLoginHref(`/admin/u/${params.id}`));
 
   const [detail, account] = await Promise.all([
     getUserDetail(params.id),

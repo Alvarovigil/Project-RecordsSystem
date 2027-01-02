@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin/auth";
+import { adminLoginHref } from "@/lib/admin/next";
 import { getOverview, listUsers, openReports, type AdminReport } from "@/lib/admin/queries";
 import { countOpenTickets, type TicketCount } from "@/lib/admin/tickets";
 
@@ -13,7 +14,8 @@ export default async function AdminHome(
   }
 ) {
   const searchParams = await props.searchParams;
-  if (!(await isAdmin())) redirect("/admin/login");
+  if (!(await isAdmin()))
+    redirect(adminLoginHref(searchParams.q ? `/admin?${new URLSearchParams({ q: searchParams.q })}` : "/admin"));
 
   const [overview, users, reports, tickets] = await Promise.all([
     getOverview(),

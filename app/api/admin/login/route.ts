@@ -1,15 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ADMIN_COOKIE, COOKIE_OPTIONS, issueToken, passwordMatches } from "@/lib/admin/auth";
+import { adminLoginHref, adminNext } from "@/lib/admin/next";
 
 export async function POST(req: NextRequest) {
   const form = await req.formData();
   if (form.get("logout")) return signOut(req);
   const password = String(form.get("password") ?? "");
 
+  // se vuelve a comprobar: el formulario lo puede mandar cualquiera
+  const next = form.get("next");
+
   if (!passwordMatches(password)) {
-    return NextResponse.redirect(new URL("/admin/login?error=1", req.nextUrl.origin), 303);
+    return NextResponse.redirect(new URL(adminLoginHref(next, true), req.nextUrl.origin), 303);
   }
-  const res = NextResponse.redirect(new URL("/admin", req.nextUrl.origin), 303);
+  const res = NextResponse.redirect(new URL(adminNext(next), req.nextUrl.origin), 303);
   res.cookies.set(ADMIN_COOKIE, issueToken(), COOKIE_OPTIONS);
   return res;
 }
