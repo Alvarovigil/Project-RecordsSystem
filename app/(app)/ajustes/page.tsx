@@ -16,6 +16,7 @@ import SettingsIcon from "@/components/settings/icons";
 import { useDevice } from "@/hooks/useDevice";
 import { knownProfile, useSession } from "@/hooks/useSession";
 import type { Profile } from "@/lib/data/types";
+import { opensPanel } from "@/lib/panel-accounts";
 
 // solo la baja quien la abre
 const ContactSheet = dynamic(() => import("@/components/settings/ContactSheet"), { ssr: false });
@@ -116,6 +117,7 @@ function Desktop({ profile, onSaved }: { profile: Profile | null; onSaved: (p: P
 }
 
 function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Profile) => void }) {
+  const { user } = useSession();
   const [at, setAt] = useState<SectionId | null>(null);
   /** la última abierta: la hoja sigue enseñándola mientras se va */
   const [last, setLast] = useState<SectionId>("privacidad");
@@ -167,6 +169,14 @@ function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Pro
               setWriting(true);
             }}
           />
+          {opensPanel(user?.id) && (
+            <Row
+              icon={<SettingsIcon name="panel" />}
+              label="Panel de administración"
+              note="Mensajes, denuncias y personas"
+              href="/admin"
+            />
+          )}
         </Group>
       </div>
       <div className="mt-6 flex justify-center">

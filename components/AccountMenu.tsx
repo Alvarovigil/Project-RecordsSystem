@@ -10,7 +10,7 @@ import RetryImg from "@/components/ui/RetryImg";
 import SettingsIcon, { type IconName } from "@/components/settings/icons";
 import { useInstall } from "@/hooks/useInstall";
 import { WISHES_HREF } from "@/lib/shelf-address";
-import { isOfficial } from "@/lib/official";
+import { opensPanel } from "@/lib/panel-accounts";
 import { TOUR_EVENT } from "@/lib/site";
 
 // solo los baja quien los abre
@@ -117,7 +117,7 @@ export default function AccountMenu() {
           {/* Hiding a control is not security: the door itself is guarded on
               the server. This is only about not showing everybody a door they
               cannot open. */}
-          {isOfficial(profile?.id) && (
+          {opensPanel(user.id) && (
             <Item icon="panel" href="/admin" onPress={close}>
               Panel de administración
             </Item>
