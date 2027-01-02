@@ -49,6 +49,7 @@ export default function Popover({
   role = "group",
   className = "",
   style,
+  onEscape,
   children,
 }: {
   open: boolean;
@@ -63,13 +64,17 @@ export default function Popover({
   role?: "group" | "listbox";
   className?: string;
   style?: React.CSSProperties;
+  /** un paso atrás dentro del menú; si dice que sí, no se cierra */
+  onEscape?: () => boolean;
   children: React.ReactNode;
 }) {
   const hydrated = useHydrated();
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
+  const escape = useRef(onEscape);
   useEffect(() => {
     close.current = onClose;
+    escape.current = onEscape;
   });
 
   useLayoutEffect(() => {
@@ -132,6 +137,7 @@ export default function Popover({
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopImmediatePropagation();
+        if (escape.current?.()) return;
         close.current();
         button?.focus({ preventScroll: true });
         return;

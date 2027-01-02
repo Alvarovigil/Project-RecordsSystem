@@ -1,16 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import RecordChoices from "@/components/record/RecordChoices";
-import RackChoice from "@/components/community/RackChoice";
-import { NewRackRow } from "@/components/community/RackRow";
-import Button from "@/components/ui/Button";
-import PanelHead from "@/components/ui/PanelHead";
+import { useEffect, useRef, useState } from "react";
+import RecordMenu from "@/components/record/RecordMenu";
 import Popover from "@/components/ui/Popover";
-import { SheetRow } from "@/components/ui/Sheet";
 import { analyseCover, type Tone } from "@/lib/palette";
 import { coverFor } from "@/lib/cover";
-import { alsoGoneFor } from "@/lib/shared-collection";
+import { loadEditions } from "@/lib/editions-client";
 import type { Vinyl } from "@/lib/types";
 import type { Collection } from "@/lib/collections";
 
@@ -58,6 +53,23 @@ export default function VinylEditOverlay({
   barButton,
 }: Props) {
   const [spot, setSpot] = useState<React.CSSProperties>();
+  const stepBack = useRef<() => boolean>(() => false);
+
+  // cuántas ediciones hay, al acercarse a los tres puntos: así el menú ya nace
+  // con sus filas. No antes, que el catálogo tiene las consultas contadas
+  const kept = collections.some((c) => c.vinylIds.includes(vinyl.id));
+  const edition = onEdition && kept ? vinyl.discogsId : null;
+  useEffect(() => {
+    const at = barButton.current;
+    if (!at || !edition) return;
+    const ask = () => void loadEditions(edition);
+    at.addEventListener("pointerenter", ask);
+    at.addEventListener("focus", ask);
+    return () => {
+      at.removeEventListener("pointerenter", ask);
+      at.removeEventListener("focus", ask);
+    };
+  }, [barButton, edition]);
 
   // hacia arriba desde su botón. La lista se mueve por dentro si no cabe entera
   useEffect(() => {
@@ -148,6 +160,7 @@ export default function VinylEditOverlay({
           label={`Opciones de ${vinyl.title}`}
           className="flex w-[17rem] flex-col overflow-hidden"
           style={spot}
+          onEscape={() => stepBack.current()}
         >
           <RecordMenu
             vinyl={vinyl}
@@ -160,136 +173,12 @@ export default function VinylEditOverlay({
             onDelete={onDelete}
             onCover={onCover}
             onEdition={onEdition}
+            onOwn={isInWishlist ? onMoveToCollection : undefined}
             onDone={onMenuClose}
+            stepBack={stepBack}
           />
         </Popover>
       </div>
     </div>
-  );
-}
-
-/**
- * Dónde está este disco, y sacarlo de ahí.
- *
- * Todos tus racks en una sola lista, cada uno con su estado: se marca y se
- * desmarca sin que el menú se cierre. El orden es el de cuando se abrió, los
- * que lo tienen primero; si se reordenara al pulsar, la fila se iría de debajo
- * del ratón. Lo que afecta al disco entero va abajo, aparte.
- */
-function RecordMenu({
-  vinyl,
-  collections,
-  activeCollectionId,
-  coverOf,
-  onAddTo,
-  onRemoveFrom,
-  onCreateList,
-  onDelete,
-  onCover,
-  onEdition,
-  onDone,
-}: Omit<Props, "isInWishlist" | "onMoveToCollection" | "menuOpen" | "onMenuClose" | "barButton"> & { onDone: () => void }) {
-  const [asking, setAsking] = useState<"delete" | "wish" | null>(null);
-  const has = (c: Collection) => c.vinylIds.includes(vinyl.id);
-  const wishlist = collections.find((c) => c.kind === "wishlist");
-  const owned = collections.some((c) => c.kind === "collection" && has(c));
-  const wished = Boolean(wishlist && has(wishlist));
-
-  const racks = collections.filter((c) => c.kind !== "wishlist");
-  const [order] = useState(() => [...racks.filter(has), ...racks.filter((c) => !has(c))].map((c) => c.id));
-  const place = (id: string) => (order.includes(id) ? order.indexOf(id) : order.length);
-  const shown = [...racks].sort((a, b) => place(a.id) - place(b.id));
-  const mine = racks.filter((c) => c.kind !== "collection" && !c.sharedBy && has(c)).length;
-  const alsoRacks = mine ? ` y de ${mine} ${mine === 1 ? "rack" : "racks"}` : "";
-  const holding = racks.filter(has).length;
-
-  if (asking)
-    return (
-      <div className="p-4">
-        <p className="text-sub text-paper">
-          {asking === "delete" ? "¿Eliminar este disco?" : "¿Pasarlo a tus deseos?"}
-        </p>
-        <p className="mt-1 text-caption text-content-muted">
-          {vinyl.title} saldrá de tu colección{alsoRacks}.
-          {alsoGoneFor(collections.find((c) => c.kind === "collection")?.sharedWith)}
-        </p>
-        <div className="mt-4 flex gap-2">
-          <Button autoFocus size="sm" variant="ghost" block onClick={() => setAsking(null)}>
-            Cancelar
-          </Button>
-          <Button
-            size="sm"
-            variant={asking === "delete" ? "danger" : "primary"}
-            block
-            onClick={() => {
-              onDone();
-              if (asking === "delete") onDelete();
-              else if (wishlist) onAddTo(wishlist.id);
-            }}
-          >
-            {asking === "delete" ? "Eliminar" : "Pasar a deseos"}
-          </Button>
-        </div>
-      </div>
-    );
-
-  const leaveFor = (go: () => void) => () => {
-    onDone();
-    go();
-  };
-
-  return (
-    <>
-      {(owned || wished || holding > 0) && (
-        <div className="shrink-0 border-b border-line py-1.5">
-          <RecordChoices vinyl={vinyl} onCover={leaveFor(onCover)} onEdition={onEdition && leaveFor(onEdition)} />
-        </div>
-      )}
-      <PanelHead title="Tus racks" className="shrink-0 px-3.5 pt-1">
-        <span className="text-caption text-content-muted" aria-live="polite">
-          {wished ? "En tus deseos" : holding ? `Está en ${holding}` : "En ninguno"}
-        </span>
-      </PanelHead>
-      <ul className="fade-end min-h-0 flex-1 overflow-y-auto overscroll-contain nest-p-1.5 pt-0">
-        {shown.map((c) => (
-          <li key={c.id}>
-            <RackChoice
-              rack={c}
-              held={has(c)}
-              viewing={c.id === activeCollectionId}
-              coverOf={coverOf}
-              onAdd={() => onAddTo(c.id)}
-              onRemove={() => onRemoveFrom(c.id)}
-            />
-          </li>
-        ))}
-        {onCreateList && (
-          <li>
-            <NewRackRow
-              onCreate={async (name) => {
-                const id = await onCreateList(name);
-                if (id) onAddTo(id);
-              }}
-            />
-          </li>
-        )}
-      </ul>
-      {(owned || wished) && (
-        <div className="shrink-0 border-t border-line py-1.5">
-          {owned && wishlist && <SheetRow label="Pasar a deseos" onClick={() => setAsking("wish")} />}
-          {owned && <SheetRow label="Eliminar de mi colección" danger onClick={() => setAsking("delete")} />}
-          {!owned && wished && wishlist && (
-            <SheetRow
-              label="Quitar de deseos"
-              danger
-              onClick={() => {
-                onDone();
-                onRemoveFrom(wishlist.id);
-              }}
-            />
-          )}
-        </div>
-      )}
-    </>
   );
 }

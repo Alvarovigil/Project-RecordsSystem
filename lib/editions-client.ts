@@ -5,6 +5,9 @@ import { discsInSpanish, discsOf, inSpanish, PLAIN, type OneDisc } from "@/lib/v
 
 /** Las ediciones de un disco, pedidas una vez por visita. Un fallo no se guarda. */
 const asked = new Map<number, Promise<Editions | null>>();
+const answered = new Map<number, Editions>();
+/** lo que ya se sabe, sin pedir nada */
+export const knownEditions = (id: number): Editions | null => answered.get(id) ?? null;
 export function loadEditions(id: number): Promise<Editions | null> {
   const known = asked.get(id);
   if (known) return known;
@@ -13,7 +16,7 @@ export function loadEditions(id: number): Promise<Editions | null> {
     .then((d: Editions & { unavailable?: boolean }) => (d.unavailable || !d.editions?.length ? null : d))
     .catch(() => null);
   asked.set(id, p);
-  void p.then((d) => d ?? asked.delete(id));
+  void p.then((d) => (d ? answered.set(id, d) : asked.delete(id)));
   return p;
 }
 

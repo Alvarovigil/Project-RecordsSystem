@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import RetryImg from "@/components/ui/RetryImg";
+import { DiscIcon, SleeveIcon } from "@/components/record/RecordIcons";
 import { SheetRow } from "@/components/ui/Sheet";
-import { coverFor } from "@/lib/cover";
-import { colourIn, discsIn, loadEditions } from "@/lib/editions-client";
+import { colourIn, knownEditions, loadEditions } from "@/lib/editions-client";
 import type { Editions } from "@/lib/editions";
 import type { Vinyl } from "@/lib/types";
 
@@ -12,8 +11,11 @@ import type { Vinyl } from "@/lib/types";
  * Qué portada y qué edición es la tuya, en los tres puntos de un disco.
  *
  * Las mismas dos filas en el menú del ordenador y en la hoja del teléfono. La
- * de la edición dice cuál tienes ahora y de qué color es; si el disco solo
- * salió una vez no hay nada que elegir, y la fila lo dice en vez de abrirse.
+ * de la edición dice de qué color es la tuya o, si es negra, entre cuántas
+ * eliges. Si el disco solo salió una vez, no sale.
+ *
+ * Eso se decide al abrir, con lo que ya se sepa: si la respuesta llega con el
+ * menú delante, la fila se apaga en su sitio, y nada se mueve bajo el ratón.
  */
 export default function RecordChoices({
   vinyl,
@@ -25,7 +27,8 @@ export default function RecordChoices({
   onEdition?: () => void;
 }) {
   const id = onEdition ? vinyl.discogsId : null;
-  const [found, setFound] = useState<{ id: number; all: Editions | null } | null>(null);
+  const [atOpen] = useState(() => ({ id, all: id ? knownEditions(id) : null }));
+  const [found, setFound] = useState<{ id: number | null; all: Editions | null }>(atOpen);
   useEffect(() => {
     if (!id) return;
     let alive = true;
@@ -34,42 +37,34 @@ export default function RecordChoices({
       alive = false;
     };
   }, [id]);
-  const here = found?.id === id ? found : null;
-  const mine = here?.all?.editions.find((e) => e.id === id);
-  const only = here?.all?.total === 1;
+  const all = found.id === id ? found.all : null;
+  const mine = all?.editions.find((e) => e.id === id);
+  const only = all?.total === 1;
+  const hidden = only && atOpen.id === id && atOpen.all?.total === 1;
 
   return (
     <>
-      {onCover && (
+      {onCover && <SheetRow icon={<SleeveIcon />} label="Cambiar la portada" onClick={onCover} />}
+      {id && onEdition && !hidden && (
         <SheetRow
-          icon={<RetryImg src={coverFor(vinyl)} alt="" className="h-6 w-6 max-w-none rounded-[2px] object-cover" />}
-          label="Cambiar la portada"
-          onClick={onCover}
-        />
-      )}
-      {id && onEdition && (
-        <SheetRow
-          icon={<DiscDot colours={mine ? discsIn(mine).flatMap((d) => d.look.colors.map((c) => c.hex)) : []} />}
-          label={only ? "Solo hay una edición" : "Cambiar la edición"}
-          detail={mine && !only ? (colourIn(mine) ?? here?.all?.total) : undefined}
+          icon={<DiscIcon />}
+          label="Cambiar la edición"
+          detail={
+            only ? (
+              "Solo hay una"
+            ) : all ? (
+              ((mine && colourIn(mine)) ?? (
+                <>
+                  {all.total}
+                  <span className="sr-only"> ediciones</span>
+                </>
+              ))
+            ) : undefined
+          }
           disabled={only}
           onClick={onEdition}
         />
       )}
     </>
-  );
-}
-
-/** un vinilo del tamaño de un icono, con sus colores */
-function DiscDot({ colours }: { colours: string[] }) {
-  const [a = "#0d0d0e", b = a] = colours;
-  return (
-    <span
-      aria-hidden
-      className="relative block h-6 w-6 shrink-0 rounded-full ring-1 ring-inset ring-paper/25"
-      style={{ background: `linear-gradient(90deg, ${a} 50%, ${b} 50%)` }}
-    >
-      <span className="absolute inset-[8px] rounded-full bg-paper/85" />
-    </span>
   );
 }
