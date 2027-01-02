@@ -420,8 +420,9 @@ export default function ProfileView({
         <>
           {!isYou && shared.length > 0 && <InCommon records={shared} onOpen={openFrom(shared)} />}
 
-          {/* en el tuyo, vacío es una invitación a elegir: antes hay que saber que lo está */}
-          {picks && theirs && (
+          {/* en el tuyo, vacío es una invitación a elegir: antes hay que saber que lo está.
+              La cuenta oficial no tiene favoritos: ni los elige ni los enseña */}
+          {picks && theirs && !isOfficial(profileId) && (
             <Standouts
               records={picked}
               onOpen={openFrom(picked)}
