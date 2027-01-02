@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import LayerLink from "@/components/ui/LayerLink";
 import Button from "@/components/ui/Button";
@@ -30,6 +31,9 @@ import { readRecents, writeRecents } from "@/lib/recent-searches";
 import { SITE_NAME, SITE_URL, TOUR_EVENT } from "@/lib/site";
 import { VISIBILITY } from "@/lib/visibility";
 import type { ListVisibility, Profile } from "@/lib/data/types";
+
+// solo la baja quien la abre
+const ContactSheet = dynamic(() => import("./ContactSheet"), { ssr: false });
 
 /**
  * Lo que hay en Ajustes, por secciones.
@@ -210,6 +214,9 @@ function CollectionPane() {
 
 function AppPane({ onLeave }: { onLeave?: () => void }) {
   const { standalone } = useInstall();
+  const { user } = useSession();
+  const [writing, setWriting] = useState(false);
+  const [seen, setSeen] = useState(false);
   return (
     <>
       <Group>
@@ -230,13 +237,21 @@ function AppPane({ onLeave }: { onLeave?: () => void }) {
             window.dispatchEvent(new Event(TOUR_EVENT));
           }}
         />
-        <Row href={CONTACT} label="Escríbenos" note="Un fallo, una idea o una duda" />
+        {user && (
+          <Row
+            label="Ayuda y contacto"
+            note="Un problema, una duda o una idea"
+            onClick={() => {
+              setSeen(true);
+              setWriting(true);
+            }}
+          />
+        )}
       </Group>
+      {seen && <ContactSheet open={writing} onClose={() => setWriting(false)} />}
     </>
   );
 }
-
-export const CONTACT = "mailto:rackr.club@gmail.com";
 
 function AccountPane({ profile }: { profile: Profile | null }) {
   const { user, signOut } = useSession();
@@ -449,11 +464,7 @@ export function Row({
   const press = `pressable hover:bg-fill ${cls}`;
   return (
     <li className="border-b border-line last:border-b-0">
-      {href?.startsWith("mailto:") ? (
-        <a href={href} className={press}>
-          {inner}
-        </a>
-      ) : href ? (
+      {href ? (
         <LayerLink href={href} onNavigate={onNavigate} className={press}>
           {inner}
         </LayerLink>

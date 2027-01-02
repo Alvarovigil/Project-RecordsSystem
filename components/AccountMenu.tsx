@@ -15,6 +15,7 @@ import { TOUR_EVENT } from "@/lib/site";
 
 // solo los baja quien los abre
 const SettingsDialog = dynamic(() => import("@/components/settings/SettingsDialog"), { ssr: false });
+const ContactSheet = dynamic(() => import("@/components/settings/ContactSheet"), { ssr: false });
 const LeaveConfirm = dynamic(() => import("@/components/settings/SettingsPanes").then((m) => m.LeaveConfirm), {
   ssr: false,
 });
@@ -30,7 +31,7 @@ export default function AccountMenu() {
   const { ready, standalone } = useInstall();
   const [open, setOpen] = useState(false);
   /** lo que se ha abierto desde el menú; `seen`, para no bajarlo hasta entonces */
-  const [layer, setLayer] = useState<"settings" | "leave" | null>(null);
+  const [layer, setLayer] = useState<"settings" | "contact" | "leave" | null>(null);
   const [seen, setSeen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
 
@@ -50,7 +51,7 @@ export default function AccountMenu() {
     .toUpperCase();
 
   const close = () => setOpen(false);
-  const show = (what: "settings" | "leave") => {
+  const show = (what: "settings" | "contact" | "leave") => {
     close();
     setSeen(true);
     setLayer(what);
@@ -131,8 +132,8 @@ export default function AccountMenu() {
           >
             Cómo funciona
           </Item>
-          <Item icon="escribir" href="mailto:rackr.club@gmail.com" onPress={close}>
-            Escríbenos
+          <Item icon="escribir" onPress={() => show("contact")}>
+            Ayuda y contacto
           </Item>
           <Item icon="salir" onPress={() => show("leave")}>
             Cerrar sesión
@@ -157,6 +158,7 @@ export default function AccountMenu() {
       {seen && (
         <>
           <SettingsDialog open={layer === "settings"} onClose={() => setLayer(null)} />
+          <ContactSheet open={layer === "contact"} onClose={() => setLayer(null)} />
           <LeaveConfirm open={layer === "leave"} onClose={() => setLayer(null)} />
         </>
       )}
@@ -185,12 +187,6 @@ function Item({
       </span>
     </>
   );
-  if (href?.startsWith("mailto:"))
-    return (
-      <a href={href} onClick={onPress} className={cls}>
-        {inner}
-      </a>
-    );
   return href ? (
     <Link href={href} onNavigate={onPress} className={cls}>
       {inner}
