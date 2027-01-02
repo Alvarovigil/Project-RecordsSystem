@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin/auth";
 import { getOverview, listUsers, openReports, type AdminReport } from "@/lib/admin/queries";
+import { countOpenTickets, type TicketCount } from "@/lib/admin/tickets";
 
 import RetryImg from "@/components/ui/RetryImg";
 export const dynamic = "force-dynamic";
@@ -14,10 +15,11 @@ export default async function AdminHome(
   const searchParams = await props.searchParams;
   if (!(await isAdmin())) redirect("/admin/login");
 
-  const [overview, users, reports] = await Promise.all([
+  const [overview, users, reports, tickets] = await Promise.all([
     getOverview(),
     listUsers(searchParams.q ?? ""),
     openReports(),
+    countOpenTickets(),
   ]);
 
   if (!overview) return <NoService />;
@@ -98,8 +100,9 @@ export default async function AdminHome(
           />
         </section>
 
-        {/* Antes que la lista de cuentas: es lo único de esta página que espera
-            una respuesta. */}
+        {/* Antes que la lista de cuentas: los mensajes y las denuncias son lo
+            único de esta página que espera una respuesta. */}
+        <Messages tickets={tickets} />
         {reports && (
           <section id="denuncias" className="mt-12">
             <h2 className="border-b border-paper/[0.07] pb-3 label text-paper/50">
@@ -185,6 +188,34 @@ export default async function AdminHome(
         </section>
       </div>
     </main>
+  );
+}
+
+/** Cuántos mensajes esperan. Si no se sabe, lo dice: nunca un cero de mentira. */
+function Messages({ tickets }: { tickets: TicketCount }) {
+  return (
+    <section className="mt-12">
+      <div className="flex items-baseline justify-between gap-4 border-b border-paper/[0.07] pb-3">
+        <h2 className="label text-paper/50">
+          Mensajes{tickets.state === "ok" && ` sin atender · ${tickets.open}`}
+        </h2>
+        {tickets.state === "ok" && (
+          <Link href="/admin/mensajes" className="text-[13px] text-paper/70 transition hover:text-paper">
+            Ver mensajes →
+          </Link>
+        )}
+      </div>
+      {tickets.state === "missing" && (
+        <p className="py-6 text-[13px] text-paper/50">
+          Todavía no están activados en este servidor: falta crear su tabla en la base de datos.
+        </p>
+      )}
+      {tickets.state === "failed" && (
+        <p role="alert" className="py-6 text-[13px] text-red-400">
+          No se han podido leer. Puede haber alguno esperando: recarga la página.
+        </p>
+      )}
+    </section>
   );
 }
 

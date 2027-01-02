@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdmin } from "@/lib/admin/auth";
+import { readFilters, setTicketStatus, ticketsHref } from "@/lib/admin/tickets";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
 /**
@@ -67,6 +68,16 @@ export async function POST(req: NextRequest) {
         .update({ resolved_at: new Date().toISOString() })
         .eq("id", String(form.get("reportId") ?? ""));
       return back(error ? "/admin?error=denuncia#denuncias" : "/admin#denuncias");
+    }
+
+    case "close-ticket":
+    case "reopen-ticket": {
+      const ok = await setTicketStatus(
+        String(form.get("ticketId") ?? ""),
+        action === "close-ticket" ? "done" : "open",
+      );
+      // se vuelve a los mismos filtros, leídos otra vez: no a una dirección que venga en el formulario
+      return back(ticketsHref(readFilters((name) => form.get(name)), !ok));
     }
 
     case "suspend-user": {
