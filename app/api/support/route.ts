@@ -1,4 +1,6 @@
 import { getSupabaseAdminClient, getSupabaseServerClient } from "@/lib/supabase/server";
+import { later } from "@/lib/later";
+import { tellOwners } from "@/lib/support-notice";
 import { readContext, readTicket } from "@/lib/support-server";
 
 /**
@@ -7,7 +9,11 @@ import { readContext, readTicket } from "@/lib/support-server";
  * Contesta 201 solo si se ha guardado. Los errores van en `{ error }`, listos
  * para enseñar. El límite por hora lo cuenta la base de datos (0039), así que
  * vale aunque haya varios servidores.
+ *
+ * El aviso al móvil sale después de contestar: ni retrasa el envío ni lo estropea.
  */
+export const maxDuration = 30;
+
 const no = (error: string, status: number) => Response.json({ error }, { status });
 const DOWN = "No se ha podido enviar. Inténtalo otra vez dentro de un rato.";
 
@@ -35,5 +41,7 @@ export async function POST(req: Request) {
     return no(DOWN, 503);
   }
   if (said === "limit") return no("Has enviado varios mensajes seguidos. Dentro de una hora puedes escribir otro.", 429);
-  return said === "ok" ? Response.json({ ok: true }, { status: 201 }) : no(DOWN, 503);
+  if (said !== "ok") return no(DOWN, 503);
+  later(() => tellOwners(admin, ticket.kind));
+  return Response.json({ ok: true }, { status: 201 });
 }

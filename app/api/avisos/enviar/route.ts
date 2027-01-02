@@ -1,5 +1,5 @@
 import { noticeHref, noticeText } from "@/lib/notice-text";
-import { type Device, pushKeys, sendTo } from "@/lib/push-server";
+import { type Device, sendAll } from "@/lib/push-server";
 import { OPENED } from "@/lib/site";
 import { getSupabaseAdminClient } from "@/lib/supabase/server";
 
@@ -57,7 +57,6 @@ export async function POST(req: Request) {
       : null;
 
   try {
-    const keys = await pushKeys(admin);
     const what = {
       kind: n.kind,
       actor: { username: n.profiles?.username ?? "" },
@@ -75,13 +74,7 @@ export async function POST(req: Request) {
       url: `${noticeHref(what)}?${OPENED}=${id}`,
       unread: unread.count ?? 1,
     };
-    const gone: string[] = [];
-    await Promise.all(
-      (devices.data as Device[]).map(async (d) => {
-        if ((await sendTo(d, message, keys)) === "gone") gone.push(d.endpoint);
-      }),
-    );
-    if (gone.length) await admin.from("push_subscriptions").delete().in("endpoint", gone);
+    await sendAll(admin, devices.data as Device[], message);
   } catch (e) {
     console.error(`[avisos] ${(e as Error).message}`);
   }

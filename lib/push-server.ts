@@ -5,6 +5,7 @@ import { SITE_URL } from "@/lib/site";
 /** Mandar avisos al móvil. Solo servidor. Las tablas son de 0034. */
 
 export type Device = { endpoint: string; p256dh: string; auth: string };
+/** `unread`: el número del icono; 0 lo deja como está */
 export type PushMessage = { title: string; body: string; tag: string; url: string; unread: number };
 
 /**
@@ -58,6 +59,19 @@ export async function pushKeys(admin: SupabaseClient): Promise<Keys> {
   const kept = await savedKeys(admin);
   if (!kept) throw new Error("no se ha guardado la firma");
   return kept;
+}
+
+/** el mismo aviso a varios aparatos, y olvida los que ya no lo quieren */
+export async function sendAll(admin: SupabaseClient, devices: Device[], message: PushMessage): Promise<void> {
+  if (!devices.length) return;
+  const keys = await pushKeys(admin);
+  const gone: string[] = [];
+  await Promise.all(
+    devices.map(async (d) => {
+      if ((await sendTo(d, message, keys)) === "gone") gone.push(d.endpoint);
+    }),
+  );
+  if (gone.length) await admin.from("push_subscriptions").delete().in("endpoint", gone);
 }
 
 /** quien lo manda de verdad; aparte para poder probarlo sin salir a la red */
