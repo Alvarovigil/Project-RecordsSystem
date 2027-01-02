@@ -20,7 +20,7 @@ export function SettingsLoadingPhone() {
       <span className="sr-only">Cargando tus ajustes</span>
       <YouLoading />
       <ul className="mt-6 overflow-hidden rounded-lg bg-fill-subtle">
-        {["46%", "58%", "40%", "50%", "36%"].map((w) => (
+        {["46%", "58%", "40%", "50%", "36%", "54%"].map((w) => (
           <li key={w} className="border-b border-line px-4 py-3.5 last:border-b-0">
             <SkeletonLine className="text-body" w={w} />
             <SkeletonLine className="text-caption" w="70%" />

@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import dynamic from "next/dynamic";
 import { Page } from "@/components/app/AppShell";
 import BackButton from "@/components/ui/BackButton";
 import Avatar from "@/components/ui/Avatar";
@@ -15,6 +16,12 @@ import SettingsIcon from "@/components/settings/icons";
 import { useDevice } from "@/hooks/useDevice";
 import { knownProfile, useSession } from "@/hooks/useSession";
 import type { Profile } from "@/lib/data/types";
+
+// solo la baja quien la abre
+const ContactSheet = dynamic(() => import("@/components/settings/ContactSheet"), { ssr: false });
+
+/** aquí la ayuda va en su propia fila, así que «La aplicación» no la anuncia */
+const PHONE_NOTES: Partial<Record<SectionId, string>> = { app: "Instalarla, micrófono y cómo funciona" };
 
 /**
  * Ajustes, con su dirección.
@@ -113,6 +120,8 @@ function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Pro
   /** la última abierta: la hoja sigue enseñándola mientras se va */
   const [last, setLast] = useState<SectionId>("privacidad");
   const [leaving, setLeaving] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [wrote, setWrote] = useState(false);
   const show = (id: SectionId) => {
     setAt(id);
     if (id !== "perfil") setLast(id);
@@ -141,8 +150,23 @@ function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Pro
       <div className="mt-6">
         <Group>
           {SECTIONS.filter((s) => s.id !== "perfil").map((s) => (
-            <Row key={s.id} icon={<SettingsIcon name={s.id} />} label={s.label} note={s.note} onClick={() => show(s.id)} />
+            <Row
+              key={s.id}
+              icon={<SettingsIcon name={s.id} />}
+              label={s.label}
+              note={PHONE_NOTES[s.id] ?? s.note}
+              onClick={() => show(s.id)}
+            />
           ))}
+          <Row
+            icon={<SettingsIcon name="escribir" />}
+            label="Ayuda y contacto"
+            note="Un fallo, una duda o una idea"
+            onClick={() => {
+              setWrote(true);
+              setWriting(true);
+            }}
+          />
         </Group>
       </div>
       <div className="mt-6 flex justify-center">
@@ -165,6 +189,7 @@ function Phone({ profile, onSaved }: { profile: Profile | null; onSaved: (p: Pro
       {profile && (
         <EditProfileSheet open={at === "perfil"} onClose={close} profile={profile} onSaved={onSaved} />
       )}
+      {wrote && <ContactSheet open={writing} onClose={() => setWriting(false)} />}
       <LeaveConfirm open={leaving} onClose={() => setLeaving(false)} />
     </>
   );

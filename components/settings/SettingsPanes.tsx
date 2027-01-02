@@ -15,6 +15,7 @@ import ImportSheet from "@/components/import/ImportSheet";
 import NotificationSettings from "@/components/notifications/NotificationSettings";
 import BlockedList from "@/components/safety/BlockedList";
 import ShareSheet from "@/components/ShareSheet";
+import { useDevice } from "@/hooks/useDevice";
 import { useHydrated } from "@/hooks/useHydrated";
 import { useImport } from "@/hooks/useImport";
 import { useInstall } from "@/hooks/useInstall";
@@ -215,6 +216,7 @@ function CollectionPane() {
 function AppPane({ onLeave }: { onLeave?: () => void }) {
   const { standalone } = useInstall();
   const { user } = useSession();
+  const { isPhone } = useDevice();
   const [writing, setWriting] = useState(false);
   const [seen, setSeen] = useState(false);
   return (
@@ -237,7 +239,8 @@ function AppPane({ onLeave }: { onLeave?: () => void }) {
             window.dispatchEvent(new Event(TOUR_EVENT));
           }}
         />
-        {user && (
+        {/* en el teléfono tiene su fila en la lista de Ajustes */}
+        {user && !isPhone && (
           <Row
             label="Ayuda y contacto"
             note="Un problema, una duda o una idea"
