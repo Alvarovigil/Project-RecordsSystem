@@ -42,6 +42,29 @@ const MEDIA_MAX = 400;
  */
 const SHELL_MAX = 120;
 
+/**
+ * El panel nunca se guarda: lleva correos y mensajes de otras personas, y el
+ * dispositivo puede pasar a otras manos. `/u/admin` o `/administrar` no lo son.
+ */
+function isAdmin(pathname) {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    /* mal escrita: se mira tal cual */
+  }
+  return /^\/admin(?:\/|$)/i.test(path);
+}
+
+/** lo del panel que guardaron las versiones de antes */
+async function forgetAdmin() {
+  const cache = await caches.open(PAGES);
+  const saved = await cache.keys();
+  await Promise.all(
+    saved.filter((k) => isAdmin(new URL(k.url).pathname)).map((k) => cache.delete(k, { ignoreVary: true })),
+  );
+}
+
 self.addEventListener("install", (event) => {
   // nothing is precached on purpose — see the note above
   self.skipWaiting();
@@ -56,6 +79,7 @@ self.addEventListener("activate", (event) => {
           .filter((k) => k.startsWith("rackr-") && !k.endsWith(VERSION))
           .map((k) => caches.delete(k)),
       );
+      await forgetAdmin();
       await self.clients.claim();
     })(),
   );
@@ -114,6 +138,9 @@ self.addEventListener("fetch", (event) => {
   // Never authentication: a cached redirect in an OAuth exchange is a session
   // that cannot be established and cannot be debugged.
   if (url.pathname.startsWith("/auth/")) return;
+
+  // sin conexión, el fallo del navegador y no una copia
+  if (isAdmin(url.pathname)) return;
 
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(cacheFirst(request, SHELL, SHELL_MAX));
